@@ -1,19 +1,10 @@
-import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { waitingOnAllowance } from "../../shared/allowance";
 import { checkSchema, describeProblems } from "../../shared/validate";
 import { HypothesisSchema } from "../format/loop";
 import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
-import {
-  awfReads,
-  boxCommand,
-  boxedFolders,
-  boxProfile,
-  hiddenAround,
-  hiddenOf,
-  MODEL_DOMAINS,
-  toolchainOf,
-} from "./box";
+import { boxSpec, hiddenAround, hiddenOf, writeBoxSpec } from "./box";
 import {
   type Context,
   countedGraders,
@@ -293,82 +284,66 @@ function loopDeps(
       );
       const id = newRunId((environment.now ?? (() => new Date()))());
       const own = join(tryDir, "proposer");
-      const { runRoot, home, control, env: boxEnv } = boxedFolders(own, id);
-      const trialFile = join(own, "trial.jsonl");
-      writeFileSync(trialFile, "");
+      const runRoot = join(own, "runs");
+      mkdirSync(runRoot, { recursive: true });
       const path = [folder.bin, (environment.env ?? process.env).PATH].filter(Boolean).join(":");
-      const harness = proposer.slice(0, proposer.indexOf("/"));
       const lab = realpathSync(join(import.meta.dir, "../../.."));
-      const profile = boxProfile(
-        {
-          root: lab,
-          caseDir: bundle,
-          scratch: code,
-          runRoot,
-          home,
-          trialFile,
-          control,
-          toolchain: [...toolchainOf(code, path), ...awfReads(folder.awf)],
-          // The store and the lab's home whole but this try's folder, where the proposer works.
-          hidden: [
-            ...hiddenOf(code, workspace).filter(
-              (path) => path !== workspace.store && path !== workspace.labHome,
-            ),
-            ...hiddenAround(workspace.labHome, [tryDir]),
-            // A store set outside the lab's home, as awf-lab.json's store may be.
-            ...(inside(workspace.labHome, workspace.store)
-              ? []
-              : hiddenAround(workspace.store, [tryDir])),
-          ],
-          readOnly: [join(code, relative(at.top, workspace.evals))],
-          reads: [tryDir],
-        },
-        [...(MODEL_DOMAINS[harness] ?? [])],
-      );
-      try {
-        const result = await runner({
-          workflow: PROPOSER,
-          cwd: tryDir,
-          timeout: "30m",
-          argv: ["--runtime", proposer],
-          runRoot,
-          id,
-          awf: { bin: folder.awf.bin, dir: folder.awf.dir },
-          quiet: true,
-          env: { ...envOf(context), PATH: path, ...boxEnv },
-          boxed: true,
-          box: boxCommand(profile, join(own, "box.json")),
-        });
-        keepRuns(runRoot, awfRunsOf(workspace.store));
-        const record = result.record;
-        // A proposer cut short prints no record; its folder still says what its agent is estimated at.
-        const unrecorded =
-          record || !estimate ? undefined : await estimate(folder.awf, runRoot, id, envOf(context));
-        const spend = record?.accounting.totals.estimate ?? unrecorded ?? 0;
-        if (record?.outcome !== "completed") {
-          return {
-            spend,
-            ...(record ? { runId: record.runId } : {}),
-            why: `the proposer's run ${record?.outcome ?? "printed no record"}: ${
-              (record && "reason" in record ? record.reason : undefined) ??
-              result.unread ??
-              result.stderr.trim().split("\n").at(-1) ??
-              ""
-            }`,
-          };
-        }
-        const checked = checkSchema(HypothesisSchema, record.value);
-        if (!checked.ok) {
-          return {
-            spend,
-            runId: record.runId,
-            why: describeProblems("the proposer's answer", checked.problems),
-          };
-        }
-        return { spend, runId: record.runId, hypothesis: checked.value };
-      } finally {
-        rmSync(control, { recursive: true, force: true });
+      // It works in the try's folder, writes the copy but its `evals/`, and reads its bundle.
+      const box = boxSpec({
+        read: [lab, bundle, join(code, relative(at.top, workspace.evals))],
+        write: [code, own],
+        // The store and the lab's home whole but this try's folder, where the proposer works.
+        hide: [
+          ...hiddenOf(code, workspace).filter(
+            (path) => path !== workspace.store && path !== workspace.labHome,
+          ),
+          ...hiddenAround(workspace.labHome, [tryDir]),
+          // A store set outside the lab's home, as awf-lab.json's store may be.
+          ...(inside(workspace.labHome, workspace.store)
+            ? []
+            : hiddenAround(workspace.store, [tryDir])),
+        ],
+        network: [],
+      });
+      const result = await runner({
+        workflow: PROPOSER,
+        cwd: tryDir,
+        timeout: "30m",
+        argv: ["--runtime", proposer],
+        runRoot,
+        id,
+        awf: { bin: folder.awf.bin, dir: folder.awf.dir },
+        quiet: true,
+        env: { ...envOf(context), PATH: path },
+        in: writeBoxSpec(box, join(tryDir, "box.json")),
+      });
+      keepRuns(runRoot, awfRunsOf(workspace.store));
+      const record = result.record;
+      // A proposer cut short prints no record; its folder still says what its agent is estimated at.
+      const unrecorded =
+        record || !estimate ? undefined : await estimate(folder.awf, runRoot, id, envOf(context));
+      const spend = record?.accounting.totals.estimate ?? unrecorded ?? 0;
+      if (record?.outcome !== "completed") {
+        return {
+          spend,
+          ...(record ? { runId: record.runId } : {}),
+          why: `the proposer's run ${record?.outcome ?? "printed no record"}: ${
+            (record && "reason" in record ? record.reason : undefined) ??
+            result.unread ??
+            result.stderr.trim().split("\n").at(-1) ??
+            ""
+          }`,
+        };
       }
+      const checked = checkSchema(HypothesisSchema, record.value);
+      if (!checked.ok) {
+        return {
+          spend,
+          runId: record.runId,
+          why: describeProblems("the proposer's answer", checked.problems),
+        };
+      }
+      return { spend, runId: record.runId, hypothesis: checked.value };
     },
   };
 }

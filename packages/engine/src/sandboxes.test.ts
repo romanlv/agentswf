@@ -108,7 +108,7 @@ function setup(
   host?: AgentRunHostFactory,
   /** The operator's sandbox for the whole run, as `awf run --sandbox` gives it. */
   runSpec?: unknown,
-  /** `awf run --boxed`: the caller boxes the whole run, and the workflow's sandboxes are set aside. */
+  /** In a box (`awf run --in`): the workflow's sandboxes are set aside. */
   setAside = false,
 ) {
   const fake = createFakeSandboxProvider(options);
@@ -796,7 +796,7 @@ describe.skipIf(!installed.installed.srt)("a sandboxed agent under srt", () => {
   }, 60_000);
 });
 
-describe("awf run --boxed: the workflow's sandboxes set aside", () => {
+describe("a run in a box: the workflow's sandboxes set aside", () => {
   test("nothing opens: a sandbox of its own, a ref and an inline spec all run as host agents", async () => {
     const { events, run } = setup({}, undefined, undefined, true);
     const result = await run(async (context) => {
@@ -869,14 +869,23 @@ describe("awf run --boxed: the workflow's sandboxes set aside", () => {
     );
   });
 
-  test("--boxed goes with neither --sandbox nor --continue", async () => {
+  test("--in goes with neither --sandbox nor --here, and names a provider or a file", async () => {
     await writeFile(join(work, "s.json"), JSON.stringify({ srt: {} }));
+    await writeFile(join(work, "box.json"), JSON.stringify({ srt: {}, write: ["."] }));
     const parse = (argv: string[]) => () => parseCommand(["run", ...argv], work);
-    expect(parse(["w.ts", "--boxed", "--sandbox", "s.json"])).toThrow(
-      "--boxed and --sandbox do not go together",
+    expect(parse(["w.ts", "--in", "srt", "--sandbox", "s.json"])).toThrow(
+      "--in and --sandbox do not go together",
     );
-    expect(parse(["w.ts", "--boxed", "--id", "x", "--continue"])).toThrow("--boxed starts a run");
-    expect(parseCommand(["run", "w.ts", "--boxed"], work).boxed).toBe(true);
+    expect(parse(["w.ts", "--in", "srt", "--here"])).toThrow("leave out --here");
+    expect(parse(["w.ts", "--in", "srt", "--in", "srt"])).toThrow("--in given twice");
+    expect(parse(["w.ts", "--in"])).toThrow("--in needs a box");
+    expect(parse(["w.ts", "--boxed"])).toThrow("unknown option: --boxed");
+    expect(parseCommand(["run", "w.ts", "--in", "srt"], work).in).toEqual({ srt: {} });
+    expect(parseCommand(["run", "w.ts", "--in", "box.json"], work).in).toEqual({
+      srt: {},
+      write: ["."],
+    });
+    expect(parseCommand(["run", "w.ts", "--in", "srt"], work).boxed).toBeUndefined();
   });
 });
 

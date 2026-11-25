@@ -275,7 +275,7 @@ function describe(view: RunView, place: ReadPlace, now: number): string {
         ? `last event ${clockTime(view.lastEventAt)}`
         : duration(span(status, now).ms),
       ...money(view.estimate, view.unknownCost),
-      ...(status.run.record.boxed ? ["boxed by its caller"] : []),
+      ...(status.run.record.boxed ? ["in a box"] : []),
     ].join("  "),
   ];
   // Every other attempt file, a launch that never claimed its number included.

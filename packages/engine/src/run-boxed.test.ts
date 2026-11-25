@@ -20,13 +20,16 @@ export default defineWorkflow({
 });
 `;
 
-async function started(flags: string[]) {
+/** As `awf run --in` marks the run it starts inside its box. */
+const IN_A_BOX = { AWF_BOX: "{}" };
+
+async function started(marked: Record<string, string>) {
   const { root, file, home } = eventProject(dirs, "boxed.ts", WORKFLOW);
   const out: string[] = [];
   const awf = (argv: string[]) =>
     runOperatorCli(argv, {
       home,
-      environment: { ...process.env, HOME: home },
+      environment: { ...process.env, HOME: home, ...marked },
       stdout: (t: string) => out.push(t),
       stderr: () => undefined,
       installRuntime: async () => ({
@@ -40,7 +43,7 @@ async function started(flags: string[]) {
       }),
     });
   const runRoot = join(root, ".awf", "runs");
-  expect(await awf(["run", file, "--id", "r", "--run-root", runRoot, ...flags])).toBe(0);
+  expect(await awf(["run", file, "--id", "r", "--run-root", runRoot])).toBe(0);
   const run = await openRun(runRoot, "boxed", "r");
   out.length = 0;
   expect(await awf(["runs", "boxed/r", "--run-root", runRoot, "--json"])).toBe(0);
@@ -52,23 +55,23 @@ async function started(flags: string[]) {
   return { run, json, text, output };
 }
 
-test("a boxed run says so in run.json, out.json and awf runs: its agents ran in its caller's box", async () => {
-  const { run, json, text, output } = await started(["--boxed"]);
+test("a run in a box says so in run.json, out.json and awf runs: its agents ran in the box", async () => {
+  const { run, json, text, output } = await started(IN_A_BOX);
   expect(run.record.boxed).toBe(true);
   expect(output.boxed).toBe(true);
   expect(json.run.boxed).toBe(true);
-  expect(text.split("\n")[0]).toContain("boxed by its caller");
+  expect(text.split("\n")[0]).toContain("in a box");
 });
 
 test("a run not boxed says nothing of a box", async () => {
-  const { run, json, text, output } = await started([]);
+  const { run, json, text, output } = await started({});
   expect(run.record.boxed).toBeUndefined();
   expect(output.boxed).toBeUndefined();
   expect(json.run.boxed).toBeUndefined();
-  expect(text).not.toContain("boxed by");
+  expect(text).not.toContain("in a box");
 });
 
-test("a continued boxed run stays boxed: its workflow's sandboxes are still set aside", async () => {
+test("a boxed run continues only in a box, where its workflow's sandboxes are still set aside", async () => {
   const workflow = `import { existsSync, writeFileSync } from "node:fs";
 import { defineWorkflow } from "agentswf/workflow";
 export default defineWorkflow({
@@ -87,10 +90,10 @@ export default defineWorkflow({
 `;
   const { root, file, home } = eventProject(dirs, "boxed.ts", workflow);
   const errors: string[] = [];
-  const awf = (argv: string[]) =>
+  const awf = (argv: string[], marked: Record<string, string> = IN_A_BOX) =>
     runOperatorCli(argv, {
       home,
-      environment: { ...process.env, HOME: home },
+      environment: { ...process.env, HOME: home, ...marked },
       stdout: () => undefined,
       stderr: (t: string) => errors.push(t),
       installRuntime: async () => ({
@@ -104,8 +107,11 @@ export default defineWorkflow({
       }),
     });
   const runRoot = join(root, ".awf", "runs");
-  expect(await awf(["run", file, "--id", "c", "--run-root", runRoot, "--boxed"])).not.toBe(0);
+  expect(await awf(["run", file, "--id", "c", "--run-root", runRoot])).not.toBe(0);
   expect(errors.join("\n")).toContain("first attempt");
+  const goOn = ["run", file, "--id", "c", "--run-root", runRoot, "--continue"];
+  expect(await awf(goOn, {})).toBe(2);
+  expect(errors.join("\n")).toContain("run c ran in a box: continue it with --in");
   // Unboxed, the docker sandbox would fail to open: no provider is installed here.
-  expect(await awf(["run", file, "--id", "c", "--run-root", runRoot, "--continue"])).toBe(0);
+  expect(await awf(goOn)).toBe(0);
 });

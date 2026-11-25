@@ -453,8 +453,8 @@ export type RunRecord = {
   /** `awf run --workspace` and `--keep-panes`, which every attempt keeps; absent, neither was given. */
   panes?: RunPanes;
   /**
-   * `awf run --boxed`: its caller ran the whole run in a box of its own, so its agents ran there and
-   * every sandbox the workflow named was set aside. Absent, the run's sandboxes are its own.
+   * `awf run --in`: the whole run ran in a box, so its agents ran there and every sandbox the
+   * workflow named was set aside. Absent, the run's sandboxes are its own.
    */
   boxed?: true;
 };
@@ -1128,7 +1128,7 @@ export type StageStateJson = (typeof STAGE_STATES)[number];
  */
 export type RunJson = {
   v: 2;
-  /** `boxed`: the run ran in its caller's box, its own sandboxes set aside, as `run.json` says. */
+  /** `boxed`: the run ran in a box, its own sandboxes set aside, as `run.json` says. */
   run: RunHeadJson & { estimate?: number; boxed?: true; dir: string };
   attempts: {
     attempt: number;
@@ -1544,7 +1544,7 @@ export type OutputRecord = {
    * exhaustively over a sandbox's `provider`.
    */
   sandboxes?: SandboxRecord[];
-  /** `awf run --boxed`: the run ran in its caller's box, its own sandboxes set aside, as `run.json` says. */
+  /** `awf run --in`: the run ran in a box, its own sandboxes set aside, as `run.json` says. */
   boxed?: true;
   /** Each agent's skills, once per agent, including one that never completed a turn. */
   skills?: AgentSkillsRecord[];

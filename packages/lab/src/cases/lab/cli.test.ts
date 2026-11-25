@@ -2940,19 +2940,30 @@ describe("reuse, history, and which run is newest", () => {
 });
 
 describe('the lab\'s box: "sandbox": { "lab": "srt" }', () => {
-  test("the trial's awf runs boxed, inside srt, with a home, a temp folder and a trial file of its own", async () => {
+  test("the trial's awf runs --in srt, reading the code and the case, writing its own folders, hiding keys", async () => {
     const where = project({ a: {} }, { sandbox: { lab: "srt" } });
     const fake = scripted({});
-    const { code, out } = await lab(where, ["run", "--yes"], { runner: fake.runner });
+    let spec: Record<string, unknown> | undefined;
+    const runner: typeof fake.runner = (request) => {
+      spec = JSON.parse(readFileSync(request.in!, "utf8"));
+      return fake.runner(request);
+    };
+    const { code, out } = await lab(where, ["run", "--yes"], { runner });
     expect(code).toBe(0);
     const [request] = fake.calls;
-    expect(request!.boxed).toBe(true);
-    expect(request!.box?.slice(0, 2)).toEqual(["srt", "-s"]);
     const parent = join(request!.cwd, "..");
-    expect(request!.env?.HOME).toBe(join(parent, "home"));
-    expect(request!.env?.TMPDIR).toBe(join(parent, "home", "tmp"));
-    expect(request!.env?.[TRIAL_ENV.trial]).toBe(join(parent, "trial.jsonl"));
+    expect(request!.env?.HOME).toBeUndefined();
+    expect(request!.env?.[TRIAL_ENV.trial]).toBe(join(parent, "trial", "trial.jsonl"));
     expect(request!.runRoot).toBe(join(parent, "runs"));
+    expect(spec).toMatchObject({
+      srt: {},
+      read: [where.root, join(parent, "case")],
+      write: [".", join(parent, "trial")],
+      webSearch: false,
+    });
+    expect(spec!.hide).toEqual(
+      expect.arrayContaining([join(where.root, ".git"), join(where.ds, "cases/a/key.md")]),
+    );
     const trial = readTrials(storeOf(where), nthRun(storeOf(where), 1))[0]!;
     expect(trial.record.sandbox).toBe("lab");
     expect(trial.record.reach?.sandboxes[0]).toMatchObject({ key: "lab", provider: "srt" });

@@ -1,28 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { awfArgv } from "../../shared/runner";
-import {
-  awfReads,
-  boxedFolders,
-  boxNetwork,
-  boxProfile,
-  CURSOR_BOX,
-  hiddenAround,
-  hiddenOf,
-  linksOn,
-  MODEL_DOMAINS,
-  toolchainOf,
-} from "./box";
+import { awfArgv, awfCommand } from "../../shared/runner";
+import { boxNetwork, boxSpec, hiddenAround, hiddenOf, writeBoxSpec } from "./box";
 import type { CaseWorkspace } from "./workspace";
 
 const roots: string[] = [];
@@ -33,7 +14,7 @@ afterAll(() => {
 const git = (cwd: string, ...args: string[]) =>
   Bun.spawnSync(["git", ...args], { cwd, stdout: "ignore", stderr: "ignore" });
 
-/** A project with a key, an ignored `.env`, its git history, a store and a trial's folders. */
+/** A project with a key, an ignored `.env`, its git history, and a store. */
 function project() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-box-")));
   roots.push(top);
@@ -56,18 +37,8 @@ function project() {
   git(root, "add", "-A");
   git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
   const store = join(top, "store");
-  const trial = join(top, "trial");
-  for (const dir of [
-    store,
-    join(trial, "case"),
-    join(trial, "scratch"),
-    join(trial, "runs"),
-    join(trial, "home"),
-  ]) {
-    mkdirSync(dir, { recursive: true });
-  }
+  mkdirSync(store);
   writeFileSync(join(store, "record.json"), "{}\n");
-  writeFileSync(join(trial, "case", "email.json"), "{}\n");
   const workspace: CaseWorkspace = {
     config: join(evals, "awf-lab.json"),
     evals,
@@ -76,136 +47,34 @@ function project() {
     labHome: join(top, "lab-home"),
     hide: ["datasets"],
   };
-  const profile = boxProfile(
-    {
-      root,
-      caseDir: join(trial, "case"),
-      scratch: join(trial, "scratch"),
-      runRoot: join(trial, "runs"),
-      home: join(trial, "home"),
-      trialFile: join(trial, "trial.jsonl"),
-      control: join(trial, "control"),
-      toolchain: [],
-      hidden: hiddenOf(root, workspace),
-    },
-    boxNetwork({ network: ["shop.example"] }, ["helpdesk.example", "localhost"]),
-  );
-  return { top, root, caseDir, store, trial, profile };
+  return { top, root, evals, caseDir, store, workspace };
 }
 
 describe("the lab's box", () => {
-  test("hides keys, git history, ignored files, the store and the home folder; shows the rest", () => {
-    const { root, caseDir, store, trial, profile } = project();
-    const { denyRead, allowRead, allowWrite } = profile.filesystem;
-    for (const hidden of [
+  test("hides keys, git history, ignored files, `hide`'s paths and the store; never node_modules", () => {
+    const { root, caseDir, store, workspace } = project();
+    const hidden = hiddenOf(root, workspace);
+    for (const path of [
       join(caseDir, "key.md"),
       join(caseDir, "key"),
       join(root, ".git"),
       join(root, ".env"),
       join(root, "datasets"),
       store,
-      realpathSync(homedir()),
     ]) {
-      expect(denyRead).toContain(hidden);
+      expect(hidden).toContain(path);
     }
-    expect(denyRead).not.toContain(join(root, "node_modules"));
-    expect(allowRead).toContain(root);
-    expect(allowRead).toContain(join(trial, "case"));
-    expect(allowWrite).toEqual(
-      expect.arrayContaining([join(trial, "scratch"), join(trial, "home")]),
-    );
-    expect(allowWrite).not.toContain(root);
+    expect(hidden).not.toContain(join(root, "node_modules"));
   });
 
-  test("reaches agents' reach, every harness's model domains and the workflow's real hosts", () => {
-    const { profile } = project();
-    const domains = profile.network.allowedDomains;
-    expect(domains).toEqual(
-      expect.arrayContaining([
-        "shop.example",
-        "helpdesk.example",
-        ...Object.values(MODEL_DOMAINS).flat(),
-      ]),
-    );
-    expect(domains).not.toContain("localhost");
-  });
-
-  test("a copy whose node_modules links an install reads the install's folder and its links", () => {
-    const { top, root } = project();
-    const copy = join(top, "copy");
-    mkdirSync(copy);
-    symlinkSync(join(root, "node_modules"), join(copy, "node_modules"));
-    mkdirSync(join(top, "pkg"));
-    symlinkSync(join(top, "pkg"), join(root, "node_modules", "linked"));
-    const reads = toolchainOf(copy, "/usr/bin:/bin");
-    expect(reads).toContain(join(root, "node_modules"));
-    expect(reads).toContain(join(top, "pkg"));
-  });
-
-  test("never reads the home folder, nor an awf checkout's examples/, which hold datasets", () => {
-    const { top, root } = project();
-    const home = join(top, "home");
-    mkdirSync(join(home, "bin"), { recursive: true });
-    writeFileSync(join(home, "bin", "claude"), "#!/bin/sh\n", { mode: 0o755 });
-    const reads = toolchainOf(root, `${join(home, "bin")}:/usr/bin:/bin`, home);
-    expect(reads).not.toContain(home);
-    expect(reads).toContain(join(home, "bin"));
-    const awf = join(top, "awf");
-    for (const dir of [
-      "packages/agentswf/src",
-      "examples/shop/evals",
-      "examples/node_modules",
-      "node_modules",
-    ]) {
-      mkdirSync(join(awf, dir), { recursive: true });
-    }
-    writeFileSync(join(awf, "package.json"), "{}\n");
-    writeFileSync(join(awf, "packages/agentswf/src/awf.ts"), "\n");
-    const awfDirs = awfReads({ bin: join(awf, "packages/agentswf/src/awf.ts") });
-    expect(awfDirs).toContain(join(awf, "packages"));
-    expect(awfDirs).not.toContain(join(awf, "examples"));
-    expect(awfDirs).toContain(join(awf, "examples/node_modules"));
-  });
-
-  test("a harness reached through links reads each link: codex's own installer links twice", () => {
-    const { top } = project();
-    const release = join(top, "codex/packages/standalone/releases/1.0/bin");
-    mkdirSync(release, { recursive: true });
-    writeFileSync(join(release, "codex"), "#!/bin/sh\n", { mode: 0o755 });
-    symlinkSync("releases/1.0", join(top, "codex/packages/standalone/current"));
-    mkdirSync(join(top, "bin"));
-    symlinkSync(
-      join(top, "codex/packages/standalone/current/bin/codex"),
-      join(top, "bin", "codex"),
-    );
-    expect(linksOn(join(top, "bin", "codex"))).toEqual([
-      join(top, "bin", "codex"),
-      join(top, "codex/packages/standalone/current"),
+  test("reaches agents' reach and the workflow's real hosts; awf adds the models'", () => {
+    expect(boxNetwork({ network: ["shop.example"] }, ["helpdesk.example", "localhost"])).toEqual([
+      "shop.example",
+      "helpdesk.example",
     ]);
-    const reads = toolchainOf(top, join(top, "bin"), join(top, "elsewhere"));
-    expect(reads).toEqual(
-      expect.arrayContaining([release, join(top, "codex/packages/standalone/current")]),
-    );
   });
 
-  test("a boxed trial's cursor keeps its key in memory and its socket in the trial's control root", () => {
-    const { top } = project();
-    const id = `run-${crypto.randomUUID()}`;
-    const own = boxedFolders(join(top, "boxed"), id);
-    roots.push(own.control);
-    expect(own.env).toMatchObject({
-      AGENT_CLI_CREDENTIAL_STORE: "memory",
-      CURSOR_DATA_DIR: join(own.control, "cursor"),
-    });
-    expect(lstatSync(join(own.control, "cursor")).isDirectory()).toBe(true);
-    const { profile } = project();
-    for (const shared of CURSOR_BOX.sharedWrites) {
-      expect(lstatSync(shared).isDirectory()).toBe(true);
-      expect(profile.filesystem.allowWrite).toContain(shared);
-    }
-  });
-
-  test("a boxed run asks awf to set the workflow's sandboxes aside", () => {
+  test("a boxed trial asks awf for the box by its spec's file", () => {
     const argv = awfArgv({
       workflow: "env.ts",
       cwd: "/s",
@@ -213,144 +82,168 @@ describe("the lab's box", () => {
       argv: [],
       runRoot: "/r",
       id: "x",
-      boxed: true,
+      in: "/t/box.json",
     });
-    expect(argv).toContain("--boxed");
+    const at = argv.indexOf("--in");
+    expect(argv.slice(at, at + 2)).toEqual(["--in", "/t/box.json"]);
   });
 });
 
-const srt = Bun.which("srt", {
-  PATH: [process.env.PATH, join(homedir(), ".local/share/mise/installs/node/22.20.0/bin")].join(
-    ":",
-  ),
-});
+const srtPath = [process.env.PATH, join(homedir(), ".local/share/mise/installs/node/22.20.0/bin")]
+  .filter(Boolean)
+  .join(":");
+const srt = process.platform === "darwin" && Bun.which("srt", { PATH: srtPath });
 
-describe.skipIf(!srt || process.platform !== "darwin")("the box under srt", () => {
-  test("nothing in it reads a key, git history, an ignored file, the store or ~; the code it reads", () => {
-    const { top, root, caseDir, store, trial, profile } = project();
-    const file = join(top, "box.json");
-    writeFileSync(file, JSON.stringify(profile));
-    const canary = join(realpathSync(homedir()), `.awf-lab-box-canary-${crypto.randomUUID()}`);
-    writeFileSync(canary, "home");
-    try {
-      const read = (path: string) =>
-        Bun.spawnSync([srt!, "-s", file, "--", "/bin/cat", path], {
-          cwd: join(trial, "scratch"),
-          stdout: "pipe",
-          stderr: "pipe",
-        }).exitCode === 0;
-      expect(read(join(root, "workflow.ts"))).toBe(true);
-      expect(read(join(root, "node_modules/dep/index.js"))).toBe(true);
-      expect(read(join(trial, "case", "email.json"))).toBe(true);
-      expect(read(join(caseDir, "key.md"))).toBe(false);
-      expect(read(join(caseDir, "key/answer.txt"))).toBe(false);
-      expect(read(join(root, ".env"))).toBe(false);
-      expect(read(join(root, "datasets/old/key.json"))).toBe(false);
-      expect(read(join(root, ".git/HEAD"))).toBe(false);
-      expect(read(join(store, "record.json"))).toBe(false);
-      expect(read(canary)).toBe(false);
-      const write = (path: string) =>
-        Bun.spawnSync([srt!, "-s", file, "--", "/bin/sh", "-c", `echo x > '${path}'`], {
-          cwd: join(trial, "scratch"),
-          stdout: "ignore",
-          stderr: "ignore",
-        }).exitCode === 0;
-      expect(write(join(trial, "scratch", "out.txt"))).toBe(true);
-      expect(write(join(root, "planted.ts"))).toBe(false);
-      // A cursor resume's lock, through the `/tmp` link, as cursor names it; nothing else there.
-      const lock = `cursor-box-test-${crypto.randomUUID()}`;
-      const shared = CURSOR_BOX.sharedWrites[0]!.replace(/^\/private/, "");
-      expect(write(join(shared, lock))).toBe(true);
-      rmSync(join(CURSOR_BOX.sharedWrites[0]!, lock), { force: true });
-      expect(write(join("/tmp", lock))).toBe(false);
-    } finally {
-      rmSync(canary, { force: true });
+/**
+ * Whether each of `ops` worked inside the box `spec` makes: `r:{path}` read, `w:{path}` written,
+ * by a workflow this checkout's `awf run --in` runs from a folder of its own, working in `cwd`.
+ */
+async function inBox(
+  top: string,
+  spec: ReturnType<typeof boxSpec>,
+  cwd: string,
+  ops: readonly string[],
+): Promise<boolean[]> {
+  const probe = join(top, "probe");
+  mkdirSync(probe, { recursive: true });
+  writeFileSync(
+    join(probe, "probe.ts"),
+    [
+      'import { readFileSync, writeFileSync } from "node:fs";',
+      'import { defineWorkflow } from "agentswf/workflow";',
+      "export default defineWorkflow<string[], boolean[]>({",
+      '  meta: { name: "probe", description: "Tries each path." },',
+      "  prepare: ({ argv }) => [...argv],",
+      "  run: async (_wf, ops) =>",
+      "    ops.map((op) => {",
+      "      try {",
+      '        if (op.startsWith("w:")) writeFileSync(op.slice(2), "x");',
+      "        else readFileSync(op.slice(2));",
+      "        return true;",
+      "      } catch {",
+      "        return false;",
+      "      }",
+      "    }),",
+      "});",
+      "",
+    ].join("\n"),
+  );
+  // An operator with no logins: nothing of a real home goes in.
+  const home = join(top, "operator-home");
+  mkdirSync(home, { recursive: true });
+  const file = writeBoxSpec(spec, join(top, `box-${crypto.randomUUID()}.json`));
+  const child = Bun.spawn(
+    awfCommand(undefined, [
+      "run",
+      "--json",
+      "--quiet",
+      "--in",
+      file,
+      "--cwd",
+      cwd,
+      "--run-root",
+      join(top, "runs"),
+      join(probe, "probe.ts"),
+      "--",
+      ...ops,
+    ]),
+    { env: { PATH: srtPath, HOME: home }, stdout: "pipe", stderr: "pipe" },
+  );
+  const [stdout, stderr] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  let record: { boxed?: boolean; value?: boolean[] } = {};
+  try {
+    record = JSON.parse(stdout);
+  } catch {}
+  if (!record.value) throw new Error(`awf run --in printed no value: ${stderr}${stdout}`);
+  expect(record.boxed).toBe(true);
+  expect(readdirSync(join(home, ".awf", "boxes"))).toEqual([]);
+  return record.value;
+}
+
+describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
+  test("a trial reads its code and case, writes its own; no key, history, ignored file or store", async () => {
+    const { top, root, caseDir, store, workspace } = project();
+    const trial = join(top, "trial");
+    for (const dir of ["case", "scratch", "trial"]) {
+      mkdirSync(join(trial, dir), { recursive: true });
     }
-  }, 60_000);
-});
+    writeFileSync(join(trial, "case", "email.json"), "{}\n");
+    const spec = boxSpec({
+      read: [root, join(trial, "case")],
+      write: [".", join(trial, "trial")],
+      hide: hiddenOf(root, workspace),
+      network: [],
+    });
+    const cases: [string, boolean][] = [
+      [`r:${join(root, "workflow.ts")}`, true],
+      [`r:${join(root, "node_modules/dep/index.js")}`, true],
+      [`r:${join(trial, "case", "email.json")}`, true],
+      [`r:${join(caseDir, "key.md")}`, false],
+      [`r:${join(caseDir, "key/answer.txt")}`, false],
+      [`r:${join(root, ".env")}`, false],
+      [`r:${join(root, "datasets/old/key.json")}`, false],
+      [`r:${join(root, ".git/HEAD")}`, false],
+      [`r:${join(store, "record.json")}`, false],
+      [`w:${join(trial, "scratch", "out.txt")}`, true],
+      [`w:${join(trial, "trial", "trial.jsonl")}`, true],
+      [`w:${join(root, "planted.ts")}`, false],
+      [`w:${join(trial, "case", "planted.json")}`, false],
+    ];
+    const seen = await inBox(
+      top,
+      spec,
+      join(trial, "scratch"),
+      cases.map(([op]) => op),
+    );
+    expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
+  }, 120_000);
 
-describe.skipIf(!srt || process.platform !== "darwin")("a loop's proposer under srt", () => {
-  test("writes the try's copy but not its evals/, reads its bundle, and nothing else of the store", () => {
-    const { top, root, trial, caseDir } = project();
+  test("a loop's proposer writes the try's copy but not its evals/, reads its bundle, and nothing else of the store", async () => {
+    const { top, root, caseDir, workspace } = project();
     // The store inside the lab's home, both hidden, as on a machine.
     const labHome = join(top, "lab-home");
     const store = join(labHome, "project-1");
-    // A try's copy and bundle inside the store, as a loop keeps them.
     const tryDir = join(store, "loops/l/tries/1");
     const code = join(tryDir, "code");
     const bundle = join(tryDir, "bundle");
-    for (const dir of [
-      join(code, "evals/ds"),
-      bundle,
-      join(store, "runs/other"),
-      join(labHome, "trials"),
-      join(tryDir, "proposer/home"),
-      join(tryDir, "proposer/runs"),
-    ]) {
+    const own = join(tryDir, "proposer");
+    for (const dir of [join(code, "evals/ds"), bundle, join(store, "runs/other"), own]) {
       mkdirSync(dir, { recursive: true });
     }
     writeFileSync(join(code, "evals/ds/env.ts"), "export default {};\n");
     writeFileSync(join(bundle, "feedback.json"), "[]\n");
     writeFileSync(join(store, "runs/other/trial.json"), "{}\n");
-    const workspace: CaseWorkspace = {
-      config: join(root, "evals/awf-lab.json"),
-      evals: join(root, "evals"),
-      root,
-      store,
-      labHome,
-    };
-    const profile = boxProfile(
-      {
-        root,
-        caseDir: bundle,
-        scratch: code,
-        runRoot: join(tryDir, "proposer/runs"),
-        home: join(tryDir, "proposer/home"),
-        trialFile: join(tryDir, "proposer/trial.jsonl"),
-        control: join(trial, "control"),
-        // A read that reaches the workspace's own checkout, as an install linked back into it does.
-        toolchain: [root],
-        hidden: [
-          ...hiddenOf(code, workspace).filter((path) => path !== store && path !== labHome),
-          ...hiddenAround(labHome, [tryDir]),
-        ],
-        readOnly: [join(code, "evals")],
-        reads: [tryDir],
-      },
-      [],
+    const spec = boxSpec({
+      read: [root, bundle, join(code, "evals")],
+      write: [code, own],
+      hide: [
+        ...hiddenOf(code, { ...workspace, store, labHome }).filter(
+          (path) => path !== store && path !== labHome,
+        ),
+        ...hiddenAround(labHome, [tryDir]),
+      ],
+      network: [],
+    });
+    const cases: [string, boolean][] = [
+      [`w:${join(code, "workflow.ts")}`, true],
+      [`w:${join(code, "evals/ds/env.ts")}`, false],
+      [`r:${join(bundle, "feedback.json")}`, true],
+      [`r:${join(root, "workflow.ts")}`, true],
+      [`r:${join(caseDir, "key.md")}`, false],
+      [`r:${join(store, "runs/other/trial.json")}`, false],
+      [`w:${join(bundle, "feedback.json")}`, false],
+      [`w:${join(tryDir, "planted.json")}`, false],
+    ];
+    const seen = await inBox(
+      top,
+      spec,
+      tryDir,
+      cases.map(([op]) => op),
     );
-    const file = join(top, "proposer-box.json");
-    writeFileSync(file, JSON.stringify(profile));
-    const sh = (script: string) =>
-      Bun.spawnSync([srt!, "-s", file, "--", "/bin/sh", "-c", script], {
-        cwd: code,
-        stdout: "ignore",
-        stderr: "ignore",
-      }).exitCode === 0;
-    expect(sh(`echo x > '${join(code, "workflow.ts")}'`)).toBe(true);
-    expect(sh(`echo x > '${join(code, "evals/ds/env.ts")}'`)).toBe(false);
-    expect(sh(`cat '${join(bundle, "feedback.json")}'`)).toBe(true);
-    expect(sh(`cat '${join(root, "workflow.ts")}'`)).toBe(true);
-    expect(sh(`cat '${join(caseDir, "key.md")}'`)).toBe(false);
-    expect(sh(`cat '${join(caseDir, "key/answer.txt")}'`)).toBe(false);
-    expect(sh(`cat '${join(store, "runs/other/trial.json")}'`)).toBe(false);
-    expect(sh(`echo x > '${join(bundle, "feedback.json")}'`)).toBe(false);
-    expect(sh(`mkdir -p '${join(tryDir, "proposer/home/.awf")}'`)).toBe(true);
-    // An agent's shell is zsh, whose here-documents go to TMPPREFIX, under the box's home.
-    const tmp = join(tryDir, "proposer/home/tmp");
-    mkdirSync(tmp, { recursive: true });
-    const zsh = Bun.spawnSync(
-      [srt!, "-s", file, "--", "/bin/zsh", "-c", `cat > '${join(code, "notes.ts")}' <<'E'\nx\nE`],
-      {
-        cwd: code,
-        env: { ...process.env, TMPPREFIX: join(tmp, "zsh") },
-        stdout: "ignore",
-        stderr: "ignore",
-      },
-    );
-    expect(zsh.exitCode).toBe(0);
-    // The proposer's agent starts in the try's folder.
-    expect(sh(`cd '${tryDir}' && ls`)).toBe(true);
-    expect(sh(`echo x > '${join(tryDir, "planted.json")}'`)).toBe(false);
-  }, 60_000);
+    expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
+  }, 120_000);
 });

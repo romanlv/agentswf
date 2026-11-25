@@ -116,6 +116,38 @@ every agent in this run runs in the sandbox awf run --sandbox gave it; a workflo
 This is how you hold workflows you're comparing to the same reach, without trusting each one to ask
 for it.
 
+## Run the workflow itself in a box: `awf run --in`
+
+`--sandbox` holds the agents; the workflow's code still runs on the host. `--in` puts the whole
+run in one box: the engine, the workflow and every agent.
+
+```sh
+awf run --in srt review.ts
+awf run --in box.json review.ts
+```
+
+`--in srt` reads `--cwd` and nothing of your home. A file is a spec like `--sandbox`'s, naming its
+provider, with `read`, `write`, `network` and `webSearch`, plus `hide`: paths inside them nothing in
+the box reads or writes.
+
+```json
+{ "srt": {}, "write": ["."], "read": ["../shared"], "hide": [".git", ".env"] }
+```
+
+awf adds what the run needs: the run root, awf and bun, and each harness you're logged in to. A
+login goes in as a sandboxed agent's does
+([Install](/guide/install#each-harness)): claude's and cursor's tokens from your shell, codex's
+and pi's `auth.json` copied into a home of the box's own and written back when a turn refreshes
+it, never over a login you made meanwhile. A harness you aren't logged in to stays out, and its
+agents fail the login check.
+
+Inside, the workflow's own sandboxes are set aside, since srt doesn't nest: `wf.sandboxes.open`
+opens none, and every agent runs in the box, headless, with its web tools off unless the spec
+keeps them. `run.json`, `out.json` and `awf runs` say the run was boxed, and a boxed run continues
+only with `--in` again. A workflow with events, which wakes in the background, doesn't run in a
+box, and neither does `--here`. The box passes your shell's environment through, as `awf run`
+does, and runs go to `--run-root`, else `--cwd`'s `.awf/runs`.
+
 ## Catches
 
 - **It refuses, never loosens.** A spec a provider can't hold, a provider that isn't installed, a
@@ -130,7 +162,8 @@ for it.
   gives the `docker build` command
   ([Troubleshooting](/guide/troubleshooting#docker-the-sandbox-image-image-is-not-built)).
 - **The workflow isn't sandboxed.** A sandbox holds agents. Your workflow code runs on the host with
-  your authority ([Security](/guide/security#a-workflow-is-trusted-code)).
+  your authority ([Security](/guide/security#a-workflow-is-trusted-code)), unless you run it
+  `--in` a box.
 - **A sandboxed agent still uses your login.** It runs on your subscription like any other agent.
 
 The record of a run, `out.json`, lists every sandbox once: its provider, the spec with paths

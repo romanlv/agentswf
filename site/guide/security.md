@@ -37,7 +37,9 @@ goes for what it hands them:
   fetched from a repository is whatever that repository holds at the run's start, so pin its `ref`.
 
 To hold every agent of a workflow you didn't write to one reach, start it with
-`awf run --sandbox {file}` ([Sandboxes](/guide/sandboxes)). Its code still runs on the host.
+`awf run --sandbox {file}` ([Sandboxes](/guide/sandboxes)). Its code still runs on the host. To
+hold the code too, run it whole in a box with
+[`awf run --in`](/guide/sandboxes#run-the-workflow-itself-in-a-box-awf-run-in).
 
 ## Your environment and `.env`
 

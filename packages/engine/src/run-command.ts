@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RunPanes } from "@agentswf/contract/records";
-import type { JsonValue, KeepPane } from "@agentswf/contract/workflow";
+import { type JsonValue, type KeepPane, SANDBOX_ENVIRONMENTS } from "@agentswf/contract/workflow";
 import { parseDuration } from "./duration";
 import { messageOf } from "./errors";
 import help from "./help/run.txt" with { type: "text" };
@@ -44,8 +44,18 @@ export type RunCommand = {
   quiet: boolean;
   /** The sandbox every agent runs in, as `--sandbox`'s file gave it. */
   sandbox?: unknown;
-  /** `--boxed`: the caller runs this process in a box of its own; the workflow's sandboxes are set aside. */
+  /**
+   * `--in`: the box the whole run goes in, as a spec: `{ "srt": {} }` for `--in srt`, or the file
+   * it named. This process prepares the box and runs another `awf run` inside it.
+   */
+  in?: object;
+  /**
+   * Run inside a box `awf run --in` prepared, which marks the process with `AWF_BOX`: the
+   * workflow's sandboxes are set aside. Not an option.
+   */
   boxed?: true;
+  /** Inside a box, whether it keeps the agents' model-side web tools. */
+  boxWebSearch?: true;
   /** `--workspace` and `--keep-panes`, which the run records; absent, neither was given. */
   panes?: RunPanes;
   /** Started from an agent's shell: start the run in a tab and take that session over. */
@@ -69,7 +79,7 @@ export function parseCommand(argv: readonly string[], cwd: string): RunCommand {
   let quiet = false;
   let workCwd = cwd;
   let sandbox: unknown;
-  let boxed = false;
+  let box: object | undefined;
   let here = false;
   let session: string | undefined;
   const panes: RunPanes = {};
@@ -97,10 +107,6 @@ export function parseCommand(argv: readonly string[], cwd: string): RunCommand {
     }
     if (option === "--here") {
       here = true;
-      continue;
-    }
-    if (option === "--boxed") {
-      boxed = true;
       continue;
     }
     if (option === "--continue") {
@@ -151,6 +157,10 @@ export function parseCommand(argv: readonly string[], cwd: string): RunCommand {
         throw new Error("--keep-panes needs never, on-failure or always");
       if (panes.keep !== undefined) throw new Error("--keep-panes given twice");
       panes.keep = value as KeepPane;
+    } else if (option === "--in") {
+      if (!value) throw new Error("--in needs a box: srt, or a JSON file naming its provider");
+      if (box !== undefined) throw new Error("--in given twice");
+      box = readBox(value, cwd);
     } else if (option === "--sandbox") {
       if (!value) throw new Error("--sandbox needs a JSON file");
       if (sandbox !== undefined) throw new Error("--sandbox given twice");
@@ -170,13 +180,19 @@ export function parseCommand(argv: readonly string[], cwd: string): RunCommand {
     throw new Error("--here prints what the calling agent does next: leave out --quiet");
   if (continuing && named === undefined)
     throw new Error("--continue goes on with the run --id names");
-  if (boxed && sandbox !== undefined) {
+  if (box !== undefined && sandbox !== undefined) {
+    throw new Error("--in and --sandbox do not go together: a boxed run's agents run in its box");
+  }
+  if (box !== undefined && (here || session !== undefined)) {
     throw new Error(
-      "--boxed and --sandbox do not go together: a boxed run's agents run in its box",
+      "--in runs the workflow in a box, where no Herdr pane reaches: leave out --here",
     );
   }
-  if (boxed && continuing)
-    throw new Error("--boxed starts a run; a continue keeps the box the run started in");
+  if (box !== undefined && Object.keys(panes).length > 0) {
+    throw new Error(
+      "--in runs its agents headless, in a box no Herdr pane reaches: leave out --workspace and --keep-panes",
+    );
+  }
   const id = continuing ? undefined : named;
   const continueId = continuing ? named : undefined;
   if (values !== undefined && fromStage === undefined) {
@@ -203,7 +219,7 @@ export function parseCommand(argv: readonly string[], cwd: string): RunCommand {
     here,
     ...(session === undefined ? {} : { session }),
     ...(sandbox === undefined ? {} : { sandbox }),
-    ...(boxed ? { boxed: true as const } : {}),
+    ...(box === undefined ? {} : { in: box }),
     ...(Object.keys(panes).length === 0 ? {} : { panes }),
   };
 }
@@ -229,6 +245,16 @@ function readJsonObject(file: string, flag: string, what: string): object {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
     throw new Error(`${flag}: ${file} must hold a JSON object, ${what}`);
   return parsed;
+}
+
+/**
+ * `--in`'s box: a provider's name, with nothing past what the run needs, or a file holding a box
+ * spec, which names its provider as a sandbox spec does. A path is a file even where it reads as a
+ * name: `./srt`.
+ */
+function readBox(value: string, cwd: string): object {
+  if ((SANDBOX_ENVIRONMENTS as readonly string[]).includes(value)) return { [value]: {} };
+  return readJsonObject(resolve(cwd, value), "--in", "a box spec");
 }
 
 /** `--sandbox`'s file: an inline sandbox spec, whose working directory is the run's. */

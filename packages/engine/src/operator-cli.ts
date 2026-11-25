@@ -5,6 +5,7 @@ import { join, relative, resolve } from "node:path";
 import type { HarnessAllowance, RefusalCode } from "@agentswf/contract/records";
 import type { JsonObject, JsonValue } from "@agentswf/contract/workflow";
 import { type Harness, handBack, type RunProcess, terminalAttached } from "@agentswf/harness";
+import type { SandboxProviders } from "@agentswf/sandbox";
 import manifest from "../package.json" with { type: "json" };
 import { stageFigures } from "./accounting/format";
 import { earlierSpent, unreadEarlier } from "./accounting/spent";
@@ -45,6 +46,7 @@ import {
   allowanceReader,
   herdrConfig,
   installOperatorRuntime,
+  installSandboxes,
   type OperatorRuntimeInstallation,
   openRuntime,
   type RunSession,
@@ -54,6 +56,7 @@ import { ANSI, describeRunSession, type Terminal, watchProgress } from "./progre
 import { asksJson, NO_JSON, printRefusal, readFailureCode, refusalLine } from "./refusals";
 import { parseCommand, RUN_V, type RunCommand, usage } from "./run-command";
 import { startedLine } from "./run-commands";
+import { boxOf, runIn, selfCommand } from "./run-in";
 import { runLockFile, withRunLock } from "./run-lock";
 import {
   claimNext,
@@ -100,8 +103,12 @@ export type OperatorEnvironment = {
   /** Runs `herdr` for `--here` and `--session`. */
   herdr?: RunProcess;
   environment?: Readonly<Record<string, string | undefined>>;
-  /** The command that runs this awf, which `--here` types into the run's tab. */
+  /** The command that runs this awf, which `--here` types into the run's tab and `--in` boxes. */
   self?: readonly string[];
+  /** The sandbox providers `--in` boxes a run with; absent, this machine's. */
+  boxProviders?: () => Promise<SandboxProviders>;
+  /** Where a boxed run writes: this process's output, unless a test drops it. */
+  boxOutput?: "inherit" | "ignore";
   /** How long `--session` looks for the pane showing its code. */
   callerSearchMs?: number;
   signal?: AbortSignal;
@@ -413,6 +420,36 @@ async function runCommand(
   // With --json, what makes no run is a refusal, as its sentence on stderr says.
   const refused = (code: RefusalCode, error: string) =>
     printRefusal({ stdout, stderr }, { json: command.json, v: RUN_V }, error, code);
+  const box = boxOf(environment.environment);
+  if (command.in !== undefined) {
+    if (box) {
+      refused("usage", "this awf runs in a box already, and boxes do not nest: leave out --in");
+      return 2;
+    }
+    try {
+      return await runIn(command, {
+        providers: await (
+          environment.boxProviders ?? (() => installSandboxes(environment.environment))
+        )(),
+        environment: environment.environment,
+        home: environment.home,
+        self: environment.self ?? selfCommand(),
+        stderr,
+        ...(environment.signal ? { signal: environment.signal } : {}),
+        ...(environment.boxOutput ? { output: environment.boxOutput } : {}),
+      });
+    } catch (error) {
+      refused("not-started", `--in: ${messageOf(error)}`);
+      return 2;
+    }
+  }
+  if (box) {
+    command = {
+      ...command,
+      boxed: true,
+      ...(box.webSearch ? { boxWebSearch: true as const } : {}),
+    };
+  }
   const meant = await runNamed(command);
   if (meant) {
     const look = shellLine(["awf", "runs", meant, ...placeFlags(command)]);
@@ -433,7 +470,16 @@ async function runCommand(
     refused(ready.code, ready.refused);
     return unstarted(2);
   }
-  if ("opens" in ready) return openRun(ready.opens, environment, output);
+  if ("opens" in ready) {
+    if (command.boxed) {
+      refused(
+        "usage",
+        "a workflow with events runs detached and wakes on its own, which no box outlives: run it without --in",
+      );
+      return 2;
+    }
+    return openRun(ready.opens, environment, output);
+  }
   // After loading: an event run's root is its project's, which this checks too.
   command = ready.command;
   if (relative(command.runRoot, sandboxes) === "" || isInside(command.runRoot, sandboxes)) {
@@ -542,6 +588,15 @@ async function runAttempt(
     return refuse(
       `${error instanceof RunRefused ? "" : `${command.runRoot}: `}${messageOf(error)}`,
       readFailureCode(error),
+    );
+  }
+  // A continue runs where the run started: one boxed in a box, so its agents never run on the host.
+  if (Boolean(run.record.boxed) !== Boolean(command.boxed)) {
+    return refuse(
+      run.record.boxed
+        ? `run ${run.record.id} ran in a box: continue it with --in`
+        : `run ${run.record.id} ran outside a box: continue it without --in`,
+      "usage",
     );
   }
   let attempt: Attempt;
@@ -756,6 +811,7 @@ async function runAttempt(
         coordinatorRoot,
         ...(sandbox === undefined ? {} : { run: sandbox }),
         ...(run.record.boxed ? { setAside: true as const } : {}),
+        ...(command.boxWebSearch ? { boxWebSearch: true as const } : {}),
       },
       ...(installed.decisions ? { decisions: installed.decisions } : {}),
       ...(installed.allowance ? { allowance: installed.allowance } : {}),

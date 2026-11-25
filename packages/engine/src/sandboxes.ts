@@ -47,12 +47,13 @@ import { placeSkills, type ResolvedSkill } from "./skills/run-skills";
 export type RunSandboxOptions = {
   providers: SandboxProviders;
   /**
-   * `awf run --boxed`: the caller already runs this whole process in a sandbox of its own, as
-   * awf-lab does a trial. The workflow's sandboxes are set aside: `wf.sandboxes.open` opens none,
-   * and every agent runs as a host agent, inside the caller's box. srt does not nest, and awf
-   * refuses srt inside docker, so nothing else would run there.
+   * `awf run --in`: this whole process runs in a box. The workflow's sandboxes are set aside:
+   * `wf.sandboxes.open` opens none, and every agent runs in the box, launched as a sandboxed one.
+   * srt does not nest, and awf refuses srt inside docker, so nothing else would run there.
    */
   setAside?: true;
+  /** The box keeps each harness's model-side web tools: its spec says `webSearch: true`. */
+  boxWebSearch?: true;
   /**
    * Where each sandbox's own directory, its homes and quarantine, is made. Outside the run root, so
    * a provider that denies it hides none of a sandbox's own.
@@ -209,13 +210,18 @@ export class RunSandboxes {
     return this.options.sandboxes?.run !== undefined;
   }
 
-  /** Whether the run's caller boxes it whole, so the workflow's sandboxes are set aside. */
+  /** Whether the run runs whole in a box, so the workflow's sandboxes are set aside. */
   get setAside(): boolean {
     return this.options.sandboxes?.setAside === true;
   }
 
+  /** Whether the run's box keeps its agents' model-side web tools. */
+  get boxWebSearch(): boolean {
+    return this.options.sandboxes?.boxWebSearch === true;
+  }
+
   /**
-   * Under `--boxed`, an agent's sandbox is checked as `seat` would check it: a ref `open` returned,
+   * In a box, an agent's sandbox is checked as `seat` would check it: a ref `open` returned,
    * or an inline spec, checked as if it opened.
    */
   checkSetAside(sandbox: unknown): void {

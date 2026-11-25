@@ -14,7 +14,7 @@ still to come. A worked example is [`examples/refund-desk`](../../../examples/re
    `@agentswf/lab` is not on npm yet: in a clone of this repository run `bun install`, then
    `bun link` in its `packages/lab`, which registers it with bun on this machine, and
    `bun link @agentswf/lab` in the project. The lab's own box (`"sandbox": { "lab": "srt" }`) and
-   `loop` need `awf run --boxed`, which no released `agentswf` has yet: for those, link `agentswf`
+   `loop` need `awf run --in`, which no released `agentswf` has yet: for those, link `agentswf`
    from the clone too, `bun link` in its `packages/agentswf` and `bun link agentswf` in the
    project. Every command here is run as `bunx awf-lab`.
 2. `bunx awf-lab case new {dataset}/{case}` writes `evals/awf-lab.json`, the dataset's
@@ -453,25 +453,28 @@ export const compare = better.paired({
 
 ## The lab's box: `"sandbox": { "lab": "srt" }`
 
-The whole trial, `awf run --boxed` with `env.ts`, the workflow's code and its agents, runs in one
-srt sandbox, so code an agent wrote reads no key. srt does not nest, so `--boxed` sets the
-workflow's own sandboxes aside and its agents run in the box as host agents.
+The whole trial, `awf run --in` with `env.ts`, the workflow's code and its agents, runs in one
+srt box, so code an agent wrote reads no key. awf makes the box: it carries each harness login you
+have in, as it does a sandboxed agent's, and writes a refreshed token back after. The lab decides
+what the box reaches. srt does not nest, so the workflow's own sandboxes are set aside and its
+agents run in the box, launched as sandboxed agents are.
 
-- **Reads**: the system, the toolchain (bun, git, each harness's executable and install tree), the
-  code folder and what its `node_modules` links lead to, the case and scratch folders.
+- **Reads**: the code folder and the case folder; awf adds the system, bun, awf, each harness
+  you're logged in to, and what the workflow's `node_modules` links lead to.
 - **Hidden inside them**: `.git` (history holds committed keys), every case's `key.md` and `key/`,
   what git ignores but `node_modules` (a `.env`), the records folder, `hide`'s paths, the store;
   the home folder whole.
-- **Writes**: the scratch folder, and the trial's own run root, home, temp folder and engine
-  sockets; the run's records move into the store after. Besides, the folder under `/tmp` where
-  cursor locks a resume, which your own cursor shares.
-- **Network**: `agentReach.network`, every harness's model domains and `realHosts`.
-- **Logins**: the home is fresh, so an agent logs in from the environment: claude with
-  `CLAUDE_CODE_OAUTH_TOKEN`, cursor with `CURSOR_API_KEY`. The operator's harness state, which can
-  hold earlier judging's transcripts, is never in the box, so codex, whose login is a file in it,
-  can't run there yet.
-- **Reach**: the box is each agent's reach, recorded as the trial's. Web search is a model's own
-  tool and is not stopped by the box; `agentReach.webSearch` is not enforced under it.
+- **Writes**: the scratch folder and the trial file's folder; awf adds the trial's run root, its
+  box's home and temp folder, the engine's sockets, and the folder under `/tmp` where cursor locks
+  a resume, which your own cursor shares. The run's records move into the store after.
+- **Network**: `agentReach.network` and `realHosts`; awf adds each logged-in harness's model
+  domains.
+- **Logins**: the box's home is its own. claude logs in with `CLAUDE_CODE_OAUTH_TOKEN`, cursor
+  with `CURSOR_API_KEY`, and codex and pi with a copy of their `auth.json`, refreshed back to
+  yours after the trial unless yours changed meanwhile. Your harness state, which can hold earlier
+  judging's transcripts, is never in the box.
+- **Reach**: the box is each agent's reach, recorded as the trial's with `agentReach.network`.
+  `agentReach.webSearch` keeps the agents' model-side web tools; without it they are off.
 - Docker is not built yet; macOS's srt is.
 
 ## The loop: `awf-lab loop {name}`

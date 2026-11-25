@@ -31,10 +31,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   proposer's change only when better. `packages/lab/docs/cases.md` is the reference. Each
   command takes only its own flags, and `awf-lab {command} --help` prints its own.
 
-- `awf run --boxed`, for a caller that runs the whole `awf run` process in a sandbox of its own,
-  as awf-lab does a trial: the workflow's sandboxes are set aside and every agent runs inside the
-  caller's box. It never goes with `--sandbox` or `--continue`. Its `run.json`, its record
-  (`boxed: true`) and `awf runs` say so, so its agents never read as the host's.
+- `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
+  `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf
+  carries in each harness login you have, as a sandboxed agent's, and writes a refreshed token
+  back after. The workflow's sandboxes are set aside, and `run.json`, the record (`boxed: true`)
+  and `awf runs` say the run was boxed.
 - `AWF_CONTROL_ROOT` moves the folder the engine's sockets are made in, `/tmp` by default.
 - Gemini 4 Neon is priced, at Google's list rates, under each name cursor runs it by
   (`gemini-4-neon-low` to `-xhigh`).

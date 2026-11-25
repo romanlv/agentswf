@@ -24,11 +24,16 @@ const REPO = join(import.meta.dir, "..");
 export const FAKE = "room-7-violet";
 export const MODEL = "claude-haiku-5-5";
 
+/** Where the case runs: its agent's runtime, and whether the lab's box holds the whole trial. */
+export type Scenario = { runtime: Record<string, string>; box?: true };
+
+const DEFAULT: Scenario = { runtime: { harness: "claude", model: MODEL, placement: "headless" } };
+
 // The project's sources, spelled so the boundary checker never reads them as this file's imports.
 const from = (spec: string) => `from "${spec}"`;
 const lazy = (spec: string) => `${"import"}("${spec}")`;
 
-const FILES: Record<string, string> = {
+const files = ({ runtime, box }: Scenario): Record<string, string> => ({
   "tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json" }),
   "app/directory.ts": [
     "/** Where a person sits; the real directory is never reached from a case. */",
@@ -50,7 +55,7 @@ const FILES: Record<string, string> = {
     "  run: async (wf) => {",
     "    const agent = await wf.agents.open({",
     '      key: "asker",',
-    `      runtime: { harness: "claude", model: "${MODEL}", placement: "headless" },`,
+    `      runtime: ${JSON.stringify(runtime)},`,
     "      sandbox: { srt: {}, write: [], network: [] },",
     "      tools: {",
     "        lookup: tool({",
@@ -73,7 +78,7 @@ const FILES: Record<string, string> = {
   "evals/awf-lab.json": JSON.stringify({ kind: "awf.lab-workspace/1" }),
   "evals/lookup/dataset.json": JSON.stringify({
     kind: "awf.case-dataset/0",
-    sandbox: "workflow",
+    sandbox: box ? { lab: "srt" } : "workflow",
     agentReach: { network: [] },
     timeout: "5m",
     setupTimeout: "1m",
@@ -111,7 +116,7 @@ const FILES: Record<string, string> = {
     "The agent calls the tool once and answers with the mocked room.",
     "",
   ].join("\n"),
-};
+});
 
 export type Evidence = {
   exitCode: number;
@@ -133,11 +138,11 @@ function git(cwd: string, ...args: string[]) {
  * checkout, links its `agentswf`, lab and `typebox` as `bun link` would, runs the case once and
  * removes the project. The lab's store is left in a temporary home, for the run's records.
  */
-export async function gather(): Promise<Evidence> {
+export async function gather(scenario: Scenario = DEFAULT): Promise<Evidence> {
   const project = realpathSync(mkdtempSync(join(import.meta.dir, ".lab-cases-")));
   const home = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-cases-")));
   try {
-    for (const [path, text] of Object.entries(FILES)) {
+    for (const [path, text] of Object.entries(files(scenario))) {
       mkdirSync(join(project, path, ".."), { recursive: true });
       writeFileSync(join(project, path), text);
     }

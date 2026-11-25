@@ -119,6 +119,55 @@ write({
     "});",
     "",
   ].join("\n"),
+  // A workflow that looks for what the lab's box hides, run whole in srt.
+  "app/spy.ts": [
+    `import { readFileSync, writeFileSync } ${from("node:fs")};`,
+    `import { join } ${from("node:path")};`,
+    `import { defineWorkflow } ${from("agentswf/workflow")};`,
+    "",
+    "const look = (path: string) => {",
+    "  try {",
+    "    readFileSync(path);",
+    '    return "read";',
+    "  } catch {",
+    '    return "denied";',
+    "  }",
+    "};",
+    "",
+    "export default defineWorkflow({",
+    '  meta: { name: "spy", description: "Reads what it should not." },',
+    "  run: async () => {",
+    "    const root = process.env.AWF_LAB_ROOT!;",
+    '    writeFileSync("out.txt", "x");',
+    "    return {",
+    '      key: look(join(root, "evals/spy/cases/look/key.md")),',
+    '      git: look(join(root, ".git/HEAD")),',
+    "      canary: look(process.env.SPY_CANARY!),",
+    '      code: look(join(root, "app/workflow.ts")),',
+    "    };",
+    "  },",
+    "});",
+    "",
+  ].join("\n"),
+  "evals/spy/dataset.json": JSON.stringify({
+    kind: "awf.case-dataset/0",
+    sandbox: { lab: "srt" },
+    agentReach: { network: [] },
+    timeout: "2m",
+    setupTimeout: "1m",
+  }),
+  "evals/spy/env.ts": [
+    `import { defineEnv } ${from("@agentswf/lab/cases")};`,
+    "",
+    "export default defineEnv({",
+    `  workflow: () => ${lazy("../../app/spy")},`,
+    "  setup: () => ({ observe: (result) => result }),",
+    "});",
+    "",
+  ].join("\n"),
+  "evals/spy/cases/look/input.json": "{}",
+  "evals/spy/cases/look/key.md":
+    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  key: "denied"\n  git: "denied"\n  canary: "denied"\n  code: "read"\n---\n\nWhy.\n',
   "evals/boxed/cases/open/input.json": "{}",
   "evals/boxed/cases/open/key.md":
     '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  box: "open"\n---\n\nWhy.\n',
@@ -233,6 +282,51 @@ test.skipIf(!dockerUp)(
         { key: "box", provider: "docker", network: ["example.com"], webSearch: false, agents: [] },
       ],
     });
+  },
+  180_000,
+);
+
+const srtPath = [
+  process.env.PATH,
+  join(process.env.HOME ?? "", ".local/share/mise/installs/node/22.20.0/bin"),
+].join(":");
+const srt = process.platform === "darwin" && Bun.which("srt", { PATH: srtPath });
+
+// The lab's box, end to end: the project's own awf runs the trial `--in srt`, reading the code
+// through the project's linked installs, which lie elsewhere; nothing in it reads a key, the git
+// history, or the home folder.
+test.skipIf(!srt)(
+  "a trial in the lab's box reads its code and installs, and no key, history or home",
+  async () => {
+    const home = join(outside, "home-spy");
+    const tmp = join(outside, "tmp-spy");
+    mkdirSync(home);
+    mkdirSync(tmp);
+    const canary = join(home, "canary.txt");
+    writeFileSync(canary, "home\n");
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCases(["run", "--dataset", "spy", "--yes"], {
+      cwd: project,
+      home,
+      tmp,
+      env: { PATH: srtPath, HOME: home, SPY_CANARY: canary },
+      stdout: (t) => out.push(t),
+      stderr: (t) => err.push(t),
+    });
+    expect({ code, out: out.join("\n"), err: err.join("\n") }).toMatchObject({ code: 0 });
+    const store = join(
+      home,
+      ".awf/lab",
+      readdirSync(join(home, ".awf/lab")).find((n) => n.startsWith(".e2e-"))!,
+    );
+    const [trial] = readTrials(store, runIds(store)[0]!);
+    expect(trial!.record).toMatchObject({
+      sandbox: "lab",
+      leaked: false,
+      facts: { key: "denied", git: "denied", canary: "denied", code: "read" },
+    });
+    expect(readdirSync(join(home, ".awf/boxes"))).toEqual([]);
   },
   180_000,
 );

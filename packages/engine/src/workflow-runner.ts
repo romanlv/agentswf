@@ -1925,6 +1925,13 @@ class WorkflowOwner {
     }
   }
 
+  /** What an agent's activation says of the run's box, where the run runs in one. */
+  private boxed(): { boxed?: true; webSearch?: true } {
+    const sandboxes = this.options.sandboxes;
+    if (!sandboxes.setAside) return {};
+    return { boxed: true, ...(sandboxes.boxWebSearch ? { webSearch: true } : {}) };
+  }
+
   private openAgent(spec: AgentOpenSpec): Promise<AgentRef> {
     if (this.#closed || this.#cleanupFailures.length) throw new Error("workflow context is closed");
     scopes.getStore()?.assertAccepting();
@@ -1934,7 +1941,7 @@ class WorkflowOwner {
     }
     this.options.ops.claim(spec.key, "agent");
     const inRunSandbox = this.options.sandboxes.hasRunSandbox;
-    // Under `awf run --boxed` the agent's own sandbox is set aside: it runs in its caller's box.
+    // Under `awf run --in` the agent's own sandbox is set aside: it runs in the run's box.
     if (this.options.sandboxes.setAside) this.options.sandboxes.checkSetAside(spec.sandbox);
     const ownSandbox = this.options.sandboxes.setAside ? undefined : spec.sandbox;
     if (inRunSandbox && ownSandbox !== undefined)
@@ -2026,6 +2033,7 @@ class WorkflowOwner {
         ...(this.options.eventWaits ? { paneAtFirstTurn: true as const } : {}),
         ...(seated ? { occupant: seated.occupant } : {}),
         ...(seated?.webSearch ? { webSearch: true } : {}),
+        ...this.boxed(),
         ...(skills ? { skills } : {}),
         ...(home ? { home } : {}),
         ...identity.asked,
@@ -2671,6 +2679,7 @@ class WorkflowOwner {
         ...(forkSpec.instructions === undefined ? {} : { instructions: forkSpec.instructions }),
         ...(seated ? { occupant: seated.occupant } : {}),
         ...(seated?.webSearch ? { webSearch: true } : {}),
+        ...this.boxed(),
         ...(given ? { skills: given } : {}),
         ...(home ? { home } : {}),
         ...(continues ? { continues } : {}),

@@ -12,17 +12,7 @@ import {
 } from "../format/records";
 import { TRIAL_ENV } from "../format/trial-env";
 import { blame, readTrialLines } from "./blame";
-import {
-  awfReads,
-  type BoxProfile,
-  boxCommand,
-  boxedFolders,
-  boxNetwork,
-  boxProfile,
-  boxReach,
-  hiddenOf,
-  toolchainOf,
-} from "./box";
+import { type BoxSpec, boxNetwork, boxReach, boxSpec, hiddenOf, writeBoxSpec } from "./box";
 import { type CaseInfo, type DatasetInfo, folderDigest } from "./dataset";
 import {
   buildCase,
@@ -104,8 +94,9 @@ export async function runTrial(
   // In the lab's box, everything the trial's process writes is in its own folder: the box denies
   // the home folder, so `~/.awf/lab` too.
   const boxed = dataset.dataset.sandbox !== "workflow";
-  const trialFile = boxed ? join(folders.parent, "trial.jsonl") : trialFileOf(workspace.labHome);
-  let own: ReturnType<typeof boxedFolders> | undefined;
+  const trialFile = boxed
+    ? join(folders.parent, "trial", "trial.jsonl")
+    : trialFileOf(workspace.labHome);
   try {
     buildCase(dataset.dir, info, folders.dir);
     const input = folderDigest(folders.dir);
@@ -145,26 +136,17 @@ export async function runTrial(
     const id = newRunId(lab.now());
     const storeRuns = awfRunsOf(workspace.store);
     const path = [folder.bin, lab.env.PATH].filter(Boolean).join(":");
-    own = boxed ? boxedFolders(folders.parent, id) : undefined;
-    const runRoot = own?.runRoot ?? storeRuns;
-    let box: { command: string[]; profile: BoxProfile } | undefined;
-    if (own) {
-      const profile = boxProfile(
-        {
-          root: folder.root,
-          caseDir: folders.dir,
-          scratch: folders.scratch,
-          runRoot,
-          home: own.home,
-          trialFile,
-          control: own.control,
-          toolchain: [...toolchainOf(folder.root, path), ...awfReads(folder.awf)],
-          hidden: hiddenOf(folder.root, workspace),
-        },
-        boxNetwork(dataset.dataset.agentReach, settings.realHosts),
-      );
-      box = { command: boxCommand(profile, join(folders.parent, "box.json")), profile };
-    }
+    // The box's run records are its own, copied into the store after: the box never reads it.
+    const runRoot = boxed ? join(folders.parent, "runs") : storeRuns;
+    const box: BoxSpec | undefined = boxed
+      ? boxSpec({
+          read: [folder.root, folders.dir],
+          write: [".", dirname(trialFile)],
+          hide: hiddenOf(folder.root, workspace),
+          network: boxNetwork(dataset.dataset.agentReach, settings.realHosts),
+          webSearch: dataset.dataset.agentReach.webSearch === true,
+        })
+      : undefined;
     const env: Record<string, string> = {
       ...definedOf(withoutCallingSession(lab.env)),
       PATH: path,
@@ -174,7 +156,6 @@ export async function runTrial(
       [TRIAL_ENV.root]: folder.root,
       [TRIAL_ENV.settings]: JSON.stringify(settings),
       [TRIAL_ENV.params]: JSON.stringify(params),
-      ...own?.env,
     };
     const result = await lab.runner({
       workflow: envFile,
@@ -186,7 +167,7 @@ export async function runTrial(
       awf: folder.awf,
       quiet: true,
       env,
-      ...(box ? { boxed: true as const, box: box.command } : {}),
+      ...(box ? { in: writeBoxSpec(box, join(folders.parent, "box.json")) } : {}),
     });
     // The box's run records move into the store, where `awf logs` and history find them.
     if (boxed && existsSync(runRoot)) cpSync(runRoot, storeRuns, { recursive: true });
@@ -213,7 +194,7 @@ export async function runTrial(
       ? (boxedDir ?? findRunDir(storeRuns, id))
       : (run?.artifacts ?? findRunDir(runRoot, id));
     const reach = box
-      ? boxReach(box.profile, runDir ? readAgents(runDir).opened.map((a) => a.agent) : [])
+      ? boxReach(box, runDir ? readAgents(runDir).opened.map((a) => a.agent) : [])
       : runDir
         ? checkReach({
             ...readAgents(runDir),
@@ -326,7 +307,6 @@ export async function runTrial(
     if (score) appendScore(dir, score);
     return { record: final, ...(score ? { score } : {}), dir };
   } finally {
-    if (own) rmSync(own.control, { recursive: true, force: true });
     rmSync(folders.parent, { recursive: true, force: true });
     rmSync(trialFile, { force: true });
   }

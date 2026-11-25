@@ -6,7 +6,7 @@ import type { RunRecord } from "@agentswf/contract/records";
  * drive, each sandbox's homes, kept outside the project, whose run root a provider denies, each
  * host agent's skills, kept outside any agent's working directory, and the
  * Herdr sessions it runs agents in: their config, and each run's mark on its workspace; and the
- * sockets holders reach live runs' coordinators through.
+ * sockets holders reach live runs' coordinators through; and the boxes whole runs run in.
  */
 export function machinePaths(home: string): {
   root: string;
@@ -15,6 +15,7 @@ export function machinePaths(home: string): {
   skills: string;
   herdr: string;
   coordinator: string;
+  boxes: string;
 } {
   const root = join(home, ".awf");
   return {
@@ -24,6 +25,7 @@ export function machinePaths(home: string): {
     skills: join(root, "skills"),
     herdr: join(root, "herdr"),
     coordinator: join(root, "coordinator"),
+    boxes: join(root, "boxes"),
   };
 }
 
