@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path";
 import { contains, KEY_DIRECTORIES } from "../resolve";
-import type { AgentContext, ResolvedSandbox, SandboxContext } from "../seam";
+import type { AgentContext, ResolvedSandbox, RunBoxContext, SandboxContext } from "../seam";
 
 /** srt's settings file, as much of it as a sandbox uses. */
 export type SrtSettings = {
@@ -191,6 +191,99 @@ export function checkProfile(
   for (const path of allowWrite) {
     const state = host.harnessState.find((root) => contains(root, path));
     if (state) throw new Error(`srt profile would let ${path} in harness state be written`);
+  }
+}
+
+/**
+ * A whole run's profile (`awf run --in`): the spec's reach as a sandbox's base has it, and what the
+ * engine and the logged-in harnesses need: the run root, the box's folder and the control root
+ * written, the toolchain and each harness's install read, its domains reached. A hidden path wins
+ * over every allowed one: nothing that lies in it is allowed, nor its gitdir.
+ */
+export function boxProfile(
+  spec: ResolvedSandbox<unknown>,
+  context: RunBoxContext,
+  host: SrtHost,
+  /** What the host runs or follows, which nothing in the box writes: `protectedPaths`. */
+  protectedGit: readonly string[],
+): SrtSettings {
+  const shown = (path: string) => !spec.hidden.some((hidden) => contains(hidden, path));
+  const shared = context.harnesses.flatMap((harness) => harness.sharedWrites ?? []);
+  const writes = unique([
+    ...spec.write,
+    ...spec.gitdirs.filter((gitdir) => gitdir.writable).map((gitdir) => gitdir.path),
+    context.directory,
+    context.runRoot,
+    context.controlRoot,
+    ...shared,
+  ]).filter(shown);
+  // A path written under `/private/tmp` is named through `/tmp` too, as cursor names its own; the
+  // link alone opens nothing behind it.
+  const tmpLink = writes.some((path) => contains("/private/tmp", path)) ? ["/tmp"] : [];
+  return {
+    enableWeakerNetworkIsolation: true,
+    network: {
+      allowedDomains: unique([
+        ...spec.network,
+        ...context.harnesses.flatMap((harness) => harness.domains),
+      ]),
+      deniedDomains: [],
+      allowUnixSockets: unique([...spec.sockets, context.controlRoot]),
+    },
+    filesystem: {
+      denyRead: unique([host.home, ...DENIED, ...spec.hidden]),
+      allowRead: unique([
+        spec.cwd,
+        ...spec.read,
+        ...spec.gitdirs.map((gitdir) => gitdir.path),
+        ...context.toolchain,
+        ...host.toolchain,
+        ...(host.xcrunCache ? [host.xcrunCache] : []),
+        ...context.harnesses.flatMap((harness) => [harness.executable, ...harness.reads]),
+        ...writes,
+        ...tmpLink,
+      ]).filter(shown),
+      allowWrite: writes,
+      denyWrite: unique([
+        ...spec.hidden,
+        ...protectedGit,
+        ...spec.read.filter((path) =>
+          spec.write.some((root) => root !== path && contains(root, path)),
+        ),
+      ]),
+    },
+  };
+}
+
+/**
+ * The pure check a box's profile passes before srt sees it: `~` denied, each hidden path denied for
+ * reads and writes, and no allowed path exposing `~`, a key directory or the operator's harness
+ * state, nor writing into that state. An install tree may lie inside harness state, never hold it.
+ */
+export function checkBoxProfile(
+  settings: SrtSettings,
+  host: SrtHost,
+  { hidden }: Pick<ResolvedSandbox<unknown>, "hidden">,
+): void {
+  const { denyRead, allowRead, allowWrite, denyWrite } = settings.filesystem;
+  if (!denyRead.includes(host.home)) throw new Error(`srt box does not deny ${host.home}`);
+  for (const path of hidden) {
+    if (!denyRead.includes(path) || !denyWrite.includes(path)) {
+      throw new Error(`srt box does not hide ${path}`);
+    }
+  }
+  for (const path of [...allowRead, ...allowWrite]) {
+    if (contains(path, host.home)) throw new Error(`srt box would expose ~ through ${path}`);
+    const state = host.harnessState.find((root) => contains(path, root));
+    if (state) throw new Error(`srt box would expose harness state ${state} through ${path}`);
+    const keys = KEY_DIRECTORIES.map((name) => join(host.home, name)).find(
+      (root) => contains(path, root) || contains(root, path),
+    );
+    if (keys) throw new Error(`srt box would expose ${keys} through ${path}`);
+  }
+  for (const path of allowWrite) {
+    const state = host.harnessState.find((root) => contains(root, path));
+    if (state) throw new Error(`srt box would let ${path} in harness state be written`);
   }
 }
 

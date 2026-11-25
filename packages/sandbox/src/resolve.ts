@@ -38,6 +38,11 @@ export type ResolveOptions = {
   providers: SandboxProviders;
   /** An agent's private spec, which may not carry `key` or `cwd`. */
   inline?: boolean;
+  /**
+   * awf's own folders in `machineRoot`: given, a path may lie in `machineRoot` outside them, as a
+   * whole run's box, which the operator writes, may reach another tool's folder there.
+   */
+  machineOwn?: readonly string[];
   /** The operator's home, for `~`. */
   home?: string;
   /** The operator's harness state, where its environment put it: no sandbox path may overlap it. */
@@ -128,6 +133,10 @@ export async function resolveSandbox(
       ? undefined
       : await realpathMissing(options.coordinatorRoot);
   const harnessState = await Promise.all(options.harnessState.map(realpathMissing));
+  const machineOwn =
+    options.machineOwn === undefined
+      ? undefined
+      : await Promise.all(options.machineOwn.map(realpathMissing));
   const forbidden = (path: string, field: string) => {
     if (contains(path, home)) throw new Error(`sandbox ${field} ${path} would expose ~`);
     // A path within the run root would be another run's. One holding it is `hidden`.
@@ -141,8 +150,9 @@ export async function resolveSandbox(
       (root) => contains(path, root) || contains(root, path),
     );
     if (keys) throw new Error(`sandbox ${field} ${path} would expose keys in ${keys}`);
-    if (contains(machine, path))
-      throw new Error(`sandbox ${field} ${path} would expose ${machine}`);
+    const own = machineOwn?.find((root) => contains(root, path) || contains(path, root));
+    if (machineOwn ? contains(path, machine) || own : contains(machine, path))
+      throw new Error(`sandbox ${field} ${path} would expose ${own ?? machine}`);
     if (coordinatorRoot && (contains(path, coordinatorRoot) || contains(coordinatorRoot, path)))
       throw new Error(`sandbox ${field} ${path} would expose the coordinator sockets`);
     if (controlRoot && (contains(path, controlRoot) || insideDoors(controlRoot, path))) {
@@ -233,6 +243,44 @@ export async function resolveSandbox(
     },
   };
 }
+
+/**
+ * A whole run's box (`awf run --in`): a sandbox spec without `cwd` or `key`, resolved as one is, and
+ * `hide`, paths in its reach nothing inside reads or writes. They are resolved where they will be,
+ * as a missing one may appear. The run root is the box's to write: never hidden, nor hid.
+ */
+export async function resolveRunBox(
+  given: unknown,
+  options: Omit<ResolveOptions, "key" | "inline">,
+): Promise<SandboxResolution> {
+  if (!isRecord(given)) throw new Error("a box spec must be an object");
+  for (const [field, why] of Object.entries(NOT_IN_A_BOX)) {
+    if (field in given) throw new Error(`a box names no ${field}; ${why}`);
+  }
+  const { hide, ...spec } = given;
+  const resolved = await resolveSandbox(spec, { ...options, key: "box" });
+  const home = await realpath(options.home ?? homedir());
+  const runRoot = await realpath(options.runRoot);
+  const hidden = await Promise.all(
+    list(hide, "hide").map(async (path) => {
+      checkPath(path, "hide");
+      const expanded =
+        path === "~" ? home : path.startsWith("~/") ? join(home, path.slice(2)) : path;
+      const at = await realpathMissing(resolve(resolved.sandbox.cwd, expanded));
+      if (contains(at, resolved.sandbox.cwd))
+        throw new Error(`box hide ${path} holds the run's working directory`);
+      if (contains(at, runRoot)) throw new Error(`box hide ${path} holds the run root`);
+      return at;
+    }),
+  );
+  return { ...resolved, sandbox: { ...resolved.sandbox, hidden: unique(hidden) } };
+}
+
+const NOT_IN_A_BOX = {
+  cwd: "it works in --cwd",
+  key: "a run has one box",
+  provider: 'its provider is its setting, such as "srt": {}',
+};
 
 /**
  * Whether `path` is writable in this reach: the most specific of `read` and `write` holding it
