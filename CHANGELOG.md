@@ -23,7 +23,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `awf-lab` runs a workflow on cases you wrote in a project's `evals/`, each built by its
   `env.ts` with services faked, graded against its key by `expect`, a criteria judge or your own
   graders; compares columns (`--against`, `--param`, `--vary`) by the dataset's `compare`; runs a
-  whole trial in srt (`"sandbox": { "lab": "srt" }`); and loops (`awf-lab loop`), keeping a
+  whole trial in srt (`"sandbox": { "lab": "srt" }`); runs several trials at once
+  (`"concurrency"`); and loops (`awf-lab loop`), keeping a
   proposer's change only when better. `packages/lab/docs/cases.md` is the reference. Each
   command takes only its own flags, and `awf-lab {command} --help` prints its own.
 

@@ -99,6 +99,12 @@ ran, a reused trial's included; a grade `score` makes later is not the run's. A 
 it finished ends, for this, where the next run started. `run --json` prints the report as
 `report --json` does.
 
+`run` starts trial 1 of every case, in every column, then trial 2, one at a time unless
+`dataset.json`'s `concurrency` lets several run at once; each prints its line as it ends. A trial
+is graded in its own slot, and the report's order does not depend on which ended first. Under
+`--budget`, the trials already running finish, so a run with several at once can pass it by
+their estimates.
+
 ## `env.ts`
 
 ```ts
@@ -216,6 +222,7 @@ Why this case exists.
 | `realHosts` | hosts the workflow's own code may reach for real |
 | `pass` | the bar for every case: `"all"` or a fraction up to 1, such as `"2/3"` |
 | `reuseDays` | how many days a kept trial may stand in for a new one; 14, 0 never |
+| `concurrency` | how many trials of a run may run at once, across its cases and columns; 1. Each trial has its own folders, box and run; set it to what the agents' accounts allow at once |
 | `holdout` | cases set aside for a final check: `run`, `--failed` and history leave them out; `run --holdout` runs them alone |
 | `keep` | paths saved from the scratch folder, for graders |
 | `graders` | `"name"` (a `graders.ts` export), `{ grader, onDemand }`, or `{ workflow: "graders/x.ts", readsFacts?, onDemand?, timeout? }` |
@@ -487,8 +494,9 @@ a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
    `evals/` or an install, put a tuning key's marker or about fifty characters of its words in a
    changed file (forty-character windows, ten apart), or wrote a file git doesn't see is refused.
 4. **The run**: the incumbent and the try, as two columns, case by case in the seeded order, each
-   case's trials in both before the next, until `compare` says stop, given only the cases both
-   ran. On `better` the try is the incumbent; otherwise it is discarded.
+   case's trials in both started before the next, until `compare` says stop, given only the cases
+   both ran; under `concurrency`, a case is checked once it and every case before it ended, and
+   the trials running then finish. On `better` the try is the incumbent; otherwise it is discarded.
 5. **Stops**: the cap (exit 3), checked before each run and before the proposer; three tries in
    a row that kept nothing, which stop the command but not the loop (look at them, then run it
    again and it goes on); the rounds (`--rounds`, 1 unless told). The cap counts the

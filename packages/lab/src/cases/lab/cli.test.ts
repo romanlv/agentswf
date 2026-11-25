@@ -3137,6 +3137,20 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(fake.ran.filter((r) => r.name === "h")).toHaveLength(2);
   });
 
+  test("under concurrency the comparison still decides each try, from the cases both ran", async () => {
+    const { where, program } = loopProject(1, { concurrency: 2 });
+    const fake = loopRunner([2, 1, 3]);
+    const { code, err } = await loop(
+      where,
+      ["l", "--budget", "5", "--program", program, "--rounds", "3"],
+      fake.runner,
+    );
+    expect(code).toBe(0);
+    expect(err).toContain("try 1: kept");
+    expect(err).toContain("try 2: discarded: worse");
+    expect(err).toContain("try 3: kept");
+  });
+
   test("a final check runs under the loop's own parameters, and takes no --param", async () => {
     const { where, program } = loopProject(1);
     const fake = loopRunner([3]);
@@ -3650,5 +3664,97 @@ describe("the command line says what is wrong, and what to do", () => {
     expect(err).toContain("awf-lab: evals/ds/dataset.json is not valid:");
     expect(err).toContain('timeout is a number and a unit, such as 30m or 90s, not "30 min"');
     expect(err).toContain("unknown field extra; dataset.json's fields: $schema, kind, sandbox");
+  });
+});
+
+describe("trials at once: dataset.json's concurrency", () => {
+  /** Holds each trial until another starts, or 100ms pass; counts the most that ran together. */
+  function together(runner: Runner) {
+    let live = 0;
+    let most = 0;
+    const waiting: (() => void)[] = [];
+    const wrapped: Runner = async (request) => {
+      live++;
+      most = Math.max(most, live);
+      try {
+        if (live > 1) for (const go of waiting.splice(0)) go();
+        else await new Promise<void>((go) => waiting.push(go) && setTimeout(go, 100));
+        return await runner(request);
+      } finally {
+        live--;
+      }
+    };
+    return { runner: wrapped, most: () => most };
+  }
+
+  test("two trials run at once, across cases and columns; the records come out whole, in order", async () => {
+    const where = project({ a: {}, b: {}, c: {} }, { concurrency: 2 });
+    const fake = scripted({}, undefined, {}, { "model=y": { b: [fail] } });
+    const held = together(fake.runner);
+    const { code, out, err } = await lab(where, ["run", "--yes", "--vary", "model=x,y"], {
+      runner: held.runner,
+    });
+    expect(err).toContain("runs up to 2 trials at once");
+    expect(held.most()).toBe(2);
+    expect(fake.calls).toHaveLength(6);
+    expect(err.match(/^ {2}[abc] 1/gm)).toHaveLength(6);
+    expect(code).toBe(0);
+    expect(out).toContain("trials 6 in 2 columns");
+    const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trials.map((t) => `${t.record.case} ${t.record.column}`)).toEqual([
+      "a 0",
+      "b 0",
+      "c 0",
+      "a 1",
+      "b 1",
+      "c 1",
+    ]);
+    expect(
+      trials.find((t) => t.record.case === "b" && t.record.column === 1)?.record.facts,
+    ).toEqual({ ok: false });
+  });
+
+  test("without it, one trial at a time", async () => {
+    const where = project({ a: {}, b: {} });
+    const held = together(scripted({}).runner);
+    const { code, err } = await lab(where, ["run", "--yes", "--trials", "2"], {
+      runner: held.runner,
+    });
+    expect(code).toBe(0);
+    expect(held.most()).toBe(1);
+    expect(err).not.toContain("at once");
+  });
+
+  test("--budget stops starting trials; the ones running finish", async () => {
+    const where = project({ a: {}, b: {}, c: {}, d: {} }, { concurrency: 2 });
+    const fake = scripted({});
+    const held = together(fake.runner);
+    // Two start before either is estimated; together they reach $0.0015.
+    const { code, out } = await lab(where, ["run", "--yes", "--budget", "0.0015"], {
+      runner: held.runner,
+    });
+    expect(held.most()).toBe(2);
+    expect(fake.calls).toHaveLength(2);
+    expect(code).toBe(3);
+    expect(out).toContain("stopped at --budget: 2 trials not run");
+  });
+
+  test("the lab breaking in one trial starts no more, and waits for the one running", async () => {
+    const where = project({ a: {}, b: {}, c: {} }, { concurrency: 2 });
+    const fake = scripted({ a: [{ breaks: true }] });
+    const held = together(fake.runner);
+    const { code, err } = await lab(where, ["run", "--yes"], { runner: held.runner });
+    expect(code).toBe(4);
+    expect(err).toContain("the disk is full");
+    expect(fake.calls).toHaveLength(2);
+    const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trials.map((t) => t.record.case)).toEqual(["b"]);
+  });
+
+  test("a concurrency below 1 is refused", async () => {
+    const where = project({ a: {} }, { concurrency: 0 });
+    const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
+    expect(code).toBe(2);
+    expect(err).toContain("concurrency");
   });
 });

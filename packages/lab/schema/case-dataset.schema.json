@@ -95,6 +95,11 @@
       "minimum": 0,
       "description": "How many days a stored trial may stand in for a new one when nothing that shaped it changed; 14 when absent, 0 never."
     },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many trials of a run may run at once, across its cases and columns; 1 when absent."
+    },
     "keep": {
       "type": "array",
       "items": {

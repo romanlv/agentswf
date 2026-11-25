@@ -399,6 +399,7 @@ function planText(args: {
   const total = selected.reduce((n, c) => n + trialsOf(c.name), 0);
   const counts = new Set(selected.map((c) => trialsOf(c.name)));
   const regrade = reuse.regrade;
+  const atOnce = info.dataset.concurrency ?? 1;
   return [
     `${info.name} · ${plural(selected.length, "case")} · ${counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : plural(total, "trial")}`,
     ...args.codeFolders.map(
@@ -416,19 +417,22 @@ function planText(args: {
           `grades ${plural(regrade.items.length, "reused trial")} again, a key or grader changed${regrade.estimate !== undefined ? `: est. ${usd(regrade.estimate)}${regrade.upTo !== undefined && regrade.upTo > regrade.estimate ? `, up to ${usd(regrade.upTo)}` : ""}` : ""}`,
         ]
       : []),
+    ...(atOnce > 1 ? [`runs up to ${plural(atOnce, "trial")} at once`] : []),
     earlierEstimate(
       args.workspace.store,
       info.name,
       selected.map((c) => c.name),
       total * columns.length - reuse.count,
+      atOnce,
     ),
   ].join("\n");
 }
 
 /**
  * The run's trials: the reused ones put in place and graded again where a key or grader changed,
- * then trial t of every case, then t + 1; under a loop's `stop`, a case's every trial first. Stops
- * starting trials once their estimates reach `--budget`.
+ * then trial t of every case, then t + 1; under a loop's `stop`, a case's every trial first. Up to
+ * the dataset's `concurrency` run at once, started in that order. Stops starting trials once their
+ * estimates reach `--budget`.
  */
 async function runPasses(args: {
   context: Context;
@@ -484,42 +488,86 @@ async function runPasses(args: {
   }
   const reusedIn = (name: string, n: number) =>
     reuse.slots.get(slotOf(name, n))?.trials.length ?? 0;
-  for (const [p, { cases: inPass, trial }] of passes.entries()) {
-    if (record.stopped) break;
-    const again: [CaseInfo, number][] = [];
+  type Unit = { info: CaseInfo; n: number; trial: number; pass: number; retry?: true };
+  const units: Unit[] = [];
+  for (const [pass, { cases: inPass, trial }] of passes.entries()) {
     for (const info of inPass) {
       for (const n of columns.keys()) {
-        if (trial <= reusedIn(info.name, n)) continue;
-        if (over()) {
-          record = { ...record, stopped: "budget" };
-          continue;
-        }
-        const done = await trialIn(n, info, trial);
-        counted(done);
-        shown(done);
-        if (done.record.errored?.by === "provider") again.push([info, n]);
+        if (trial > reusedIn(info.name, n)) units.push({ info, n, trial, pass });
       }
     }
-    for (const [info, n] of again) {
-      if (over()) {
-        record = { ...record, stopped: "budget" };
-        break;
-      }
-      const done = await trialIn(n, info, trial);
-      counted(done);
-      const retried = { ...done.record, retried: true };
-      writeTrial(done.dir, retried);
-      shown({ ...done, record: retried });
+  }
+  // Per case, its trials not yet done, a try again included: a case is whole at none.
+  const left = new Map<string, number>();
+  for (const u of units) left.set(u.info.name, (left.get(u.info.name) ?? 0) + 1);
+  // A provider's failure is tried once more, after the rest of its pass has started.
+  const again: Unit[] = [];
+  let next = 0;
+  const take = (): Unit | undefined => {
+    const waiting = again[0];
+    if (waiting && (next >= units.length || units[next]!.pass > waiting.pass)) {
+      return again.shift();
     }
-    // A case is whole once its last trial ran: the comparison may stop the rest.
-    const next = passes[p + 1];
-    const whole = !next || next.cases[0] !== inPass[0];
-    if (given.stop && whole && !record.stopped) {
+    return next < units.length ? units[next++] : undefined;
+  };
+  const hasNext = () => again.length > 0 || next < units.length;
+  // Under a loop's `stop`, cases are checked whole in their order: the comparison may stop the rest.
+  let checked = 0;
+  const checkWhole = async () => {
+    while (
+      given.stop &&
+      !record.stopped &&
+      checked < selected.length &&
+      (left.get(selected[checked]!.name) ?? 0) === 0
+    ) {
+      checked++;
       if (await given.stop(record, readTrials(store, record.id))) {
         record = { ...record, stopped: "compare" };
       }
     }
+  };
+  let checks = checkWhole();
+  const play = async (unit: Unit) => {
+    const done = await trialIn(unit.n, unit.info, unit.trial);
+    counted(done);
+    const name = unit.info.name;
+    if (unit.retry) {
+      const retried = { ...done.record, retried: true };
+      writeTrial(done.dir, retried);
+      shown({ ...done, record: retried });
+    } else {
+      if (done.record.errored?.by === "provider") {
+        again.push({ ...unit, retry: true });
+        left.set(name, left.get(name)! + 1);
+      }
+      shown(done);
+    }
+    left.set(name, left.get(name)! - 1);
+    checks = checks.then(checkWhole);
+    await checks;
+  };
+  const atOnce = lab.dataset.dataset.concurrency ?? 1;
+  const running = new Set<Promise<void>>();
+  let failure: { error: unknown } | undefined;
+  await checks;
+  for (;;) {
+    // Stops starting trials once their estimates reach --budget; the ones running finish.
+    while (!failure && !record.stopped && running.size < atOnce && hasNext()) {
+      if (over()) {
+        record = { ...record, stopped: "budget" };
+        break;
+      }
+      const playing: Promise<void> = play(take()!)
+        .catch((error) => {
+          failure ??= { error };
+        })
+        .finally(() => running.delete(playing));
+      running.add(playing);
+    }
+    if (running.size === 0) break;
+    await Promise.race(running);
   }
+  if (failure) throw failure.error;
   return record;
 }
 
@@ -562,12 +610,14 @@ async function gradeReused(
 /**
  * Earlier trials of these cases: their median time and cost, times the count, each with the
  * grading it was given as its run ran, since a judge can cost far more than the workflow it judges.
+ * Trials run at once share the time.
  */
 function earlierEstimate(
   store: string,
   dataset: string,
   names: readonly string[],
   count: number,
+  atOnce: number,
 ): string {
   const ms: number[] = [];
   const cost: number[] = [];
@@ -593,7 +643,7 @@ function earlierEstimate(
         ? `, grading est. ${usd(grades * count)}, the workflow unpriced`
         : ""
       : `, est. ${usd((each + grades) * count)}${grades > 0 ? `, grading ${usd(grades * count)} of it` : ""}`;
-  return `from earlier trials: about ${seconds(time * count)}${price}`;
+  return `from earlier trials: about ${seconds(time * Math.ceil(count / atOnce))}${price}`;
 }
 
 /** The plan's lines for parameters: those every column shares, and what varies. */

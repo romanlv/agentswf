@@ -90,6 +90,13 @@ export const DatasetSchema = Type.Object(
           "How many days a stored trial may stand in for a new one when nothing that shaped it changed; 14 when absent, 0 never.",
       }),
     ),
+    concurrency: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        description:
+          "How many trials of a run may run at once, across its cases and columns; 1 when absent.",
+      }),
+    ),
     keep: Type.Optional(
       Type.Array(Text, { description: "Paths saved from the scratch folder after a trial." }),
     ),
