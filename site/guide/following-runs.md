@@ -65,7 +65,9 @@ check-readme/20261031-1650-9d1f  stopped      10-31 16:50  2m 05s   $0.06
 
 A row per run, newest first: its name, its status, when it started, how long it took, and an
 estimate at list prices where its agents reported usage. It lists 20; `--limit {n}` lists another
-number. A run of a workflow with [events](/guide/events) that is waiting shows what it waits for.
+number. A run still running is listed after them however long ago it started. A run of a workflow with [events](/guide/events) that is waiting shows what it waits for. One whose
+process stays only for an agent's `keepAlive` window shows `parked`, with the agent and when its
+window ends; an event still reaches it at once.
 A run an earlier awf made, before its record had a format, is listed `unreadable`, and nothing
 else of it is read ([Data](/reference/data)).
 
@@ -106,14 +108,18 @@ its prompts, its tool calls and their results, its messages. Without a run named
 newest run here, and notes any other that is running. It shows the last 40 events.
 
 Each line starts with a handle: `@e…` for the run's events, `@r…` for a fork's session or one an
-agent moved to, from `run.jsonl`, and `@a…` for an agent's activity; `--json` has every agent's
+agent moved to, from `run.jsonl`, `@i…` for an event a sender gave a run with events, from
+`in.jsonl`, such as an `awf emit` or an `awf wake`, so you see what woke it, and `@a…` for an
+agent's activity; `--json` has every agent's
 first session too. A line is cut short;
-`awf logs {run} @{handle} --full` prints it whole.
+`awf logs {run} @{handle} --full` prints it whole, and `--full` on a page prints each event whole.
 
 ```sh
 awf logs {run} --agent reviewer       # one agent, and the messages to and from it
 awf logs {run} --stage review         # one stage
 awf logs {run} @a1.9e2 --full           # one event's whole text
+awf logs {run} --tool Read --full       # every file its agents read, each call whole
+awf logs {run} --grep migrations/       # the events whose whole text mentions it
 awf logs {run} --limit 200            # more than the last 40
 ```
 
@@ -170,8 +176,7 @@ where its own sandbox is off and the agent's sandbox is the boundary.
 
 As the harness exits, awf prints `again:`, the command that opens the same copy, `--session` and
 its id. `-p` asks one question headless and prints the answer; it runs as the agent's turns did,
-without prompts. Headless claude is billed per token, so `-p` on a claude agent is refused unless
-it ran with `metered: true`.
+without prompts.
 
 `--no-fork` opens the session itself, so what you say stays with the agent: the next attempt
 resumes it with your turns in it, and `awf logs` shows them. It is refused while an attempt runs.

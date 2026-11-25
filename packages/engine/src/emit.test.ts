@@ -15,6 +15,7 @@ import { emitCommand } from "./emit-command";
 import { writeJson } from "./files";
 import { readIn } from "./in-lines";
 import { logsCommand } from "./logs-command";
+import { parkCommand } from "./park-command";
 import { listProjects, projectOf } from "./projects";
 import { runLinesFile } from "./run-lines";
 import { claimNow, releaseClaim, runLockFile, runOpenFile, withRunLock } from "./run-lock";
@@ -833,8 +834,8 @@ describe("awf tick", () => {
       { stdout: (t) => out.push(t), stderr: (t) => err.push(t) },
       { home: p.home, environment: {}, launch },
     );
-    const woke = out[0] === undefined ? [] : (JSON.parse(out[0]) as TickResultJson).woke;
-    return { code, woke, err };
+    const result = out[0] === undefined ? undefined : (JSON.parse(out[0]) as TickResultJson);
+    return { code, woke: result?.woke ?? [], stuck: result?.stuck, err };
   };
 
   test("wakes each run that is due in its own project", async () => {
@@ -857,14 +858,84 @@ describe("awf tick", () => {
     await keyedRun(p, "stopped", [ended("stopped")]);
     await keyedRun(p, "live", [{ ...ALIVE }]);
     const launch = fakeLaunch();
-    const { code, woke } = await tick(p, launch);
-    expect(code).toBe(0);
+    const { code, woke, stuck, err } = await tick(p, launch);
+    // A stuck run is one nothing wakes again: the others are woken, and the tick fails for it.
+    expect(code).toBe(1);
+    expect(stuck).toEqual(["dd-case/stuck"]);
+    expect(err).toEqual([]);
     expect(woke.sort((a, b) => a.ref.localeCompare(b.ref))).toEqual([
       { ref: "dd-case/crashed", did: "continued", why: "crashed" },
       { ref: "dd-case/due", did: "continued", why: "timer" },
       { ref: "dd-case/failed", did: "continued", why: "failed" },
     ]);
     expect(launch.launched).toHaveLength(3);
+    const lines: string[] = [];
+    const text = await tickCommand(
+      [],
+      p.root,
+      { stdout: () => undefined, stderr: (t) => lines.push(t) },
+      { home: p.home, environment: {}, launch },
+    );
+    expect(text).toBe(1);
+    expect(lines).toEqual([
+      "awf: dd-case/stuck failed 3 times in a row and is not woken; awf runs dd-case/stuck says what to run next",
+    ]);
+  });
+
+  test("awf park asks the live attempt once, says a parked run is parked, and refuses the rest", async () => {
+    const p = project();
+    const live = await keyedRun(p, "live", [{ ...ALIVE }]);
+    await keyedRun(p, "rested", [ended("parked")]);
+    await keyedRun(p, "stopped", [ended("stopped")]);
+    let nudged = 0;
+    const park = async (...argv: string[]) => {
+      const out: string[] = [];
+      const err: string[] = [];
+      const code = await parkCommand(
+        argv,
+        p.root,
+        { stdout: (t) => out.push(t), stderr: (t) => err.push(t) },
+        {
+          home: p.home,
+          environment: {},
+          nudge: async () => {
+            nudged += 1;
+            return true;
+          },
+        },
+      );
+      return { code, out, err };
+    };
+    expect(await park("dd-case/live")).toMatchObject({
+      code: 0,
+      out: ["parking dd-case/live: attempt 1, at its next wait, once its turn ends"],
+    });
+    expect((await readIn(live.dir)).at(-1)).toMatchObject({
+      name: "awf:park",
+      from: "operator",
+      data: { attempt: 1 },
+    });
+    const again = await park("dd-case/live", "--json");
+    expect(JSON.parse(again.out[0]!)).toEqual({
+      v: 1,
+      ref: "dd-case/live",
+      did: "asked-already",
+      attempt: 1,
+      warm: false,
+    });
+    expect((await readIn(live.dir)).filter((line) => line.name === "awf:park")).toHaveLength(1);
+    // A nudge, never a launch: asked once, nudged once.
+    expect(nudged).toBe(1);
+    expect(await park("dd-case/rested")).toMatchObject({
+      code: 0,
+      out: ["dd-case/rested is parked already"],
+    });
+    expect(await park("dd-case/stopped")).toMatchObject({
+      code: 2,
+      err: [
+        "awf: dd-case/stopped is stopped, not running; awf runs dd-case/stopped says what to run next",
+      ],
+    });
   });
 
   test("wakes its own project's runs, and --all every project's", async () => {
@@ -980,8 +1051,8 @@ describe("awf tick", () => {
     const why = "an earlier awf made it, before run.json had a format; this awf does not read it";
     const launch = fakeLaunch();
     const ticked = await tick(p, launch);
-    // Not an error: it is named, and the run beside it, parked with its event untaken, is woken.
-    expect(ticked).toMatchObject({ code: 0, err: [] });
+    // Named, and the run beside it, parked with its event untaken, is woken; the tick fails for it.
+    expect(ticked).toMatchObject({ code: 1, err: [] });
     expect(ticked.woke.map((each) => each.ref)).toEqual(["dd-case/current"]);
     const out: string[] = [];
     const err: string[] = [];
@@ -991,7 +1062,7 @@ describe("awf tick", () => {
       { stdout: (t) => out.push(t), stderr: (t) => err.push(t) },
       { home: p.home, environment: {}, launch },
     );
-    expect(json).toBe(0);
+    expect(json).toBe(1);
     expect((JSON.parse(out[0]!) as TickResultJson).unreadable).toEqual(["dd-case/old"]);
     err.length = 0;
     const text = await tickCommand(
@@ -1000,7 +1071,7 @@ describe("awf tick", () => {
       { stdout: () => undefined, stderr: (t) => err.push(t) },
       { home: p.home, environment: {}, launch },
     );
-    expect(text).toBe(0);
+    expect(text).toBe(1);
     expect(err).toEqual([
       "awf: 1 run with events can't be read and is not woken; awf runs says why",
     ]);

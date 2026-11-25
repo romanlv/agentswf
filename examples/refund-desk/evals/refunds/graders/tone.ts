@@ -50,7 +50,6 @@ export default defineWorkflow<null, ToneGrade>({
             harness: "claude",
             model: "claude-haiku-5-5",
             placement: "headless",
-            metered: true,
           },
           sandbox: { srt: {}, write: [], network: [] },
         });

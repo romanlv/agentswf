@@ -39,7 +39,7 @@ import { HOLDER_V, holderCommand } from "./holder-command";
 import { INBOX_V, inboxCommand } from "./inbox-command";
 import { initCommand } from "./init-command";
 import { LOGS_V, logsCommand } from "./logs-command";
-import { coordinatorDir, machinePaths, sandboxesDirOf } from "./machine";
+import { coordinatorDir, machinePaths, sandboxesDirOf, skillsDirOf } from "./machine";
 import { OPEN_V, openCommand } from "./open-command";
 import {
   allowanceReader,
@@ -49,6 +49,7 @@ import {
   openRuntime,
   type RunSession,
 } from "./operator-runtime";
+import { PARK_V, parkCommand } from "./park-command";
 import { ANSI, describeRunSession, type Terminal, watchProgress } from "./progress-view";
 import { asksJson, NO_JSON, printRefusal, readFailureCode, refusalLine } from "./refusals";
 import { parseCommand, RUN_V, type RunCommand, usage } from "./run-command";
@@ -69,6 +70,7 @@ import { stopCrashed } from "./stop-crashed";
 import { testCommand } from "./test-command";
 import { TICK_V, tickCommand } from "./tick-command";
 import type { Launch } from "./wake";
+import { WAKE_V, wakeCommand } from "./wake-command";
 import type { EventWorkflow, LoadedWorkflow } from "./workflow-loader";
 import {
   type RunWorkflowOptions,
@@ -232,6 +234,8 @@ export async function runOperatorCli(
       }),
     emit: () => emitCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     tick: () => tickCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
+    wake: () => wakeCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
+    park: () => parkCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     runs: () => runsCommand(argv.slice(1), cwd, { stdout, stderr }, now(), environment.home),
     logs: () =>
       logsCommand(
@@ -318,6 +322,8 @@ const JSON_VERSION = {
   run: RUN_V,
   emit: EMIT_V,
   tick: TICK_V,
+  wake: WAKE_V,
+  park: PARK_V,
   runs: RUNS_V,
   logs: LOGS_V,
   inbox: INBOX_V,
@@ -745,6 +751,7 @@ async function runAttempt(
       sandboxes: {
         providers: installed.sandboxes ?? { installed: {} },
         sandboxesDir: sandboxesDirOf(home, run.record),
+        skillsDir: skillsDirOf(home, run.record),
         machineRoot: machinePaths(home).root,
         coordinatorRoot,
         ...(sandbox === undefined ? {} : { run: sandbox }),

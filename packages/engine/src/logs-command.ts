@@ -1,5 +1,11 @@
 import { homedir } from "node:os";
-import type { LogEventJson, LogsJson, RouteEnds, RunLogLine } from "@agentswf/contract/records";
+import type {
+  EventLine,
+  LogEventJson,
+  LogsJson,
+  RouteEnds,
+  RunLogLine,
+} from "@agentswf/contract/records";
 import type { JsonObject } from "@agentswf/contract/workflow";
 import { duration } from "./accounting/format";
 import { command, type Out, parsePlace, type ReadPlace, shellLine } from "./command-line";
@@ -7,6 +13,7 @@ import { parseWait } from "./duration";
 import { messageOf } from "./errors";
 import { exists } from "./files";
 import help from "./help/logs.txt" with { type: "text" };
+import { readIn } from "./in-lines";
 import { screenFile } from "./ops";
 import { asksJson, printRefusal, refusalLine } from "./refusals";
 import {
@@ -16,6 +23,7 @@ import {
   MAX_WAIT_SECONDS,
   nextLogs,
   POLL_MS,
+  shownState,
   span,
   stateWord,
 } from "./run-commands";
@@ -28,8 +36,10 @@ import {
   encodeHandle,
   type FileCache,
   type ReadEvent,
+  type RunLog,
   readRun,
   START,
+  stageKey,
   timeOf,
 } from "./run-read";
 import { checkRunEngine, findRun, findRunByRef, type RunStatus } from "./run-state";
@@ -60,6 +70,10 @@ type LogsOptions = {
   waitSeconds: number;
   follow: boolean;
   full: boolean;
+  /** Only the calls of these tools, by name, any case. */
+  tools: string[];
+  /** Only the events whose whole text holds it. */
+  grep?: string;
 };
 
 /** The clock and the pause between polls, which tests drive. */
@@ -104,12 +118,27 @@ export async function logsCommand(
           `cursor ${options.after} does not fit this run; start again: ${again}`,
         );
     }
-    const read = new Reader(status, after, clock, options.limit * 2, json);
+    const read = new Reader(
+      status,
+      after,
+      clock,
+      options.limit * 2,
+      json || options.full || options.grep !== undefined,
+    );
     // Lines are numbered by their place in the file, past any that were skipped.
     if (after) {
       const { log } = await read.next();
       const past = after.run > log.runLines && log.unreadSessions === undefined;
-      if (after.log > (log.lines.at(-1)?.number ?? 0) || past) {
+      // A sender's events past what it was sent would stay hidden until as many came.
+      const unsent =
+        after.in > 0 &&
+        after.in < Number.MAX_SAFE_INTEGER &&
+        after.in >
+          (await readIn(status.run.dir).then(
+            (lines) => lines.length,
+            () => after.in,
+          ));
+      if (after.log > (log.lines.at(-1)?.number ?? 0) || past || unsent) {
         throw new DoesNotFit(
           `cursor ${options.after} does not fit this run; start again: ${again}`,
         );
@@ -134,6 +163,7 @@ function parseLogs(rest: readonly string[]): LogsOptions {
     waitSeconds: 0,
     follow: false,
     full: false,
+    tools: [],
   };
   let waitGiven = false;
   for (let index = 0; index < rest.length; index += 1) {
@@ -145,6 +175,8 @@ function parseLogs(rest: readonly string[]): LogsOptions {
       return given;
     };
     if (arg === "--agent") options.agent = value();
+    else if (arg === "--tool") options.tools.push(value());
+    else if (arg === "--grep") options.grep = value();
     else if (arg === "--stage") options.stage = value();
     else if (arg === "--after") options.after = value();
     else if (arg === "--limit") {
@@ -153,7 +185,11 @@ function parseLogs(rest: readonly string[]): LogsOptions {
         throw new Error("--limit needs a whole number");
       options.limit = limit;
     } else if (arg === "--wait") {
-      options.waitSeconds = parseWait(value(), MAX_WAIT_SECONDS);
+      options.waitSeconds = parseWait(
+        value(),
+        MAX_WAIT_SECONDS,
+        "--follow reads until the run ends",
+      );
       waitGiven = true;
     } else if (arg === "--follow") options.follow = true;
     else if (arg === "--full") options.full = true;
@@ -165,9 +201,6 @@ function parseLogs(rest: readonly string[]): LogsOptions {
   if (options.follow && waitGiven) throw new Error("--follow and --wait do not go together");
   if (options.handle && (waitGiven || options.follow)) {
     throw new Error("@<handle> reads one event; it takes no --wait or --follow");
-  }
-  if (options.full && !options.handle) {
-    throw new Error("--full prints one event: name it, @<handle>");
   }
   return options;
 }
@@ -205,16 +238,34 @@ class Reader {
 
 type Read = Awaited<ReturnType<Reader["next"]>>;
 
-/** Where each operation ran, and each tool call's input, by its id, so its end shows it. */
+/**
+ * Where each operation ran, and each tool call's input, by its id, so its end shows it; and why
+ * each stage ended, so its end's line says it.
+ */
 type Places = {
   stage: Map<string, string>;
   agent: Map<string, string>;
   calls: Map<string, { input: JsonObject; ended: boolean }>;
+  /** A stage's end that did not succeed, and why. */
+  reasons: Map<RunLogLine, string>;
 };
 
-function operationPlaces(lines: readonly { line: RunLogLine }[]): Places {
-  const places: Places = { stage: new Map(), agent: new Map(), calls: new Map() };
-  for (const { line } of lines) {
+function operationPlaces(log: RunLog): Places {
+  const places: Places = {
+    stage: new Map(),
+    agent: new Map(),
+    calls: new Map(),
+    reasons: new Map(),
+  };
+  const ends = new Map<string, number>();
+  for (const { line } of log.lines) {
+    if (line.kind === "stage-ended" && line.outcome !== "succeeded") {
+      const key = stageKey(line.attempt, line.stage);
+      const n = ends.get(key) ?? 0;
+      ends.set(key, n + 1);
+      const reason = log.stageReasons.get(key)?.[n];
+      if (reason) places.reasons.set(line, reason);
+    }
     if (line.kind === "tool-called")
       places.calls.set(line.call, { input: line.input, ended: false });
     if (line.kind === "tool-ended") {
@@ -285,7 +336,8 @@ function quietSessions(read: Read): Set<number> {
 }
 
 function kept(read: Read, options: LogsOptions, json = false) {
-  const stages = operationPlaces(read.log.lines);
+  const stages = operationPlaces(read.log);
+  const tools = new Set(options.tools.map((tool) => tool.toLowerCase()));
   const quiet = json ? new Set<number>() : quietSessions(read);
   const events = read.events.filter(
     (event) =>
@@ -300,9 +352,39 @@ function kept(read: Read, options: LogsOptions, json = false) {
       (options.agent === undefined ||
         agentOf(event, stages) === options.agent ||
         sidesOf(event).includes(options.agent)) &&
-      (options.stage === undefined || stageOf(event, stages) === options.stage),
+      (options.stage === undefined || stageOf(event, stages) === options.stage) &&
+      (options.tools.length === 0 || tools.has(toolOf(event) ?? "")) &&
+      (options.grep === undefined || wholeText(event, stages).includes(options.grep)),
   );
   return { events, stages };
+}
+
+/** The tool an event calls, lower case: an agent's call, or one through `wfa`; none for any other. */
+function toolOf(event: ReadEvent): string | undefined {
+  if (event.source === "activity")
+    return event.activity.type === "tool" ? event.activity.tool.toLowerCase() : undefined;
+  if (event.source !== "log") return undefined;
+  const { line } = event;
+  return line.kind === "tool-called" || line.kind === "tool-ended" || line.kind === "tool-refused"
+    ? line.tool.toLowerCase()
+    : undefined;
+}
+
+/** An event as one line, and its text whole: what `--grep` searches and `--full` prints. */
+function wholeText(event: ReadEvent, places: Places): string {
+  return `${describeEvent(event, places, new Map())}\n${fullText(event) ?? ""}`;
+}
+
+/** An event's text whole, its credential shapes masked: an agent's native text, or the line. */
+function fullText(event: ReadEvent): string | undefined {
+  return event.source === "activity" ? event.text : JSON.stringify(masked(event.line), null, 2);
+}
+
+/** An event's line, and with `--full` its text whole beneath it. */
+function shownEvent(event: ReadEvent, places: Places, screens: Screens, full: boolean): string {
+  const line = describeEvent(event, places, screens);
+  const text = full ? fullText(event) : undefined;
+  return text ? [line, ...text.split("\n").map((each) => `  ${each}`)].join("\n") : line;
 }
 
 function decodeHandleLine(handle: string): number {
@@ -381,6 +463,9 @@ async function page(
   const filters = [
     ...(options.agent ? ["--agent", options.agent] : []),
     ...(options.stage ? ["--stage", options.stage] : []),
+    ...options.tools.flatMap((tool) => ["--tool", tool]),
+    ...(options.grep === undefined ? [] : ["--grep", options.grep]),
+    ...(options.full ? ["--full"] : []),
   ];
   // A run that ended has a next only while its page stopped before the newest event.
   const running = status.state === "running";
@@ -392,7 +477,7 @@ async function page(
       v: LOGS_V,
       run: {
         ref: status.ref,
-        state: status.state,
+        state: shownState(status),
         checked: status.checked,
         ...(stage ? { stage } : {}),
         ambiguous: alsoRunning.length > 0,
@@ -428,7 +513,11 @@ async function page(
     const total = read.cut ? `the last ${events.length} read` : `${events.length}`;
     lines.push(`(showing ${shown.length} of ${total}${of}; ${more})`);
   }
-  lines.push(...shown.map((event) => describeEvent(event, stages, screens)));
+  if (options.full && shown.length > 0)
+    lines.push(
+      "(each event's native text or line follows it; common credential shapes are masked)",
+    );
+  lines.push(...shown.map((event) => shownEvent(event, stages, screens, options.full)));
   lines.push(
     trailer(
       status,
@@ -458,7 +547,7 @@ async function follow(
     // Without a cursor it starts from the last `--limit`, as a page would.
     const shown = first && !reader.from ? events.slice(-options.limit) : events;
     const screens = await keptScreens(reader.status.run.dir, shown);
-    for (const event of shown) out.stdout(describeEvent(event, stages, screens));
+    for (const event of shown) out.stdout(shownEvent(event, stages, screens, options.full));
     cursor = read.cursor;
     // A read that stopped short goes on at once.
     if (!read.more) {
@@ -490,24 +579,26 @@ async function oneEvent(
     status.run.dir,
     status.run.record.cwd,
     handle.kind === "event"
-      ? { log: handle.line - 1, run: none, files: {} }
+      ? { log: handle.line - 1, run: none, files: {}, in: none }
       : handle.kind === "run"
-        ? { log: none, run: handle.line - 1, files: {} }
-        : { log: none, run: none, files: { [handle.file]: handle.offset } },
+        ? { log: none, run: handle.line - 1, files: {}, in: none }
+        : handle.kind === "in"
+          ? { log: none, run: none, files: {}, in: handle.line - 1 }
+          : { log: none, run: none, files: { [handle.file]: handle.offset }, in: none },
     {
       ended: status.state !== "running",
       full: options.full || json,
       only: handle.kind === "activity" ? handle.file : "",
     },
   );
-  const stages = operationPlaces(read.log.lines);
+  const stages = operationPlaces(read.log);
   const event = read.events.find((each) => each.handle === encodeHandle(handle));
   if (!event) throw missing;
   const screens = await keptScreens(status.run.dir, [event]);
   if (json) {
     const document: LogsJson = {
       v: LOGS_V,
-      run: { ref: status.ref, state: status.state, checked: status.checked },
+      run: { ref: status.ref, state: shownState(status), checked: status.checked },
       events: [publish(event, stages, screens)],
     };
     out.stdout(JSON.stringify(document, null, 2));
@@ -516,10 +607,9 @@ async function oneEvent(
   const lines = [describeEvent(event, stages, screens)];
   if (options.full) {
     lines.unshift(
-      `(${{ activity: "native text", log: "the log's line", run: "run.jsonl's line" }[event.source]}; common credential shapes are masked)`,
+      `(${{ activity: "native text", log: "the log's line", run: "run.jsonl's line", in: "in.jsonl's line" }[event.source]}; common credential shapes are masked)`,
     );
-    const text =
-      event.source === "activity" ? event.text : JSON.stringify(masked(event.line), null, 2);
+    const text = fullText(event);
     if (text) lines.push(...text.split("\n").map((line) => `  ${line}`));
   }
   out.stdout(lines.join("\n"));
@@ -578,6 +668,13 @@ function publish(
   if (event.source === "run") {
     return { handle: event.handle, ...(masked(event.line, limit) as typeof event.line) };
   }
+  if (event.source === "in") {
+    return {
+      handle: event.handle,
+      kind: "event",
+      ...(masked(event.line, limit) as typeof event.line),
+    };
+  }
   const { version: _version, ...fields } = event.line;
   return {
     handle: event.handle,
@@ -624,11 +721,19 @@ function describeEvent(event: ReadEvent, stages: Places, screens: Screens): stri
       ? describeActivity(event.activity)
       : event.source === "run"
         ? `session ${event.line.harness} ${event.line.session}`
-        : describeLine(event.line, stages);
+        : event.source === "in"
+          ? describeIn(event.line)
+          : describeLine(event.line, stages);
   const { screen } = screenOf(event, screens);
   return `@${event.handle} ${clockTime(event.at)} ${where ? `${where}  ` : ""}${what}${
     screen ? `  screen: ${screen}` : ""
   }`;
+}
+
+/** `event test.rerun from operator  {"case":"k"}`: what a sender gave the run, to take or to wake it. */
+function describeIn(line: EventLine): string {
+  const data = line.data === null ? "" : `  ${said(JSON.stringify(line.data), 80)}`;
+  return `event ${said(line.name, 60)} from ${said(line.from, 60)}${data}`;
 }
 
 function describeLine(line: RunLogLine, places: Places): string {
@@ -640,8 +745,10 @@ function describeLine(line: RunLogLine, places: Places): string {
       return `attempt ${line.attempt} ended  ${line.outcome}`;
     case "stage-started":
       return "stage started";
-    case "stage-ended":
-      return `stage ${line.source ?? "ended"}  ${line.outcome}`;
+    case "stage-ended": {
+      const reason = places.reasons.get(line);
+      return `stage ${line.source ?? "ended"}  ${line.outcome}${reason ? `  ${said(reason)}` : ""}`;
+    }
     case "operation-started":
       return `${operation(line.of)} started${line.label ? `  label "${said(line.label)}"` : ""}`;
     case "operation-failed":
@@ -660,12 +767,14 @@ function describeLine(line: RunLogLine, places: Places): string {
       return `opened  ${line.harness}${line.caller ? "  (the calling session)" : ""}`;
     case "agent-stopped":
       return "stopped";
+    case "agent-warm":
+      return `warm, the run parked at its wait, until ${clockTime(line.until)}`;
     case "agent-forked":
       return `forked from ${line.from ? said(line.from, 60) : "the calling session"}`;
     case "log":
-      return said(line.text);
+      return `${said(line.text)}${fieldsOf(line.fields)}`;
     case "warning":
-      return `warning: ${said(line.text)}`;
+      return `warning: ${said(line.text)}${fieldsOf(line.fields)}`;
     case "decision-asked":
       return `decision "${said(line.key)}" asked  ${line.model}`;
     case "decision-ended":
@@ -738,6 +847,11 @@ function describeLine(line: RunLogLine, places: Places): string {
 }
 
 /** `tool call close_item {"id":"a1"}  ok  → Closed a1.`, apart from the harness's own tools. */
+/** A log line's fields, shortened, after its text. */
+function fieldsOf(fields: JsonObject | undefined): string {
+  return fields && Object.keys(fields).length > 0 ? `  ${said(JSON.stringify(fields))}` : "";
+}
+
 function toolLine(
   tool: string,
   input: JsonObject | undefined,

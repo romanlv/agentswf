@@ -446,7 +446,7 @@ describe("awf run", () => {
     });
     expect(exitCode).toBe(2);
     expect(errors.join("\n")).toContain(
-      "unknown runtime aider; expected codex, pi, pi-tui, claude, cursor, cursor-tui",
+      "unknown runtime aider; expected codex, pi, pi-tui, claude, claude-headless, cursor, cursor-tui",
     );
   });
 
@@ -2284,7 +2284,7 @@ describe("awf run's stages", () => {
       const dir = join(cwd, ".awf", "runs", "fixture", "r1");
       expect(existsSync(join(dir, "out.json"))).toBe(true);
       expect(existsSync(join(dir, "work", "skills"))).toBe(true);
-      expect(existsSync(join(dir, "work", "agents"))).toBe(true);
+      expect(existsSync(join(HOME, ".awf", "skills", "fixture", "r1"))).toBe(true);
       if (remove) {
         rmSync(join(dir, "out.json"));
         rmSync(join(dir, "work"), { recursive: true });

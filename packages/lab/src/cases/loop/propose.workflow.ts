@@ -58,8 +58,6 @@ function proposerRuntime(name: string): ExecutionConfig {
     model: name.slice(slash + 1, effort ? colon : undefined),
     ...(effort ? { effort } : {}),
     placement: "headless",
-    // claude headless bills per token even on a subscription login: the loop's cap counts it.
-    ...(harness === "claude" ? { metered: true } : {}),
   } as ExecutionConfig;
 }
 

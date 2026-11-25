@@ -642,6 +642,8 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
   // Every run's timers are its own lines; a run of a workflow with events takes its events with them.
   // A plain run without `park` waits for its timers in its process.
   const { park } = options.run;
+  /** Each agent's window end as last written, so a wait that stays live writes it once. */
+  const warm = new Map<AgentKey, number>();
   const waits = new RunWaits({
     runDir,
     lines: options.run.lines,
@@ -653,6 +655,7 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
             idle: () => owner.idle(),
             timeout: (signal) => owner.timeout(signal),
             liveUntil: () => owner.liveUntil(),
+            closeWindows: () => owner.closeWindows(),
             park: async (wait) => {
               // No wake carries `--from-stage`: parked short of it, the redo would be lost unsaid.
               const unreached = stages.fromStageUnreached;
@@ -661,7 +664,19 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
               fatal.reject(stop);
               throw stop;
             },
-            ...(options.run.live ? { live: options.run.live } : {}),
+            live: async (until) => {
+              for (const key of owner.agentKeys()) {
+                const end = owner.liveUntilOf(key);
+                if (end === undefined || warm.get(key) === end) continue;
+                warm.set(key, end);
+                events.event({
+                  kind: "agent-warm",
+                  agent: key,
+                  until: new Date(end).toISOString(),
+                });
+              }
+              await options.run.live?.(until);
+            },
             ...(options.run.skip ? { skip: options.run.skip } : {}),
           },
         }
@@ -687,6 +702,7 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
     sandboxes,
     skills,
     runDir,
+    ...(options.sandboxes ? { skillsDir: options.sandboxes.skillsDir } : {}),
     locks,
     environment,
     ...(options.sandboxes?.homes ? { homes: options.sandboxes.homes } : {}),
@@ -956,6 +972,8 @@ type AgentOpening = {
 
 class WorkflowOwner {
   readonly #cleanupFailures: Error[] = [];
+  /** The operator asked this attempt to park: no agent's window holds it live. */
+  #windowsClosed = false;
   readonly context: WorkflowContext;
   readonly #agents = new Map<string, AgentEntry>();
   /** The skills each agent's harness was given, as placed: what its session lines record. */
@@ -988,6 +1006,8 @@ class WorkflowOwner {
       skills: RunSkills;
       failRun(error: Error): void;
       runDir: string;
+      /** Where host agents' skills go; absent, the run's `work/agents`. */
+      skillsDir?: string;
       livenessPolicy?: LivenessPolicy;
       defaultWindowMs?: number;
       locks: CredentialLocks;
@@ -1514,10 +1534,20 @@ class WorkflowOwner {
     );
   }
 
+  /** Every logical agent's key. */
+  agentKeys(): AgentKey[] {
+    return [...this.#logical.keys()];
+  }
+
   /** The end of an idle agent's open window. */
   liveUntilOf(key: AgentKey): number | undefined {
     const agent = this.#logical.get(key);
     return agent && !agent.busy ? agent.liveUntil() : undefined;
+  }
+
+  /** Every agent's window ends now, its `onTimeout` due, for `awf park`. */
+  closeWindows(): void {
+    this.#windowsClosed = true;
   }
 
   /** The end of the earliest window an agent holds open: the run stays live to it. */
@@ -2302,11 +2332,13 @@ class WorkflowOwner {
     const resolved = await this.options.skills.resolve(sources);
     const id = randomUUID();
     // Real paths: claude compares them with its working directory, codex keys its trust by them.
-    const [runDir, realCwd] = await Promise.all([realpath(this.options.runDir), realpath(cwd)]);
+    const parent = this.options.skillsDir ?? join(workDir(this.options.runDir), "agents");
+    await mkdir(parent, { recursive: true, mode: 0o700 });
+    const [root, realCwd] = await Promise.all([realpath(parent), realpath(cwd)]);
     const given = skillsLayout(
       execution.harness,
       resolved.map((skill) => skill.name),
-      { bundle: join(workDir(runDir), "agents", id), cwd: realCwd },
+      { bundle: join(root, id), cwd: realCwd },
     );
     this.options.skills.record(key, resolved, given.ownHome);
     const { ownHome } = given;
@@ -2317,7 +2349,7 @@ class WorkflowOwner {
     await mkdir(dirname(ownHome), { recursive: true });
     const seeded = await seedHome(
       ownHome,
-      join(workDir(runDir), "staging", id),
+      join(root, ".staging", id),
       (this.options.homes ?? OPERATOR_HOMES).host(
         execution.harness,
         ownHome,
@@ -2473,6 +2505,7 @@ class WorkflowOwner {
       keepPane: () => this.#agents.get(key)?.identity.asked?.keepPane,
       keepAlive: () => this.#agents.get(key)?.keepAlive,
       defaultWindowMs: this.options.defaultWindowMs ?? DEFAULT_WINDOW_MS,
+      windowsClosed: () => this.#windowsClosed,
       now: this.options.now,
       // Its socket is its authority: a kept agent's harness lives on, and must not answer.
       revoke: () =>
@@ -2941,6 +2974,8 @@ class LogicalAgent implements AgentRef {
       keepAlive(): KeepAlive | undefined;
       /** Its window when `keepAlive` gives no `window`. */
       defaultWindowMs: number;
+      /** Its run was asked to park: it holds no window. */
+      windowsClosed(): boolean;
       /** The run's time, which its window is measured on. */
       now: () => number;
       /** Closes its result channel, once its pane is kept. */
@@ -2992,7 +3027,8 @@ class LogicalAgent implements AgentRef {
   /** The end of its window while one is open; a closed agent holds none. */
   liveUntil(now = this.options.now()): number | undefined {
     const keepAlive = this.options.keepAlive();
-    if (this.#closed || !keepAlive || this.#lastEnd === undefined) return undefined;
+    if (this.#closed || !keepAlive || this.#lastEnd === undefined || this.options.windowsClosed())
+      return undefined;
     const until = this.#lastEnd + (keepAlive.windowMs ?? this.options.defaultWindowMs);
     return until > now ? until : undefined;
   }
@@ -3006,9 +3042,15 @@ class LogicalAgent implements AgentRef {
     if (!onTimeout || !this.#timeoutOwed || this.#closed || this.busy || this.#started)
       return undefined;
     if (this.liveUntil(now) !== undefined) return undefined;
+    // Once after a park: an `onTimeout` whose turn would owe another would keep the run from parking.
+    if (this.options.windowsClosed()) {
+      if (this.#parkTimedOut) return undefined;
+      this.#parkTimedOut = true;
+    }
     this.#timeoutOwed = false;
     return onTimeout;
   }
+  #parkTimedOut = false;
 
   /**
    * Something arrived for it: its open operation's supervisor looks again, and an agent with
@@ -4892,15 +4934,10 @@ function sessionSettings({ model, effort }: AgentExecution): SessionSettings {
   return { model, ...(effort === undefined ? {} : { effort }) };
 }
 
-/**
- * A TUI is the default and is left unsaid, and `metered` is kept only where it means something,
- * so the same agent always has one identity.
- */
+/** A TUI is the default and is left unsaid, so the same agent always has one identity. */
 function storedPlacement(choice: PlacementChoice): PlacementChoice {
   knownPlacement(choice);
-  return placementOf(choice) === "headless"
-    ? { placement: "headless", ...(choice.metered === true ? { metered: true as const } : {}) }
-    : {};
+  return placementOf(choice) === "headless" ? { placement: "headless" } : {};
 }
 
 /** A workflow is untyped JavaScript at run time; a misspelt placement must not become a TUI. */
@@ -4922,9 +4959,8 @@ function knownPlacement(choice: PlacementChoice): void {
  * its parent's.
  */
 function forkExecution(parent: AgentExecution, runtime: ForkRuntime = {}): AgentExecution {
-  const { placement: _placement, metered: _metered, ...target } = parent;
-  const choice =
-    runtime.placement === undefined && runtime.metered === undefined ? parent : runtime;
+  const { placement: _placement, ...target } = parent;
+  const choice = runtime.placement === undefined ? parent : runtime;
   return {
     ...target,
     ...(runtime.effort === undefined ? {} : { effort: runtime.effort }),
@@ -4932,7 +4968,7 @@ function forkExecution(parent: AgentExecution, runtime: ForkRuntime = {}): Agent
   };
 }
 
-const FORK_RUNTIME_FIELDS = ["placement", "metered", "effort"] as const;
+const FORK_RUNTIME_FIELDS = ["placement", "effort"] as const;
 
 /** A fork's spec, its `runtime` checked: what a typed caller can't get wrong, a plain one can. */
 function forkSpecOf(spec: CallerForkSpec): CallerForkSpec {
@@ -4943,12 +4979,12 @@ function forkSpecOf(spec: CallerForkSpec): CallerForkSpec {
   );
   if (flat.length > 0)
     throw new Error(
-      `agent ${spec.key}: a fork's ${flat.join(", ")} go in its runtime: fork({ key, runtime: { ${flat.join(", ")} } })`,
+      `agent ${spec.key}: a fork's ${flat.join(", ")} ${flat.length === 1 ? "goes" : "go"} in its runtime: fork({ key, runtime: { ${flat.join(", ")} } })`,
     );
   if (runtime === undefined) return rest;
   if (typeof runtime !== "object" || runtime === null || Array.isArray(runtime)) {
     throw new Error(
-      `agent ${spec.key}: a fork's runtime is { placement?, metered?, effort? }, not ${JSON.stringify(runtime)}`,
+      `agent ${spec.key}: a fork's runtime is { placement?, effort? }, not ${JSON.stringify(runtime)}`,
     );
   }
   // A workflow is untyped JavaScript at run time; a harness or model asked for must not be dropped.
@@ -4959,12 +4995,11 @@ function forkSpecOf(spec: CallerForkSpec): CallerForkSpec {
   );
   if (others.length > 0) {
     throw new Error(
-      `agent ${spec.key}: a fork continues its parent's session on its harness and model; its runtime takes placement, metered and effort, not ${others.join(", ")}`,
+      `agent ${spec.key}: a fork continues its parent's session on its harness and model; its runtime takes placement and effort, not ${others.join(", ")}`,
     );
   }
   const given = definedFields({
     placement: runtime.placement,
-    metered: runtime.metered,
     effort: runtime.effort,
   });
   return Object.keys(given).length === 0 ? rest : { ...rest, runtime: given };
@@ -5002,12 +5037,7 @@ function constrainExistingExecution(
   }
   knownPlacement(selection);
   const placed = placementOf(existing);
-  if (
-    (selection.placement !== undefined && placementOf(selection) !== placed) ||
-    (selection.metered !== undefined &&
-      placed === "headless" &&
-      selection.metered !== existing.metered)
-  ) {
+  if (selection.placement !== undefined && placementOf(selection) !== placed) {
     throw new Error("existing agent uses a different placement");
   }
   return existing;

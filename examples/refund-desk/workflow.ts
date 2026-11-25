@@ -85,7 +85,6 @@ export default defineWorkflow<{ ticket: string; model: string }, RefundResult>({
           harness: "claude",
           model: args.model,
           placement: "headless",
-          metered: true,
         },
         sandbox: { srt: {}, write: [], network: [] },
       });

@@ -290,6 +290,11 @@ describe("awf logs", () => {
     const bare = await awfLogs(f, ["--after", cursor, "--wait", "90"]);
     expect(bare.exitCode).toBe(2);
     expect(bare.stderr).toContain("--wait takes a duration up to 300s: give --wait 90s");
+    const long = await awfLogs(f, ["--after", cursor, "--wait", "600s"]);
+    expect(long.exitCode).toBe(2);
+    expect(long.stderr).toStartWith(
+      "awf: --wait is at most 300s, not 600s; --follow reads until the run ends\n",
+    );
     expect((await awfLogs(f, ["--after", cursor, "--wait", "1.5m"])).stdout).toContain(
       "nothing new in 90s",
     );
@@ -387,6 +392,63 @@ describe("awf logs", () => {
       expect.stringContaining(`${handle} `),
       "  step 5 with API_TOKEN=***",
     ]);
+  });
+
+  test("an event a sender gave the run is a line of its own, by time, and pages as the rest", async () => {
+    const f = await fixture();
+    const sent = (at: string, id: string, name: string, data: unknown) =>
+      appendFileSync(
+        join(f.run.dir, "in.jsonl"),
+        `${JSON.stringify({ at, id, name, data, from: "operator" })}\n`,
+      );
+    sent(T(0), "c1", "test.rerun", { ticket: "PROJ-1" });
+    const page = strip((await awfLogs(f, [])).stdout).split("\n");
+    expect(page).toContain('@i1 hh:mm:ss event test.rerun from operator  {"ticket":"PROJ-1"}');
+    const json = JSON.parse((await awfLogs(f, ["--json"])).stdout);
+    expect(json.events.find((event: { handle: string }) => event.handle === "i1")).toEqual({
+      handle: "i1",
+      kind: "event",
+      at: T(0),
+      id: "c1",
+      name: "test.rerun",
+      data: { ticket: "PROJ-1" },
+      from: "operator",
+    });
+    const one = strip((await awfLogs(f, ["@i1", "--full"])).stdout).split("\n");
+    expect(one[0]).toBe("(in.jsonl's line; common credential shapes are masked)");
+    sent(T(5), "c2", "awf:wake", { timer: "retry" });
+    const next = await awfLogs(f, ["--after", json.cursor]);
+    expect(
+      strip(next.stdout)
+        .split("\n")
+        .filter((line) => line.startsWith("@")),
+    ).toEqual(['@i2 hh:mm:ss event awf:wake from operator  {"timer":"retry"}']);
+  });
+
+  test("--tool and --grep keep the calls asked for across a page, and --full prints each whole", async () => {
+    const f = await fixture();
+    const long = `/work/${"deep/".repeat(40)}notes.md`;
+    addActivity(f, T(2), [
+      { type: "tool_use", id: "t1", name: "Read", input: { file_path: long } },
+      { type: "tool_use", id: "t2", name: "Bash", input: { command: "cat notes.md" } },
+      { type: "tool_use", id: "t3", name: "Read", input: { file_path: "/work/plan.md" } },
+      { type: "text", text: "Read both." },
+    ]);
+    const reads = strip((await awfLogs(f, ["--tool", "read"])).stdout).split("\n");
+    expect(reads.filter((line) => line.startsWith("@"))).toEqual([
+      expect.stringMatching(/ tool Read {2}\/work\/deep\/.*…$/),
+      expect.stringMatching(/ tool Read {2}\/work\/plan\.md$/),
+    ]);
+    expect(reads.at(-1)).toMatch(/^next: awf logs review\/r1 --tool read --after \S+ --wait 90s$/);
+    const full = strip(
+      (await awfLogs(f, ["--tool", "Read", "--grep", "notes.md", "--full"])).stdout,
+    );
+    expect(full.split("\n").filter((line) => line.startsWith("@"))).toHaveLength(1);
+    expect(full).toContain(long);
+    const grep = strip((await awfLogs(f, ["--grep", "notes.md"])).stdout).split("\n");
+    expect(
+      grep.filter((line) => line.startsWith("@")).map((line) => line.split("  ").at(-2)),
+    ).toEqual(["tool Read", "tool Bash"]);
   });
 
   test("a page's JSON carries each activity's native text, masked, the line its short cut", async () => {
@@ -609,6 +671,24 @@ describe("awf logs", () => {
     expect((await awfLogs(f, ["@e1", "--wait", "5s"])).exitCode).toBe(2);
   });
 
+  test("a stage's end shows why it failed, from its run.jsonl line", async () => {
+    const f = await fixture();
+    appendFileSync(
+      join(f.run.dir, "run.jsonl"),
+      `${JSON.stringify({ kind: "stage", attempt: 1, at: T(3), name: "fix", outcome: "failed", started: T(0), reason: "the build broke\nat step 2" })}\n`,
+    );
+    addLines(f, { kind: "stage-ended", at: T(3), stage: "fix", outcome: "failed" });
+    // An event run enters it again in the same attempt: each end says its own reason.
+    appendFileSync(
+      join(f.run.dir, "run.jsonl"),
+      `${JSON.stringify({ kind: "stage", attempt: 1, at: T(5), name: "fix", outcome: "failed", started: T(4), reason: "bad input" })}\n`,
+    );
+    addLines(f, { kind: "stage-ended", at: T(5), stage: "fix", outcome: "failed" });
+    const lines = strip((await awfLogs(f, [])).stdout).split("\n");
+    expect(lines).toContain("@e4 hh:mm:ss fix  stage ended  failed  the build broke ⏎ at step 2");
+    expect(lines).toContain("@e5 hh:mm:ss fix  stage ended  failed  bad input");
+  });
+
   test("the log's own text is masked and kept to one line, as is what --json publishes", async () => {
     const f = await fixture();
     addLines(f, {
@@ -620,7 +700,7 @@ describe("awf logs", () => {
     });
     const lines = strip((await awfLogs(f, [])).stdout).split("\n");
     expect(lines).toContain(
-      "@e4 hh:mm:ss fix  pushed with token=*** ⏎ next: awf logs review/r1 --after forged",
+      '@e4 hh:mm:ss fix  pushed with token=*** ⏎ next: awf logs review/r1 --after forged  {"url":"https://***@host/x"}',
     );
     expect(lines.filter((line) => line.startsWith("next:"))).toHaveLength(1);
     const [event] = JSON.parse((await awfLogs(f, ["@e4", "--json"])).stdout).events;
@@ -678,7 +758,7 @@ describe("awf logs", () => {
     addActivity(f, T(2), [{ type: "text", text: "x".repeat(4.5 * 1024 * 1024) }]);
     addActivity(f, T(3), [{ type: "text", text: "Done." }]);
     const read = await awfLogs(f, []);
-    const start = `c2.${Buffer.from(JSON.stringify([0, 0, {}])).toString("base64url")}`;
+    const start = `c2.${Buffer.from(JSON.stringify([0, 0, {}, 0])).toString("base64url")}`;
     expect(read.stdout).toContain(
       `(showing 4 of the last 4 read; from the start: awf logs review/r1 --after ${start})`,
     );
@@ -906,7 +986,13 @@ describe("awf logs", () => {
     // A cursor past the end of either file, and one an awf before run.jsonl's sessions gave.
     const cursor = (fields: unknown[], version = "c2") =>
       `${version}.${Buffer.from(JSON.stringify(fields)).toString("base64url")}`;
-    for (const after of [cursor([4, 0, {}]), cursor([3, 2, {}]), cursor([0, {}], "c1")]) {
+    // And one past the events senders gave it, which would hide those to come.
+    for (const after of [
+      cursor([4, 0, {}]),
+      cursor([3, 2, {}]),
+      cursor([0, {}], "c1"),
+      cursor([3, 1, {}, 2]),
+    ]) {
       expect(await awfLogs(f, ["review/r1", "--after", after])).toMatchObject({
         exitCode: 1,
         stderr: `cursor ${after} does not fit this run; start again: awf logs review/r1`,
@@ -917,7 +1003,7 @@ describe("awf logs", () => {
     expect((await awfLogs(f, ["--follow", "--json"])).exitCode).toBe(2);
     for (const wait of ["301", "301s", "6m", "-1s", "90x", "1e2"])
       expect((await awfLogs(f, ["--wait", wait])).exitCode).toBe(2);
-    expect((await awfLogs(f, ["--full"])).exitCode).toBe(2);
+    expect((await awfLogs(f, ["--tool"])).exitCode).toBe(2);
   });
 
   test("a fake-harness run reads as it did before its sessions moved to run.jsonl", async () => {
@@ -993,11 +1079,13 @@ run ended: completed in 0s · result: awf runs staged/r1`;
     // its line numbers, one fewer. Text shows a fork's session, as before, and a session that
     // changes an agent's: the named agent's, which the fake names again as it closes, and which
     // the log never had. They fall among the log's lines by time; --json keeps every first one.
+    // A log line shows its fields now.
     let n = 0;
     const expected = before
       .split("\n")
       .filter((line) => !line.includes("  session codex"))
-      .map((line) => line.replace(/^@e\d+/, () => `@e${++n}`));
+      .map((line) => line.replace(/^@e\d+/, () => `@e${++n}`))
+      .map((line) => (line.endsWith("  planned") ? `${line}  {"path":"x"}` : line));
     const shown = strip(read.stdout)
       .replace(/fork-[0-9a-f-]+/, "fork-{id}")
       .split("\n");

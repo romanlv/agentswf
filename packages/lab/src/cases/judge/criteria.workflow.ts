@@ -167,7 +167,6 @@ export default defineWorkflow<Args, JsonGrade>({
                 harness: args.harness as never,
                 model: args.model,
                 placement: "headless",
-                metered: true,
               },
               sandbox: { srt: {}, write: [], network: [] },
             });

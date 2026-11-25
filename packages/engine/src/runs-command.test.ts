@@ -553,6 +553,24 @@ describe("awf runs", () => {
     );
   });
 
+  test("a run that is running is listed past the limit, after the newest", async () => {
+    const cwd = runDirs.tempRunDir();
+    for (let minute = 0; minute < 22; minute += 1) {
+      await makeRun(cwd, "review", `r${minute}`, [
+        { started: T(minute), ended: T(minute), outcome: "completed" },
+      ]);
+    }
+    const old = await makeRun(cwd, "review", "old", [{ started: T(0), ...ALIVE }]);
+    await writeJson(join(old.dir, "run.json"), { ...old.record, created: T(0) });
+    const listed = (await awfRuns(cwd)).stdout.split("\n");
+    expect(listed).toHaveLength(22);
+    expect(listed.at(-2)).toMatch(/^review\/old +running /);
+    expect(listed.at(-1)).toBe("… 2 older (--limit 23)");
+    const json = JSON.parse((await awfRuns(cwd, "--json")).stdout);
+    expect(json.runs.map((run: { ref: string }) => run.ref).at(-1)).toBe("review/old");
+    expect(json.more).toEqual({ older: true });
+  });
+
   test("a sandboxed agent's native files are found under its sandbox's home", async () => {
     const cwd = runDirs.tempRunDir();
     const home = runDirs.tempRunDir();
@@ -732,6 +750,65 @@ test("an event run at its wait shows the wait's label and next timer, live or pa
   expect(again.runs.find((r) => r.ref === "dd-case/later")).not.toHaveProperty("waiting");
   expect(text).toContain("investigating");
   expect(text).toMatch(/30 unseen · until /);
+});
+
+test("a run whose process holds only warm agents at its wait shows parked, and until when", async () => {
+  const cwd = runDirs.tempRunDir();
+  const execution = { harness: "claude", model: "m" };
+  // Ahead of the list's clock and the real one, which the one run's view reads.
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  const turn = { callPath: [], agent: "reviewer", operationId: "op-1", execution };
+  const warm = await makeRun(
+    cwd,
+    "dd-case",
+    "warm",
+    [{ ...ALIVE, started: T(10) }],
+    [
+      { kind: "operation-started", at: T(10), of: "turn", ...turn },
+      { kind: "turn", outcome: "answered", ...turn },
+      { kind: "agent-warm", at: T(12), agent: "reviewer", until },
+    ],
+  );
+  // A turn started since: the run is working, whatever its warm line said.
+  const working = await makeRun(
+    cwd,
+    "dd-case",
+    "working",
+    [{ ...ALIVE, started: T(11) }],
+    [
+      { kind: "agent-warm", at: T(12), agent: "reviewer", until: T(40) },
+      { kind: "operation-started", at: T(13), of: "turn", ...turn, operationId: "op-2" },
+    ],
+  );
+  // Its agent stopped since its warm line: nothing holds it warm.
+  const stopped = await makeRun(
+    cwd,
+    "dd-case",
+    "stopped",
+    [{ ...ALIVE, started: T(9) }],
+    [
+      { kind: "agent-warm", at: T(12), agent: "reviewer", until },
+      { kind: "agent-stopped", at: T(13), agent: "reviewer", callPath: [], harness: "claude" },
+    ],
+  );
+  for (const run of [warm, working, stopped]) {
+    await writeJson(join(run.dir, "run.json"), { ...run.record, events: true });
+    settle(run, { kind: "wait", label: "next" });
+  }
+  const json = JSON.parse((await awfRuns(cwd, "--json")).stdout) as RunsJson;
+  expect(json.runs).toMatchObject([
+    { ref: "dd-case/working", state: "running", waiting: { label: "next" } },
+    { ref: "dd-case/warm", state: "parked", warm: [{ agent: "reviewer", until }] },
+    { ref: "dd-case/stopped", state: "running" },
+  ]);
+  expect(json.runs[2]).not.toHaveProperty("warm");
+  expect(json.runs[0]).not.toHaveProperty("warm");
+  const text = (await awfRuns(cwd)).stdout.split("\n");
+  expect(text.find((line) => line.startsWith("dd-case/warm"))).toMatch(
+    /^dd-case\/warm +parked .*next · reviewer warm until \d\d:\d\d$/,
+  );
+  const one = JSON.parse((await awfRuns(cwd, "dd-case/warm", "--json")).stdout);
+  expect(one.run).toMatchObject({ state: "parked", warm: [{ agent: "reviewer" }] });
 });
 
 test("an event run that returned says how many events no wait took, from its lines", async () => {

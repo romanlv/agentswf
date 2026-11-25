@@ -77,6 +77,10 @@ continued post-deploy/api-v42: timer
 continued post-deploy/web-v17: crashed
 ```
 
+A run it can't wake until you act, one that is `stuck` or one it can't read, gets a line on stderr
+and makes it exit 1, so a scheduler that watches exit codes tells you; the other runs are still
+woken.
+
 Every wake takes the run's lock, so a tick that comes while an event is waking the same run
 continues it once, not twice. Overlapping ticks are harmless, and the schedule is only how late a
 timer may be: with a tick every five minutes, the checker above starts up to five minutes after
@@ -188,6 +192,8 @@ below). [Harnesses](/guide/harnesses#where-panes-go) covers panes and placement.
 - **A failing run gets two more tries, then stops.** After a crash or a failure, the next tick or
   event continues it; the third failure in a row leaves it `stuck`, and nothing wakes it again.
   `awf logs` says why it failed; once it's fixed, `awf runs {run}` says what to run next.
+- **A parked run waits out its timer.** Once you've fixed what parked it, `awf wake {run}` fires
+  the timer its wait takes now, rather than at its due time, and continues it.
 - **A stopped or cancelled run stays that way.** Neither a tick nor an event continues it; you do,
   as [Runs](/guide/runs) shows.
 - **A workflow that polls on a schedule is a plain run.** Nothing keeps two of its runs from

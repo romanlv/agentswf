@@ -50,7 +50,7 @@ const FILES: Record<string, string> = {
     "  run: async (wf) => {",
     "    const agent = await wf.agents.open({",
     '      key: "asker",',
-    `      runtime: { harness: "claude", model: "${MODEL}", placement: "headless", metered: true },`,
+    `      runtime: { harness: "claude", model: "${MODEL}", placement: "headless" },`,
     "      sandbox: { srt: {}, write: [], network: [] },",
     "      tools: {",
     "        lookup: tool({",

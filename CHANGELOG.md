@@ -17,6 +17,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   in `graders.ts`), and `@agentswf/lab/review` is gone. `awf-lab.json` is
   `"kind": "awf.lab-workspace/1"`, and the lab's records are `/1`: a `/0` one is named, never
   converted, so earlier runs drop out of history and are not reused.
+- Headless claude runs on your Claude plan, as its TUI does, and its record reads `billing` from
+  the login. `metered: true` is gone: delete it from every runtime. A workflow that still passes it
+  fails to type-check, and a fork's runtime with `metered` is refused at run time.
 
 ### Added
 
@@ -38,6 +41,33 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 - A run starts where `ps` is forbidden, as inside srt: the process takes its own start time from
   its uptime.
+
+## 0.2.0 — 2026-11-23
+
+Better tools for runs that wait on events: park, wake, and see what woke them.
+
+### Added
+
+- `awf park <run>`: the next event runs the current workflow file.
+- `awf wake <run> [--timer <name>]`: fire a parked run's timer now.
+- `awf logs --tool <name>` and `--grep <text>` filters; `--full` works on a page.
+- `awf logs` shows the events that woke a run.
+- `wfa -h`.
+- `run.postsOf(participant)` in `testWorkflow`.
+
+### Changed
+
+- `awf tick` exits 1 when a run is stuck or unreadable.
+- `awf runs` and `awf logs` show a run held only by warm agents as `parked`.
+- `awf runs` lists every running run, not just the newest 20.
+- `awf logs` shows why a stage failed.
+- `awf logs --wait` past its 300s cap points at `--follow`.
+
+### Fixed
+
+- A sandboxed claude agent no longer gets `blocked` on a Claude Code safety prompt.
+- `skills` work for a claude agent whose working directory holds the run's folder.
+- A stuck `wfa` build fails the run after 60s instead of hanging it.
 
 ## 0.1.1 — 2026-11-09
 

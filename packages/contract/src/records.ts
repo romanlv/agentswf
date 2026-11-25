@@ -566,7 +566,8 @@ export type RunLine = {
 
 /**
  * A line of `in.jsonl`, an event the run's code takes, appended by a sender under the run's lock.
- * Names stay as awf records them (`participant:reply`, `agent:ended`). Tier: public, stable.
+ * Names stay as awf records them (`participant:reply`, `agent:ended`); `OPERATOR_WAKE` and
+ * `OPERATOR_PARK` are the lines the code is never handed. Tier: public, stable.
  */
 export type EventLine = {
   at: string;
@@ -579,6 +580,19 @@ export type EventLine = {
   /** The integration that sent it, as `awf emit --source` names it. */
   source?: string;
 };
+
+/**
+ * `awf wake`'s line in `in.jsonl`, from `operator`, its data `{ timer }`: the operator woke the run,
+ * and the timer named counts as due from the line's `at`, its own `due` kept.
+ */
+export const OPERATOR_WAKE = "awf:wake";
+
+/**
+ * `awf park`'s line in `in.jsonl`, from `operator`, its data `{ attempt }`: that attempt parks at
+ * its wait rather than stay live for its agents' `keepAlive` windows, so the next event runs the
+ * workflow's file as it is then. An attempt's number is never reused, so a line asks one attempt.
+ */
+export const OPERATOR_PARK = "awf:park";
 
 export {
   type RunView,
@@ -748,6 +762,11 @@ export type RunEvent = {
       /** A TUI agent's pane, as its workflow wrote it and where it was placed. */
       pane?: Omit<AgentPaneRecord, "callPath" | "agent">;
     }
+  /**
+   * The run's wait stays live for an idle agent's `keepAlive` window rather than parking: written as
+   * the wait goes live, and again when the window's end moves.
+   */
+  | { kind: "agent-warm"; agent: AgentKey; until: string }
   /** With whether its pane was kept, decided as it closed. */
   | ({ kind: "agent-stopped"; agent: AgentKey; callPath: string[]; harness: HarnessKind } & Pick<
       PanePlacement,
@@ -1028,6 +1047,9 @@ export type WaitTake = { name: string; from?: string; turn?: string; due?: strin
  */
 export type WaitingJson = { label?: string; until?: string };
 
+/** An idle agent a run's live wait is held warm for, by its `keepAlive`, and until when. */
+export type WarmJson = { agent: string; until: string };
+
 /** A run as both commands head it. `checked: false`: a `running` whose process was not asked. */
 export type RunHeadJson = {
   ref: string;
@@ -1037,6 +1059,8 @@ export type RunHeadJson = {
   /** Once the run has ended. */
   duration?: number;
   waiting?: WaitingJson;
+  /** With state `parked` while its process holds these agents warm at its wait. */
+  warm?: WarmJson[];
 };
 
 /** `awf runs --json`. */
@@ -1051,6 +1075,8 @@ export type RunsJson = {
         duration?: number;
         estimate?: number;
         waiting?: WaitingJson;
+        /** With state `parked` while its process holds these agents warm at its wait. */
+        warm?: WarmJson[];
       }
     | { ref: string; unreadable: string }
   )[];
@@ -1165,6 +1191,8 @@ export type LogEventJson = { handle: string; at: string } & (
     })
   /** A `run.jsonl` line that first names a session, its handle `r{n}`. */
   | Extract<RunLine, { kind: "session" }>
+  /** An event a sender gave the run, its `in.jsonl` line, its handle `i{n}`. */
+  | ({ kind: "event" } & EventLine)
 );
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -1335,8 +1363,36 @@ export type TickResultJson = {
     did: "started" | "continued";
     why: "event" | "timer" | "crashed" | "failed";
   }[];
+  /** Runs that failed three times in a row, so not woken; `awf runs {run}` says what to run next. */
+  stuck?: string[];
   /** Runs with events whose record can't be read, so not woken; `awf runs` says why. */
   unreadable?: string[];
+};
+
+/**
+ * `awf park --json`: `asked` the attempt to park, `asked-already` when a park was asked of it
+ * before, or `parked-already` when no attempt is live. `warm`: it sits at its wait, and parks now.
+ */
+export type ParkResultJson = {
+  v: 1;
+  /** `{workflow}/{id}`. */
+  ref: string;
+  did: "asked" | "asked-already" | "parked-already";
+  attempt?: number;
+  warm?: boolean;
+};
+
+/** `awf wake --json`: the timer the wake fired, and what was done to the run. */
+export type WakeResultJson = {
+  v: 1;
+  /** `{workflow}/{id}`. */
+  ref: string;
+  timer: string;
+  /** Its own due, which the wake came before. */
+  due: string;
+  did: WakeDid;
+  why?: WakeWhy;
+  error?: string;
 };
 
 /**
@@ -1387,6 +1443,8 @@ export const REFUSAL_CODES = [
   "no-session",
   "live",
   "opened",
+  "wake",
+  "park",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
@@ -1414,6 +1472,7 @@ export const RUN_EVENT_VERSIONS = {
   "sandbox-opened": 1,
   "agent-opened": 1,
   "agent-stopped": 1,
+  "agent-warm": 1,
   "agent-forked": 1,
   log: 1,
   warning: 1,

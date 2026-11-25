@@ -6,12 +6,20 @@ import { command, type Out, parsePlace, type ReadPlace, shellLine } from "./comm
 import { messageOf } from "./errors";
 import help from "./help/runs.txt" with { type: "text" };
 import { asksJson, printRefusal } from "./refusals";
-import { continueOf, estimateOf, failed, nextLogs, span, stateWord } from "./run-commands";
+import {
+  continueOf,
+  estimateOf,
+  failed,
+  nextLogs,
+  shownState,
+  span,
+  stateWord,
+} from "./run-commands";
 import { encodeCursor } from "./run-read";
-import { findRunByRef, listRunEntries, type RunStatus, runStatus } from "./run-state";
+import { findRunByRef, listRunEntries, type RunStatus, runStatus, statusOf } from "./run-state";
 import { clockTime, masked, money, said } from "./run-text";
 import { type AgentView, describeActivity, type RunView, viewRun } from "./run-view";
-import { isClaimed, RunUnreadable } from "./runs";
+import { isClaimed, type Run, RunUnreadable, readAttemptFiles } from "./runs";
 
 /** `awf runs --json`'s `"v"`, the list's, and `awf runs {run} --json`'s. */
 export const RUNS_V = 1 satisfies RunsJson["v"];
@@ -80,9 +88,26 @@ type Listed =
   | { status: RunStatus; estimate?: number; unknown: number }
   | { ref: string; unreadable: string };
 
+/** How many runs past the limit are read at once for whether they run. */
+const LIVE_READS = 16;
+
 async function list(place: ReadPlace, limit: number, json: boolean, out: Out, now: number) {
   const runs = await listRunEntries(place.runRoot);
-  const shown = runs.slice(0, limit);
+  // A run working now is listed however long ago it started, after the newest: its attempts read
+  // alone, a few runs at a time, as a project can hold thousands.
+  const live: Run[] = [];
+  const past = runs.slice(limit);
+  for (let start = 0; start < past.length; start += LIVE_READS) {
+    const found = await Promise.all(
+      past.slice(start, start + LIVE_READS).map(async (run) => {
+        if (run instanceof RunUnreadable) return undefined;
+        const files = await readAttemptFiles(run).catch(() => undefined);
+        return files && statusOf(run, files, undefined, now).state === "running" ? run : undefined;
+      }),
+    );
+    live.push(...found.filter((run) => run !== undefined));
+  }
+  const shown = [...runs.slice(0, limit), ...live];
   const listed: Listed[] = await Promise.all(
     shown.map((run) =>
       run instanceof RunUnreadable
@@ -106,12 +131,13 @@ async function list(place: ReadPlace, limit: number, json: boolean, out: Out, no
       const { started, ended } = span(status, now);
       return {
         ref: status.ref,
-        state: status.state,
+        state: shownState(status),
         checked: status.checked,
         started: new Date(started).toISOString(),
         ...(ended === undefined ? {} : { duration: ended - started }),
         ...(estimate === undefined ? {} : { estimate }),
         ...(status.waiting ? { waiting: status.waiting } : {}),
+        ...(status.warm ? { warm: status.warm } : {}),
       };
     });
     const document: RunsJson = {
@@ -159,7 +185,10 @@ function waitingText(status: RunStatus): string {
   const never = status.unacknowledged;
   if (!waiting) return never ? `${never} event${never === 1 ? "" : "s"} never taken` : "";
   const until = waiting.until ? `until ${dayTime(Date.parse(waiting.until))}` : "";
-  return [waiting.label, until].filter(Boolean).join(" · ") || "waiting";
+  const warm = (status.warm ?? []).map(
+    (each) => `${each.agent} warm until ${clockTime(each.until).slice(0, 5)}`,
+  );
+  return [waiting.label, until, ...warm].filter(Boolean).join(" · ") || "waiting";
 }
 
 function dayTime(at: number): string {
@@ -327,13 +356,14 @@ function runJson(view: RunView, place: ReadPlace, now: number): RunJson {
     v: RUNS_ONE_V,
     run: {
       ref: status.ref,
-      state: status.state,
+      state: shownState(status),
       checked: status.checked,
       ...(view.stage ? { stage: view.stage } : {}),
       ...(status.state !== "running" && ended !== undefined ? { duration: ended - started } : {}),
       ...(view.estimate === undefined ? {} : { estimate: view.estimate }),
       ...(status.run.record.boxed ? { boxed: true as const } : {}),
       ...(status.waiting ? { waiting: status.waiting } : {}),
+      ...(status.warm ? { warm: status.warm } : {}),
       dir: status.run.dir,
     },
     // Every attempt file, a launch that never claimed its number included, `failed` with its reason.
