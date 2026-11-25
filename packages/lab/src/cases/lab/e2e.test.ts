@@ -157,11 +157,21 @@ write({
     setupTimeout: "1m",
   }),
   "evals/spy/env.ts": [
+    `import { mkdirSync, writeFileSync } ${from("node:fs")};`,
+    `import { join } ${from("node:path")};`,
     `import { defineEnv } ${from("@agentswf/lab/cases")};`,
     "",
     "export default defineEnv({",
     `  workflow: () => ${lazy("../../app/spy")},`,
-    "  setup: () => ({ observe: (result) => result }),",
+    // A review's setup restores a checkout into the scratch folder, as git does.
+    "  setup(c) {",
+    '    const made = Bun.spawnSync(["git", "init", "--quiet", c.scratch], { stderr: "pipe" });',
+    '    if (made.exitCode !== 0) throw new Error("git init: " + made.stderr);',
+    "    // A checkout's own agent config, which a reviewed repository may hold.",
+    '    mkdirSync(join(c.scratch, ".claude"), { recursive: true });',
+    '    writeFileSync(join(c.scratch, ".claude", "settings.json"), "{}");',
+    "    return { observe: (result) => result };",
+    "  },",
     "});",
     "",
   ].join("\n"),
@@ -296,7 +306,7 @@ const srt = process.platform === "darwin" && Bun.which("srt", { PATH: srtPath })
 // through the project's linked installs, which lie elsewhere; nothing in it reads a key, the git
 // history, or the home folder.
 test.skipIf(!srt)(
-  "a trial in the lab's box reads its code and installs, and no key, history or home",
+  "a trial in the lab's box reads its code and installs, sets up a repository with `.claude/` in its scratch, and reads no key, history or home",
   async () => {
     const home = join(outside, "home-spy");
     const tmp = join(outside, "tmp-spy");

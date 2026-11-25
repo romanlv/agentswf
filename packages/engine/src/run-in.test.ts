@@ -90,7 +90,7 @@ describe("awf run --in: the box made ready", () => {
       "--",
       "x",
     ]);
-    expect(box.cwd).toBe(project);
+    expect(box.cwd).toBe(join(boxed[0]!.context!.directory, "start"));
     expect(boxed[0]!.context!.runRoot).toBe(join(project, ".awf", "runs"));
     expect(boxed[0]!.context!.toolchain).toContain(project);
     await box.finish();

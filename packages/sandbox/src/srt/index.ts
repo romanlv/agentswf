@@ -82,7 +82,14 @@ export function createSrtProvider(options: SrtOptions): SandboxProvider<SrtEnvir
     },
     async box(spec, context) {
       checkNesting(spec);
-      const settings = boxProfile(spec, context, options, await protectedPaths(spec));
+      // A folder empty as the box opens is the run's to fill, as a trial's scratch folder is: no
+      // tool of the host's works there yet, and srt, guarding a path, refuses to make the folders
+      // above it, so a checkout holding `.claude/` could not be made there.
+      const fresh = await emptyOf(spec.write);
+      const guarded = (await protectedPaths(spec)).filter(
+        (path) => !fresh.some((root) => contains(root, path)),
+      );
+      const settings = boxProfile(spec, context, options, guarded);
       checkBoxProfile(settings, options, spec);
       if (options.probe !== false) await probed(context);
       for (const harness of context.harnesses) {
@@ -104,6 +111,14 @@ export function createSrtProvider(options: SrtOptions): SandboxProvider<SrtEnvir
       return openSandbox(spec, context, options, base, temp);
     },
   };
+}
+
+/** Each of `paths` that is a folder holding nothing. */
+async function emptyOf(paths: readonly string[]): Promise<string[]> {
+  const empty = await Promise.all(
+    paths.map(async (path) => (await readdir(path).catch(() => [undefined])).length === 0),
+  );
+  return paths.filter((_, index) => empty[index]);
 }
 
 /**

@@ -48,6 +48,7 @@ export type BoxOptions = {
 /** A box made ready: the command to run, and what undoes it once that has ended. */
 export type PreparedBox = {
   argv: string[];
+  /** Where it starts: a folder of the box's own, not the run's working directory. */
   cwd: string;
   env: Record<string, string>;
   /** The harnesses whose logins went in. */
@@ -91,13 +92,17 @@ export async function prepareBox(command: RunCommand, options: BoxOptions): Prom
   const directory = join(await realpath(machine.boxes), randomUUID());
   const boxHome = join(directory, "home");
   const bin = join(directory, "bin");
+  // Where the provider starts, empty: srt guards `.git/hooks` and the like beneath its own working
+  // directory, and the folders above them, so a run started in its `--cwd` could never `git init`
+  // there. The run inside works in `--cwd` all the same.
+  const start = join(directory, "start");
   // Short, as the engine's sockets need, and the box's own: the operator's runs keep their doors
   // in `/tmp`. Its temp folder too, where srt binds its own socket.
   const controlRoot = await mkdtemp(
     join(existsSync("/private/tmp") ? "/private/tmp" : "/tmp", "awf-box-"),
   );
   const temp = join(controlRoot, "tmp");
-  for (const dir of [boxHome, bin, join(temp, "npm")]) {
+  for (const dir of [boxHome, bin, start, join(temp, "npm")]) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
   }
   const seeded: SeededHome[] = [];
@@ -151,7 +156,7 @@ export async function prepareBox(command: RunCommand, options: BoxOptions): Prom
     });
     return {
       argv: [...prefix, ...options.self, ...innerArgv(command, runRoot, workflowFile)],
-      cwd: sandbox.cwd,
+      cwd: start,
       env: {
         ...passed(environment),
         ...env,
