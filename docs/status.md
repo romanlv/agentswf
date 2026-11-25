@@ -87,6 +87,10 @@ exists, the code is right, then this page.
     in panes of the run's Herdr, all verified live;
   - **docker**: headless agents in a container, with a filtering proxy and a relay for `wfa`, and
     claude, codex and pi in panes of the box's own Herdr, all verified live.
+- `awf run --in srt` (or `--in {file}`) runs a whole run in one srt box: the engine, the
+  workflow's code and every agent, headless (story 045). awf carries in each harness login the
+  operator has, as a sandboxed agent's, and writes a refreshed token back after; the workflow's
+  sandboxes are set aside. claude, cursor and codex verified live. awf-lab's box runs on it.
 - A workflow names each agent's skills, `{ path }` or a public `{ repo, skill, ref? }`, and the
   agent has exactly those, on the host or in a sandbox, under claude, codex and pi (story 007).
   Each agent gets a checked copy; a public skill is pinned to a commit in a cache shared by runs.
@@ -415,6 +419,9 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   triage's seven cases pass live, and air-1's reviews run and loop on it. Next: tasks 1 (labels on
   the mail dataset) and 5 (web-to-cli's build, Q15), both the person's; then 3's and 6's live
   checks.
+- [045 — run a whole workflow in a box](stories/045-workflow-in-a-box.md): awaiting human review.
+  `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,
+  each harness login carried in as a sandboxed agent's; codex now logs in inside awf-lab's box.
 
 The inbox of possible stories is [`stories/todo/`](stories/todo/).
 
@@ -453,4 +460,6 @@ is prioritised in [`stories/todo/README.md`](stories/todo/README.md#Priorities).
   `auth.json`. A headless claude has run live only in a sandbox, on a setup token.
 - A contained `awf-lab` trial ([story 013](stories/013-autoresearch-loop.md)) has an open network,
   as a real reviewer has: generated workflow code could send the copied codex credential out.
-  Closing it waits on [`workflow-in-sandbox`](stories/todo/workflow-in-sandbox.md).
+  Closing it waits on [`workflow-in-sandbox`](stories/todo/workflow-in-sandbox.md)'s docker box.
+- A box `awf run --in` made is left in `~/.awf/boxes`, its copied credentials with it, when the
+  outer awf is killed hard; nothing reaps it yet.

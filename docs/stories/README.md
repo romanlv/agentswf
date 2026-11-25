@@ -184,6 +184,10 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `draft` — a person writes a case, an input and what a good result looks like; `awf-lab` runs
   the workflow as it is now on every case and shows, case by case, what passed, how long it took
   and what it cost; a run can be set beside an earlier one.
+- [[045-workflow-in-a-box|045 — Run a whole workflow in a box]] —
+  `awaiting-human-review` — `awf run --in srt` runs the engine, the workflow's code and every
+  agent in one box awf makes, carrying each harness login in as a sandboxed agent's; awf-lab's
+  box runs on it.
 
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted

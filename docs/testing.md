@@ -33,11 +33,15 @@ for each agent, no model: the conformance suite, then what the provider allows a
 part of `bun test` and free, and skipped where its provider is not installed; docker's also where
 the daemon does not answer within 5 s or the default image is not built.
 
-The lab's box has its own, in `packages/lab/src/cases/lab/box.test.ts`: real srt profiles for a
-trial and for the loop's proposer, checking what each reads and writes, a workspace's key among
-them, wherever the code sits. It is skipped where `srt` is not on `PATH`; when mise selects a Node
-without srt, put the Node that has it first on `PATH`. Run it after changing `box.ts`, `trial.ts`'s
-box, `loop-command.ts`'s proposer, or how `awf run --boxed` sets sandboxes aside.
+A whole run's box (`awf run --in`) has its own, `packages/sandbox/src/srt/box.local.test.ts`: a
+real srt box from a spec, checking what it reads and writes and that a harness runs by its name.
+The lab's box has one too, in `packages/lab/src/cases/lab/box.test.ts`: this checkout's
+`awf run --in` with a trial's spec and a loop proposer's, checking what each reads and writes, a
+workspace's key among them; and `e2e.test.ts` runs a dataset under `"sandbox": { "lab": "srt" }`
+end to end, its code reached through links that lie elsewhere. They are skipped where `srt` is not
+on `PATH`; when mise selects a Node without srt, put the Node that has it first on `PATH`. Run them
+after changing `run-in.ts`, the srt box, `box.ts`, `trial.ts`'s box or `loop-command.ts`'s
+proposer.
 
 The harness CLIs have one too, `tests/harness-cli.local.test.ts`: a real `awf run` of one headless
 agent on pi, codex and claude, each CLI pointed at a scripted model in place of its provider, which
@@ -202,6 +206,9 @@ What they cover between them:
   and must answer with the fake. Checks the trial passed `expect`, the fake was called once and no
   call was refused. `tests/lab-cases.test.ts` checks these checks for free. 1 claude haiku agent
   in srt, from `CLAUDE_CODE_OAUTH_TOKEN`; srt must be installed. ~10 s, ~$0.002.
+- `lab-box` — the same case with its whole trial in awf-lab's box, `awf run --in srt` (story 045),
+  on one codex `gpt-6-luna` agent, whose `auth.json` only awf carries in: the same checks, and the
+  trial recorded in the lab's box. srt must be installed and codex logged in. ~10 s, <$0.01.
 - `sandbox-panes-docker` — the same, with the panes in the box's own Herdr, typed in behind a
   prelude that sets their environment and loads their secret. 3 agents, ~50 s, ~$0.16. Fails,
   saying why, where docker cannot run.
@@ -253,7 +260,8 @@ as story 002 did to check accounting against the session files.
   `harness/src/capabilities` or a harness's launch arguments; `sandbox-panes-srt` and
   `sandbox-panes-docker` for a sandboxed pane, the Herdr host's typed start or a box's Herdr;
   `run-sandbox` for `awf run --sandbox`; `lab-cases` for
-  `packages/lab/src/cases/env` or how a case's trial is started; `effort` for effort, `agent.set`
+  `packages/lab/src/cases/env` or how a case's trial is started; `lab-box` for `awf run --in`,
+  `run-in.ts`, the srt box or `boxNeeds`; `effort` for effort, `agent.set`
   or a harness's settings flags; `tools` for workflow tools, the
   lesson, flags on `wfa tool` or `wfa result`, or a harness's shell limits; `calling-session` for
   `awf run --here`, `agents.caller` or the caller's Herdr backend. `awf runs`, `awf logs` and the

@@ -13,6 +13,10 @@ depends_on: ["004"]
 Run the engine and the workflow code inside a box or on a remote machine, so every agent and the
 control plane live there together.
 
+**Built for srt in [[045-workflow-in-a-box|story 045]]**: `awf run --in srt` (or `--in {file}`),
+the provider seam's `box`, and awf-lab's box on it. What is left here: docker, a remote machine,
+and the questions below that srt did not answer.
+
 Why it matters: [story 004](../004-sandboxed-agents.md) puts agents in sandboxes that the workflow
 opens, while the engine stays on the host. A second abstraction is where the engine itself runs:
 `awf run --in docker:{image}`, or on a remote machine. It is the operator's choice, not the
@@ -29,10 +33,13 @@ Notes:
 - **Story 013 needs it for its network.** `awf-lab` runs a loop's generated workflow whole in a
   container (`"sandbox": { "container": … }`), with the network open by the user's choice: a
   real reviewer has the internet. What stays open is the copied codex credential leaving the box.
-  `awf run --in docker:{image}` would let the engine put the docker provider's proxy in front of
-  it, which the lab cannot import, and replace the lab's own `docker run`.
+  `awf run --in` with `{ "docker": { "image": … } }` would let the engine put the docker
+  provider's proxy in front of it, which the lab cannot import.
 - **Open questions:**
   - Can story 004's providers nest inside such a box? For example, srt inside a Linux box needs
     bubblewrap.
-  - How are the credentials and the run directory carried in and out?
-  - How does the operator watch progress (`awf run`'s live view) from outside?
+  - How are the credentials and the run directory carried in and out of a remote machine? For a
+    local box, 045 answers: `seedHome`'s copy-in and refresh-only write-back, and a run root the
+    box writes.
+  - How does the operator watch progress from outside a remote machine? A local box passes the
+    inner `awf run`'s output through.
