@@ -36,6 +36,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   caller's box. It never goes with `--sandbox` or `--continue`. Its `run.json`, its record
   (`boxed: true`) and `awf runs` say so, so its agents never read as the host's.
 - `AWF_CONTROL_ROOT` moves the folder the engine's sockets are made in, `/tmp` by default.
+- Gemini 4 Neon is priced, at Google's list rates, under each name cursor runs it by
+  (`gemini-4-neon-low` to `-xhigh`).
 
 ### Fixed
 
