@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awfRunEstimate } from "./runner";
+import { awfRunEstimate, loginRefused, type RunOutput } from "./runner";
 
 const dir = mkdtempSync(join(tmpdir(), "awf-lab-runner-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -40,4 +40,24 @@ describe("a run's estimate read from its folder", () => {
     );
     expect(await awfRunEstimate(fakeAwf("null", "null"), dir, "w/r")).toBeUndefined();
   });
+});
+
+test("a login refused before any agent opened is the provider's, cursor's too", () => {
+  const refused = (reason: string) =>
+    ({ outcome: "failed", reason, accounting: { totals: { agents: 0 } } }) as unknown as RunOutput;
+  expect(
+    loginRefused(
+      refused(
+        "Codex subscription authentication is required (ChatGPT login); `codex login status` reads as unknown",
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    loginRefused(
+      refused(
+        "Cursor authentication is required (`cursor-agent login`, or a key in CURSOR_API_KEY); `cursor-agent status` reads as logged out and `cursor-agent --list-models` refuses",
+      ),
+    ),
+  ).toBe(true);
+  expect(loginRefused(refused("stage plan failed"))).toBe(false);
 });

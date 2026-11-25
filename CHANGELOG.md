@@ -45,6 +45,7 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   its uptime.
 - A cursor agent logged in only by `CURSOR_API_KEY` passes the run's login check, which read
   `cursor-agent status` alone, and that ignores the key.
+- cursor agents run in `awf-lab`'s box, on `CURSOR_API_KEY`, resumes included.
 
 ## 0.2.0 — 2026-11-23
 

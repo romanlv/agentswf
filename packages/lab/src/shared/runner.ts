@@ -187,7 +187,8 @@ function parseRecord(stdout: string): { record?: RunOutput; unread?: string } {
   return { record };
 }
 
-const LOGIN_REFUSED = /subscription authentication is required/;
+// Claude's and codex's say `subscription authentication`, cursor's `Cursor authentication`.
+const LOGIN_REFUSED = /authentication is required/;
 
 /**
  * awf checks a harness's login as its first agent opens, inside the run: refused there, with no

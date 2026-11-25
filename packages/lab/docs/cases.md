@@ -463,11 +463,13 @@ workflow's own sandboxes aside and its agents run in the box as host agents.
   what git ignores but `node_modules` (a `.env`), the records folder, `hide`'s paths, the store;
   the home folder whole.
 - **Writes**: the scratch folder, and the trial's own run root, home, temp folder and engine
-  sockets; the run's records move into the store after.
+  sockets; the run's records move into the store after. Besides, the folder under `/tmp` where
+  cursor locks a resume, which your own cursor shares.
 - **Network**: `agentReach.network`, every harness's model domains and `realHosts`.
-- **Logins**: the home is fresh, so an agent logs in from the environment, as claude does with
-  `CLAUDE_CODE_OAUTH_TOKEN`; the operator's harness state, which can hold earlier judging's
-  transcripts, is never in the box.
+- **Logins**: the home is fresh, so an agent logs in from the environment: claude with
+  `CLAUDE_CODE_OAUTH_TOKEN`, cursor with `CURSOR_API_KEY`. The operator's harness state, which can
+  hold earlier judging's transcripts, is never in the box, so codex, whose login is a file in it,
+  can't run there yet.
 - **Reach**: the box is each agent's reach, recorded as the trial's. Web search is a model's own
   tool and is not stopped by the box; `agentReach.webSearch` is not enforced under it.
 - Docker is not built yet; macOS's srt is.

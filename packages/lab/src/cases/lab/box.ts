@@ -3,11 +3,12 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  readlinkSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { AgentReach } from "../format/settings";
 import type { CaseWorkspace } from "./workspace";
 
@@ -33,6 +34,19 @@ export const MODEL_DOMAINS: Readonly<Record<string, readonly string[]>> = {
     "api.openai.com",
   ],
 };
+
+/**
+ * What a cursor agent needs in the box, as harness's `sandbox-needs.ts` gives a sandboxed one; the
+ * same test keeps it. Its key, `CURSOR_API_KEY`, is kept in memory: it would otherwise try the
+ * keychain. Its data directory holds its worker's socket, which falls back to `/tmp/.cursor` on a
+ * path as long as the box's home. A resume locks in a folder under `/tmp` the operator's cursor
+ * shares, through the `/tmp` link.
+ */
+export const CURSOR_BOX = {
+  env: { AGENT_CLI_CREDENTIAL_STORE: "memory" },
+  shortDirectory: "CURSOR_DATA_DIR",
+  sharedWrites: [join("/private/tmp", `cursor-agent-persist-${process.getuid?.() ?? "user"}`)],
+} as const;
 
 /** Regions nothing in the box reads, before its own paths are allowed again inside them. */
 const DENIED = [
@@ -98,6 +112,10 @@ export function boxedFolders(
     `awf-lab-${id.slice(-8)}`,
   );
   for (const dir of [runRoot, join(home, "tmp"), control]) mkdirSync(dir, { recursive: true });
+  // Under the control root, which is short and the box's own.
+  const cursorData = join(control, "cursor");
+  mkdirSync(cursorData, { mode: 0o700 });
+  for (const dir of CURSOR_BOX.sharedWrites) mkdirSync(dir, { recursive: true, mode: 0o700 });
   return {
     runRoot,
     home,
@@ -110,6 +128,8 @@ export function boxedFolders(
       // zsh makes a here-document's file under `/tmp` unless told otherwise.
       TMPPREFIX: join(home, "tmp", "zsh"),
       AWF_CONTROL_ROOT: control,
+      ...CURSOR_BOX.env,
+      [CURSOR_BOX.shortDirectory]: cursorData,
     },
   };
 }
@@ -139,6 +159,9 @@ export function boxProfile(paths: BoxPaths, network: readonly string[]): BoxProf
         real(paths.control),
         ...(paths.reads ?? []),
         ...paths.toolchain,
+        ...CURSOR_BOX.sharedWrites,
+        // The link alone: nothing behind it.
+        "/tmp",
       ]),
       allowWrite: unique([
         paths.scratch,
@@ -146,6 +169,7 @@ export function boxProfile(paths: BoxPaths, network: readonly string[]): BoxProf
         paths.home,
         dirname(paths.trialFile),
         real(paths.control),
+        ...CURSOR_BOX.sharedWrites,
       ]),
       // srt applies a deny nested in an allowed path after the allow.
       denyWrite: unique([...paths.hidden, paths.root, paths.caseDir, ...(paths.readOnly ?? [])]),
@@ -251,15 +275,38 @@ function linkedPackages(root: string): string[] {
   return found;
 }
 
-/** Where an executable on `PATH` lives, by realpath, and its install tree two levels up. */
+/**
+ * Where an executable on `PATH` lives, by realpath, its install tree two levels up, and each link
+ * on the way there, which srt follows only where it reads the link: codex's own installer links
+ * `~/.local/bin/codex` through `~/.codex/packages/standalone/current`.
+ */
 function installOf(name: string, path: string): string[] {
   for (const dir of path.split(":").filter(Boolean)) {
     const file = join(dir, name);
     if (!existsSync(file)) continue;
     const real = realpathSync(file);
-    return unique([dirname(real), dirname(dirname(real)), dirname(file)]);
+    return unique([dirname(real), dirname(dirname(real)), dirname(file), ...linksOn(file)]);
   }
   return [];
+}
+
+/** Each symbolic link a lookup of `file` passes through, in order. */
+export function linksOn(file: string): string[] {
+  const links: string[] = [];
+  const rest = file.split("/").filter(Boolean);
+  let at = "/";
+  // A loop of links ends the walk where `realpathSync` would have thrown.
+  for (let step = 0; rest.length > 0 && step < 256; step++) {
+    const next = join(at, rest.shift()!);
+    if (!lstatSync(next, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      at = next;
+      continue;
+    }
+    links.push(next);
+    rest.unshift(...resolve(at, readlinkSync(next)).split("/").filter(Boolean));
+    at = "/";
+  }
+  return unique(links);
 }
 
 /** What the box reads to run the trial: bun, git, the harnesses, and the code's linked packages. */

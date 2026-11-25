@@ -1,14 +1,25 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { awfArgv } from "../../shared/runner";
 import {
   awfReads,
+  boxedFolders,
   boxNetwork,
   boxProfile,
+  CURSOR_BOX,
   hiddenAround,
   hiddenOf,
+  linksOn,
   MODEL_DOMAINS,
   toolchainOf,
 } from "./box";
@@ -156,6 +167,44 @@ describe("the lab's box", () => {
     expect(awfDirs).toContain(join(awf, "examples/node_modules"));
   });
 
+  test("a harness reached through links reads each link: codex's own installer links twice", () => {
+    const { top } = project();
+    const release = join(top, "codex/packages/standalone/releases/1.0/bin");
+    mkdirSync(release, { recursive: true });
+    writeFileSync(join(release, "codex"), "#!/bin/sh\n", { mode: 0o755 });
+    symlinkSync("releases/1.0", join(top, "codex/packages/standalone/current"));
+    mkdirSync(join(top, "bin"));
+    symlinkSync(
+      join(top, "codex/packages/standalone/current/bin/codex"),
+      join(top, "bin", "codex"),
+    );
+    expect(linksOn(join(top, "bin", "codex"))).toEqual([
+      join(top, "bin", "codex"),
+      join(top, "codex/packages/standalone/current"),
+    ]);
+    const reads = toolchainOf(top, join(top, "bin"), join(top, "elsewhere"));
+    expect(reads).toEqual(
+      expect.arrayContaining([release, join(top, "codex/packages/standalone/current")]),
+    );
+  });
+
+  test("a boxed trial's cursor keeps its key in memory and its socket in the trial's control root", () => {
+    const { top } = project();
+    const id = `run-${crypto.randomUUID()}`;
+    const own = boxedFolders(join(top, "boxed"), id);
+    roots.push(own.control);
+    expect(own.env).toMatchObject({
+      AGENT_CLI_CREDENTIAL_STORE: "memory",
+      CURSOR_DATA_DIR: join(own.control, "cursor"),
+    });
+    expect(lstatSync(join(own.control, "cursor")).isDirectory()).toBe(true);
+    const { profile } = project();
+    for (const shared of CURSOR_BOX.sharedWrites) {
+      expect(lstatSync(shared).isDirectory()).toBe(true);
+      expect(profile.filesystem.allowWrite).toContain(shared);
+    }
+  });
+
   test("a boxed run asks awf to set the workflow's sandboxes aside", () => {
     const argv = awfArgv({
       workflow: "env.ts",
@@ -208,6 +257,12 @@ describe.skipIf(!srt || process.platform !== "darwin")("the box under srt", () =
         }).exitCode === 0;
       expect(write(join(trial, "scratch", "out.txt"))).toBe(true);
       expect(write(join(root, "planted.ts"))).toBe(false);
+      // A cursor resume's lock, through the `/tmp` link, as cursor names it; nothing else there.
+      const lock = `cursor-box-test-${crypto.randomUUID()}`;
+      const shared = CURSOR_BOX.sharedWrites[0]!.replace(/^\/private/, "");
+      expect(write(join(shared, lock))).toBe(true);
+      rmSync(join(CURSOR_BOX.sharedWrites[0]!, lock), { force: true });
+      expect(write(join("/tmp", lock))).toBe(false);
     } finally {
       rmSync(canary, { force: true });
     }
