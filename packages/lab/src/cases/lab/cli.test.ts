@@ -2639,7 +2639,9 @@ describe("the person's labels", () => {
     const dir = join(where.evals, "records/labels/ds");
     const files = readdirSync(dir);
     expect(files).toHaveLength(1);
-    expect(readFileSync(join(dir, files[0]!), "utf8")).toContain('"note":"too long"');
+    const label = readFileSync(join(dir, files[0]!), "utf8");
+    expect(JSON.parse(label).note).toBe("too long");
+    expect(label).toContain('\n  "');
     // Another machine with the committed records sees the label.
     git(where.root, "add", "-A");
     git(where.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "labels");

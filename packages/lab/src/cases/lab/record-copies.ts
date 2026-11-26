@@ -25,7 +25,7 @@ import {
 // so two branches that grade or label never touch the same file.
 
 const KEPT = "kept";
-/** A trial's grades in the records: a folder of one-line files, in place of `scores.jsonl`. */
+/** A trial's grades in the records: a folder of one file per line of `scores.jsonl`. */
 const SCORES = "scores";
 
 const runsOf = (dir: string) =>
@@ -69,7 +69,8 @@ function linesToFiles(file: string, dir: string): void {
     const target = join(dir, ownFile(line));
     if (existsSync(target)) continue;
     mkdirSync(dir, { recursive: true });
-    writeFileSync(target, `${line}\n`);
+    // Indented, for a person reading the records; read back as the one line it was.
+    writeFileSync(target, `${JSON.stringify(JSON.parse(line), null, 2)}\n`);
   }
 }
 
@@ -81,6 +82,7 @@ const filesToLines = (dir: string) =>
         .sort()
         .map((n) => readFileSync(join(dir, n), "utf8").trim())
         .filter(Boolean)
+        .map((text) => JSON.stringify(JSON.parse(text)))
     : [];
 
 /** Adds to a jsonl file each line it lacks, keeping them in time order. */
