@@ -426,6 +426,7 @@ const LAB_RULES: Rule[] = [
       "loop-code.ts",
       "loop-command.ts",
       "loop-records.ts",
+      "project-env.ts",
       "record-copies.ts",
       "report-command.ts",
       "reuse.ts",

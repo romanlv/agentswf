@@ -42,6 +42,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - GPT-5.6 Sol and Luna are priced under the effort names cursor records them by
   (`gpt-5.6-sol-high`, `gpt-5.6-luna-high` and the like).
 
+### Changed
+
+- `awf` and `awf-lab` read the project's `.env`, the nearest from the folder you run them in up to
+  the repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
+  `CURSOR_API_KEY` there now reaches every run of the project. Before, only `OPENROUTER_API_KEY`
+  was read from it.
+
 ### Fixed
 
 - `awf run --in srt` runs pi from its own installer, whose launcher and releases sit in its state
