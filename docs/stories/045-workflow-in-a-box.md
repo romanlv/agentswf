@@ -123,6 +123,13 @@ Settled here, for review:
   agents, codex with its apps and plugins on, which act through the login past any box.
 - **The run root** is `--run-root`, else `--cwd`'s `.awf/runs`: the outer awf doesn't load the
   workflow, so a workflow's `file:` project root isn't known before the box is made.
+- **Host-run config is guarded only in write paths that held something as the box opened**
+  (accepted 2026-11-25). srt refuses writes to `.git/hooks`, `.claude/settings.json` and the like,
+  so a later unboxed tool doesn't load what the box planted. An empty write path, as a trial's
+  scratch folder, is the run's to fill, and is removed after it; a checkout holding `.claude/` could
+  not be made there otherwise. srt starts in an empty folder of the box's own, so `git init` in
+  `--cwd` works. A spec field that opts named paths out is the stricter design, kept for when a box
+  writes a folder people work in.
 - **A continue runs where its run started**: a boxed run continues only with `--in`, an unboxed
   one only without. Before, a boxed run's continue ran on the host with its sandboxes set aside.
 
