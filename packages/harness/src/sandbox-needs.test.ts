@@ -330,7 +330,7 @@ describe("boxNeeds: a harness in a whole run's box", () => {
     });
   });
 
-  test("pi installed in its own state: absent, since reading its install would bare its login", async () => {
+  test("a harness whose install holds its state: absent, since reading it would bare the login", async () => {
     const piHome = join(root, "pi-home");
     const piBin = join(piHome, ".pi", "agent", "bin");
     await mkdir(piBin, { recursive: true });
@@ -340,6 +340,22 @@ describe("boxNeeds: a harness in a whole run's box", () => {
     expect(await boxNeeds("pi", boxHome, { ...environment, HOME: piHome, PATH: piBin })).toEqual({
       absent: `its install, ${join(piHome, ".pi", "agent")}, holds its state, which a box does not read`,
     });
+  });
+
+  test("pi from its own installer: the box reads its bin and install, not the logins beside them", async () => {
+    const agent = join(root, "pi-managed", ".pi", "agent");
+    await mkdir(join(agent, "bin"), { recursive: true });
+    await mkdir(join(agent, "install", "releases"), { recursive: true });
+    await writeFile(join(agent, "auth.json"), "{}");
+    await writeFile(join(agent, "bin", "pi"), "#!/bin/sh\n");
+    await chmod(join(agent, "bin", "pi"), 0o755);
+    const needs = await boxNeeds("pi", boxHome, {
+      ...environment,
+      HOME: join(root, "pi-managed"),
+      PATH: join(agent, "bin"),
+    });
+    if ("absent" in needs) throw new Error(needs.absent);
+    expect(needs.reads).toEqual([join(agent, "bin"), join(agent, "install")]);
   });
 
   test("claude and cursor: their token in the environment, absent without it", async () => {
