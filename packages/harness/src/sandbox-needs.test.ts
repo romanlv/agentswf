@@ -330,6 +330,18 @@ describe("boxNeeds: a harness in a whole run's box", () => {
     });
   });
 
+  test("pi installed in its own state: absent, since reading its install would bare its login", async () => {
+    const piHome = join(root, "pi-home");
+    const piBin = join(piHome, ".pi", "agent", "bin");
+    await mkdir(piBin, { recursive: true });
+    await writeFile(join(piHome, ".pi", "agent", "auth.json"), "{}");
+    await writeFile(join(piBin, "pi"), "#!/bin/sh\n");
+    await chmod(join(piBin, "pi"), 0o755);
+    expect(await boxNeeds("pi", boxHome, { ...environment, HOME: piHome, PATH: piBin })).toEqual({
+      absent: `its install, ${join(piHome, ".pi", "agent")}, holds its state, which a box does not read`,
+    });
+  });
+
   test("claude and cursor: their token in the environment, absent without it", async () => {
     const claudeNeeds = await boxNeeds("claude", boxHome, environment);
     expect(claudeNeeds).toMatchObject({

@@ -44,6 +44,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
+- `awf run --in srt` no longer refuses every run when a harness is installed inside its own
+  state folder, as pi is in `~/.pi/agent/bin`: that harness is left out of the box, and only its
+  agents fail.
 - A run starts where `ps` is forbidden, as inside srt: the process takes its own start time from
   its uptime.
 - A cursor agent logged in only by `CURSOR_API_KEY` passes the run's login check, which read

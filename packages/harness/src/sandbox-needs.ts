@@ -367,6 +367,11 @@ export async function boxNeeds(
   const command = harnessSpec(harness).interactive().argv[0]!;
   const executable = await findExecutable(command, environment).catch((error: Error) => error);
   if (executable instanceof Error) return { absent: executable.message };
+  const reads = needs.reads?.(executable) ?? (await installReads(executable, environment));
+  // A read that holds the harness's whole state would bare its login: pi's `bin/` sits in it.
+  const real = await realpath(operator).catch(() => operator);
+  const whole = reads.find((path) => holds(path, operator) || holds(path, real));
+  if (whole) return { absent: `its install, ${whole}, holds its state, which a box does not read` };
   const state = harnessState({ HOME: home })[harness];
   const own = ownHome(harness, needs, state, environment);
   // The box's `HOME` is its own already; a harness that moves it moves it for every process.
@@ -383,9 +388,11 @@ export async function boxNeeds(
     ...(needs.sharedWrites ? { sharedWrites: needs.sharedWrites() } : {}),
     command,
     executable,
-    reads: needs.reads?.(executable) ?? (await installReads(executable, environment)),
+    reads,
   };
 }
+
+const holds = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer}/`);
 
 /**
  * What the executable needs besides itself: a node package's root and node's own install; the
