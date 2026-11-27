@@ -30,11 +30,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   (`"concurrency"`); and loops (`awf-lab loop`), keeping a
   proposer's change only when better. `packages/lab/docs/cases.md` is the reference. Each
   command takes only its own flags, and `awf-lab {command} --help` prints its own.
-- `awf-lab`: a trial whose workflow erred on a turn that ended `blocked` or `failed` is errored
-  by the harness (exit 5), not failed, and the loop's proposer never sees it; `await
-  c.require(what, check)` in `setup` names a precondition, which errors the trial before the
-  workflow runs, and two in a row stop the run (`stopped: "precondition"`, exit 3), a loop's
-  included, which resumes once it holds.
+- `awf-lab`: a trial is errored by the harness (exit 5), not failed, when its workflow erred or
+  stopped itself right after a turn that ended `blocked` or `failed`. A login lost on that turn is
+  the provider's, and tried again. `await c.require(what, check)` in `setup` names a
+  precondition. A failed one errors the trial before the workflow runs. Trials of two cases in a
+  row that fail one stop the run (`stopped: "precondition"`, exit 3). A loop stopped so resumes
+  once it holds. Every errored or leaked trial, the dataset's too, is left out of the proposer's
+  feedback, and the loop lists them.
 - `awf-lab`: a key's `expect` checks the run's own path through run facts the lab reads from the
   run's record: `_turns_blocked`, `_turns_timed_out` and each other outcome's count,
   `_turns_by_{agent}`, `_ms_by_{agent}` and `_ms`; and gives a number fact a bound, `"<= 3"` or

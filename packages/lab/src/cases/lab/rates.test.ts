@@ -21,6 +21,7 @@ const row = (name: string, passed: number, trials: number): CaseRow => ({
   },
   knownFailing: false,
   brokenTrial: false,
+  onlyPreconditions: false,
   labTrial: false,
   outcomes: [],
   notes: [],

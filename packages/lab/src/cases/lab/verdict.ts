@@ -100,13 +100,16 @@ export type ExitInputs = {
     knownFailing: boolean;
     /** A trial of it errored by the dataset, by grading or by the harness, or leaked. */
     brokenTrial: boolean;
+    /** Every broken trial of it failed a precondition. */
+    onlyPreconditions?: boolean;
     /** A trial of it errored by the lab, or was cancelled. */
     labTrial?: boolean;
   }[];
   partial: boolean;
   /**
    * The run stopped on two precondition failures in a row: the environment wasn't ready, so the
-   * run is a pause, 3, though the trials that failed one errored by the dataset.
+   * run is a pause, 3, though the trials that failed one errored by the dataset. Any other broken
+   * trial keeps 5.
    */
   preconditionStop?: boolean;
 };
@@ -118,7 +121,7 @@ export const EXITS: Readonly<Record<ExitCode | 2, string>> = {
   0: "every case that must pass passed",
   1: "a case that must pass failed",
   2: "refused before any trial",
-  3: "a case flaky or unclear, a partial run, a budget stop, a stop on preconditions, or nothing graded",
+  3: "a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no other trial broken, or nothing graded",
   4: "the lab broke, or a trial errored by the lab or was cancelled: its result says nothing of the workflow",
   5: "a trial errored by the dataset, by grading or by the harness, or leaked",
 };
@@ -132,7 +135,7 @@ export function exitCodeOf({ cases, partial, preconditionStop }: ExitInputs): Ex
   if (cases.some((c) => c.labTrial)) return 4;
   const counted = cases.filter((c) => !c.knownFailing);
   if (counted.some((c) => c.tally.verdict === "failed")) return 1;
-  if (preconditionStop) return 3;
+  if (preconditionStop && cases.every((c) => !c.brokenTrial || c.onlyPreconditions)) return 3;
   if (cases.some((c) => c.brokenTrial)) return 5;
   const graded = cases.some((c) => c.tally.verdict || c.tally.none === "graded by numbers");
   if (

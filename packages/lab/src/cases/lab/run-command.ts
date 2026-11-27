@@ -432,7 +432,7 @@ function planText(args: {
  * The run's trials: the reused ones put in place and graded again where a key or grader changed,
  * then trial t of every case, then t + 1; under a loop's `stop`, a case's every trial first. Up to
  * the dataset's `concurrency` run at once, started in that order. Stops starting trials once their
- * estimates reach `--budget`, or once two in a row failed a precondition.
+ * estimates reach `--budget`, or once trials of two cases in a row failed a precondition.
  */
 async function runPasses(args: {
   context: Context;
@@ -521,20 +521,22 @@ async function runPasses(args: {
       (left.get(selected[checked]!.name) ?? 0) === 0
     ) {
       checked++;
-      if (await given.stop(record, readTrials(store, record.id))) {
-        record = { ...record, stopped: "compare" };
-      }
+      const stop = await given.stop(record, readTrials(store, record.id));
+      // A trial that ended meanwhile may have stopped the run first: its reason stands.
+      if (stop && !record.stopped) record = { ...record, stopped: "compare" };
     }
   };
   let checks = checkWhole();
-  // Precondition failures in a row, in the order trials end: two say the environment isn't ready.
-  let unready = 0;
+  // The cases of the precondition failures in a row, in the order trials end: two cases say the
+  // environment isn't ready; one case's own trials say only that case isn't.
+  const unready = new Set<string>();
   const play = async (unit: Unit) => {
     const done = await trialIn(unit.n, unit.info, unit.trial);
     counted(done);
-    unready = failedPrecondition(done.record) ? unready + 1 : 0;
-    if (unready >= 2 && !record.stopped) record = { ...record, stopped: "precondition" };
     const name = unit.info.name;
+    if (failedPrecondition(done.record)) unready.add(name);
+    else unready.clear();
+    if (unready.size >= 2 && !record.stopped) record = { ...record, stopped: "precondition" };
     if (unit.retry) {
       const retried = { ...done.record, retried: true };
       writeTrial(done.dir, retried);

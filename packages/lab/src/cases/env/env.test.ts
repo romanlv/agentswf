@@ -18,6 +18,7 @@ const base = mkdtempSync(join(tmpdir(), "awf-lab-env-"));
 type Trial = {
   exitCode: number;
   stdout: string;
+  stderr: string;
   /** The trial file, as written. */
   file: string;
   outcome?: string;
@@ -96,7 +97,11 @@ async function trial(run: Run): Promise<Trial> {
       }
     })();
   }
-  const [stdout, exitCode] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
   let record: { outcome?: string; value?: EnvValue } = {};
   try {
     record = JSON.parse(stdout);
@@ -110,6 +115,7 @@ async function trial(run: Run): Promise<Trial> {
   return {
     exitCode,
     stdout,
+    stderr,
     file: trialFile,
     ...(record.outcome ? { outcome: record.outcome } : {}),
     ...(record.value ? { value: record.value } : {}),
@@ -172,6 +178,11 @@ const runs = {
   preconditionFalsy: { input: { scenario: "precondition-falsy", argv: ["plain"] } },
   preconditionThrows: { input: { scenario: "precondition-throws", argv: ["plain"] } },
   preconditionCaught: { input: { scenario: "precondition-caught", argv: ["plain"] } },
+  preconditionCaughtThrows: {
+    input: { scenario: "precondition-caught-throws", argv: ["plain"] },
+  },
+  preconditionUnawaited: { input: { scenario: "precondition-unawaited", argv: ["plain"] } },
+  preconditionLate: { input: { scenario: "precondition-late", argv: ["plain"] } },
   requireObserve: { input: { scenario: "require-observe", argv: ["plain"] } },
   factsNull: { input: { scenario: "plain", argv: ["plain"], facts: "null" } },
   factsUndefined: { input: { scenario: "plain", argv: ["early"], facts: "undefined" } },
@@ -457,12 +468,46 @@ describe("whose error", () => {
     expect(phases(t)).not.toContain("body");
   });
 
+  test("a failed c.require caught, then setup throwing, is the precondition's", () => {
+    expect(errorOf(results.preconditionCaughtThrows)).toEqual({
+      by: "dataset",
+      phase: "setup",
+      code: "precondition",
+      reason: 'precondition "the config" failed',
+    });
+  });
+
+  test("a c.require not awaited holds the workflow back, with no unhandled rejection", () => {
+    const t = results.preconditionUnawaited;
+    expect(t.stderr).not.toContain('error: precondition "quick" failed');
+    expect(errorOf(t)).toEqual({
+      by: "dataset",
+      phase: "setup",
+      code: "precondition",
+      reason: 'precondition "quick" failed',
+    });
+    expect(phases(t)).not.toContain("body");
+    expect(t.cleaned).toBe(true);
+  });
+
+  test("a c.require not awaited that fails after setup errors the trial at its end", () => {
+    const t = results.preconditionLate;
+    expect(t.stderr).not.toContain('error: precondition "still fresh" failed');
+    expect(errorOf(t)).toMatchObject({
+      by: "dataset",
+      code: "precondition",
+      reason: 'precondition "still fresh" failed',
+    });
+    expect(endOf(t)).toBeUndefined();
+    expect(t.cleaned).toBe(true);
+  });
+
   test("c.require outside setup is the dataset's wiring error", () => {
     expect(errorOf(results.requireObserve)).toMatchObject({
       by: "dataset",
       phase: "observe",
       code: "threw",
-      reason: 'c.require("late") is called in setup, not in observe',
+      reason: 'c.require("late") belongs in setup, not observe',
     });
   });
 

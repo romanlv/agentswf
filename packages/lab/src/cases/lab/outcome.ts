@@ -94,7 +94,10 @@ export const PRECONDITION_STOP = "two trials in a row failed a precondition";
 export const failedPrecondition = (record: TrialRecord) =>
   record.errored?.by === "dataset" && record.errored.code === "precondition";
 
-/** The reason of the trial that ended last of those that failed a precondition. */
+/**
+ * The precondition of the trial that ended last of those that failed one, as `"{what}" failed:
+ * {message}`: shown after `PRECONDITION_STOP`, which names it a precondition already.
+ */
 export function preconditionFailure(
   trials: readonly Pick<StoredTrialView, "record">[],
 ): string | undefined {
@@ -102,7 +105,8 @@ export function preconditionFailure(
   return trials
     .filter((t) => failedPrecondition(t.record))
     .toSorted((a, b) => ended(a.record) - ended(b.record))
-    .at(-1)?.record.errored?.reason;
+    .at(-1)
+    ?.record.errored?.reason.replace(/^precondition /, "");
 }
 
 export type CaseRow = {
@@ -110,6 +114,8 @@ export type CaseRow = {
   tally: CaseTally;
   knownFailing: boolean;
   brokenTrial: boolean;
+  /** Every broken trial of it failed a precondition: a stop on them exits 3, not 5. */
+  onlyPreconditions: boolean;
   /** A trial errored by the lab: exit 4. */
   labTrial: boolean;
   outcomes: Outcome[];
@@ -157,6 +163,7 @@ export function caseRow(
 ): CaseRow {
   const views = trials.map((t) => trialOutcome(t.record, t.scores, deciders));
   const outcomes = views.map((v) => v.outcome);
+  const broken = trials.filter((_, i) => isBroken(views[i]!.outcome, views[i]!.errored));
   const firstAt = trials.findIndex((t, i) => views[i]!.outcome !== "passed" && whyNot(t, deciders));
   const firstNot = trials[firstAt];
   // A why that says the trial errored or leaked says what "1 errored" would.
@@ -179,7 +186,8 @@ export function caseRow(
     name,
     tally,
     knownFailing,
-    brokenTrial: views.some((v) => isBroken(v.outcome, v.errored)),
+    brokenTrial: broken.length > 0,
+    onlyPreconditions: broken.length > 0 && broken.every((t) => failedPrecondition(t.record)),
     labTrial: views.some((v) => v.outcome === "errored" && v.errored?.by === "lab"),
     outcomes,
     ...(firstNot ? { why: whyNot(firstNot, deciders)! } : {}),

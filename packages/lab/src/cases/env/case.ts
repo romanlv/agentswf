@@ -112,18 +112,24 @@ export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => un
     cleanup: (fn) => {
       cleanups.push(fn);
     },
-    require: async (what, check) => {
-      if (state.phase !== "setup") {
-        throw new CaseWiring(`c.require("${what}") is called in setup, not in ${state.phase}`);
-      }
-      let value: Awaited<ReturnType<typeof check>>;
-      try {
-        value = await check();
-      } catch (error) {
-        throw failed(what, error instanceof Error ? error.message : String(error));
-      }
-      if (!value) throw failed(what);
-      return value;
+    require: (what, check) => {
+      const checked = (async () => {
+        if (state.phase !== "setup") {
+          throw new CaseWiring(`c.require("${what}") belongs in setup, not ${state.phase}`);
+        }
+        let value: Awaited<ReturnType<typeof check>>;
+        try {
+          value = await check();
+        } catch (error) {
+          throw failed(what, error instanceof Error ? error.message : String(error));
+        }
+        if (!value) throw failed(what);
+        return value;
+      })();
+      // One not awaited still errors the trial, through `state.precondition`: never as an
+      // unhandled rejection, which would end the process.
+      checked.catch(() => {});
+      return checked;
     },
   };
 

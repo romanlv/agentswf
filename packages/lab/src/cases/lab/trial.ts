@@ -235,7 +235,7 @@ export async function runTrial(
             reason: reach.problems[0]!,
           }
         : undefined) ??
-      harnessStop(blamed.workflowError, turns ?? []);
+      harnessStop(blamed, turns ?? []);
     const accounting = run?.accounting;
     // A run cut short prints no record, though its agents ran: its folder still says what it is
     // estimated at.

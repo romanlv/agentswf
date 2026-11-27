@@ -938,9 +938,51 @@ The person chose to retire the review tooling in autoresearch rather than freeze
 - The loop logs a header and a line each, up to ten, then `and {n} more: awf-lab report {run}`.
 - `--final` stopped on its preconditions records no final check and exits 3, so the next is not
   counted as asked again; the design named only the loop's tries.
-- The boundary checker read `c.require(` as a computed `require(`: it now skips a member call.
-- Open: a reused trial doesn't count toward the streak, and the streak runs across cases and
-  columns alike; an unawaited `c.require` that fails after `setup` returned is not caught.
+- The boundary checker read `c.require(` as a computed `require(`: it now skips a member call,
+  but not one on a loader (`import.meta`, `module`, `globalThis`, `global`, `self`,
+  `process.mainModule`).
+- After the review (below): the harness is blamed only when the run's last settled turn ended
+  `blocked` or `failed` and then the body failed or the workflow stopped itself (`wf.stop`, as the
+  build trials' harness faults ended); never on the body's timeout or an `error` fact, so
+  `blame` now says where a `workflowError` came from (`erred`). A lost login on that failed turn is
+  the provider's (`login`, tried again) when the workflow's error or stop quotes the turn's
+  reason; the turn line holds none, so a workflow that drops it leaves it the harness's. The
+  streak counts cases, not trials: one case failing in both columns or every trial goes on. A
+  precondition stop exits 3 over 5 only when every broken trial failed a precondition. A
+  comparison's stop never overwrites one already made. `c.require`'s promise is handled inside,
+  and `state.precondition` is read again after the body and after `observe`, and before `threw`
+  in setup's catch. A try whose incumbent has no trial the workflow's runs no proposer (exit 3).
+  `run-logs.ts` stays in `lab/`: `format/` is what the lab and the trial's process share, and
+  this reads awf's output, which only the lab does.
+- Open: a reused trial doesn't count toward the streak.
+
+### Task 14's review
+
+Two reviewers on `bed1cfc3`. Fixed, each with a test:
+
+- **The boundary checker's lookbehind let `import.meta.require(…)`, `module.require(…)` and
+  `globalThis.require(…)` through** (must-fix): `extractImports` is as it was (a member call with
+  two arguments never matched it), and `hasUnresolvedDynamicImport` skips a member call unless its
+  receiver loads modules.
+- **Any blocked or failed turn in a run blamed the harness** (must-fix): only the last settled
+  turn does, and only for a body failure or `wf.stop`; the body's timeout and an `error` fact stay
+  the workflow's.
+- **The proposer's feedback had a stopped trial's outcome and no reason** (must-fix): it carries
+  `stopped`.
+- **A login lost mid-run read as the harness's** (should-fix): the provider's, `login`, when the
+  ending quotes the turn's reason; said in `cases.md` where the record can't tell.
+- **A precondition stop exited 3 over any 5** (should-fix): only over its own failures.
+- **The streak ran over trials** (should-fix): two cases in a row; tested with two columns and
+  `concurrency: 2`.
+- **A comparison's stop could overwrite a precondition stop** under concurrency (should-fix).
+- **`c.require` escapes** (should-fix): an un-awaited one was an unhandled rejection and was never
+  read after `setup`; a caught one before setup threw read as `threw`.
+- **A try with no trial of the workflow's ran the proposer on nothing** (should-fix): it ends the
+  command undecided, exit 3, naming `awf-lab report {run}`.
+- `run-logs.ts` is named in `packages/lab/AGENTS.md` and stays in `lab/`; `docs/status.md`'s 044
+  lines and `CHANGELOG.md`'s line are current. Nits: the loop's "not the workflow's" line is one
+  text in code and `cases.md`; `awf-lab loop {name} again`; the stop line names the precondition
+  once; `c.require("late") belongs in setup, not observe`.
 
 ### Task 13's notes
 

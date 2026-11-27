@@ -298,6 +298,8 @@ async function runInTrial<M extends WorkflowModule>(
   const mocks = new Mocks();
   const cleanups: (() => unknown)[] = [];
   const trial = new Trial(settings, wf.deadline, cleanups);
+  const unmet = () =>
+    state.precondition ? new DatasetFailure("precondition", state.precondition) : undefined;
   const folders = {
     dir: caseDir,
     scratch: process.env[TRIAL_ENV.scratch] ?? wf.cwd,
@@ -313,14 +315,14 @@ async function runInTrial<M extends WorkflowModule>(
   try {
     setup = await setupTimer.race(Promise.resolve().then(() => spec.setup(c)));
   } catch (error) {
-    return trial.fail(error, "dataset", "threw");
+    // A precondition failed, caught, then setup threw: the precondition is why.
+    return trial.fail(unmet() ?? error, "dataset", "threw");
   } finally {
     setupTimer.clear();
   }
-  // A precondition setup caught still holds the workflow back.
-  if (state.precondition) {
-    return trial.fail(new DatasetFailure("precondition", state.precondition), "dataset");
-  }
+  // A precondition setup caught, or never awaited, still holds the workflow back.
+  const unmetBefore = unmet();
+  if (unmetBefore) return trial.fail(unmetBefore, "dataset");
   if (typeof setup !== "object" || setup === null || typeof setup.observe !== "function") {
     return trial.fail(
       new DatasetFailure("no-observe", "setup returned no observe: return { observe }"),
@@ -444,6 +446,9 @@ async function runInTrial<M extends WorkflowModule>(
     body.clear();
   }
   if (givenProblem) return trial.fail(givenProblem, "dataset");
+  // A precondition not awaited that failed while the body ran: the workflow ran unready.
+  const unmetInBody = unmet();
+  if (unmetInBody) return trial.fail(unmetInBody, "dataset");
 
   const unused = () => [
     ...mocks.unused(),
@@ -484,7 +489,7 @@ async function runInTrial<M extends WorkflowModule>(
     return trial.fail(error, "dataset", "threw");
   }
   observeTimer.clear();
-  const problem = factsProblem(observed);
+  const problem = unmet() ?? factsProblem(observed);
   if (problem) return trial.fail(problem, "dataset");
   const facts = observed as Record<string, Fact>;
   writeRefused();

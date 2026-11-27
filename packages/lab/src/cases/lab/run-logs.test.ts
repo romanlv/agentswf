@@ -52,24 +52,50 @@ describe("turnsOf", () => {
 describe("harnessStop", () => {
   const turns = turnsOf(
     page([
-      turn({ agent: "a", outcome: "failed", stage: "one" }),
+      turn({ agent: "a", outcome: "answered", stage: "one" }),
       turn({ agent: "b", outcome: "blocked", stage: "two" }),
-      turn({ agent: "c", outcome: "timed-out", stage: "three" }),
-      turn({ kind: "compact", agent: "d", outcome: "failed" }),
+      turn({ kind: "compact", agent: "d", outcome: "answered" }),
     ]),
   )!;
+  const body = { workflowError: "boom", erred: "body" as const };
 
-  test("names the last turn that ended blocked or failed, when the workflow erred", () => {
-    expect(harnessStop("boom", turns)).toEqual({
+  test("names the last settled turn when it ended blocked or failed, then the body failed", () => {
+    expect(harnessStop(body, turns)).toEqual({
       by: "harness",
       phase: "body",
       reason: "b's turn in stage two ended blocked; the run: boom",
     });
   });
 
-  test("nothing when the workflow didn't err, or no turn was the harness's", () => {
-    expect(harnessStop(undefined, turns)).toBeUndefined();
-    expect(harnessStop("boom", turns.slice(2))).toBeUndefined();
+  test("or the workflow stopped itself", () => {
+    expect(harnessStop({ stopped: "stuck" }, turns)?.reason).toBe(
+      "b's turn in stage two ended blocked; the workflow stopped: stuck",
+    );
+  });
+
+  test("nothing when a turn settled after it, or the ending was a timeout or an error fact", () => {
+    const later = turnsOf(
+      page([
+        turn({ agent: "b", outcome: "blocked", stage: "two" }),
+        turn({ agent: "c", outcome: "timed-out", stage: "three" }),
+      ]),
+    )!;
+    expect(harnessStop(body, later)).toBeUndefined();
+    expect(harnessStop({}, turns)).toBeUndefined();
+    expect(harnessStop({ workflowError: "timed out in body", erred: "timeout" }, turns)).toBe(
+      undefined,
+    );
+    expect(harnessStop({ workflowError: "no build", erred: "facts" }, turns)).toBeUndefined();
+  });
+
+  test("a failed turn whose reason the ending quotes as a lost login is the provider's", () => {
+    const failed = turnsOf(page([turn({ agent: "b", outcome: "failed", stage: "two" })]))!;
+    const lost = {
+      workflowError: "pi needs a login for openai: run `pi`, then /login",
+      erred: "body" as const,
+    };
+    expect(harnessStop(lost, failed)).toMatchObject({ by: "provider", code: "login" });
+    expect(harnessStop(lost, turns)).toMatchObject({ by: "harness" });
   });
 });
 

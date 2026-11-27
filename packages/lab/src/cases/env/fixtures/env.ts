@@ -31,6 +31,21 @@ export default defineEnv({
     if (input.scenario === "precondition-caught") {
       await c.require("the config", () => 0).catch(() => {});
     }
+    if (input.scenario === "precondition-caught-throws") {
+      await c.require("the config", () => 0).catch(() => {});
+      throw new Error("no config to read");
+    }
+    if (input.scenario === "precondition-unawaited") void c.require("quick", () => false);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    if (input.scenario === "precondition-late") {
+      void c.require("still fresh", async () => {
+        await gate;
+        return false;
+      });
+    }
     const answered: string = await c.require("always", () => "yes");
 
     const items: string[] = input.scenario === "nothing-to-send" ? [] : ["a", "b"];
@@ -54,6 +69,10 @@ export default defineEnv({
         ? Object.fromEntries(Object.entries(given).map(([name, value]) => [name, () => value]))
         : undefined,
       observe: (result, { stages }) => {
+        if (input.scenario === "precondition-late") {
+          release();
+          return Bun.sleep(10).then(() => ({ late: true }));
+        }
         if (input.scenario === "require-observe") {
           return c.require("late", () => true).then(() => ({ late: true }));
         }

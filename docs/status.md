@@ -405,7 +405,7 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
 
 - [044 — run a workflow on cases you wrote, with its services faked, and get a score](stories/044-cases-for-a-workflow.md):
   in progress, tasks 0, 2, 4, 5, 7 to 16 done, 7 to 13's review resolved; 3 and 6 built, their live
-  checks waiting on tasks 1 and 5. `awf-lab run` runs a dataset in a project's
+  checks waiting on task 1. `awf-lab run` runs a dataset in a project's
   `evals/`: each trial is the folder's own `awf run` of `env.ts` (`@agentswf/lab/cases`:
   `defineEnv`, strict `c.mock`, `c.fake`, `c.http` through the lab's `fetch` preload, given stages
   and `until`), graded by the key's `expect`, its `must` and `must-not` by the criteria judge, and
@@ -416,9 +416,8 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   `loop`, a proposer whose copies of the code are kept only when better. It is awf-lab's one kind
   since task 13: the review lab of stories 005, 008, 010, 011 and 013 is retired, its tools moved
   to the data repository, and its records, `grade.json` and `awf-lab.json` are `/1`. The mail
-  triage's seven cases pass live, and air-1's reviews run and loop on it. Next: tasks 1 (labels on
-  the mail dataset) and 5 (web-to-cli's build, Q15), both the person's; then 3's and 6's live
-  checks.
+  triage's seven cases pass live, and air-1's reviews run and loop on it. Next: tasks 17 and 18; task 1
+  (labels on the mail dataset) is the person's, then 3's and 6's live checks.
 - [045 — run a whole workflow in a box](stories/045-workflow-in-a-box.md): awaiting human review.
   `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,
   each harness login carried in as a sandboxed agent's; codex now logs in inside awf-lab's box.

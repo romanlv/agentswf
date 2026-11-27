@@ -36,6 +36,8 @@ export type RunEnding = {
 export type Blamed = {
   errored?: Errored;
   workflowError?: string;
+  /** Where `workflowError` came from: the body failed, it timed out, or `observe` said `error`. */
+  erred?: "body" | "timeout" | "facts";
   stopped?: string;
   workflow?: { name: string; version?: string };
   result?: unknown;
@@ -123,10 +125,10 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
   if (datasetError) return dataset(datasetError.phase, datasetError.code, datasetError.reason);
   if (timedOut) {
     return timedOut === "body"
-      ? { ...base, workflowError: "timed out in body" }
+      ? { ...base, workflowError: "timed out in body", erred: "timeout" }
       : dataset(timedOut, "timed-out", `timed out in ${timedOut}`);
   }
-  if (workflowError) return { ...base, workflowError: workflowError.reason };
+  if (workflowError) return { ...base, workflowError: workflowError.reason, erred: "body" };
   if (lines.length === 0 && ending.outcome !== "completed") {
     // Died before defineEnv wrote anything: env.ts or what it imports statically, the fix is there.
     const said = tail(ending.stderr) || ending.reason || "awf run printed nothing";
@@ -154,7 +156,8 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
       );
     }
     const said = facts.error;
-    if (typeof said === "string" && said !== "") return { ...graded, workflowError: said };
+    if (typeof said === "string" && said !== "")
+      return { ...graded, workflowError: said, erred: "facts" };
     return graded;
   }
   if (stopped) return { ...base, stopped };
@@ -162,7 +165,13 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
     return dataset("observe", "facts-missing", "the run completed with no facts");
   }
   const reason = ending.reason ?? (tail(ending.stderr) || `awf run printed no record`);
-  if (phase === "body") return { ...base, workflowError: reason };
+  if (phase === "body") {
+    return {
+      ...base,
+      workflowError: reason,
+      erred: ending.outcome === "timed-out" ? "timeout" : "body",
+    };
+  }
   const code = ending.outcome === "timed-out" ? "timed-out" : "threw";
   return dataset(phase ?? "setup", code, reason);
 }
@@ -175,22 +184,37 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
 const HARNESS_STOPS: ReadonlySet<string> = new Set(["blocked", "failed"]);
 
 /**
- * A workflow's error that a harness's stop explains: the run's last turn that ended blocked or
- * failed, when the workflow erred. A graded trial is left as it is, whatever its turns.
+ * A harness's words for a login it lacks or had refused, as a failed turn's reason gives them
+ * (`… needs a login …`) and awf's own check at the first agent (`… authentication is required …`).
+ * The turn line holds no reason: only a workflow that passes the turn's reason on shows one.
+ */
+const LOGIN_LOST = /needs a login|authentication is required/;
+
+/**
+ * A workflow's ending that a harness's stop explains: the workflow's body failed, or it stopped
+ * itself, right after the run's last settled turn ended blocked or failed. Not the body's timeout,
+ * the workflow's own deadline, nor an `error` fact `observe` returned. A login lost on the way is
+ * the provider's, when the ending's reason says so.
  */
 export function harnessStop(
-  workflowError: string | undefined,
+  blamed: Pick<Blamed, "workflowError" | "erred" | "stopped">,
   turns: readonly RunTurn[],
 ): Errored | undefined {
-  if (workflowError === undefined) return undefined;
-  const turn = turns.findLast((t) => t.kind === "turn" && HARNESS_STOPS.has(t.outcome));
-  if (!turn) return undefined;
+  const ending =
+    blamed.erred === "body" && blamed.workflowError !== undefined
+      ? `the run: ${blamed.workflowError}`
+      : blamed.stopped !== undefined
+        ? `the workflow stopped: ${blamed.stopped}`
+        : undefined;
+  if (ending === undefined) return undefined;
+  const turn = turns.findLast((t) => t.kind === "turn");
+  if (!turn || !HARNESS_STOPS.has(turn.outcome)) return undefined;
   const where = turn.stage ? `in stage ${turn.stage}` : "between stages";
-  return {
-    by: "harness",
-    phase: "body",
-    reason: `${turn.agent}'s turn ${where} ended ${turn.outcome}; the run: ${workflowError}`,
-  };
+  const reason = `${turn.agent}'s turn ${where} ended ${turn.outcome}; ${ending}`;
+  if (turn.outcome === "failed" && LOGIN_LOST.test(ending)) {
+    return { by: "provider", phase: "body", code: "login", reason };
+  }
+  return { by: "harness", phase: "body", reason };
 }
 
 function isFlat(value: unknown): value is Fact {

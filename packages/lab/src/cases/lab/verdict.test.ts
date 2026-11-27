@@ -69,11 +69,12 @@ describe("caseVerdict", () => {
 
 const row = (
   tally: Partial<CaseTally>,
-  extra: { knownFailing?: boolean; brokenTrial?: boolean } = {},
+  extra: { knownFailing?: boolean; brokenTrial?: boolean; onlyPreconditions?: boolean } = {},
 ) => ({
   tally: { passed: 0, failed: 0, trials: 1, need: 1, ...tally },
   knownFailing: extra.knownFailing ?? false,
   brokenTrial: extra.brokenTrial ?? false,
+  ...(extra.onlyPreconditions ? { onlyPreconditions: true } : {}),
 });
 
 describe("exitCodeOf", () => {
@@ -126,10 +127,13 @@ describe("exitCodeOf", () => {
     expect(exitCodeOf({ cases: [row({ none: "graded by numbers" })], partial: false })).toBe(0);
   });
 
-  test("a precondition stop is 3 over a broken trial, never over a failed case or the lab's", () => {
-    const broken = row({ verdict: "unclear" }, { brokenTrial: true });
+  test("a precondition stop is 3 over its own failures only, never over a failed case or the lab's", () => {
+    const broken = row({ verdict: "unclear" }, { brokenTrial: true, onlyPreconditions: true });
     const stop = { partial: false, preconditionStop: true };
     expect(exitCodeOf({ cases: [broken], ...stop })).toBe(3);
+    const other = row({ verdict: "unclear" }, { brokenTrial: true });
+    expect(exitCodeOf({ cases: [broken, other], ...stop })).toBe(5);
+    expect(exitCodeOf({ cases: [row({ verdict: "passed" }), broken], ...stop })).toBe(3);
     expect(exitCodeOf({ cases: [row({ verdict: "failed" }), broken], ...stop })).toBe(1);
     expect(exitCodeOf({ cases: [{ ...broken, labTrial: true }], ...stop })).toBe(4);
   });

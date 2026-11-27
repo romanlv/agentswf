@@ -10,7 +10,8 @@ score records, and the loop's), `env/` (`@agentswf/lab/cases` and the `fetch` pr
 a trial's own process, in the project), `loop/` (the loop's proposer, a workflow), `judge/` (the
 criteria judge, a workflow, and its version), and `lab/` (the lab's side: datasets and cases,
 `case new`, the checks before the first trial, the lock and the store under `~/.awf/lab/`, each trial's
-folders and marker search, the reach check, `expect`, blame, verdicts, the report; grading in
+folders and marker search, the reach check, `expect`, blame, the run's turns and run facts from `awf logs --json` in
+`run-logs.ts`, verdicts, the report; grading in
 `grading.ts`, shared by `run` and `score`: a dataset's code graders through `code-graders.ts` and
 the grade helper, grader workflows through `workflow-graders.ts` and a grade folder that
 `gradeCase()` reads, and `score.ts`, which plans and grades kept trials again; the command line in

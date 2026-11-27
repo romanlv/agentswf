@@ -20,12 +20,13 @@ import { parseKey } from "../format/key";
 import { TRIAL_ENV } from "../format/trial-env";
 import type { TrialLine } from "../format/trial-file";
 import { runCases } from "./cli";
-import type { CasesEnvironment } from "./command-context";
+import type { CasesEnvironment, Options } from "./command-context";
 import type { LabGrader } from "./grading";
 import { type FolderSetup, inspectFolder, MIN_AGENTSWF } from "./inspect";
 import { PROPOSER } from "./loop-command";
 import { newestEntries } from "./outcome";
 import { Refusal } from "./refusal";
+import { run as runCommand } from "./run-command";
 import { readTrials, runIds } from "./store";
 import { usageProblems } from "./usage";
 
@@ -748,6 +749,76 @@ describe("a harness's stop is the harness's, not the workflow's", () => {
     expect(out).toContain("failed: the workflow erred: out of time");
   });
 
+  test("a blocked turn the workflow answered past is the workflow's: failed", async () => {
+    const { code, where } = await run({ a: {} }, { a: [{ workflowError: "bad plan" }] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:blocked:build", "builder:answered:build") }),
+    });
+    expect(code).toBe(1);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored).toBeUndefined();
+    expect(trial!.record.workflowError).toBe("bad plan");
+  });
+
+  test("the body's timeout with the last turn blocked stays the workflow's", async () => {
+    const timedOut: Behaviour = {
+      lines: [{ phase: "setup" }, { phase: "body" }, { timedOut: "body" }],
+      outcome: "failed",
+      reason: "timed out",
+    };
+    const { code, where } = await run({ a: {} }, { a: [timedOut] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:blocked:build") }),
+    });
+    expect(code).toBe(1);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored).toBeUndefined();
+    expect(trial!.record.workflowError).toBe("timed out in body");
+  });
+
+  test("an error fact observe returned, the last turn blocked, stays the workflow's", async () => {
+    const { code, where } = await run({ a: {} }, { a: [{ facts: { error: "no build" } }] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:blocked:build") }),
+    });
+    expect(code).toBe(1);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored).toBeUndefined();
+    expect(trial!.record.workflowError).toBe("no build");
+  });
+
+  test("the workflow stopping itself after a blocked last turn: errored by harness", async () => {
+    const { code, where } = await run({ a: {} }, { a: [{ stop: "the builder is stuck" }] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:blocked:build") }),
+    });
+    expect(code).toBe(5);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored).toEqual({
+      by: "harness",
+      phase: "body",
+      reason:
+        "builder's turn in stage build ended blocked; the workflow stopped: the builder is stuck",
+    });
+  });
+
+  test("the workflow stopping itself after an answered last turn stays stopped", async () => {
+    const { code, out, where } = await run({ a: {} }, { a: [{ stop: "nothing to do" }] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:blocked:build", "builder:answered:build") }),
+    });
+    expect(code).toBe(1);
+    expect(out).toContain("stopped: nothing to do");
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored).toBeUndefined();
+  });
+
+  test("a login lost mid-run, as the turn's reason says, is the provider's and tried again", async () => {
+    const lost = "claude needs a login: run `claude`, then /login (claude said: Please run /login)";
+    const { code, where, fake } = await run({ a: {} }, { a: [{ workflowError: lost }, pass] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:failed:build") }),
+    });
+    expect(fake.calls).toHaveLength(2);
+    expect(code).toBe(0);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.retried).toBe(true);
+  });
+
   test("a graded failure with a blocked turn stays failed", async () => {
     const { code, where } = await run({ a: {} }, { a: [fail] }, 1, {
       logs: logsByCase({ a: logsPage("builder:blocked:build") }),
@@ -850,6 +921,89 @@ describe("preconditions", () => {
     );
   });
 
+  test("one case failing one in both columns stays its own: 5, the run goes on", async () => {
+    for (const concurrency of [1, 2]) {
+      const where = project({ a: {}, b: {}, c: {} }, { concurrency });
+      const fake = scripted({ a: [unmet()] });
+      const { code } = await lab(where, ["run", "--yes", "--vary", "model=x,y"], {
+        runner: fake.runner,
+      });
+      expect(fake.calls).toHaveLength(6);
+      expect(code).toBe(5);
+      expect(runJson(where).stopped).toBeUndefined();
+    }
+  });
+
+  test("two cases in a row under concurrency stop the run", async () => {
+    const where = project({ a: {}, b: {}, c: {} }, { concurrency: 2 });
+    const fake = scripted({ a: [unmet()], b: [unmet()] });
+    const { code } = await lab(where, ["run", "--yes", "--vary", "model=x,y"], {
+      runner: fake.runner,
+    });
+    expect(code).toBe(3);
+    expect(runJson(where).stopped).toBe("precondition");
+    expect(fake.calls.length).toBeLessThan(6);
+  });
+
+  test("a comparison's stop that settles after a precondition stop leaves it standing", async () => {
+    const where = project({ a: {}, b: {}, c: {} }, { concurrency: 3 });
+    const fake = scripted({ b: [unmet()], c: [unmet()] });
+    let stopsDone: () => void = () => {};
+    const bothFailed = new Promise<void>((resolve) => {
+      stopsDone = resolve;
+    });
+    let ended = 0;
+    const runner: Runner = async (request) => {
+      const name = readFileSync(join(request.env![TRIAL_ENV.case]!, "name.txt"), "utf8");
+      if (name !== "a") await Bun.sleep(20);
+      const result = await fake.runner(request);
+      if (name !== "a" && ++ended === 2) setTimeout(stopsDone, 200);
+      return result;
+    };
+    const options: Options = {
+      failed: false,
+      yes: true,
+      dryRun: false,
+      json: false,
+      help: false,
+      against: [],
+      param: [],
+      vary: [],
+      fresh: false,
+      holdout: false,
+      clear: false,
+      md: false,
+      judges: [],
+      good: false,
+      final: false,
+      patch: false,
+    };
+    await runCommand(
+      {
+        cwd: where.root,
+        home: where.home,
+        options,
+        environment: {
+          tmp: where.tmp,
+          env: { PATH: "/usr/bin:/bin" },
+          inspect: async (root) => fakeFolder(root),
+          logs: async () => ({ text: "" }),
+          runner,
+        },
+        stdout: () => {},
+        stderr: () => {},
+      },
+      {
+        report: false,
+        stop: async () => {
+          await bothFailed;
+          return true;
+        },
+      },
+    );
+    expect(runJson(where).stopped).toBe("precondition");
+  });
+
   test("two in a row stop the run: stopped precondition, 3, the rest not run", async () => {
     const { code, out, where, fake } = await run(
       { a: {}, b: {}, c: {} },
@@ -859,7 +1013,7 @@ describe("preconditions", () => {
     expect(code).toBe(3);
     expect(runJson(where).stopped).toBe("precondition");
     expect(out).toContain(
-      'stopped: two trials in a row failed a precondition: precondition "a fresh name" failed; 1 trial not run',
+      'stopped: two trials in a row failed a precondition: "a fresh name" failed; 1 trial not run',
     );
     expect(out).toContain("exit 3: the run stopped: two trials in a row failed a precondition");
   });
@@ -3648,7 +3802,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(first.code).toBe(3);
     expect(first.out).toContain(`try 1: the incumbent's run`);
     expect(first.out).toContain(
-      'stopped: two trials in a row failed a precondition: precondition "the site answers" failed; nothing decided',
+      'stopped: two trials in a row failed a precondition: "the site answers" failed; nothing decided: awf-lab loop l again once it holds',
     );
     expect(fake.shown).toHaveLength(0);
     expect(existsSync(join(dir, "tries", "1", "try.json"))).toBe(false);
@@ -3709,6 +3863,55 @@ describe("the loop: a proposer's copy kept only when better", () => {
     ) as { case: string; runFacts?: Record<string, number> }[];
     expect(feedback.map((t) => t.case)).toEqual(["c"]);
     expect(feedback[0]!.runFacts).toMatchObject({ _turns_by_checker: 2, _turns_timed_out: 1 });
+  });
+
+  test("with no trial the workflow's, the proposer isn't run: 3, the try undecided", async () => {
+    const { where, program } = loopProject(1);
+    const fake = loopRunner([2]);
+    const runner: Runner = async (request) => {
+      if (request.workflow !== PROPOSER && request.env?.[TRIAL_ENV.root] !== undefined) {
+        const broke: Behaviour[] = [{ workflowError: "no answer" }];
+        return scripted({ a: broke, b: broke, c: broke }).runner(request);
+      }
+      return fake.runner(request);
+    };
+    const { code, out } = await lab(
+      where,
+      ["loop", "l", "--budget", "5", "--program", program, "--rounds", "1"],
+      { runner, logs: async () => ({ text: logsPage("builder:blocked:build") }) },
+    );
+    expect(code).toBe(3);
+    expect(fake.shown).toHaveLength(0);
+    expect(out).toMatch(
+      /try 1: every trial of the incumbent's run \S+ was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report \S+/,
+    );
+    expect(existsSync(join(storeOf(where), "loops", "l", "tries", "1", "try.json"))).toBe(false);
+  });
+
+  test("a stopped trial reaches the proposer with why it stopped", async () => {
+    const { where, program } = loopProject(2);
+    const fake = loopRunner([2]);
+    const runner: Runner = async (request) => {
+      const env = request.env ?? {};
+      if (request.workflow !== PROPOSER && env[TRIAL_ENV.root] !== undefined) {
+        const name = readFileSync(join(env[TRIAL_ENV.case]!, "name.txt"), "utf8");
+        if (name === "a") return scripted({ a: [{ stop: "nothing to do" }] }).runner(request);
+      }
+      return fake.runner(request);
+    };
+    await lab(where, ["loop", "l", "--budget", "5", "--program", program, "--rounds", "1"], {
+      runner,
+    });
+    const feedback = JSON.parse(
+      readFileSync(
+        join(storeOf(where), "loops", "l", "tries", "1", "bundle", "feedback.json"),
+        "utf8",
+      ),
+    ) as { case: string; outcome: string; stopped?: string }[];
+    expect(feedback.find((t) => t.case === "a")).toMatchObject({
+      outcome: "stopped",
+      stopped: "nothing to do",
+    });
   });
 
   test("refused without --budget, without compare, or outside the lab's box", async () => {

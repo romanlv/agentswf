@@ -117,7 +117,7 @@ export type TryRun = {
   runId: string;
   /** `budget`, the cap stopped it; `compare`, the comparison did; `precondition`, the environment. */
   stopped?: "budget" | "compare" | "precondition";
-  /** Under a precondition stop, the last trial's reason. */
+  /** Under a precondition stop, the last trial's: `"{what}" failed: {message}`. */
   precondition?: string;
   verdict?: { verdict: string; stop: boolean; reason: string } | { error: string };
   /** The estimates of its own trials and grades, not those it reused. */
@@ -321,7 +321,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   });
   const unready = (ran: TryRun, what: string): LoopOutcome => ({
     exit: 3,
-    why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: run loop ${loop.name} again once it holds`,
+    why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop ${loop.name} again once it holds`,
   });
   /** One try, decided; or why the loop stops before it is. */
   const oneTry = async (): Promise<LoopOutcome | undefined> => {
@@ -384,6 +384,13 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         );
         for (const line of shown) deps.log(`  ${line}`);
         if (more > 0) deps.log(`  and ${more} more: awf-lab report ${fed.runId}`);
+      }
+      // Nothing of the workflow's to learn from: a proposal would be a guess, at the proposer's cost.
+      if (feedback.trials.length === 0) {
+        return {
+          exit: 3,
+          why: `try ${n}: every trial of the incumbent's run ${fed.runId} was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report ${fed.runId}`,
+        };
       }
       branchCode(codeOf(dir, parent), code, request.top);
       const bundle = join(tryDir, "bundle");

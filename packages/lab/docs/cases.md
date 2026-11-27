@@ -105,11 +105,12 @@ is graded in its own slot, and the report's order does not depend on which ended
 `--budget`, the trials already running finish, so a run with several at once can pass it by
 their estimates.
 
-Two trials in a row, in the order they end, that failed a precondition (`c.require`) stop `run`
-starting trials, as `--budget` does: the environment isn't ready, and the rest would fail the
-same way. The run record says `stopped: "precondition"`, the report names the last trial's
-precondition, and the exit is 3 unless a case failed or the lab broke. One alone errors its trial
-and the run goes on.
+Trials of two cases in a row, in the order they end, that failed a precondition (`c.require`)
+stop `run` starting trials, as `--budget` does: the environment isn't ready, and the rest would
+fail the same way. The run record says `stopped: "precondition"`, the report names the last
+trial's precondition, and the exit is 3 unless a case failed, the lab broke, or a trial is broken
+otherwise (5). One case failing one, in every column or every trial, errors those trials, and the
+run goes on.
 
 ## `env.ts`
 
@@ -178,8 +179,10 @@ keeps real copies of what it took. A workflow already loaded before `setup` is r
   one the checkout accepts, a name is fresh. A falsy value or a throw errors the trial as the
   dataset's, code `precondition`, reason `precondition "{what}" failed: {message}`, even if
   `setup` caught it; the workflow never runs. It gives back what `check` returned. Called outside
-  `setup` it is a wiring mistake, and errors the trial as the dataset's. Two in a row stop the
-  run (see `run` above).
+  `setup` it is a wiring mistake, and errors the trial as the dataset's. One not awaited still
+  counts: failed by the time `setup` returns, the workflow never runs; failed later, the trial
+  errors as `precondition` at its end. One `setup` caught before it threw is why the trial
+  errored. Two cases' in a row stop the run (see `run` above).
 - **Not here**: `expect` (return a fact) and `setSystemTime` (it freezes the engine too; fake the
   day through the workflow's own clock function).
 
@@ -303,7 +306,7 @@ A trial's outcome, the first that applies:
 | Outcome | When |
 | --- | --- |
 | leaked | the marker, or a copy of a `key/` file, turned up |
-| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned, or a run fact the run's record gave no value for; `stage-missing`, a given value its schema refused, `precondition`: a `c.require` that failed), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **harness's** (the workflow erred and the run's record shows a turn that ended `blocked` or `failed`: the harness stopped the agent, so no change to the workflow is shown to fix it), the **provider's** (a missing login; tried once more), or the **lab's** |
+| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned, or a run fact the run's record gave no value for; `stage-missing`, a given value its schema refused, `precondition`: a `c.require` that failed), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **harness's** (the run's last settled turn ended `blocked` or `failed`, and then the workflow's body failed or the workflow stopped itself: the harness stopped the agent, so no change to the workflow is shown to fix it; not the body's timeout, nor an `error` fact), the **provider's** (a missing login; or one lost on that last failed turn, when the workflow's error or stop quotes the turn's reason, `… needs a login …`: the run's turn line holds no reason, so a workflow that drops it leaves a lost login the harness's; tried once more), or the **lab's** |
 | failed | a grader failed it, or the workflow erred: its body failed, timed out or stopped, or `error` was set; a turn that timed out or went unanswered stays the workflow's, as does a graded failure whatever its turns |
 | undecided | a grader could not tell |
 | passed | every grader with a verdict passed it |
@@ -324,8 +327,8 @@ trial count, and always fresh: the trials that failed are never its answer.
 Exit codes, from the reference column alone: **4** the lab broke, or a trial errored by the lab
 or was cancelled, before any other; **0** every case that must pass passed; **1** one failed;
 **5** none failed, but a trial errored by the dataset, by grading or by the harness, or leaked;
-**3** flaky, unclear, partial, a budget stop, a stop on preconditions (over a 5), or nothing
-graded; **2** refused before any trial. Known-failing cases
+**3** flaky, unclear, partial, a budget stop, a stop on preconditions (over a 5 only when every
+broken trial failed a precondition), or nothing graded; **2** refused before any trial. Known-failing cases
 never change it by their verdict.
 
 ## Grading
@@ -534,12 +537,13 @@ a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
    outcome and every grader's verdict, numbers, reasons and parts, the earlier tries, the rules)
    of the trials whose outcome is the workflow's: an errored or leaked one is left out, since no
    change to the workflow fixes it, and the loop lists those for a person (`try {n}: {k} trials
-   not the workflow's`, a line each, up to ten)
+   not the workflow's, left out of the proposer's feedback:`, a line each, up to ten)
    and changes a clone of the incumbent's code; it may write the clone but not its `evals/`. The
    change is committed as the try. The graders' reasons and parts may quote a tuning case's key,
    as `expect`'s "the key wants" and a criterion's text do: the tuning cases are what the proposer
    learns from. A held-out case, its key and its trials never reach it, and neither box reads a
-   key of the workspace, wherever the code it runs sits.
+   key of the workspace, wherever the code it runs sits. With no trial the workflow's, the
+   proposer isn't run: the command ends, exit 3, the try undecided.
 3. **The scope check**, in code, before anything runs: a try that changed nothing, anything under
    `evals/` or an install, put a tuning key's marker or about fifty characters of its words in a
    changed file (forty-character windows, ten apart), or wrote a file git doesn't see is refused.
