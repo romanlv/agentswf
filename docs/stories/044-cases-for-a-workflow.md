@@ -19,20 +19,26 @@ this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 
 ## Where it stands
 
-2026-11-18, on branch `workflow-cases`, not merged.
+2026-11-24, on branch `workflow-cases`, not merged.
 
 | | |
 | --- | --- |
-| **Built** | tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage |
-| **Next** | tasks 1 and 5, both the person's; then 3's and 6's live checks |
-| **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them); task 5's web-to-cli dataset (Q15) |
+| **Built** | tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
+| **Next** | tasks 14 to 18, what the builds rounds showed a hill-climb lacks; then 3's and 6's live checks |
+| **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them) |
 
 Tried live: the mail dataset (21 trials, all 7 cases passed, 36 criteria judged), the same against
 a worktree with a worse prompt (the other column failed 2 of 3), and refund-desk with a grader
 workflow, `score` and `capture`.. The loop on air-1 (2026-11-19, `air16`, 16 tuning cases, 10
 held out, cap $150): five tries, each a new shape for the review's forks, all discarded as
 undecided; about $90 of estimates in all. It stopped itself after three tries in a row kept
-nothing, as designed.
+nothing, as designed. web-to-cli's build on workday-web's `evals/builds` (2026-11-20, seven
+tuning cases, three held out): a baseline and two prompt tries by hand with `--against`, since
+`loop` needs the lab's box and no browser runs in it; nothing kept (a tie, then a round cut short
+by the site's outage), about $65 of estimates. What it taught is tasks 14 to 18.
+
+The point of tasks 12 and 14 to 18 is the hill-climb itself, for any workflow: the datasets are
+where it is tried, and a round is read for what it shows about the method before its pass rate.
 
 ## Outcome
 
@@ -274,7 +280,7 @@ What this story leaves for later, in the order it would pay off:
   localize.
 - **Faking agents' own commands** through an engine route into the sandbox (Q9).
 - **A provider's stop told apart from the workflow's failure** (M3): needs a `cause` on the
-  engine's attempt record, its own story.
+  engine's attempt record, its own story; task 14 reads it once it exists.
 - **A labeling queue and a web interface**: `awf-lab label` with no run id walking through
   unlabeled trials, the case's input beside the result and the lab's verdict shown after the
   person's (blind); later a web interface over the store. Both write the label record `label`
@@ -346,8 +352,8 @@ lab's lock keep their current scope.
 - [x] 2. The mail triage runs on cases, graded by `expect`, with a verdict and an exit code
 - [ ] 3. Criteria are judged: built; its check against the person waits on task 1
 - [x] 4. The same cases on code in another folder
-- [ ] 5. web-to-cli's build runs on cases: the lab's part built; the dataset waits on Q15
-- [ ] 6. A past run becomes a case: built; its live check on both workflows waits on task 5
+- [x] 5. web-to-cli's build runs on cases: workday-web's `evals/builds`, ten replayed requests, three rounds
+- [ ] 6. A past run becomes a case: built; its live check on a build is open
 - [x] 7. What reviews and the loop need, set against the design
 - [x] 8. Grader workflows and `score`
 - [x] 9. Parameters, reuse, labels, rates and `compare` (the live labels are the person's)
@@ -355,24 +361,29 @@ lab's lock keep their current scope.
 - [x] 11. The review datasets on cases
 - [x] 12. The loop, for any dataset
 - [x] 13. One kind: the review kind retired, records at `/1`
+- [ ] 14. Why a trial didn't pass: the case's, the environment's, the harness's or the workflow's
+- [ ] 15. Facts from the run's own record: turns, their outcomes, rounds
+- [x] 16. Trials at once
+- [ ] 17. A case checked on a known answer, and the start's own spread, before a round
+- [ ] 18. The loop on a workflow that drives a signed-in browser
 
-Order from here: tasks 1 and 5 wait on the person; 3's last check follows 1 (the judge on its
-held-out third), and 6's follows 5 (a real run of each workflow captured).
+Order from here: 14 to 18, 14 first (the rest read better once a trial's cause is known); task 1
+waits on the person; 3's last check follows 1 (the judge on its held-out third), and 6's needs a
+real build captured.
 
 ## Open questions
 
-- **Q15. web-to-cli's builds dataset** (task 5): which site and login the builds run against,
-  which past requests become cases (x-cli's and linkedin-cli's `.state/runs` hold real ones,
-  such as `posts:search`), and what spend is fine for its live check. A build drives a logged-in
-  site through a browser, makes git worktrees and merges, and runs four kinds of agent; recorded
-  builds took 8 to 132 minutes and an estimated $1 to $44.
-
-Answered: Q1–Q9 in the design, Q10–Q14 under Decisions.
+None open. Answered: Q1–Q9 in the design, Q10–Q14 under Decisions; Q15 (task 5's site, cases and
+spend): workday-web's sandbox tenant, which is safe to write to, its replay's requests, and a $150
+cap for the replay and the lab together.
 
 ## To measure
 
-- **M1.** Whether web-to-cli's build minds that its run's id is the lab's, not the request's. In
-  task 5's plan.
+- **M7.** How far one version's outcome moves between rounds on a build: jobs-find passed in 75m
+  in the baseline and stopped in 6m in try 1's baseline column, unchanged. Task 17.
+
+M1 was answered by task 5's rounds: the build ran to its merge under the lab's run id in every
+round, with no sign that it minds.
 
 M6 was answered in task 11: `git grep` over each of a 13,700-commit history's commits took 182 s
 a search; reading every object once takes under a second, and also finds a commit no ref reaches.
@@ -523,6 +534,105 @@ Done when:
   scope check, `--allowance` on `run` or `score` → `loop --allowance`; `check`, `--rescore`,
   `schema`, `--only`, `--where` dropped. The older renamed-name maps go with the review kind.
 - `check-boundaries.ts` passes with one-kind rules; autoresearch runs on cases alone.
+
+### 14 to 18: what the builds rounds showed a hill-climb lacks
+
+From workday-web's three rounds (its `docs/tuning-results.md`; the evidence is in awf's
+[[workday-replay-findings]]). Of ten misses, three were the case's (a config the checkout's own
+test refuses, a flag the build fairly named otherwise, a test name left in the tenant by an earlier
+trial), five the harness's ([[self-expiring-harness-prompts]]), one the site's (an outage that
+errored eight trials in setup), and one the workflow's. Each read as a failed build until someone
+read its screen. A proposer fed those spends tries on what no change to the workflow fixes: try 2's
+prompt rule went at a harness fault and didn't stop it. Some of eve.dev's eval toolkit (`t.require`,
+assertions on a run's tool calls, `--repeat`, `--max-concurrency`) points the same way.
+
+- **14. Why a trial didn't pass.** Each trial that didn't pass carries a cause: the case's, the
+  environment's, the harness's or the workflow's, and the report and the loop's proposer see it.
+  Two ways in: a dataset's preconditions, checks `setup` names that must hold before the workflow
+  runs (the site answers, the config is one the checkout accepts, a fresh name), one that fails
+  making the trial errored by the dataset and stopping it early; and a stop the run's record names
+  (a turn ended `blocked` on a harness prompt, a missing login, a provider's error, M3's `cause`)
+  told apart from the workflow's own failure. Only the workflow's go to the proposer; the rest are
+  listed for a person. A round whose environment fails its precondition twice running pauses
+  rather than spend its remaining cases.
+- **15. Facts from the run's own record.** `observe` gets the run's events beside its result:
+  each turn's outcome and time, the stages' times, how many rounds a loop in the workflow took.
+  Then `expect` checks the path where it matters, deterministically: no turn ended `blocked` or
+  timed out, at most {n} check rounds. It also tells a proposer why a case was slow, not only
+  that it failed. Grading still judges the outcome first; these facts are for the keys that ask.
+- **16. Trials at once.** A dataset's limit on trials running together, default one: seven build
+  cases in two columns ran fourteen trials of 20 to 75 minutes in a row, about seven hours,
+  though they share nothing but the site, which allows a few sessions per account. A round then
+  takes about its longest case. Reuse, budgets and the lab's lock keep working per trial.
+- **17. Before a round: a case checked on a known answer, and the start's spread.** A case may
+  name a known-good answer (the op the replay really built, a recorded result) that `observe` and
+  the graders run on once, without the workflow: one that fails there is the case's fault, caught
+  before a round spends on it (two of the three case faults would have shown). And the loop runs
+  the start twice on its tuning cases before its first try, so a try's difference is read against
+  the start's own (M7), and that sets the trials a case needs.
+- **18. The loop on a workflow that drives a signed-in browser.** `loop` needs the lab's box, and
+  in it no browser starts (srt grants no `mach-register`, and Chromium registers a Mach port
+  first), nor does a saved sign-in reach it (the home folder is hidden). One way: the trial's host
+  side (the workflow's own process and its browser) outside srt, its agents inside, the session
+  file named in `dataset.json` as one the box may read. Until then such a workflow is climbed by
+  hand with `--against`, as task 5's was. A resumed loop also takes its flags from `loop.json`
+  instead of asking for them again.
+
+Not taken: faking part of a service with the rest reaching the real one (eve's tool stubs fall
+through to the real tool). A call nobody faked reaches live data unnoticed; a case fakes a
+service whole, or uses a sandbox meant for writes, as workday-web's tenant is.
+
+### Found on the factory reviewer's rounds (2026-11-25)
+
+Met while benchmarking factory's MR reviewer on air-1 (autoresearch's
+`docs/experiments/2026-11-25-factory-review.md`). Fixed on this branch when it blocked the rounds;
+the rest to triage.
+
+- **Fixed:** task 16 (`5b515933`); Claude Fable 5.2 had no list price, so its trials would have
+  been estimated at nothing (`6ed6359e`).
+- **The reuse key covers the whole repository.** `codeDigest` hashes every file git holds, docs
+  included, so writing a round's results into the project's own docs between rounds stops the
+  next round reusing the reference's trials. Worked around by keeping the notes outside the repo
+  until the rounds end. The digest could follow what `env.ts` and the workflow import, or the
+  workspace could name paths that shape no trial (`docs/`). The same rule made task 16's new field
+  in `format/settings.ts` throw away every kept trial of every dataset.
+- **A missing login is found per trial.** Without `CLAUDE_CODE_OAUTH_TOKEN` in the shell, both
+  tries of the first trial errored "by provider (login)" after half a minute each; the lab reads no
+  `.env`. A check before the first trial (each harness the box will run has its login in the
+  environment) would refuse the run at once, exit 2, as task 14's preconditions would for a case.
+- **`--budget` with trials at once** can be passed by what the running trials cost (up to
+  `concurrency − 1` trials), since it only stops starts. Fine for a cap read as "stop starting";
+  the doc says so.
+- **Every report repeats "history leaves out 7 earlier runs whose records don't read".** True
+  once; after that it's noise in each report.
+- **A numbers-only dataset gets the pass/fail lines anyway.** For each column, `--vary` prints
+  "no case came out differently", "more passes: … on 0 cases" and "rates: … no case graded":
+  18 empty lines on a six-column screen. They could go when no case in the run has a pass rule.
+- **`compare` was right to decide nothing on 8 cases at one trial each.** A +0.24 recall gain was
+  past its bound, but the precision guard couldn't be shown within 0.05 against a baseline at
+  1.00 over 31 threads. That's correct, but the line doesn't say what would settle it (more
+  cases, or trials). One clause naming the missing count would turn "undecided" into a next step.
+- **Codex and cursor can't log in inside the box.** `--boxed` sets the workflow's sandboxes aside,
+  and with them each harness's login preparation (`sandbox-needs.ts`: codex's `auth.json` seed and
+  its refresh write-back, cursor's key-in-memory env). Inside the box, `codex login status` and
+  `cursor-agent status` both read logged out, so only claude, which takes a token from the
+  environment, could be benchmarked. Being fixed on this branch.
+- **A runtime the harness refuses fails only inside the first trial.** `cursor/gemini-4-neon:high`
+  ran 34 s before "cursor takes no effort … chosen as the model". The message is good, but it
+  reaches the operator only once the first trial has run. Checking each column's runtimes before
+  the first trial, with the same message, would make it exit 2.
+- **An edit to a variant reruns the reference column.** This is the whole-repo digest again, from
+  the other side. A one-file variant change between screen rounds costs a rerun of production
+  (about $9 here). Round 2b ran without the reference and was read offline instead.
+- **A codex answer that was persisted can still fail the run.** In 2 of 19 mixed trials
+  (`20261126T040922Z-4e637b58`, `20261126T030018Z-39255976`) codex's `also-2.1` wrote a valid
+  `result.json`, then its release was `quarantined` and the op ended `cleanup-unresolved`: the
+  turn is `failed` and the whole run with it, though the workflow drops a lens that doesn't
+  answer. awf's call (liveness, as the October voter note): a persisted answer whose process
+  doesn't exit cleanly in the box. Codex in `--in srt` only; claude and cursor didn't.
+- **A run's budget leaves its last columns short.** `--budget 90` on 3 columns × 27 cases
+  stopped after 67 trials, so one column has 21 cases and another 19. Pairing in `compare`
+  copes, but the report doesn't say which cases each column is missing.
 
 ## Verification
 
@@ -903,6 +1013,13 @@ Still open: `"network": "any"` from task 10's plan is neither built nor needed y
   The second: the proposer changed `workflow.ts`, the try tied the start on all ten cases and was
   discarded; its ledger counted $0.08 for the proposer and $1.10 for the trials, the incumbent's
   reused trials not again. Est. $1.71 for the loop.
+- web-to-cli's build on cases (task 5): workday-web's `evals/builds`, seven tuning cases and three
+  held out, one trial a column, under the workflow's own sandbox. The baseline passed 4 of 7, est.
+  $25.16, the check stage the median 39m of a build. Try 1 (prompts: settle trade-offs, finish a
+  revise in time) tied it 4 to 4, est. $21.79 with grading; try 2 (files through file tools, the
+  last resort taken) was cut short by the tenant's outage, est. $16.35. Over 39 trials, about 10h:
+  the agents' thinking 3.7h, their tool calls 3.8h (the browser 2.2h, 8 s a call), the workflow's
+  own verify and checks between turns 2h. Three case faults found and fixed on the way.
 - Environment: `srt` is installed under Node 22.20.0 only while mise selects Node 24; live runs
   put Node 22's bin first on `PATH`.
 
