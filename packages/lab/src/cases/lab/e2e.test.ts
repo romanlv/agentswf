@@ -27,10 +27,13 @@ mkdirSync(join(project, "node_modules/@agentswf"), { recursive: true });
 symlinkSync(realpathSync(join(PACKAGE, "../agentswf")), join(project, "node_modules/agentswf"));
 symlinkSync(realpathSync(PACKAGE), join(project, "node_modules/@agentswf/lab"));
 const outside = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-e2e-")));
-afterAll(() => {
+const cleanUp = () => {
   rmSync(project, { recursive: true, force: true });
   rmSync(outside, { recursive: true, force: true });
-});
+};
+afterAll(cleanUp);
+// A `-t` filter that skips every test here skips afterAll too, and the folder is in the checkout.
+process.on("exit", cleanUp);
 
 // The project's sources, spelled so the boundary checker never reads them as this file's imports.
 const from = (spec: string) => `from "${spec}"`;
