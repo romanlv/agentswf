@@ -3,6 +3,7 @@ import type { Errored } from "../format/records";
 import type { Fact } from "../format/settings";
 import type { EnvValue } from "../format/trial-env";
 import { type Phase, type Refused, type TrialLine, TrialLineSchema } from "../format/trial-file";
+import type { RunTurn } from "./run-logs";
 
 /** The trial file's lines, each checked; a line that isn't one is the lab's to report. */
 export function readTrialLines(text: string): { lines: TrialLine[]; bad: number } {
@@ -164,6 +165,32 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
   if (phase === "body") return { ...base, workflowError: reason };
   const code = ending.outcome === "timed-out" ? "timed-out" : "threw";
   return dataset(phase ?? "setup", code, reason);
+}
+
+/**
+ * The turn outcomes that are the harness's: it stopped the agent, or failed under it. A turn that
+ * timed out ran to the workflow's deadline, and one unanswered answered the workflow's prompt
+ * otherwise: both stay the workflow's.
+ */
+const HARNESS_STOPS: ReadonlySet<string> = new Set(["blocked", "failed"]);
+
+/**
+ * A workflow's error that a harness's stop explains: the run's last turn that ended blocked or
+ * failed, when the workflow erred. A graded trial is left as it is, whatever its turns.
+ */
+export function harnessStop(
+  workflowError: string | undefined,
+  turns: readonly RunTurn[],
+): Errored | undefined {
+  if (workflowError === undefined) return undefined;
+  const turn = turns.findLast((t) => t.kind === "turn" && HARNESS_STOPS.has(t.outcome));
+  if (!turn) return undefined;
+  const where = turn.stage ? `in stage ${turn.stage}` : "between stages";
+  return {
+    by: "harness",
+    phase: "body",
+    reason: `${turn.agent}'s turn ${where} ended ${turn.outcome}; the run: ${workflowError}`,
+  };
 }
 
 function isFlat(value: unknown): value is Fact {

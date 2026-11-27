@@ -661,6 +661,136 @@ describe("the marker search reads the run's own folder", () => {
   });
 });
 
+/** `awf logs --json`'s page for a run whose turns ended so, each `agent:outcome[:stage]`. */
+function logsPage(...turns: string[]): string {
+  return JSON.stringify({
+    v: 1,
+    run: {},
+    events: turns.map((turn, i) => {
+      const [agent, outcome, stage] = turn.split(":");
+      return {
+        handle: `l${i + 1}`,
+        at: "2026-11-27T10:00:00.000Z",
+        kind: "turn",
+        attempt: 1,
+        agent,
+        outcome,
+        operationId: `op${i + 1}`,
+        callPath: [],
+        ...(stage ? { stage } : {}),
+      };
+    }),
+  });
+}
+
+/** The `awf logs` reader for a trial's run, its page by the trial's case. */
+const logsByCase =
+  (pages: Record<string, string>): CasesEnvironment["logs"] =>
+  async (_awf, _root, _ref, env) => {
+    const name = readFileSync(join(env[TRIAL_ENV.case]!, "name.txt"), "utf8");
+    return { text: pages[name] ?? logsPage() };
+  };
+
+/** A trial whose setup found a precondition failed. */
+const unmet = (what = "the site answers"): Behaviour => ({
+  lines: [
+    { phase: "setup" },
+    {
+      error: {
+        by: "dataset",
+        phase: "setup",
+        code: "precondition",
+        reason: `precondition "${what}" failed`,
+      },
+    },
+  ],
+  outcome: "failed",
+  reason: `precondition "${what}" failed`,
+});
+
+describe("a harness's stop is the harness's, not the workflow's", () => {
+  test("a blocked turn in a run the workflow erred: errored by harness, 5, not tried again", async () => {
+    const { code, out, where, fake } = await run(
+      { a: {} },
+      { a: [{ workflowError: "the build agent gave no answer" }, pass] },
+      1,
+      { logs: logsByCase({ a: logsPage("planner:answered:plan", "builder:blocked:build") }) },
+    );
+    expect(code).toBe(5);
+    expect(fake.calls).toHaveLength(1);
+    expect(out).toContain("errored 1 (1 by harness)");
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored).toEqual({
+      by: "harness",
+      phase: "body",
+      reason:
+        "builder's turn in stage build ended blocked; the run: the build agent gave no answer",
+    });
+  });
+
+  test("a failed turn between stages is the harness's too", async () => {
+    const { code, where } = await run({ a: {} }, { a: [{ workflowError: "boom" }] }, 1, {
+      logs: logsByCase({ a: logsPage("helper:failed") }),
+    });
+    expect(code).toBe(5);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored?.reason).toBe(
+      "helper's turn between stages ended failed; the run: boom",
+    );
+  });
+
+  test("a timed-out or unanswered turn stays the workflow's: failed", async () => {
+    const { code, out } = await run({ a: {} }, { a: [{ workflowError: "out of time" }] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:timed-out:build", "checker:unanswered:check") }),
+    });
+    expect(code).toBe(1);
+    expect(out).toContain("failed: the workflow erred: out of time");
+  });
+
+  test("a graded failure with a blocked turn stays failed", async () => {
+    const { code, where } = await run({ a: {} }, { a: [fail] }, 1, {
+      logs: logsByCase({ a: logsPage("builder:blocked:build") }),
+    });
+    expect(code).toBe(1);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.errored).toBeUndefined();
+  });
+});
+
+describe("preconditions", () => {
+  const runJson = (where: ReturnType<typeof project>) =>
+    JSON.parse(
+      readFileSync(join(storeOf(where), "runs", nthRun(storeOf(where), 1), "run.json"), "utf8"),
+    );
+
+  test("one failed alone errors its trial by the dataset, 5, and the run goes on", async () => {
+    const { code, out, where, fake } = await run(
+      { a: {}, b: {}, c: {} },
+      { a: [unmet()], c: [unmet()] },
+    );
+    expect(code).toBe(5);
+    expect(fake.calls).toHaveLength(3);
+    expect(runJson(where).stopped).toBeUndefined();
+    expect(out).toContain(
+      'errored by dataset (precondition): precondition "the site answers" failed',
+    );
+  });
+
+  test("two in a row stop the run: stopped precondition, 3, the rest not run", async () => {
+    const { code, out, where, fake } = await run(
+      { a: {}, b: {}, c: {} },
+      { a: [unmet()], b: [unmet("a fresh name")] },
+    );
+    expect(fake.calls).toHaveLength(2);
+    expect(code).toBe(3);
+    expect(runJson(where).stopped).toBe("precondition");
+    expect(out).toContain(
+      'stopped: two trials in a row failed a precondition: precondition "a fresh name" failed; 1 trial not run',
+    );
+    expect(out).toContain("exit 3: the run stopped: two trials in a row failed a precondition");
+  });
+});
+
 describe("the code folder", () => {
   test("is the nearest folder above evals/ holding node_modules/agentswf, not the repository's top", async () => {
     const where = project({ a: {} });
@@ -3423,6 +3553,81 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(refused.err).toContain("was started with another holdout");
     const params = await loop(where, ["l", "--budget", "5", "--param", "model=x"], fake.runner);
     expect(params.err).toContain("another holdout, params");
+  });
+
+  test("a run stopped on its preconditions ends the loop undecided, 3; run again, it resumes", async () => {
+    const { where, program } = loopProject(1);
+    const fake = loopRunner([2]);
+    // Which trials find the environment unready: every one, the try's copy's, or none.
+    let unready: "all" | "copy" | "none" = "all";
+    const runner: Runner = async (request) => {
+      const root = request.env?.[TRIAL_ENV.root];
+      const hit = unready === "all" || (unready === "copy" && root?.includes("/tries/"));
+      if (request.workflow !== PROPOSER && root !== undefined && hit) {
+        return scripted({ a: [unmet()], b: [unmet()], c: [unmet()] }).runner(request);
+      }
+      return fake.runner(request);
+    };
+    const args = ["l", "--budget", "5", "--program", program, "--rounds", "1"];
+    const first = await loop(where, args, runner);
+    const dir = join(storeOf(where), "loops", "l");
+    expect(first.code).toBe(3);
+    expect(first.out).toContain(`try 1: the incumbent's run`);
+    expect(first.out).toContain(
+      'stopped: two trials in a row failed a precondition: precondition "the site answers" failed; nothing decided',
+    );
+    expect(fake.shown).toHaveLength(0);
+    expect(existsSync(join(dir, "tries", "1", "try.json"))).toBe(false);
+
+    unready = "copy";
+    const second = await loop(where, args, runner);
+    expect(second.code).toBe(3);
+    expect(second.out).toContain("try 1: its run");
+    expect(fake.shown).toHaveLength(1);
+    expect(existsSync(join(dir, "tries", "1", "try.json"))).toBe(false);
+
+    unready = "none";
+    const third = await loop(where, args, runner);
+    expect(third.code).toBe(0);
+    expect(third.err).toContain("try 1: resumed against try 0");
+    expect(third.err).toContain("try 1: kept");
+    expect(fake.shown).toHaveLength(1);
+  });
+
+  test("the proposer reads only the trials whose outcome is the workflow's; the rest are listed", async () => {
+    const { where, program } = loopProject(3);
+    const fake = loopRunner([2]);
+    const runner: Runner = async (request) => {
+      const env = request.env ?? {};
+      if (request.workflow !== PROPOSER && env[TRIAL_ENV.root] !== undefined) {
+        const plays: Record<string, Behaviour[]> = {
+          a: [{ workflowError: "the build agent gave no answer" }],
+          b: [{ scratch: { "out.txt": MARKER }, facts: { ok: true } }],
+        };
+        const name = readFileSync(join(env[TRIAL_ENV.case]!, "name.txt"), "utf8");
+        if (plays[name]) return scripted(plays).runner(request);
+      }
+      return fake.runner(request);
+    };
+    const { err } = await lab(
+      where,
+      ["loop", "l", "--budget", "5", "--program", program, "--rounds", "1"],
+      { runner, logs: logsByCase({ a: logsPage("builder:blocked:build") }) },
+    );
+    expect(err).toContain(
+      "try 1: 2 trials not the workflow's, left out of the proposer's feedback:",
+    );
+    expect(err).toContain(
+      "  a trial 1: errored by harness: builder's turn in stage build ended blocked; the run: the build agent gave no answer",
+    );
+    expect(err).toContain("  b trial 1: leaked: the key turned up where the workflow ran");
+    const feedback = JSON.parse(
+      readFileSync(
+        join(storeOf(where), "loops", "l", "tries", "1", "bundle", "feedback.json"),
+        "utf8",
+      ),
+    ) as { case: string }[];
+    expect(feedback.map((t) => t.case)).toEqual(["c"]);
   });
 
   test("refused without --budget, without compare, or outside the lab's box", async () => {

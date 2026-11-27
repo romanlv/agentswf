@@ -62,6 +62,12 @@ export type Case = {
   http: ((routes: Routes) => void) & { readonly requests: readonly HttpRequest[] };
   /** Teardown, run after `observe` even when the run fails, last given first. */
   cleanup(fn: () => unknown): void;
+  /**
+   * A precondition, in `setup`: what must hold before the workflow runs (the site answers, a name
+   * is fresh). A falsy value or a throw errors the trial as the dataset's, code `precondition`, and
+   * the workflow never runs; two in a row stop the run. Gives back what `check` returned.
+   */
+  require<T>(what: string, check: () => T | Promise<T>): Promise<T>;
 };
 
 export type CaseFolders = {
@@ -106,5 +112,30 @@ export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => un
     cleanup: (fn) => {
       cleanups.push(fn);
     },
+    require: async (what, check) => {
+      if (state.phase !== "setup") {
+        throw new CaseWiring(`c.require("${what}") is called in setup, not in ${state.phase}`);
+      }
+      let value: Awaited<ReturnType<typeof check>>;
+      try {
+        value = await check();
+      } catch (error) {
+        throw failed(what, error instanceof Error ? error.message : String(error));
+      }
+      if (!value) throw failed(what);
+      return value;
+    },
   };
+
+  function failed(what: string, message?: string): PreconditionFailed {
+    const reason = `precondition "${what}" failed${message ? `: ${message}` : ""}`;
+    state.precondition ??= reason;
+    return new PreconditionFailed(reason);
+  }
 }
+
+/** A precondition `c.require` found failed. */
+export class PreconditionFailed extends Error {}
+
+/** `c` used where it can't be: the dataset's to fix. */
+export class CaseWiring extends Error {}

@@ -31,7 +31,7 @@ import {
 } from "./loop";
 import { patchOf } from "./loop-code";
 import { readLoopRecords, writeLoopRecords } from "./loop-records";
-import { newestEntries, trialOutcome, trialSpend } from "./outcome";
+import { newestEntries, preconditionFailure, trialOutcome, trialSpend, whyNot } from "./outcome";
 import { Refusal } from "./refusal";
 import { type RunGiven, run } from "./run-command";
 import { columnVerdicts } from "./run-report";
@@ -238,6 +238,9 @@ function loopDeps(
       const result: TryRun = {
         runId,
         ...(record.stopped ? { stopped: record.stopped } : {}),
+        ...(record.stopped === "precondition"
+          ? { precondition: preconditionFailure(trials) ?? "no trial says which" }
+          : {}),
         ...(first
           ? {
               verdict:
@@ -255,12 +258,23 @@ function loopDeps(
       return result;
     },
     feedback(runId, column) {
-      return readTrials(workspace.store, runId)
+      const views = readTrials(workspace.store, runId)
         .filter((t) => t.record.column === column)
-        .map(({ record, scores }) => ({
+        .map((t) => ({ ...t, view: trialOutcome(t.record, t.scores) }));
+      // An errored or leaked trial's outcome is not the workflow's: no change to it fixes one.
+      const notOurs = (outcome: string) => outcome === "errored" || outcome === "leaked";
+      const others = views
+        .filter((t) => notOurs(t.view.outcome))
+        .map(
+          ({ record, scores }) =>
+            `${record.case} trial ${record.trial}: ${whyNot({ record, scores })}`,
+        );
+      const trials = views
+        .filter((t) => !notOurs(t.view.outcome))
+        .map(({ record, scores, view }) => ({
           case: record.case,
           trial: record.trial,
-          outcome: trialOutcome(record, scores).outcome,
+          outcome: view.outcome,
           ...(record.facts ? { facts: record.facts } : {}),
           ...(record.workflowError ? { workflowError: record.workflowError } : {}),
           grades: newestEntries(scores).map((e) => ({
@@ -274,6 +288,7 @@ function loopDeps(
             ...(e.errored ? { errored: e.errored } : {}),
           })),
         }));
+      return { trials, others };
     },
     async propose({ tryDir, code, bundle, proposer }) {
       // The copy's own install, which its box reads, not your checkout's.

@@ -4,7 +4,14 @@ import type { ColumnVerdict } from "./compare";
 import { familyOf } from "./families";
 import { type Agreement, JUDGE_CHECK, type PersonAgreement } from "./labels";
 import type { CaseRow, StoredTrialView } from "./outcome";
-import { entryName, newestEntries, trialOutcome, votersOf } from "./outcome";
+import {
+  entryName,
+  newestEntries,
+  PRECONDITION_STOP,
+  preconditionFailure,
+  trialOutcome,
+  votersOf,
+} from "./outcome";
 import { agreements, type Pooled, poolNumbers } from "./pooled";
 import { describeDifference, describeRates, pairedDifference, ratesOf } from "./rates";
 import { describeFolder, median, plural, seconds, usd } from "./text";
@@ -411,7 +418,12 @@ export function renderRun({
   exit: ExitCode;
 } {
   const partial = run.finished === undefined || run.broke !== undefined;
-  const exit = exitCodeOf({ cases: rows, partial });
+  const preconditionStop = run.stopped === "precondition";
+  const exit = exitCodeOf({ cases: rows, partial, preconditionStop });
+  const notRun = Math.max(
+    0,
+    run.asked.reduce((n, a) => n + a.trials, 0) * run.columns.length - trials.length,
+  );
   const counts = new Set(run.asked.map((a) => a.trials));
   const each =
     counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : "trials per case as asked";
@@ -438,7 +450,9 @@ export function renderRun({
       : []),
     ...(run.stopped
       ? [
-          `${run.stopped === "budget" ? "stopped at --budget" : "stopped by the comparison"}: ${plural(Math.max(0, run.asked.reduce((n, a) => n + a.trials, 0) * run.columns.length - trials.length), "trial")} not run`,
+          run.stopped === "precondition"
+            ? `stopped: ${PRECONDITION_STOP}: ${preconditionFailure(trials) ?? "no trial says which"}; ${plural(notRun, "trial")} not run`
+            : `${run.stopped === "budget" ? "stopped at --budget" : "stopped by the comparison"}: ${plural(notRun, "trial")} not run`,
         ]
       : []),
     ...(run.columns.length > run.folders.length && !followsPlan
@@ -538,7 +552,7 @@ export function renderRun({
   }));
   const errored = views.filter((t) => t.view.outcome === "errored");
   const by = (who: string) => errored.filter((t) => t.view.errored?.by === who).length;
-  const blame = ["dataset", "grading", "provider", "lab"]
+  const blame = ["dataset", "grading", "harness", "provider", "lab"]
     .filter((who) => by(who) > 0)
     .map((who) => `${by(who)} by ${who}`);
   const reusedCount = trials.filter((t) => t.record.reused).length;
@@ -621,13 +635,15 @@ export function renderRun({
   );
   const why =
     exit === 3
-      ? partial
-        ? run.broke !== undefined
-          ? `the run is partial: the lab broke (${run.broke})`
-          : "the run is partial"
-        : !rows.some((r) => r.tally.verdict || r.tally.none === "graded by numbers")
-          ? "no case was graded"
-          : "a case is flaky or unclear"
+      ? preconditionStop
+        ? `the run stopped: ${PRECONDITION_STOP}`
+        : partial
+          ? run.broke !== undefined
+            ? `the run is partial: the lab broke (${run.broke})`
+            : "the run is partial"
+          : !rows.some((r) => r.tally.verdict || r.tally.none === "graded by numbers")
+            ? "no case was graded"
+            : "a case is flaky or unclear"
       : EXITS[exit];
   lines.push(`exit ${exit}: ${why}`);
   return { text: lines.join("\n"), exit };

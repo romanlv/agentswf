@@ -87,6 +87,24 @@ export function trialOutcome(
 
 export type StoredTrialView = { record: TrialRecord; scores: readonly ScoreRecord[] };
 
+/** Why a run stopped starting trials on its preconditions. */
+export const PRECONDITION_STOP = "two trials in a row failed a precondition";
+
+/** Whether a trial failed a precondition its `setup` required. */
+export const failedPrecondition = (record: TrialRecord) =>
+  record.errored?.by === "dataset" && record.errored.code === "precondition";
+
+/** The reason of the trial that ended last of those that failed a precondition. */
+export function preconditionFailure(
+  trials: readonly Pick<StoredTrialView, "record">[],
+): string | undefined {
+  const ended = (record: TrialRecord) => Date.parse(record.at) + record.ms;
+  return trials
+    .filter((t) => failedPrecondition(t.record))
+    .toSorted((a, b) => ended(a.record) - ended(b.record))
+    .at(-1)?.record.errored?.reason;
+}
+
 export type CaseRow = {
   name: string;
   tally: CaseTally;

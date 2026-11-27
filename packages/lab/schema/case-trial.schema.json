@@ -370,6 +370,10 @@
             },
             {
               "type": "string",
+              "const": "harness"
+            },
+            {
+              "type": "string",
               "const": "lab"
             }
           ]
@@ -412,6 +416,7 @@
             "facts-missing",
             "fact-type",
             "no-observe",
+            "precondition",
             "reach",
             "login"
           ]

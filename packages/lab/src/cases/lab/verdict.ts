@@ -98,12 +98,17 @@ export type ExitInputs = {
   cases: readonly {
     tally: CaseTally;
     knownFailing: boolean;
-    /** A trial of it errored by the dataset or by grading, or leaked. */
+    /** A trial of it errored by the dataset, by grading or by the harness, or leaked. */
     brokenTrial: boolean;
     /** A trial of it errored by the lab, or was cancelled. */
     labTrial?: boolean;
   }[];
   partial: boolean;
+  /**
+   * The run stopped on two precondition failures in a row: the environment wasn't ready, so the
+   * run is a pause, 3, though the trials that failed one errored by the dataset.
+   */
+  preconditionStop?: boolean;
 };
 
 export type ExitCode = 0 | 1 | 3 | 4 | 5;
@@ -113,9 +118,9 @@ export const EXITS: Readonly<Record<ExitCode | 2, string>> = {
   0: "every case that must pass passed",
   1: "a case that must pass failed",
   2: "refused before any trial",
-  3: "a case flaky or unclear, a partial run, a budget stop, or nothing graded",
+  3: "a case flaky or unclear, a partial run, a budget stop, a stop on preconditions, or nothing graded",
   4: "the lab broke, or a trial errored by the lab or was cancelled: its result says nothing of the workflow",
-  5: "a trial errored by the dataset or by grading, or leaked",
+  5: "a trial errored by the dataset, by grading or by the harness, or leaked",
 };
 
 /**
@@ -123,10 +128,11 @@ export const EXITS: Readonly<Record<ExitCode | 2, string>> = {
  * broke says nothing of the workflow, so it outranks every verdict, as the lab breaking mid-run
  * does.
  */
-export function exitCodeOf({ cases, partial }: ExitInputs): ExitCode {
+export function exitCodeOf({ cases, partial, preconditionStop }: ExitInputs): ExitCode {
   if (cases.some((c) => c.labTrial)) return 4;
   const counted = cases.filter((c) => !c.knownFailing);
   if (counted.some((c) => c.tally.verdict === "failed")) return 1;
+  if (preconditionStop) return 3;
   if (cases.some((c) => c.brokenTrial)) return 5;
   const graded = cases.some((c) => c.tally.verdict || c.tally.none === "graded by numbers");
   if (
@@ -139,10 +145,14 @@ export function exitCodeOf({ cases, partial }: ExitInputs): ExitCode {
   return 0;
 }
 
-/** Whether a trial errored so a CI must not pass it: by the dataset or by grading, or leaked. */
+/**
+ * Whether a trial errored so a CI must not pass it: by the dataset, by grading or by the harness,
+ * or leaked.
+ */
 export function isBroken(outcome: Outcome, errored?: Pick<Errored, "by">): boolean {
   return (
     outcome === "leaked" ||
-    (outcome === "errored" && (errored?.by === "dataset" || errored?.by === "grading"))
+    (outcome === "errored" &&
+      (errored?.by === "dataset" || errored?.by === "grading" || errored?.by === "harness"))
   );
 }

@@ -22,6 +22,16 @@ export default defineEnv({
     if (input.scenario === "setup-throws") throw new Error("setup broke");
     if (input.scenario === "setup-slow") await Bun.sleep(30_000);
     if (input.scenario === "mock-node") c.mock(fs, {});
+    if (input.scenario === "precondition-falsy") await c.require("the site answers", () => false);
+    if (input.scenario === "precondition-throws") {
+      await c.require("a fresh name", async () => {
+        throw new Error("t1 is taken");
+      });
+    }
+    if (input.scenario === "precondition-caught") {
+      await c.require("the config", () => 0).catch(() => {});
+    }
+    const answered: string = await c.require("always", () => "yes");
 
     const items: string[] = input.scenario === "nothing-to-send" ? [] : ["a", "b"];
     const spies = c.mock(
@@ -44,6 +54,9 @@ export default defineEnv({
         ? Object.fromEntries(Object.entries(given).map(([name, value]) => [name, () => value]))
         : undefined,
       observe: (result, { stages }) => {
+        if (input.scenario === "require-observe") {
+          return c.require("late", () => true).then(() => ({ late: true }));
+        }
         if (input.facts === "undefined") return { missing: (result as { nope?: string }).nope };
         if (input.facts === "object") return { stages: stages as never };
         return {
@@ -53,6 +66,7 @@ export default defineEnv({
           gathered: JSON.stringify(stages.gather ?? null),
           requests: c.http.requests.map((request) => `${request.method} ${request.url}`).join("|"),
           none: input.facts === "null" ? null : "x",
+          answered,
           params: JSON.stringify(c.params),
         };
       },

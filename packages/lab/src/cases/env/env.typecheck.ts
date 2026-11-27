@@ -31,6 +31,10 @@ export const typed = defineEnv({
 
     c.http({ "GET https://api.test/x/:id": (_request, { params }) => Response.json(params.id) });
     const seen: readonly { method: string; url: string }[] = c.http.requests;
+    const fresh: string = await c.require("a fresh name", async () => "n1");
+    await c.require("the site answers", () => fetch("https://api.test/health").then((r) => r.ok));
+    // @ts-expect-error A precondition is named.
+    await c.require(() => true);
 
     return {
       argv: ["plain"],
@@ -43,6 +47,7 @@ export const typed = defineEnv({
           sent: sent.join(","),
           reads: db.query.mock.calls.length + seen.length,
           gathered: stages.gather === undefined,
+          fresh,
         };
       },
     };

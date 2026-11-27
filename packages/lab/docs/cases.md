@@ -105,6 +105,12 @@ is graded in its own slot, and the report's order does not depend on which ended
 `--budget`, the trials already running finish, so a run with several at once can pass it by
 their estimates.
 
+Two trials in a row, in the order they end, that failed a precondition (`c.require`) stop `run`
+starting trials, as `--budget` does: the environment isn't ready, and the rest would fail the
+same way. The run record says `stopped: "precondition"`, the report names the last trial's
+precondition, and the exit is 3 unless a case failed or the lab broke. One alone errors its trial
+and the run goes on.
+
 ## `env.ts`
 
 ```ts
@@ -152,6 +158,7 @@ keeps real copies of what it took. A workflow already loaded before `setup` is r
 | `c.fake<T>(fakes, { name? })` | a strict typed stand-in for an object a factory returns |
 | `c.http(routes)`, `c.http.requests` | answers the workflow's `fetch` by `"{METHOD} {URLPattern}"` |
 | `c.cleanup(fn)` | teardown, after `observe`, even when the run fails |
+| `await c.require(what, check)` | a precondition, in `setup`: `check` returns a value or a promise; falsy or a throw errors the trial before the workflow runs |
 | `c.params` | the trial's parameters, `{ name: "value" }`; `{}` without `--param` or `--vary` |
 
 - **`c.mock`** is `spyOn` on each export, typed by the module, so a wrong fake is a type error. A
@@ -167,6 +174,12 @@ keeps real copies of what it took. A workflow already loaded before `setup` is r
   host a route names is strict; any other host is refused unless it is the engine's own or in
   `realHosts`. Every route names a literal host. A unix-socket `fetch` goes through, recorded. A
   client on Node's `http` or `Bun.fetch` is not seen: mock its module.
+- **`c.require`** names what must hold before the workflow runs: the site answers, the config is
+  one the checkout accepts, a name is fresh. A falsy value or a throw errors the trial as the
+  dataset's, code `precondition`, reason `precondition "{what}" failed: {message}`, even if
+  `setup` caught it; the workflow never runs. It gives back what `check` returned. Called outside
+  `setup` it is a wiring mistake, and errors the trial as the dataset's. Two in a row stop the
+  run (see `run` above).
 - **Not here**: `expect` (return a fact) and `setSystemTime` (it freezes the engine too; fake the
   day through the workflow's own clock function).
 
@@ -262,8 +275,8 @@ A trial's outcome, the first that applies:
 | Outcome | When |
 | --- | --- |
 | leaked | the marker, or a copy of a `key/` file, turned up |
-| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned; `stage-missing`, a given value its schema refused), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **provider's** (a missing login; tried once more), or the **lab's** |
-| failed | a grader failed it, or the workflow erred: its body failed, timed out or stopped, or `error` was set |
+| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned; `stage-missing`, a given value its schema refused, `precondition`: a `c.require` that failed), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **harness's** (the workflow erred and the run's record shows a turn that ended `blocked` or `failed`: the harness stopped the agent, so no change to the workflow is shown to fix it), the **provider's** (a missing login; tried once more), or the **lab's** |
+| failed | a grader failed it, or the workflow erred: its body failed, timed out or stopped, or `error` was set; a turn that timed out or went unanswered stays the workflow's, as does a graded failure whatever its turns |
 | undecided | a grader could not tell |
 | passed | every grader with a verdict passed it |
 | graded by numbers | graders gave numbers only |
@@ -282,8 +295,9 @@ trial count, and always fresh: the trials that failed are never its answer.
 
 Exit codes, from the reference column alone: **4** the lab broke, or a trial errored by the lab
 or was cancelled, before any other; **0** every case that must pass passed; **1** one failed;
-**5** none failed, but a trial errored by the dataset or grading, or leaked; **3** flaky, unclear,
-partial, a budget stop, or nothing graded; **2** refused before any trial. Known-failing cases
+**5** none failed, but a trial errored by the dataset, by grading or by the harness, or leaked;
+**3** flaky, unclear, partial, a budget stop, a stop on preconditions (over a 5), or nothing
+graded; **2** refused before any trial. Known-failing cases
 never change it by their verdict.
 
 ## Grading
@@ -490,6 +504,9 @@ a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
    an order seeded by the loop's name (`--cases` picks some); its trials are reused where nothing
    changed. The proposer, in the lab's box, reads a bundle (the program, each tuning trial's facts,
    outcome and every grader's verdict, numbers, reasons and parts, the earlier tries, the rules)
+   of the trials whose outcome is the workflow's: an errored or leaked one is left out, since no
+   change to the workflow fixes it, and the loop lists those for a person (`try {n}: {k} trials
+   not the workflow's`, a line each, up to ten)
    and changes a clone of the incumbent's code; it may write the clone but not its `evals/`. The
    change is committed as the try. The graders' reasons and parts may quote a tuning case's key,
    as `expect`'s "the key wants" and a criterion's text do: the tuning cases are what the proposer
@@ -510,7 +527,9 @@ a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
    run that printed no record, as one cut short, is priced from its folder.
    A run stops starting trials once the cap is reached, so its last trial may cross it. A try
    the cap stops is left undecided; a larger `--budget` on `loop {name}` raises the cap and
-   resumes it.
+   resumes it. A run, the incumbent's or the try's, that two precondition failures stop ends the
+   command too (exit 3), naming the precondition, the try undecided: once it holds, `loop {name}`
+   resumes as after a cut.
    `--allowance` waits before each step while a plan window the proposer, or a `harness/model`
    parameter, draws on is that far used (90% unless told; `off`).
 
@@ -520,7 +539,8 @@ holdout, `graders.ts`, `--trials`, `--param` or tuning cases is refused: its tri
 alike. A loop takes no `--tags`, `--against`, `--vary`, `--failed`, `--fresh` or `--holdout`;
 `--final` takes only `--budget`, and `--patch` nothing.
 `--final --budget {usd}` runs the kept code against the start on the held-out cases, under the
-loop's `--param`, each check recorded (a second says it was asked again); `--patch` prints the
+loop's `--param`, each check recorded (a second says it was asked again; one a precondition stop
+cut short is no check, recorded nothing, and exits 3); `--patch` prints the
 kept code against the start. Records: `{store}/loops/{name}/loop.json`, `program.md`,
 `cap.jsonl` (a cap a resume set), `tries/{n}/` (`code/`, `bundle/`, `runs.json`,
 `proposer.jsonl`, `proposal.json`, `change.patch`, the try's change against its parent's code,

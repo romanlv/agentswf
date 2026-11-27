@@ -11,7 +11,7 @@ import {
   type TrialRecord,
 } from "../format/records";
 import { TRIAL_ENV } from "../format/trial-env";
-import { blame, readTrialLines } from "./blame";
+import { blame, harnessStop, readTrialLines } from "./blame";
 import { type BoxSpec, boxNetwork, boxReach, boxSpec, hiddenOf, writeBoxSpec } from "./box";
 import { type CaseInfo, type DatasetInfo, folderDigest } from "./dataset";
 import {
@@ -25,6 +25,7 @@ import {
 import { decidersOf, gradeTrial, type LabGrader } from "./grading";
 import type { FolderSetup } from "./inspect";
 import { checkReach, type OpenedAgent } from "./reach";
+import { turnsOf } from "./run-logs";
 import {
   appendScore,
   awfRunsOf,
@@ -212,6 +213,7 @@ export async function runTrial(
     });
     const logs = ref ? await lab.logs(folder.awf, storeRuns, ref, env) : undefined;
     if (logs && "unread" in logs) unread.push(logs.unread);
+    const turns = logs && "text" in logs ? turnsOf(logs.text) : undefined;
     if (run && !runDir) unread.push(`no folder for run ${run.runId} under ${runRoot}`);
     const leaks = [
       ...searchFolder(folders.scratch, needle, "the scratch folder"),
@@ -232,7 +234,8 @@ export async function runTrial(
             code: "reach" as const,
             reason: reach.problems[0]!,
           }
-        : undefined);
+        : undefined) ??
+      harnessStop(blamed.workflowError, turns ?? []);
     const accounting = run?.accounting;
     // A run cut short prints no record, though its agents ran: its folder still says what it is
     // estimated at.

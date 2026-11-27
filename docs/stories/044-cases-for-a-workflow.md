@@ -23,8 +23,8 @@ this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 
 | | |
 | --- | --- |
-| **Built** | tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
-| **Next** | tasks 14 to 18, what the builds rounds showed a hill-climb lacks; then 3's and 6's live checks |
+| **Built** | task 14 (2026-11-27): a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
+| **Next** | tasks 15, 17 and 18, the rest of what the builds rounds showed a hill-climb lacks; then 3's and 6's live checks |
 | **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them) |
 
 Tried live: the mail dataset (21 trials, all 7 cases passed, 36 criteria judged), the same against
@@ -290,6 +290,16 @@ What this story leaves for later, in the order it would pay off:
 
 Settled by the owner, newest first:
 
+- **Task 14's design** (2026-11-27): a harness's stop is errored by the harness, not failed: when
+  the workflow erred and the run's record shows a turn that ended `blocked` or `failed` (a
+  `timed-out` or `unanswered` one stays the workflow's; a missing login stays the provider's; a
+  graded failure stays failed until task 15's `expect` on turns), exit 5, never retried, left out
+  of `compare`. Preconditions are `await c.require(what, check)` in `setup`, errored by the
+  dataset as `precondition` before the workflow runs; two in a row stop the run
+  (`stopped: "precondition"`, exit 3), and a loop whose run stops so ends undecided and resumes.
+  The proposer sees only trials whose outcome is the workflow's; errored and leaked ones are
+  listed for a person.
+
 - **Live spend for tasks 11 and 12** (2026-11-18): $25 each, every run given `--budget`.
 - **Judges compared beside the one that decides** (2026-11-18): `score --judge` keeps another
   judge's grades with its agent and voters, marked `beside`; only `judgeAgent` decides. Rejected:
@@ -361,7 +371,7 @@ lab's lock keep their current scope.
 - [x] 11. The review datasets on cases
 - [x] 12. The loop, for any dataset
 - [x] 13. One kind: the review kind retired, records at `/1`
-- [ ] 14. Why a trial didn't pass: the case's, the environment's, the harness's or the workflow's
+- [x] 14. Why a trial didn't pass: the case's, the environment's, the harness's or the workflow's
 - [ ] 15. Facts from the run's own record: turns, their outcomes, rounds
 - [x] 16. Trials at once
 - [ ] 17. A case checked on a known answer, and the start's own spread, before a round
@@ -868,6 +878,35 @@ The person chose to retire the review tooling in autoresearch rather than freeze
     a run, not converted.
   - `check-boundaries.ts` loses the review rules; the README, `docs/status.md`,
     `docs/testing.md` and `docs/foundation.md` name one kind.
+
+### Task 14's notes
+
+- Built: `lab/run-logs.ts`, a pure reader of `awf logs --json`'s turns and compactions (agent,
+  stage, outcome, times), which task 15 can give `observe`; `harnessStop` in `blame.ts`, applied
+  in `trial.ts` to the logs text the marker search already fetched; `errored.by: "harness"`,
+  broken for the exit (5), counted in the report's errored line; `c.require` in `env/case.ts`,
+  failed through `Trial.fail` as `precondition`; the streak in `runPasses`; `stopped:
+  "precondition"` on the run record; `PRECONDITION_STOP` and `preconditionFailure` in
+  `outcome.ts`, which the report and the loop name; the loop's `feedback` now returns the
+  workflow's trials and a line for each of the rest.
+- Decided while building: the harness's blame applies where `workflowError` is set (the body
+  failed or timed out, or `observe` returned `error`); a `wf.stop` trial is `stopped`, not
+  `workflowError`, and stays as it was. The turn named is the last `blocked` or `failed` turn;
+  compactions don't count. A turn line holds no reason of its own, so the reason is the agent,
+  stage and outcome, then the run's reason as the trial's `workflowError` has it. A reach problem
+  (the dataset's) wins over the harness's.
+- A precondition stop exits 3 over a 5, since the trials that failed one errored by the dataset
+  and `budgetExit` lifts only a 0; a failed case (1) and the lab's (4) still win
+  (`exitCodeOf`'s `preconditionStop`). The run record keeps no reason: the report and the loop
+  read the trial that ended last of those that failed one (`at` + `ms`).
+- `c.require` gives back what `check` returned. A failed one that `setup` caught still errors
+  the trial, before the body. Called outside `setup`, it errors as the dataset's, code `threw`.
+- The loop logs a header and a line each, up to ten, then `and {n} more: awf-lab report {run}`.
+- `--final` stopped on its preconditions records no final check and exits 3, so the next is not
+  counted as asked again; the design named only the loop's tries.
+- The boundary checker read `c.require(` as a computed `require(`: it now skips a member call.
+- Open: a reused trial doesn't count toward the streak, and the streak runs across cases and
+  columns alike; an unawaited `c.require` that fails after `setup` returned is not caught.
 
 ### Task 13's notes
 

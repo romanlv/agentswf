@@ -126,8 +126,17 @@ describe("exitCodeOf", () => {
     expect(exitCodeOf({ cases: [row({ none: "graded by numbers" })], partial: false })).toBe(0);
   });
 
-  test("isBroken: dataset, grading and leaked; never the provider's", () => {
+  test("a precondition stop is 3 over a broken trial, never over a failed case or the lab's", () => {
+    const broken = row({ verdict: "unclear" }, { brokenTrial: true });
+    const stop = { partial: false, preconditionStop: true };
+    expect(exitCodeOf({ cases: [broken], ...stop })).toBe(3);
+    expect(exitCodeOf({ cases: [row({ verdict: "failed" }), broken], ...stop })).toBe(1);
+    expect(exitCodeOf({ cases: [{ ...broken, labTrial: true }], ...stop })).toBe(4);
+  });
+
+  test("isBroken: dataset, grading, harness and leaked; never the provider's", () => {
     expect(isBroken("errored", { by: "dataset" })).toBe(true);
+    expect(isBroken("errored", { by: "harness" })).toBe(true);
     expect(isBroken("errored", { by: "provider" })).toBe(false);
     expect(isBroken("leaked")).toBe(true);
   });

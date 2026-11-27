@@ -27,6 +27,7 @@ export const DATASET_ERRORS = [
   "facts-missing",
   "fact-type",
   "no-observe",
+  "precondition",
 ] as const;
 export type DatasetError = (typeof DATASET_ERRORS)[number];
 

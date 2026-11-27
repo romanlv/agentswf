@@ -169,6 +169,10 @@ const runs = {
   },
   bodySlow: { input: { scenario: "plain", argv: ["slow"] }, settings: { timeoutMs: 500 } },
   mockNode: { input: { scenario: "mock-node", argv: ["plain"] } },
+  preconditionFalsy: { input: { scenario: "precondition-falsy", argv: ["plain"] } },
+  preconditionThrows: { input: { scenario: "precondition-throws", argv: ["plain"] } },
+  preconditionCaught: { input: { scenario: "precondition-caught", argv: ["plain"] } },
+  requireObserve: { input: { scenario: "require-observe", argv: ["plain"] } },
   factsNull: { input: { scenario: "plain", argv: ["plain"], facts: "null" } },
   factsUndefined: { input: { scenario: "plain", argv: ["early"], facts: "undefined" } },
   factsObject: { input: { scenario: "plain", argv: ["plain"], facts: "object" } },
@@ -232,6 +236,7 @@ describe("a trial that completes", () => {
         gathered: '["a","b"]',
         requests: "",
         none: "x",
+        answered: "yes",
         params: "{}",
       },
       stages: { gather: ["a", "b"], decide: { count: 2, sent: ["a", "b"] } },
@@ -427,6 +432,38 @@ describe("whose error", () => {
     expect(timedOutOf(t)).toBe("body");
     expect(endOf(t)).toBeUndefined();
     expect(t.cleaned).toBe(true);
+  });
+
+  test("a failed c.require errors the trial as the dataset's before the body runs", () => {
+    const falsy = results.preconditionFalsy;
+    expect(falsy.exitCode).toBe(1);
+    expect(errorOf(falsy)).toEqual({
+      by: "dataset",
+      phase: "setup",
+      code: "precondition",
+      reason: 'precondition "the site answers" failed',
+    });
+    expect(phases(falsy)).not.toContain("body");
+    expect(falsy.cleaned).toBe(true);
+    expect(errorOf(results.preconditionThrows)?.reason).toBe(
+      'precondition "a fresh name" failed: t1 is taken',
+    );
+    expect(phases(results.preconditionThrows)).not.toContain("body");
+  });
+
+  test("a failed c.require that setup caught still holds the workflow back", () => {
+    const t = results.preconditionCaught;
+    expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "setup", code: "precondition" });
+    expect(phases(t)).not.toContain("body");
+  });
+
+  test("c.require outside setup is the dataset's wiring error", () => {
+    expect(errorOf(results.requireObserve)).toMatchObject({
+      by: "dataset",
+      phase: "observe",
+      code: "threw",
+      reason: 'c.require("late") is called in setup, not in observe',
+    });
   });
 
   test("c.mock of a node: module is refused", () => {

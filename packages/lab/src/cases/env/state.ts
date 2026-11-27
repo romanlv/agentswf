@@ -25,6 +25,8 @@ export type Shared = {
   realFetch?: typeof fetch;
   /** The `writeLine`s after this are dropped: a timed-out trial's file ends at its line. */
   closed: boolean;
+  /** The first precondition `c.require` found failed: the trial errors even if setup caught it. */
+  precondition?: string;
 };
 
 const KEY = Symbol.for("agentswf.lab.cases");

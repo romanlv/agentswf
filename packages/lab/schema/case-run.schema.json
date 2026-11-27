@@ -122,6 +122,10 @@
         {
           "type": "string",
           "const": "compare"
+        },
+        {
+          "type": "string",
+          "const": "precondition"
         }
       ]
     }

@@ -1,6 +1,6 @@
 import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-env";
 import type { DatasetError, Phase } from "../format/trial-file";
-import { type Case, makeCase } from "./case";
+import { type Case, CaseWiring, makeCase, PreconditionFailed } from "./case";
 import { fileOf, Mocks } from "./mock";
 import { copiedModule, missingStageNames } from "./sources";
 import { shared, trialParams, trialSettings, writeLine } from "./state";
@@ -228,7 +228,14 @@ class Trial {
       this.end();
       throw error;
     }
-    const failure = error instanceof DatasetFailure ? error : undefined;
+    const failure =
+      error instanceof DatasetFailure
+        ? error
+        : error instanceof PreconditionFailed
+          ? new DatasetFailure("precondition", error.message)
+          : error instanceof CaseWiring
+            ? new DatasetFailure("threw", error.message)
+            : undefined;
     const reason = messageOf(error);
     writeLine({
       error: {
@@ -309,6 +316,10 @@ async function runInTrial<M extends WorkflowModule>(
     return trial.fail(error, "dataset", "threw");
   } finally {
     setupTimer.clear();
+  }
+  // A precondition setup caught still holds the workflow back.
+  if (state.precondition) {
+    return trial.fail(new DatasetFailure("precondition", state.precondition), "dataset");
   }
   if (typeof setup !== "object" || setup === null || typeof setup.observe !== "function") {
     return trial.fail(

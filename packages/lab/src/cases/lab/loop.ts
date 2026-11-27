@@ -38,6 +38,7 @@ import {
   outOfScope,
   outsideGit,
 } from "./loop-code";
+import { PRECONDITION_STOP } from "./outcome";
 import { Refusal } from "./refusal";
 import { usd } from "./text";
 import type { CaseWorkspace } from "./workspace";
@@ -48,6 +49,9 @@ import type { CaseWorkspace } from "./workspace";
 
 /** A try's own change against its parent's code, beside its records. */
 export const CHANGE_FILE = "change.patch";
+
+/** The trials not the workflow's a try lists for a person, at most; the report has the rest. */
+const OTHERS_SHOWN = 10;
 
 /** How many tries in a row that kept nothing stop a loop's command: the stall a person should look at. */
 export const STALL = 3;
@@ -111,8 +115,10 @@ export const incumbentOf = (tries: readonly Try[]) =>
 /** What a try's run gave the loop: its run, how it ended, the verdict on the second column. */
 export type TryRun = {
   runId: string;
-  /** `budget`, the cap stopped it; `compare`, the comparison did. */
-  stopped?: "budget" | "compare";
+  /** `budget`, the cap stopped it; `compare`, the comparison did; `precondition`, the environment. */
+  stopped?: "budget" | "compare" | "precondition";
+  /** Under a precondition stop, the last trial's reason. */
+  precondition?: string;
   verdict?: { verdict: string; stop: boolean; reason: string } | { error: string };
   /** The estimates of its own trials and grades, not those it reused. */
   spend: number;
@@ -132,8 +138,11 @@ export type LoopDeps = {
   }): Promise<TryRun>;
   /** What these runs' own trials and their grades are estimated at, from the store's records. */
   estimatedIn(runIds: readonly string[]): number;
-  /** The feedback of a run's column, for the proposer's bundle. */
-  feedback(runId: string, column: number): unknown;
+  /**
+   * The feedback of a run's column, for the proposer's bundle: the trials whose outcome is the
+   * workflow's. `others` are the rest, a line each, for a person.
+   */
+  feedback(runId: string, column: number): { trials: unknown[]; others: string[] };
   /** The proposer, in the box: its answer and its estimate. */
   propose(args: {
     tryDir: string;
@@ -310,6 +319,10 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     exit: 3,
     why: `the estimates reach the cap of ${usd(cap)}${what}: a larger --budget resumes it`,
   });
+  const unready = (ran: TryRun, what: string): LoopOutcome => ({
+    exit: 3,
+    why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: run loop ${loop.name} again once it holds`,
+  });
   /** One try, decided; or why the loop stops before it is. */
   const oneTry = async (): Promise<LoopOutcome | undefined> => {
     const n = tries.length + 1;
@@ -360,11 +373,23 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       });
       if (fed.stopped === "budget" || left() <= 0)
         return capped(` by the incumbent's run ${fed.runId}`);
+      if (fed.stopped === "precondition") return unready(fed, `try ${n}: the incumbent's run`);
+      const feedback = deps.feedback(fed.runId, 0);
+      const others = feedback.others;
+      if (others.length > 0) {
+        const shown = others.slice(0, OTHERS_SHOWN);
+        const more = others.length - shown.length;
+        deps.log(
+          `try ${n}: ${others.length} trial${others.length === 1 ? "" : "s"} not the workflow's, left out of the proposer's feedback:`,
+        );
+        for (const line of shown) deps.log(`  ${line}`);
+        if (more > 0) deps.log(`  and ${more} more: awf-lab report ${fed.runId}`);
+      }
       branchCode(codeOf(dir, parent), code, request.top);
       const bundle = join(tryDir, "bundle");
       mkdirSync(bundle, { recursive: true });
       copyFileSync(join(dir, "program.md"), join(bundle, "program.md"));
-      writeJson(join(bundle, "feedback.json"), deps.feedback(fed.runId, 0));
+      writeJson(join(bundle, "feedback.json"), feedback.trials);
       writeJson(
         join(bundle, "history.json"),
         tries.map(({ n, parent, decision, why, hypothesis, changed }) => ({
@@ -425,6 +450,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       started: ledger.started,
     });
     if (ran.stopped === "budget") return capped(` during try ${n}'s run ${ran.runId}`);
+    if (ran.stopped === "precondition") return unready(ran, `try ${n}: its run`);
     const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
     decide({
       decision: !verdict ? "failed" : verdict.verdict === "better" ? "kept" : "discarded",
@@ -479,6 +505,13 @@ export async function runFinal(
     stopOnVerdict: false,
     holdout: true,
   });
+  // Not a check: nothing recorded, so the next is not counted as asked again.
+  if (ran.stopped === "precondition") {
+    return {
+      exit: 3,
+      why: `the final check's run ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; run it again once it holds`,
+    };
+  }
   const finals = join(request.dir, "finals");
   mkdirSync(finals, { recursive: true });
   const k = readFinals(request.dir).length + 1;

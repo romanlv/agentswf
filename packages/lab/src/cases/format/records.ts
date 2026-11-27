@@ -88,9 +88,12 @@ export const RunRecordSchema = Type.Object(
     broke: Type.Optional(Type.String()),
     /**
      * Set when the run stopped starting trials: `budget`, its estimates reached `--budget`;
-     * `compare`, a loop's try that the dataset's comparison stopped.
+     * `compare`, a loop's try that the dataset's comparison stopped; `precondition`, two trials in
+     * a row, in the order they ended, failed a precondition.
      */
-    stopped: Type.Optional(Type.Union([Type.Literal("budget"), Type.Literal("compare")])),
+    stopped: Type.Optional(
+      Type.Union([Type.Literal("budget"), Type.Literal("compare"), Type.Literal("precondition")]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -114,6 +117,7 @@ export const ErroredSchema = Type.Object(
       Type.Literal("dataset"),
       Type.Literal("grading"),
       Type.Literal("provider"),
+      Type.Literal("harness"),
       Type.Literal("lab"),
     ]),
     phase: Type.Union([

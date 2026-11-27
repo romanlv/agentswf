@@ -30,6 +30,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   (`"concurrency"`); and loops (`awf-lab loop`), keeping a
   proposer's change only when better. `packages/lab/docs/cases.md` is the reference. Each
   command takes only its own flags, and `awf-lab {command} --help` prints its own.
+- `awf-lab`: a trial whose workflow erred on a turn that ended `blocked` or `failed` is errored
+  by the harness (exit 5), not failed, and the loop's proposer never sees it; `await
+  c.require(what, check)` in `setup` names a precondition, which errors the trial before the
+  workflow runs, and two in a row stop the run (`stopped: "precondition"`, exit 3), a loop's
+  included, which resumes once it holds.
 
 - `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
   `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf
