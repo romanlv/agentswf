@@ -188,6 +188,9 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `awaiting-human-review` — `awf run --in srt` runs the engine, the workflow's code and every
   agent in one box awf makes, carrying each harness login in as a sandboxed agent's; awf-lab's
   box runs on it.
+- [[045-http-api|045 — Drive awf from a web page: every command as an HTTP endpoint]] —
+  `ready` — `awf serve` answers on the loopback with each command's `--json` document, streams
+  logs and the inbox, and starts runs detached; one table gives a new command its route.
 
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted
