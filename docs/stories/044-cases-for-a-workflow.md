@@ -908,6 +908,24 @@ The person chose to retire the review tooling in autoresearch rather than freeze
   - `check-boundaries.ts` loses the review rules; the README, `docs/status.md`,
     `docs/testing.md` and `docs/foundation.md` name one kind.
 
+### Task 18's notes
+
+- Built, the resume half: `resumedFlags` in `loop.ts` takes each start flag a resume isn't given
+  from `loop.json` (`--dataset`, `--cases`, `--trials`, `--param`, `--proposer`) and refuses one
+  given that differs, naming both values; `--budget` is optional on a resume, which keeps the
+  current cap (`capOf`). `loop-command.ts` scopes the context to the record's params and trials,
+  as `--final` did its params, so `runFolders`, the allowance's `named()` and the answer checks
+  run under them. `startOrResume` checks the holdout and `graders.ts` as before, refuses a tuning
+  case gone from the dataset by name (the `flatMap` had dropped it), and calls `resumedFlags`
+  again on what it is given, so `runLoop` guards itself. The line `loop {name} resumes with its
+  own …` names what the record gave, the cap among them when no `--budget` was given.
+- Fixed beside it: a differing `--dataset` was overridden by the record's, and a differing
+  `--proposer` ignored; both are refused now.
+- Decided while building: `--cases` compares as a set, since the order is the loop's seeded one;
+  a case added to the dataset since the start is not a change, as the record's tuning cases stand.
+  `--final` keeps its params-only scope (its trials stay `run`'s default), as before.
+- Open: the browser half, Q16.
+
 ### Task 17's notes
 
 - Built: `key/answer/` read as `CaseInfo.answer` (`{ dir }`, never in `keyFiles`), so the

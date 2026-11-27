@@ -118,7 +118,7 @@ const COMMANDS: Command[] = [
       {
         line: "loop {name} --budget {usd} [--program {file}] [--proposer {harness}/{model}] [--rounds {n}] [--trials {n}] [--cases {a,b}] [--param {name}={value}] [--allowance {pct|off}] [--no-spread] [--dataset {name}]",
         about:
-          "a proposer changes a copy of the code from the tuning cases' feedback, the copy runs against the incumbent case by case until the dataset's compare stops it, and it is kept only when better; the first run names its program and starts from your checkout; again, it resumes",
+          "a proposer changes a copy of the code from the tuning cases' feedback, the copy runs against the incumbent case by case until the dataset's compare stops it, and it is kept only when better; the first run names its program and starts from your checkout; again, it resumes, each flag it was started with that is left out taken from loop.json and one that differs refused",
       },
       {
         line: "loop {name} --final --budget {usd}",
@@ -255,7 +255,7 @@ const FLAGS: { flag: string; arg?: string; about: string; per?: Record<string, s
     per: {
       run: "stop starting trials once their estimates reach it: exit 3",
       score: "stop before a grader workflow once the grades' estimates reach it: exit 3",
-      loop: "needed: the cap on the estimates of the loop's tries, or of its final check; it stops there, exit 3, and a larger one goes on",
+      loop: "the cap on the estimates of the loop's tries, needed to start it and for its final check; it stops there, exit 3, and a larger one goes on. A resume without it keeps the cap",
     },
   },
   {

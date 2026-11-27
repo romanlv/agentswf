@@ -26,6 +26,7 @@ import {
   loopDirOf,
   readLoop,
   readTries,
+  resumedFlags,
   runFinal,
   runLoop,
   type TryRun,
@@ -74,6 +75,17 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     return 0;
   }
   const started = readLoop(dir);
+  // A resume takes what it isn't given from loop.json, and is refused a flag that differs.
+  const resumed =
+    started && !options.final
+      ? resumedFlags(started, {
+          ...(options.dataset ? { dataset: options.dataset } : {}),
+          ...(options.cases ? { cases: options.cases } : {}),
+          ...(options.trials !== undefined ? { trials: options.trials } : {}),
+          params: options.param,
+          ...(options.proposer ? { proposer: options.proposer } : {}),
+        })
+      : undefined;
   const { info, cases } = loadDataset(workspace, started?.dataset ?? options.dataset);
   const { cases: held } = loadDataset(workspace, info.name, true);
   const sandbox = info.dataset.sandbox;
@@ -89,11 +101,17 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     );
   }
   const bars = barsOf(info, [...cases, ...held], await countedGraders(context, workspace, info));
-  // A final check runs under the loop's own parameters.
-  const scoped =
-    options.final && started
-      ? { ...context, options: { ...options, param: [...started.params] } }
-      : context;
+  // A final check runs under the loop's own parameters; a resume under its trials too.
+  const scoped = started
+    ? {
+        ...context,
+        options: {
+          ...options,
+          param: [...started.params],
+          ...(resumed ? { trials: resumed.trials } : {}),
+        },
+      }
+    : context;
   const deps = loopDeps(scoped, {
     workspace,
     info,
@@ -113,9 +131,10 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     context.stdout(outcome.why);
     return outcome.exit;
   }
-  if (options.budget === undefined) {
+  if (options.budget === undefined && !started) {
     throw new Refusal("a loop runs until its estimates reach a cap: --budget {usd} is required");
   }
+  const tuningNames = resumed?.cases ?? options.cases;
   const state = gitState(workspace.root);
   const outcome = await runLoop(
     {
@@ -124,16 +143,17 @@ export async function loopCommand(context: Context, names: readonly string[]): P
       dir,
       top,
       workspace,
-      tuning: options.cases ? cases.filter((c) => options.cases!.includes(c.name)) : cases,
+      tuning: tuningNames ? cases.filter((c) => tuningNames.includes(c.name)) : cases,
       holdout: held.map((c) => c.name),
-      trials: options.trials ?? 1,
-      params: options.param,
+      trials: resumed?.trials ?? options.trials ?? 1,
+      params: resumed?.params ?? options.param,
       rounds: options.rounds ?? 1,
-      budget: options.budget,
+      ...(options.budget !== undefined ? { budget: options.budget } : {}),
       ...(options.program ? { program: resolve(context.cwd, options.program) } : {}),
-      proposer: options.proposer ?? started?.proposer ?? DEFAULT_PROPOSER,
+      proposer: resumed?.proposer ?? options.proposer ?? DEFAULT_PROPOSER,
       from: { path: workspace.root, commit: state.commit, dirty: state.dirty },
       spread: !options.noSpread,
+      ...(resumed ? { fromRecord: resumed.took } : {}),
     },
     deps,
   ).finally(() => recorded(undefined));

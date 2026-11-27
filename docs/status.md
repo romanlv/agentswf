@@ -418,7 +418,8 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   to the data repository, and its records, `grade.json` and `awf-lab.json` are `/1`. The mail
   triage's seven cases pass live, and air-1's reviews run and loop on it. A case may hold a known
   answer, which `run --answer` and the loop check it on, and the loop runs the start twice before
-  its first try (task 17). Next: task 18; task 1
+  its first try (task 17). A resumed loop takes the flags it isn't given from `loop.json` (task
+  18's first half). Next: task 18's browser, which waits on the person's Q16; task 1
   (labels on the mail dataset) is the person's, then 3's and 6's live checks.
 - [045 — run a whole workflow in a box](stories/045-workflow-in-a-box.md): awaiting human review.
   `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,

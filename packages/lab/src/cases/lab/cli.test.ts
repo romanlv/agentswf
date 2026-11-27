@@ -19,6 +19,7 @@ import { type GradeCase, gradeCase } from "../env/grade-case";
 import { parseKey } from "../format/key";
 import { TRIAL_ENV } from "../format/trial-env";
 import type { TrialLine } from "../format/trial-file";
+import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
 import { runCases } from "./cli";
 import type { CasesEnvironment, Options } from "./command-context";
 import type { LabGrader } from "./grading";
@@ -3591,6 +3592,120 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(given.err).toContain("--param is not an option of loop --final");
   });
 
+  test("a resume takes the flags it isn't given from loop.json, and they reach its trials", async () => {
+    const { where, program } = loopProject(1);
+    const fake = loopRunner([2, 3]);
+    const proposers: string[] = [];
+    const runner: Runner = async (request) => {
+      if (request.workflow === PROPOSER) proposers.push(request.argv.join(" "));
+      return fake.runner(request);
+    };
+    const first = await loop(
+      where,
+      [
+        "l",
+        "--budget",
+        "5",
+        "--program",
+        program,
+        "--cases",
+        "a,b",
+        "--trials",
+        "2",
+        "--param",
+        "m=x",
+        "--proposer",
+        "claude/claude-haiku-5-5",
+        "--no-spread",
+      ],
+      runner,
+    );
+    expect(first.err).toContain("try 1: kept");
+    const resumed = await loop(where, ["l"], runner);
+    expect(resumed.code).toBe(0);
+    expect(resumed.err).toContain(
+      "loop l resumes with its own --dataset ds, --cases (its 2 tuning cases), --trials 2, --param m=x, --proposer claude/claude-haiku-5-5, the cap $5.00",
+    );
+    expect(resumed.err).toContain("try 2: ");
+    expect(proposers).toEqual([
+      "--runtime claude/claude-haiku-5-5",
+      "--runtime claude/claude-haiku-5-5",
+    ]);
+    const store = storeOf(where);
+    const newest = runIds(store).at(-1)!;
+    const run = JSON.parse(readFileSync(join(store, "runs", newest, "run.json"), "utf8"));
+    expect(run.columns.map((c: { params: unknown }) => c.params)).toEqual([{ m: "x" }, { m: "x" }]);
+    expect(run.asked.map((a: { case: string }) => a.case).sort()).toEqual(["a", "b"]);
+    expect(run.asked.every((a: { trials: number }) => a.trials === 2)).toBe(true);
+    const trials = readTrials(store, newest);
+    expect(trials.every((t) => JSON.stringify(t.record.params) === '{"m":"x"}')).toBe(true);
+    // The flags given that match the record are taken as they are; nothing is said of them.
+    const same = await loop(
+      where,
+      ["l", "--budget", "5", "--cases", "b,a", "--trials", "2", "--param", "m=x", "--rounds", "1"],
+      runner,
+    );
+    expect(same.code).toBe(0);
+    expect(same.err).toContain(
+      "loop l resumes with its own --dataset ds, --proposer claude/claude-haiku-5-5",
+    );
+    expect(same.err).not.toContain("the cap");
+  });
+
+  test("a resume is refused a flag that differs from loop.json, named, and a tuning case gone", async () => {
+    const { where, program } = loopProject(1);
+    const fake = loopRunner([2]);
+    await loop(
+      where,
+      [
+        "l",
+        "--budget",
+        "5",
+        "--program",
+        program,
+        "--cases",
+        "a,b",
+        "--param",
+        "m=x",
+        "--no-spread",
+      ],
+      fake.runner,
+    );
+    const refused = async (argv: string[]) => {
+      const done = await loop(where, ["l", ...argv], fake.runner);
+      expect(done.code).toBe(2);
+      return done.err;
+    };
+    expect(await refused(["--cases", "a,b,c"])).toContain(
+      "loop l was started with --cases a,b, not --cases a,b,c",
+    );
+    expect(await refused(["--trials", "3"])).toContain(
+      "loop l was started with --trials 1, not --trials 3",
+    );
+    expect(await refused(["--param", "m=y"])).toContain(
+      "loop l was started with --param m=x, not --param m=y",
+    );
+    expect(await refused(["--proposer", "codex/gpt-5.5"])).toContain(
+      `loop l was started with --proposer ${DEFAULT_PROPOSER}, not --proposer codex/gpt-5.5`,
+    );
+    mkdirSync(join(where.evals, "other"));
+    writeFileSync(
+      join(where.evals, "other", "dataset.json"),
+      JSON.stringify({ kind: "awf.case-dataset/0" }),
+    );
+    expect(await refused(["--dataset", "other"])).toContain(
+      "loop l was started with --dataset ds, not --dataset other",
+    );
+    // Two at once, each named.
+    expect(await refused(["--trials", "3", "--param", "m=y"])).toContain(
+      "--trials 1, not --trials 3; --param m=x, not --param m=y: leave them out",
+    );
+    rmSync(join(where.ds, "cases", "b"), { recursive: true });
+    expect(await refused([])).toContain(
+      "loop l's tuning case b is no longer in ds: a loop's tuning cases are fixed",
+    );
+  });
+
   test("a proposer cut short before its record is priced from its folder", async () => {
     const { where, program } = loopProject(1);
     const { code, err } = await lab(
@@ -3842,7 +3957,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(refused.code).toBe(2);
     expect(refused.err).toContain("was started with another holdout");
     const params = await loop(where, ["l", "--budget", "5", "--param", "model=x"], fake.runner);
-    expect(params.err).toContain("another holdout, params");
+    expect(params.err).toContain("loop l was started with no --param, not --param model=x");
   });
 
   test("a run stopped on its preconditions ends the loop undecided, 3; run again, it resumes", async () => {

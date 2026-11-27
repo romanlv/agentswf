@@ -199,13 +199,91 @@ export type LoopRequest = {
   /** `--param`s, as `name=value`. */
   params: readonly string[];
   rounds: number;
-  budget: number;
+  /** Needed to start; a resume without it keeps the current cap. */
+  budget?: number;
   program?: string;
   proposer: string;
   from: { path: string; commit: string | null; dirty: boolean };
   /** Off under `--no-spread`: the start is not run twice before the first try. */
   spread: boolean;
+  /** On a resume, the flags `resumedFlags` took from `loop.json`, as they are said. */
+  fromRecord?: readonly string[];
 };
+
+/** The flags a loop is started with, which a resume takes from `loop.json` when they are absent. */
+export type LoopFlags = {
+  dataset?: string;
+  cases?: readonly string[];
+  trials?: number;
+  params: readonly string[];
+  proposer?: string;
+};
+
+/**
+ * A resumed loop's flags: each one absent is the record's, and one given that differs is refused,
+ * naming both. `took` says what the record gave.
+ */
+export function resumedFlags(
+  loop: Loop,
+  given: LoopFlags,
+): {
+  dataset: string;
+  cases: string[];
+  trials: number;
+  params: string[];
+  proposer: string;
+  took: string[];
+} {
+  const sorted = (values: readonly string[]) => [...new Set(values)].sort();
+  const flags = [
+    {
+      flag: "--dataset",
+      recorded: loop.dataset,
+      now: given.dataset,
+      took: `--dataset ${loop.dataset}`,
+    },
+    {
+      flag: "--cases",
+      recorded: sorted(loop.tuning).join(","),
+      now: given.cases ? sorted(given.cases).join(",") : undefined,
+      took: `--cases (its ${loop.tuning.length} tuning case${loop.tuning.length === 1 ? "" : "s"})`,
+    },
+    {
+      flag: "--trials",
+      recorded: String(loop.trials),
+      now: given.trials === undefined ? undefined : String(given.trials),
+      took: `--trials ${loop.trials}`,
+    },
+    {
+      flag: "--param",
+      recorded: loop.params.join(" "),
+      now: given.params.length > 0 ? sorted(given.params).join(" ") : undefined,
+      took: loop.params.length > 0 ? loop.params.map((p) => `--param ${p}`).join(" ") : undefined,
+    },
+    {
+      flag: "--proposer",
+      recorded: loop.proposer,
+      now: given.proposer,
+      took: `--proposer ${loop.proposer}`,
+    },
+  ];
+  const differ = flags.filter((f) => f.now !== undefined && f.now !== f.recorded);
+  if (differ.length > 0) {
+    const said = (f: (typeof flags)[number], value: string) =>
+      value === "" ? `no ${f.flag}` : `${f.flag} ${value}`;
+    throw new Refusal(
+      `loop ${loop.name} was started with ${differ.map((f) => `${said(f, f.recorded)}, not ${said(f, f.now!)}`).join("; ")}: leave ${differ.length === 1 ? "it" : "them"} out and it resumes with its own, or start another loop`,
+    );
+  }
+  return {
+    dataset: loop.dataset,
+    cases: [...loop.tuning],
+    trials: loop.trials,
+    params: [...loop.params],
+    proposer: loop.proposer,
+    took: flags.flatMap((f) => (f.now === undefined && f.took ? [f.took] : [])),
+  };
+}
 
 export type LoopOutcome = { exit: 0 | 1 | 3; why: string };
 
@@ -219,20 +297,12 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
   );
   if (loop) {
     const now = {
-      dataset: request.dataset,
       holdout: JSON.stringify([...request.holdout].sort()),
       comparison: deps.comparison,
-      trials: String(request.trials),
-      params: JSON.stringify([...request.params].sort()),
-      tuning: JSON.stringify(tuning),
     };
     const then = {
-      dataset: loop.dataset,
       holdout: JSON.stringify(loop.holdout),
       comparison: loop.comparison,
-      trials: String(loop.trials),
-      params: JSON.stringify(loop.params),
-      tuning: JSON.stringify(loop.tuning),
     };
     const moved = (Object.keys(now) as (keyof typeof now)[]).filter((k) => now[k] !== then[k]);
     if (moved.length > 0) {
@@ -240,6 +310,20 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
         `loop ${loop.name} was started with another ${moved.join(", ")}: a loop's tries are judged alike; start another loop`,
       );
     }
+    const present = new Set(tuning);
+    const gone = loop.tuning.filter((name) => !present.has(name));
+    if (gone.length > 0) {
+      throw new Refusal(
+        `loop ${loop.name}'s tuning case${gone.length === 1 ? "" : "s"} ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer in ${loop.dataset}: a loop's tuning cases are fixed; restore ${gone.length === 1 ? "it" : "them"}, or start another loop`,
+      );
+    }
+    resumedFlags(loop, {
+      dataset: request.dataset,
+      cases: tuning,
+      trials: request.trials,
+      params: request.params,
+      proposer: request.proposer,
+    });
     if (request.program) {
       const digest = digestOf(readFileSync(request.program));
       if (digest !== loop.program) {
@@ -250,6 +334,9 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
   }
   if (!request.program) {
     throw new Refusal(`no loop ${request.name}: start one with --program {file}`);
+  }
+  if (request.budget === undefined) {
+    throw new Refusal("a loop runs until its estimates reach a cap: --budget {usd} is required");
   }
   mkdirSync(dir, { recursive: true });
   copyFileSync(request.program, join(dir, "program.md"));
@@ -277,7 +364,7 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
  * The loop's cap: `loop.json`'s, or the last a resume set. A resume's `--budget` that differs sets
  * it again, kept in `cap.jsonl` beside the loop, so a capped loop goes on.
  */
-function capOf(dir: string, loop: Loop, budget: number, deps: LoopDeps): number {
+function capOf(dir: string, loop: Loop, budget: number | undefined, deps: LoopDeps): number {
   const file = join(dir, "cap.jsonl");
   const set = existsSync(file)
     ? readFileSync(file, "utf8")
@@ -286,7 +373,7 @@ function capOf(dir: string, loop: Loop, budget: number, deps: LoopDeps): number 
         .map((line) => (JSON.parse(line) as { usd: number }).usd)
     : [];
   const current = set.at(-1) ?? loop.cap.usd;
-  if (!Number.isFinite(budget) || budget === current) return current;
+  if (budget === undefined || !Number.isFinite(budget) || budget === current) return current;
   appendFileSync(file, `${JSON.stringify({ usd: budget, at: deps.now().toISOString() })}\n`);
   deps.log(`loop ${loop.name}: the cap is now ${usd(budget)}, was ${usd(current)}`);
   return budget;
@@ -340,10 +427,18 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   const loop = startOrResume(request, deps);
   const { dir } = request;
   const byName = new Map(request.tuning.map((c) => [c.name, c]));
-  const tuning = loop.tuning.flatMap((name) => byName.get(name) ?? []);
+  // Every one is there: startOrResume refuses a loop whose tuning case is gone.
+  const tuning = loop.tuning.map((name) => byName.get(name)!);
   const evals = relative(request.top, request.workspace.evals);
   const tries = readTries(dir);
   const cap = capOf(dir, loop, request.budget, deps);
+  if (request.fromRecord) {
+    const took = [
+      ...request.fromRecord,
+      ...(request.budget === undefined ? [`the cap ${usd(cap)}`] : []),
+    ];
+    if (took.length > 0) deps.log(`loop ${loop.name} resumes with its own ${took.join(", ")}`);
+  }
   let estimated = tries.reduce((sum, t) => sum + t.spend.proposer + t.spend.trials, 0);
   const capped = (what: string): LoopOutcome => ({
     exit: 3,

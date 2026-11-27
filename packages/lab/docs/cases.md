@@ -591,7 +591,8 @@ agents run in the box, launched as sandboxed agents are.
 
 A proposer agent changes a copy of your code, the copy runs against the code it changed, and it
 is kept only when the dataset's `compare` says better. It needs `"sandbox": { "lab": "srt" }` and
-a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
+a `compare` in `graders.ts`, and runs until its estimates reach `--budget`, which starting one
+needs.
 
 1. **The first run** names `--program`, the operator's steering, which the proposer reads every
    try, and copies your repository as it stands into the store: what git would hold, less each
@@ -646,9 +647,13 @@ a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
    parameter, draws on is that far used (90% unless told; `off`).
 
 `loop {name}` again resumes: a try cut short after its proposal runs with it; before, it is
-proposed again, its estimate from before still counted. A loop resumed with another dataset,
-holdout, `graders.ts`, `--trials`, `--param` or tuning cases is refused: its tries are judged
-alike. A loop takes no `--tags`, `--against`, `--vary`, `--failed`, `--fresh` or `--holdout`;
+proposed again, its estimate from before still counted. A resume takes from `loop.json` each flag
+it was started with that it isn't given (`--dataset`, `--cases`, `--trials`, `--param`,
+`--proposer`) and keeps the cap unless `--budget` sets another, and says so in one line: `loop
+{name} resumes with its own --dataset {name}, --cases (its {n} tuning cases), …, the cap {usd}`.
+A flag given that differs from the record is refused, naming both values; so is a loop whose
+dataset's holdout or `graders.ts` changed, or whose tuning case is gone: its tries are judged
+alike. `--rounds` and `--allowance` are each command's own. A loop takes no `--tags`, `--against`, `--vary`, `--failed`, `--fresh` or `--holdout`;
 `--final` takes only `--budget`, and `--patch` nothing.
 `--final --budget {usd}` runs the kept code against the start on the held-out cases, under the
 loop's `--param`, each check recorded (a second says it was asked again; one a precondition stop

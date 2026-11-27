@@ -51,6 +51,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `awf-lab loop` runs the start twice on the tuning cases before its first try (`spread.json`):
   the cases that came out differently go to the proposer as `unsteady`, and each try's reason
   says how many of the cases it moved on also moved then. `--no-spread` skips it.
+- `awf-lab loop {name}` resumes with the flags it was started with: one left out (`--dataset`,
+  `--cases`, `--trials`, `--param`, `--proposer`, and `--budget`, which keeps the cap) is taken
+  from `loop.json`, and the line `loop {name} resumes with its own …` says which. A flag given
+  that differs is refused, naming both values, as is a loop whose tuning case is gone.
 
 - `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
   `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf
