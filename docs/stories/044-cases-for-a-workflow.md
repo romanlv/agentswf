@@ -19,13 +19,13 @@ this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 
 ## Where it stands
 
-2026-11-24, on branch `workflow-cases`, not merged.
+2026-11-27, on branch `workflow-cases`, not merged.
 
 | | |
 | --- | --- |
-| **Built** | task 15 (2026-11-27): run facts from the run's record (turns by outcome and by agent), which `expect` checks, with bounds such as `{ max: 3 }`. Task 14: a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
+| **Built** | task 15 (2026-11-27): run facts from the run's record (turns by outcome and by agent), which `expect` checks, with bounds such as `{ max: 3 }`. The factory rounds' findings (2026-11-27): the small ones fixed, the rest Q17's or awf's. Task 14: a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
 | **Next** | task 18's browser half, once Q16 is decided; then 3's and 6's live checks |
-| **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them); Q16, how a boxed loop reaches a signed-in browser (task 18) |
+| **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them); Q16, how a boxed loop reaches a signed-in browser (task 18); Q17, what the reuse key covers |
 
 Tried live: the mail dataset (21 trials, all 7 cases passed, 36 criteria judged), the same against
 a worktree with a worse prompt (the other column failed 2 of 3), and refund-desk with a grader
@@ -414,21 +414,38 @@ real build captured.
   unix sockets (`allowUnixSockets`; awf's `--in` spec takes `sockets`, the lab's `BoxSpec` never
   sets it). workday-web already drives a host Chromium over one unix socket
   (`core/browser-server.ts`, `WORKDAY_BROWSER=ws+unix://…`), and signs in headless from its
-  git-ignored `.env.sandbox`, which the box hides. The "one way" in "14 to 18" (the workflow's host
-  side outside srt, its agents inside) is rejected: in a loop the workflow's process runs
-  proposer-written code, which would run unboxed and could read any key. Proposed instead: the
-  whole trial stays boxed, and only a browser runs outside, started per trial by the lab from
-  your checkout (`dataset.json` `outside: { browser: { run: [...], ready: "ready" } }`, its script
-  under `evals/`, on a socket the box may reach, `agentReach.sockets: true`); `give:
-  [".env.sandbox"]` copies named files into the box. No engine, contract or sandbox change. To
-  decide: (a) the browser is a door: boxed code driving it can `goto("file://…key.md")` or
-  download to host paths, and the lab can't verify a person's helper. Either the rule "an outside
-  browser runs where it reads none of your files" (Playwright's server in a container with no
-  mounts, say) is enough, or the lab owns a containerized browser service (more surface, a Docker
-  dependency). (b) Whether a test tenant's password file may be given into a box that runs
-  proposer-written code. (c) A browser per trial or per run. Also: trials in the box run agents
-  headless, with no panes, unlike production; and a whole build still costs more than most caps
-  without `until` or given stages.
+  git-ignored `.env.sandbox`, which the box hides. Task 18's first idea (the trial's host side,
+  the workflow's process and its browser, outside srt, its agents inside) is rejected: in a loop
+  the workflow's process runs proposer-written code, which would run unboxed and could read any
+  key. Proposed instead: the whole trial stays boxed, and only a browser runs outside, started by
+  the lab from your checkout (`dataset.json` `outside: { browser: { run: [...], ready: "ready" }
+  }`, its script under `evals/`, on a socket the box may reach, `agentReach.sockets: true`);
+  `give: [".env.sandbox"]` copies named files into the box. No engine, contract or sandbox change,
+  but `outside` and `give` are new fields in `dataset.json`, a file people write, so their shape is
+  costly to change once datasets use them. To decide:
+  (a) The browser is a door, two ways. To your files: boxed code driving it can
+  `goto("file://…key.md")` or download to host paths, and the lab can't verify a person's helper.
+  Either the rule "an outside browser runs where it reads none of your files" (Playwright's server
+  in a container with no mounts, say) is enough, or the lab owns a containerized browser service
+  (more surface, a Docker dependency). And to the network: the box has none, but boxed code
+  driving an outside browser can `goto` any URL, so the given password or the signed-in session
+  can leave the machine. Either the browser's reach is limited (a proxy or a route allowlist to
+  the site under test), or egress through it is accepted for a test tenant.
+  (b) Whether a test tenant's password file may be given into a box that runs proposer-written
+  code.
+  (c) A browser per trial or per run. Per trial: separate cookies and storage, no influence
+  between columns, but a start and a sign-in each. Per run: cheaper, but state carries over from
+  trial to trial, and one browser serves both columns.
+  Also: trials in the box run agents headless, with no panes, unlike production; and a whole build
+  still costs more than most caps without `until` or given stages.
+- **Q17. What the reuse key covers.** `codeDigest` hashes every file git holds in the folder, so a
+  change that shapes no trial still discards every kept trial: a round's notes written into the
+  project's docs between rounds stopped the next round reusing the reference's trials, and a
+  one-file variant change reran production's column (about $9). Options: (a) the digest follows
+  what `env.ts` and the workflow import (the module graph), which misses files read at run time,
+  such as prompts read with `readFileSync`; (b) `awf-lab.json` names paths that shape no trial
+  (`"inert": ["docs/"]`), a person's claim, where a wrong one gives stale reuse; (c) leave it.
+  (b) is the smaller surface. This is Q11's reuse decision, so it is the person's.
 
 Answered: Q1–Q9 in the design, Q10–Q14 under Decisions; Q15 (task 5's site, cases and
 spend): workday-web's sandbox tenant, which is safe to write to, its replay's requests, and a $150
@@ -647,54 +664,51 @@ service whole, or uses a sandbox meant for writes, as workday-web's tenant is.
 ### Found on the factory reviewer's rounds (2026-11-25)
 
 Met while benchmarking factory's MR reviewer on air-1 (autoresearch's
-`docs/experiments/2026-11-25-factory-review.md`). Fixed on this branch when it blocked the rounds;
-the rest to triage.
+`docs/experiments/2026-11-25-factory-review.md`), each with its disposition (triaged 2026-11-27).
 
-- **Fixed:** task 16 (`5b515933`); Claude Fable 5.2 had no list price, so its trials would have
-  been estimated at nothing (`6ed6359e`).
-- **The reuse key covers the whole repository.** `codeDigest` hashes every file git holds, docs
-  included, so writing a round's results into the project's own docs between rounds stops the
-  next round reusing the reference's trials. Worked around by keeping the notes outside the repo
-  until the rounds end. The digest could follow what `env.ts` and the workflow import, or the
-  workspace could name paths that shape no trial (`docs/`). The same rule made task 16's new field
-  in `format/settings.ts` throw away every kept trial of every dataset.
-- **A missing login is found per trial.** Without `CLAUDE_CODE_OAUTH_TOKEN` in the shell, both
-  tries of the first trial errored "by provider (login)" after half a minute each; the lab reads no
-  `.env`. A check before the first trial (each harness the box will run has its login in the
-  environment) would refuse the run at once, exit 2, as task 14's preconditions would for a case.
-- **`--budget` with trials at once** can be passed by what the running trials cost (up to
-  `concurrency − 1` trials), since it only stops starts. Fine for a cap read as "stop starting";
-  the doc says so.
-- **Every report repeats "history leaves out 7 earlier runs whose records don't read".** True
-  once; after that it's noise in each report.
-- **A numbers-only dataset gets the pass/fail lines anyway.** For each column, `--vary` prints
-  "no case came out differently", "more passes: … on 0 cases" and "rates: … no case graded":
-  18 empty lines on a six-column screen. They could go when no case in the run has a pass rule.
-- **`compare` was right to decide nothing on 8 cases at one trial each.** A +0.24 recall gain was
-  past its bound, but the precision guard couldn't be shown within 0.05 against a baseline at
-  1.00 over 31 threads. That's correct, but the line doesn't say what would settle it (more
-  cases, or trials). One clause naming the missing count would turn "undecided" into a next step.
-- **Codex and cursor can't log in inside the box.** `--boxed` sets the workflow's sandboxes aside,
-  and with them each harness's login preparation (`sandbox-needs.ts`: codex's `auth.json` seed and
-  its refresh write-back, cursor's key-in-memory env). Inside the box, `codex login status` and
-  `cursor-agent status` both read logged out, so only claude, which takes a token from the
-  environment, could be benchmarked. Being fixed on this branch.
-- **A runtime the harness refuses fails only inside the first trial.** `cursor/gemini-4-neon:high`
-  ran 34 s before "cursor takes no effort … chosen as the model". The message is good, but it
-  reaches the operator only once the first trial has run. Checking each column's runtimes before
-  the first trial, with the same message, would make it exit 2.
-- **An edit to a variant reruns the reference column.** This is the whole-repo digest again, from
-  the other side. A one-file variant change between screen rounds costs a rerun of production
-  (about $9 here). Round 2b ran without the reference and was read offline instead.
-- **A codex answer that was persisted can still fail the run.** In 2 of 19 mixed trials
-  (`20261126T040922Z-4e637b58`, `20261126T030018Z-39255976`) codex's `also-2.1` wrote a valid
-  `result.json`, then its release was `quarantined` and the op ended `cleanup-unresolved`: the
-  turn is `failed` and the whole run with it, though the workflow drops a lens that doesn't
-  answer. awf's call (liveness, as the October voter note): a persisted answer whose process
-  doesn't exit cleanly in the box. Codex in `--in srt` only; claude and cursor didn't.
-- **A run's budget leaves its last columns short.** `--budget 90` on 3 columns × 27 cases
-  stopped after 67 trials, so one column has 21 cases and another 19. Pairing in `compare`
-  copes, but the report doesn't say which cases each column is missing.
+- **Task 16, trials at once** — Fixed `5b515933`. **Claude Fable 5.2 had no list price**, so its
+  trials would have been estimated at nothing — Fixed `6ed6359e`.
+- **The reuse key covers the whole repository** — Q17. `codeDigest` hashes every file git holds,
+  docs included, so writing a round's results into the project's own docs between rounds stopped
+  the next round reusing the reference's trials (worked around by keeping the notes outside the
+  repo until the rounds ended). The same rule made task 16's new field in `format/settings.ts`
+  throw away every kept trial of every dataset.
+- **An edit to a variant reruns the reference column** — Q17: the whole-repo digest from the other
+  side. A one-file variant change between screen rounds cost a rerun of production (about $9);
+  round 2b ran without the reference and was read offline instead.
+- **A missing login is found per trial** — Fixed in part by `ad2740cc`: awf and awf-lab read the
+  project's `.env`, so a `CLAUDE_CODE_OAUTH_TOKEN` kept there reaches every trial. A check before
+  the first trial needs an awf command: the lab may ask awf only through its commands (boundary
+  5), and awf has none that says which harness logins a run would carry (`awf run --in` carries
+  each one present and leaves the rest out, `boxNeeds`; `awf allowance` reads plans, not logins).
+  Until then the box's own refusal comes at the first agent.
+- **A runtime the harness refuses fails only inside the first trial**
+  (`cursor/gemini-4-neon:high`, 34 s before "cursor takes no effort …") — needs an awf command
+  too: no `awf run` checks a `harness/model` runtime without starting the run, and the refusal is
+  the harness's (`refusals.ts`), which the lab may not import. status.md's known gaps already
+  hold it ("an agent its host cannot run is refused only when it opens").
+- **`--budget` with trials at once** can be passed by what the running trials cost, since it only
+  stops starts — Documented: `cases.md` says the trials already running finish, so a run with
+  several at once can pass it by their estimates.
+- **Every report repeats "history leaves out 7 earlier runs whose records don't read"** — Fixed
+  `064de759`: `awf-lab runs` names them; the report no longer does (nor did `--json` carry it).
+- **A numbers-only dataset gets the pass/fail lines anyway** — Fixed `064de759`: with no trial
+  passed or failed in any column, "came out differently", "more passes" and "rates" are left out.
+- **`compare` decides nothing on 8 cases and says nothing of what would** (a +0.24 recall gain
+  past its bound, the precision guard not shown within 0.05) — Fixed `064de759`: undecided once
+  the plan has run, `better.paired`'s reason ends with what more cases would do at the spread so
+  far (about {k} more would pass the bound or show a guard within its margin; {k} more won would
+  meet the floor; or a guard's mean is past its margin, which more cases won't change). The
+  comparison's version is the author's and only displayed, so nothing is bumped.
+- **Codex and cursor can't log in inside the box** — Fixed earlier by `7befa98f`, `bd92e717` and
+  `c6606cf8` (story 045's `awf run --in`): the box seeds codex's `auth.json` and writes a refreshed
+  token back, and carries cursor's `CURSOR_API_KEY` as a secret (`boxNeeds`, `run-in.ts`).
+- **A codex answer that was persisted can still fail the run** (`cleanup-unresolved` after a
+  quarantined release, 2 of 19 mixed trials, codex in `--in srt` only) — Outside the story: an
+  engine liveness follow-up, in status.md's known gaps.
+- **A run's budget leaves its last columns short** (`--budget 90` on 3 columns × 27 cases: 21
+  cases in one, 19 in another) — Fixed `064de759`: when columns ran different cases, the report
+  names each short column's cases not run, once.
 
 ## Verification
 
@@ -940,13 +954,19 @@ The person chose to retire the review tooling in autoresearch rather than freeze
   as `--final` did its params, so `runFolders`, the allowance's `named()` and the answer checks
   run under them. `startOrResume` checks the holdout and `graders.ts` as before, refuses a tuning
   case gone from the dataset by name (the `flatMap` had dropped it), and calls `resumedFlags`
-  again on what it is given, so `runLoop` guards itself. The line `loop {name} resumes with its
-  own …` names what the record gave, the cap among them when no `--budget` was given.
+  again on what it is given, so `runLoop` guards itself.
 - Fixed beside it: a differing `--dataset` was overridden by the record's, and a differing
   `--proposer` ignored; both are refused now.
 - Decided while building: `--cases` compares as a set, since the order is the loop's seeded one;
   a case added to the dataset since the start is not a change, as the record's tuning cases stand.
-  `--final` keeps its params-only scope (its trials stay `run`'s default), as before.
+- Review (`5e52e670`): the resume line listed all five flags every time; it is one line now, `loop
+  {name} resumes as loop.json has it`, with `, its cap {usd}` only when no `--budget` was given
+  (`loop.json` can't tell which flags the start was given, so naming them would be a guess). The
+  `--param` refusal said several as one value (`--param m=x n=y`); each is said as given and they
+  compare as sorted arrays, and a name given twice is refused by `readParams`, as at a start.
+  `--final` now runs under the loop's `--trials` as well as its `--param`: a final check measures
+  as the loop's tries did, and its `--budget` caps the cost (a one-line change in
+  `loop-command.ts`). The help's loop line shows `[--budget {usd}]`, its flag line the rule.
 - Open: the browser half, Q16.
 
 ### Task 17's notes
