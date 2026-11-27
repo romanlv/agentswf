@@ -29,8 +29,11 @@ export type RunRequest = {
   sandbox?: string;
   /** Absent: this checkout's own engine, from the lab's working folder. */
   awf?: AwfBin;
-  /** Added to the run's environment, over the lab's own less the calling session's. */
-  env?: Readonly<Record<string, string>>;
+  /**
+   * Added to the run's environment, over the lab's own less the calling session's; a name given
+   * undefined is unset, whatever the lab's own environment holds.
+   */
+  env?: Readonly<Record<string, string | undefined>>;
   /** `awf run --quiet`. */
   quiet?: boolean;
   /** `awf run --in`: the box the whole run goes in, its spec's file. */
@@ -100,10 +103,14 @@ export function awfCommand(awf: AwfBin | undefined, args: readonly string[]): st
 
 /** The lab's environment, less the calling session, with `extra` over it. */
 export function runEnvironment(
-  extra: Readonly<Record<string, string>> = {},
+  extra: Readonly<Record<string, string | undefined>> = {},
   base: Readonly<Record<string, string | undefined>> = process.env,
-): Record<string, string | undefined> {
-  return { ...withoutCallingSession(base), ...extra };
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries({ ...withoutCallingSession(base), ...extra }).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  );
 }
 
 /** Starts an `awf` and waits for it; stdout and stderr whole. */
@@ -212,7 +219,7 @@ export async function awfLogs(
   awf: AwfBin | undefined,
   runRoot: string,
   ref: string,
-  env: Readonly<Record<string, string>> = {},
+  env: Readonly<Record<string, string | undefined>> = {},
 ): Promise<{ text: string } | { unread: string }> {
   const { stdout, stderr, exitCode } = await spawnAwf(
     awfCommand(awf, ["logs", ref, "--json", "--run-root", runRoot, "--limit", String(ALL_EVENTS)]),
@@ -244,7 +251,7 @@ export async function awfRunEstimate(
   awf: AwfBin | undefined,
   runRoot: string,
   ref: string,
-  env: Readonly<Record<string, string>> = {},
+  env: Readonly<Record<string, string | undefined>> = {},
 ): Promise<number | undefined> {
   const { stdout, exitCode } = await spawnAwf(
     awfCommand(awf, ["runs", ref, "--json", "--run-root", runRoot]),

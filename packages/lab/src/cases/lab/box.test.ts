@@ -67,6 +67,16 @@ describe("the lab's box", () => {
     expect(hidden).not.toContain(join(root, "node_modules"));
   });
 
+  test("hides the records folder under every code root it reads, as each holds it", () => {
+    const { top, root, workspace } = project();
+    const worktree = join(top, "worktree");
+    mkdirSync(join(worktree, "evals/records"), { recursive: true });
+    const records = join(root, "evals/records");
+    const hidden = hiddenOf(worktree, { ...workspace, records });
+    expect(hidden).toContain(records);
+    expect(hidden).toContain(join(worktree, "evals/records"));
+  });
+
   test("reaches agents' reach and the workflow's real hosts; awf adds the models'", () => {
     expect(boxNetwork({ network: ["shop.example"] }, ["helpdesk.example", "localhost"])).toEqual([
       "shop.example",

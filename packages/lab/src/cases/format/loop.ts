@@ -146,23 +146,15 @@ export const SpreadSchema = Type.Union([
       cases: Type.Integer({ minimum: 0 }),
       /** The dataset's `compare`, the start against itself: `better` or `worse` is noise. */
       verdict: Type.Union([Text, Type.Null()]),
-      why: Text,
       /** The comparison's primary metric, the second run's minus the first's. */
       primary: Type.Optional(
         Type.Object(
-          {
-            name: Text,
-            difference: Type.Union([Type.Number(), Type.Null()]),
-            interval: Type.Optional(Type.Tuple([Type.Number(), Type.Number()])),
-            won: Type.Integer({ minimum: 0 }),
-            tied: Type.Integer({ minimum: 0 }),
-            lost: Type.Integer({ minimum: 0 }),
-          },
+          { name: Text, difference: Type.Union([Type.Number(), Type.Null()]) },
           { additionalProperties: false },
         ),
       ),
       /** The cases that came out differently between the two runs, each run's passes. */
-      differed: Type.Array(
+      unsteady: Type.Array(
         Type.Object({ case: Text, a: Text, b: Text }, { additionalProperties: false }),
       ),
       spend: Usd,

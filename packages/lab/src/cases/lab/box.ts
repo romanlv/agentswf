@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { AgentReach } from "../format/settings";
-import type { CaseWorkspace } from "./workspace";
+import { type CaseWorkspace, inside } from "./workspace";
 
 // The "lab" box: a whole trial, `awf run --in` with env.ts, the workflow's code and its agents
 // inside, so code an agent wrote reads no key. awf makes the box and carries the logins in; the
@@ -65,9 +65,15 @@ export function hiddenOf(root: string, workspace: CaseWorkspace): string[] {
   // The code folder's, and the workspace's checkout's wherever it is: another folder of code, such
   // as a loop's copy, may reach the checkout through a read the box was given.
   const roots = [...new Set([root, workspace.root])];
+  // The records folder as each root holds it: an `--against` worktree commits its own.
+  const records =
+    workspace.records && inside(workspace.root, workspace.records)
+      ? relative(workspace.root, workspace.records)
+      : undefined;
   for (const at of roots) {
     hidden.push(join(at, ".git"), ...ignoredOf(at));
     for (const path of workspace.hide ?? []) hidden.push(join(at, path));
+    if (records) hidden.push(join(at, records));
   }
   const ownEvals = (at: string) => join(at, workspace.evals.slice(workspace.root.length));
   for (const evals of new Set(roots.map(ownEvals))) {

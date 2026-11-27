@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-env";
 import type { DatasetError, Phase } from "../format/trial-file";
 import { type Case, CaseWiring, makeCase, PreconditionFailed } from "./case";
@@ -68,12 +66,10 @@ export type Setup<R> = {
   answer?: (known: KnownAnswer) => AppliedAnswer<R> | Promise<AppliedAnswer<R>>;
 };
 
-/** A case's known answer: the files of its `key/answer/`, copied for the answer trial. */
+/** A case's known answer: its `key/answer/`, copied for the answer trial. */
 export type KnownAnswer = {
   /** The copy's folder. */
   readonly dir: string;
-  json<T = unknown>(name: string): T;
-  text(name: string): string;
 };
 
 /** What the workflow would have returned had it built the known answer, and its stages' values. */
@@ -433,7 +429,7 @@ async function runInTrial<M extends WorkflowModule>(
     const answerTimer = trial.timer("answer", settings.timeoutMs);
     let applied: unknown;
     try {
-      applied = await answerTimer.race(Promise.resolve().then(() => apply(knownAnswer(answerDir))));
+      applied = await answerTimer.race(Promise.resolve().then(() => apply({ dir: answerDir })));
     } catch (error) {
       return trial.fail(unmet() ?? error, "dataset", "threw");
     } finally {
@@ -597,11 +593,6 @@ async function runInTrial<M extends WorkflowModule>(
       ...(inner.meta?.version ? { version: inner.meta.version } : {}),
     },
   });
-}
-
-function knownAnswer(dir: string): KnownAnswer {
-  const text = (name: string) => readFileSync(join(dir, name), "utf8");
-  return { dir, text, json: (name) => JSON.parse(text(name)) };
 }
 
 function factsProblem(facts: unknown): DatasetFailure | undefined {

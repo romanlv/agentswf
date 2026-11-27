@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { awfLogs } from "../../shared/runner";
+import { TRIAL_ENV } from "../format/trial-env";
 import { runCases } from "./cli";
 import { readTrials, runIds } from "./store";
 
@@ -215,7 +216,7 @@ write({
     "      }),",
     "      answer: (known) => {",
     '        copyFileSync(join(known.dir, "op.ts"), built);',
-    '        return { result: { op: known.text("op.ts").trim() } };',
+    '        return { result: { op: readFileSync(join(known.dir, "op.ts"), "utf8").trim() } };',
     "      },",
     "    };",
     "  },",
@@ -446,6 +447,32 @@ test("run --answer applies each known answer with no workflow loaded and no agen
   const missing = await answer("unanswered");
   expect(missing.code).toBe(5);
   expect(missing.out).toContain("x: the known answer errored in setup (answer-missing)");
+}, 180_000);
+
+test("an AWF_LAB_ANSWER the lab inherits never makes a trial an answer trial: run loads the workflow", async () => {
+  const home = join(outside, "home-ambient");
+  mkdirSync(home);
+  const stray = join(outside, "stray-answer");
+  mkdirSync(stray, { recursive: true });
+  writeFileSync(join(stray, "op.ts"), "jobs find\n");
+  const code = await runCases(["run", "--dataset", "answered", "--cases", "good", "--yes"], {
+    cwd: project,
+    home,
+    tmp: outside,
+    env: { PATH: process.env.PATH ?? "", HOME: home, [TRIAL_ENV.answer]: stray },
+    stdout: () => {},
+    stderr: () => {},
+  });
+  const store = join(
+    home,
+    ".awf/lab",
+    readdirSync(join(home, ".awf/lab")).find((n) => n.startsWith(".e2e-"))!,
+  );
+  const [trial] = readTrials(store, runIds(store)[0]!);
+  // The dataset's workflow ran, building nothing, and the stray answer was never applied.
+  expect(trial!.record.answer).toBeUndefined();
+  expect(trial!.record).toMatchObject({ workflow: { name: "never" }, facts: { op: null } });
+  expect(code).toBe(1);
 }, 180_000);
 
 test("a type error in env.ts stops run with exit 2 before any trial", async () => {

@@ -217,7 +217,7 @@ setup(c) {
     // What the workflow would have done, had it built the known answer.
     answer: (known) => {
       copyFileSync(join(known.dir, "op.ts"), built);
-      return { result: { op: known.text("op.ts") } };
+      return { result: { op: readFileSync(built, "utf8") } };
     },
   };
 },
@@ -225,29 +225,34 @@ setup(c) {
 
 - **`answer(known)`** applies the answer to the case's world, as the workflow would (copy a file
   into `c.scratch`, call the fakes), and returns `{ result, stages? }`, which `observe` reads as the
-  workflow's. `known` is a copy of `key/answer/`: `known.dir`, `known.json(name)`,
-  `known.text(name)`. `setup` runs first, so `c.require` holds; the workflow is never imported.
+  workflow's. `known.dir` is a copy of `key/answer/`. `setup` runs first, so `c.require` holds; the
+  workflow is never imported.
 - **The answer trial**: one per case that has an answer, on your checkout, under `concurrency`,
   phase `answer` in place of `body`. It is graded by `expect` and the code graders only, never the
-  judge or a grader workflow, so it costs nothing and takes no `--budget`. One whose run took an
-  agent's turn errors as the dataset's, `answer-agents`; a case with `key/answer/` whose `setup`
-  returns no `answer` errors as `answer-missing`. A throw in `answer` is the dataset's.
-- **Lines and exit**: `{case}: the known answer passes`, `… fails: {why}: the case's to fix`,
-  `… errored in {phase} ({code}): {reason}`, then `{n} cases have no known answer`. Exit 0 every
-  answer passed, 5 one failed or errored, 3 none has an answer (or one neither passed nor failed),
-  4 the lab broke. `--json` prints the run's report as `report --json` does. `run --answer` takes
-  no `--trials`, `--against`, `--vary`, `--failed`, `--fresh`, `--holdout` or `--budget`; it
-  checks held-out cases too.
-- **The record** is an ordinary run with `answer: true`, on its trials too: `report {run}` and
-  `report --case` read it, `runs` marks it `answers`. History, `--failed`, reuse, estimates and
-  the judge's labeled count leave it out; `score` refuses it (a bare `score` takes the run before),
-  and `capture` and `label` refuse its trials.
-- **What the answer is not**: under `key/`, it is never built into a case and the lab's box hides
-  it. It is not a needle of the leak search (a correct build may write the same bytes; the marker
-  search stays), not given to any grader, nor in a grader's key digest: adding one grades nothing
-  again.
-- **The loop** checks its tuning cases' answers before each command's first step: one that fails
-  or errors refuses the loop (exit 2), naming the cases, since a loop's tuning set is fixed.
+  judge or a grader workflow, so it costs nothing and takes no `--budget`. One whose run had an
+  agent (a turn in its logs, or an agent or model in its accounting) errors as the dataset's,
+  `answer-agents`, said to be `in setup or answer` since the record can't tell which; a case with
+  `key/answer/` whose `setup` returns no `answer` errors as `answer-missing`. A throw in `answer`
+  is the dataset's.
+- **Lines and exit**: a line a case (`{case}: the known answer passes`, `… fails: {why}: the
+  case's to fix`, `… errored in {phase} ({code}): {reason}`), and `run --answer` exits as `run`
+  does, 3 when no case picked has an answer; it takes none of `run`'s other flags, and checks
+  held-out cases too.
+- **The record** is an ordinary run with `answer: true`, kept in the store and never written into
+  the records, which `report {run}` reads as any run and history, `--failed`, reuse, estimates and
+  a bare `score` leave out; `score {run}` grades it when named (a judge that fails a known-good
+  answer is the judge's fault), and `capture` and `label` refuse its trials.
+- **What the answer is not**: under `key/`, it is never built into a case, not given to any
+  grader, nor in a grader's key digest: adding one grades nothing again. Its files are not searched
+  for by the leak search, since a correct build writes the same bytes and an agent's tool calls
+  quote them in the logs; the marker search stays. Boxed, the box hides them; under `"sandbox":
+  "workflow"`, nothing catches a workflow that copies one, so keep a dataset whose agents can reach
+  your repository boxed, or keep answers out of it.
+- **The loop** checks its tuning cases' answers before each command's first step, a new loop's
+  before anything of it is written: one that fails or errors refuses the loop (exit 2), naming the
+  cases, since a loop's tuning set is fixed; the lab breaking on one stops it as the lab's (exit
+  4). The check runs your checkout's `env.ts`, while the tries run the start's copy of it: on a
+  resumed loop whose checkout has moved on, the two can differ.
 
 ## `key.md`
 
@@ -398,11 +403,12 @@ never change it by their verdict.
 
 ## Grading
 
-A grader is given the case (folder, input, key without its marker, `key/` but `key/answer/`), the result, the saved
+A grader is given the case (folder, input, key without its marker, `key/`), the result, the saved
 files, the scratch folder during the trial, `params`, and with `readsFacts` the facts and stages'
 values. It returns `verdict?`, `numbers?` (`{ count, of }` summed per column, or `{ value }`
 shown as a median), `reasons`, `parts?` (one per thing judged, with `label`, `why`, `settled`,
-`votes`), or `notApplies` alone.
+`votes`), or `notApplies` alone. `key/answer/` is reserved for [the known answer](#the-known-answer):
+no grader sees it.
 
 - **Code graders**: `defineGrader({ grade, readsFacts?, version? })` exports of `graders.ts`, run
   in a helper process in your checkout, never in the lab's.
@@ -597,20 +603,21 @@ needs.
 1. **The first run** names `--program`, the operator's steering, which the proposer reads every
    try, and copies your repository as it stands into the store: what git would hold, less each
    dataset's `cases/` and the records folder, its installs linked. The start is the incumbent.
-   Each run of `loop` first checks the tuning cases' [known answers](#the-known-answer), and is
-   refused (exit 2) while one fails.
+   Each run of `loop` first checks the tuning cases' [known answers](#the-known-answer), a new
+   loop's before anything is written, and is refused (exit 2) while one fails.
 2. **The start's spread**, once, before try 1: the start runs twice on the tuning cases, as two
    columns of the same code (`the same code again`), every case. The line `the start twice:
    {primary} {difference}, {k} of {n} cases differed ({names})` says how far its outcome moves on
-   its own (M7). If `compare` calls the start better or worse than itself, the loop warns that its
-   verdicts at this many trials are noise-prone (raise `--trials`) and goes on: the spread stops
+   its own (M7). If `compare` calls the start better or worse than itself, the loop warns `… its
+   verdicts are noise-prone at {n} trials; start another loop with a higher --trials` (a resume
+   can't change them), again in each command's closing block, and goes on: the spread stops
    nothing and sets no trials. The cases that differed go to the proposer in `rules.json` as
    `unsteady`, and each try's reason adds `({k} of the cases it won or lost also differed between
-   two runs of the start)`. Each column has its own trials and try 1's incumbent reuses them, so
-   it costs one more run of the start; its estimate counts toward the cap, which can stop it (exit
-   3, `by the start's spread`), and a resume runs it again, reusing what finished. Once recorded it
-   stands. `--no-spread` skips it, recorded so; each try's reason then says `the start's spread
-   not measured`.
+   two runs of the start)`, or `(none of them differed between two runs of the start)`. It costs
+   one more run of the start, counted toward the cap (which can stop it, exit 3, `by the start's
+   spread`), and a cut one runs again on resume, reusing what finished. Once recorded it stands.
+   `--no-spread` skips it, recorded so; each try's reason then says `the start's spread not
+   measured`.
 3. **Each try**: the incumbent runs on the tuning cases, the dataset's cases but the holdout, in
    an order seeded by the loop's name (`--cases` picks some); its trials are reused where nothing
    changed. The proposer, in the lab's box, reads a bundle (the program, each tuning trial's facts,
@@ -661,8 +668,7 @@ cut short is no check, recorded nothing, and exits 3); `--patch` prints the
 kept code against the start. Records: `{store}/loops/{name}/loop.json`, `program.md`,
 `cap.jsonl` (a cap a resume set), `tries/{n}/` (`code/`, `bundle/`, `runs.json`,
 `proposer.jsonl`, `proposal.json`, `change.patch`, the try's change against its parent's code,
-`try.json`), `spread.json` with `spread/runs.json`, `answers/runs.json` (the answer checks' runs,
-counted in the cap), `finals/{k}.json`; their schemas are
+`try.json`), `spread.json` with `spread/runs.json`, `finals/{k}.json`; their schemas are
 `schema/case-{loop,try,proposal,final,spread}.schema.json`.
 
 With `records` set, each loop command also writes the loop's own files into

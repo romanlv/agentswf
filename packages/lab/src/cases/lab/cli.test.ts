@@ -3863,10 +3863,12 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const other = loopProject(1);
     const cheap = await loop(
       other.where,
-      ["l", "--budget", "0.002", "--program", other.program, "--rounds", "5"],
+      ["l", "--budget", "0.002", "--program", other.program, "--rounds", "5", "--no-spread"],
       loopRunner([2, 3]).runner,
     );
     expect(cheap.code).toBe(3);
+    expect(cheap.out).toContain("the estimates reach the cap of $0.00");
+    expect(cheap.out).not.toContain("by the start's spread");
   }, 20_000);
 
   test("a cap the incumbent's run reaches stops before the proposer; a larger --budget resumes", async () => {
@@ -4135,6 +4137,54 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(fake.shown).toHaveLength(0);
     // Only the answers ran: one trial each of the cases that have one, never the spread.
     expect(fake.ran.map((r) => r.name).sort()).toEqual(["a", "b"]);
+    // Checked before the loop is made: nothing of it is left, and a fixed checkout starts afresh.
+    const dir = join(storeOf(where), "loops", "l");
+    expect(existsSync(dir)).toBe(false);
+    rmSync(join(where.ds, "cases", "b", "key/answer"), { recursive: true });
+    git(where.root, "add", "-A");
+    git(where.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "b fixed");
+    const fixed = await loop(
+      where,
+      ["l", "--budget", "5", "--program", program, "--no-spread"],
+      loopRunner([2]).runner,
+    );
+    expect(fixed.code).toBe(0);
+    expect(fixed.err).toMatch(/the known answers, run \S+: a: the known answer passes/);
+    expect(existsSync(join(dir, "loop.json"))).toBe(true);
+    // No ledger of the answer runs: they run no agent, and count nothing toward the cap.
+    expect(existsSync(join(dir, "answers"))).toBe(false);
+  });
+
+  test("the lab breaking on a known answer stops the loop as the lab's, 4, never refused as the case's", async () => {
+    const { where, program } = loopProject(1);
+    mkdirSync(join(where.ds, "cases", "a", "key/answer"), { recursive: true });
+    writeFileSync(join(where.ds, "cases", "a", "key/answer/op.txt"), "built\n");
+    git(where.root, "add", "-A");
+    git(where.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "answer");
+    const fake = loopRunner([2]);
+    const runner: Runner = async (request) => {
+      if (request.env?.[TRIAL_ENV.answer]) throw new Error("the disk is full");
+      return fake.runner(request);
+    };
+    const { code, err } = await loop(where, ["l", "--budget", "5", "--program", program], runner);
+    expect(code).toBe(4);
+    expect(err).toContain("the lab broke during run");
+    expect(err).toContain("the disk is full");
+    expect(err).toContain("says nothing of the cases");
+    expect(err).not.toContain("the case's to fix");
+    expect(existsSync(join(storeOf(where), "loops", "l"))).toBe(false);
+  });
+
+  test("starting a loop, an unknown --cases name is refused before anything is written", async () => {
+    const { where, program } = loopProject(1);
+    const { code, err } = await loop(
+      where,
+      ["l", "--budget", "5", "--program", program, "--cases", "a,zz"],
+      loopRunner([2]).runner,
+    );
+    expect(code).toBe(2);
+    expect(err).toContain("no tuning case zz in ds; known: a, b, c");
+    expect(existsSync(join(where.home, ".awf/lab"))).toBe(false);
   });
 
   /** A clock a second on each time it is read: trials' times in the order they ran. */
@@ -4171,12 +4221,15 @@ describe("the loop: a proposer's copy kept only when better", () => {
     );
     expect(first.code).toBe(0);
     expect(first.err).toContain("the start twice: better, 1 of 3 cases differed (b)");
-    expect(first.err).toContain(
-      "the comparison told the start from itself (better): its verdicts at this many trials are noise-prone; raise --trials",
-    );
+    const warning =
+      "the comparison told the start from itself (better): its verdicts are noise-prone at 1 trial; start another loop with a higher --trials";
+    expect(first.err).toContain(warning);
+    expect(first.err).toContain("the same code again: ");
+    // Said again in the closing block, as on every command of the loop.
+    expect(first.out).toContain(warning);
     const dir = join(storeOf(where), "loops", "l");
     const spread = JSON.parse(readFileSync(join(dir, "spread.json"), "utf8"));
-    expect(spread.differed).toEqual([{ case: "b", a: "0/1 failed", b: "1/1 passed" }]);
+    expect(spread.unsteady).toEqual([{ case: "b", a: "0/1 failed", b: "1/1 passed" }]);
     expect(spread.verdict).toBe("better");
     expect(spread.spend).toBeCloseTo(0.006, 6);
     // Try 1's incumbent reused the spread's trials: six ran before the proposer, none since.
@@ -4192,6 +4245,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       now: ticking(),
     });
     expect(again.err).not.toContain("the start twice");
+    expect(again.out).toContain(warning);
     expect(JSON.parse(readFileSync(join(dir, "spread.json"), "utf8"))).toEqual(spread);
     // The cap counts the spread: below its spend, a new loop stops there.
     const other = loopProject(1);
@@ -4203,6 +4257,43 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(capped.code).toBe(3);
     expect(capped.out).toContain("by the start's spread");
   }, 20_000);
+
+  test("a spread cut short resumes, its finished trials reused", async () => {
+    const { where, program } = loopProject(1);
+    const fake = loopRunner([2]);
+    let spreadTrials = 0;
+    const cut: Runner = async (request) => {
+      const root = request.env?.[TRIAL_ENV.root];
+      if (root?.endsWith("/loops/l/start") && ++spreadTrials === 4) {
+        throw new Error("killed");
+      }
+      return fake.runner(request);
+    };
+    const first = await loop(where, ["l", "--budget", "5", "--program", program], cut);
+    expect(first.code).toBe(4);
+    const dir = join(storeOf(where), "loops", "l");
+    expect(existsSync(join(dir, "spread.json"))).toBe(false);
+    const ranBefore = fake.ran.length;
+    const again = await loop(where, ["l", "--rounds", "1"], fake.runner);
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("the start twice: ");
+    expect(again.err).toContain("reuses 3 of 6 trials");
+    // Three of the spread's six trials ran again, then the try's own three.
+    expect(fake.ran.length - ranBefore).toBe(6);
+    expect(existsSync(join(dir, "spread.json"))).toBe(true);
+  }, 20_000);
+
+  test("a measured spread no try's cases overlap says so in the try's why", async () => {
+    const { where, program } = loopProject(1);
+    const { code, err } = await loop(
+      where,
+      ["l", "--budget", "5", "--program", program],
+      loopRunner([2]).runner,
+    );
+    expect(code).toBe(0);
+    expect(err).toContain("the start twice: tie, 0 of 3 cases differed");
+    expect(err).toContain("(none of them differed between two runs of the start)");
+  });
 
   test("--no-spread is recorded, and each try's why says the spread was not measured", async () => {
     const { where, program } = loopProject(1);
@@ -4586,7 +4677,7 @@ describe("a case checked on its known answer: run --answer", () => {
     expect(JSON.parse(json.out)).toMatchObject({ kind: "awf.case-report/0" });
   });
 
-  test("a known answer that fails is the case's to fix, exit 5; history, --failed and reuse leave it out", async () => {
+  test("a known answer that fails is the case's to fix, exiting as run does; history, --failed and reuse leave it out", async () => {
     const where = answered();
     const failing = await lab(where, ["run", "--answer", "--yes", "--cases", "a"], {
       runner: scripted({ a: [fail] }).runner,
@@ -4594,16 +4685,26 @@ describe("a case checked on its known answer: run --answer", () => {
     expect(failing.out).toBe(
       "a: the known answer fails: expect: ok is false, the key wants true: the case's to fix",
     );
-    expect(failing.code).toBe(5);
+    expect(failing.code).toBe(1);
+    const id = runIds(storeOf(where)).at(-1)!;
+    const reported = await lab(where, ["report", id, "--json"]);
+    expect(reported.code).toBe(1);
+    expect(JSON.parse(reported.out).exit).toBe(1);
     const nothing = await lab(where, ["run", "--yes", "--failed"], {
       runner: scripted({}).runner,
     });
     expect(nothing.out).toContain("nothing to run");
+    // A passing answer trial, the newest of a: still never a trial of the workflow's.
+    const passing = await lab(where, ["run", "--answer", "--yes", "--cases", "a"], {
+      runner: scripted({}).runner,
+    });
+    expect(passing.code).toBe(0);
     const fake = scripted({});
     const ran = await lab(where, ["run", "--yes"], { runner: fake.runner });
     expect(ran.code).toBe(0);
-    // Nothing reused, and no history from the answer's run.
+    // Nothing reused, and no history from the answers' runs.
     expect(fake.calls).toHaveLength(2);
+    expect(ran.out).not.toContain("reuses");
     expect(ran.out).not.toContain("✗");
     const trialId = readTrials(storeOf(where), runIds(storeOf(where))[0]!)[0]!.record.runId!;
     const labeled = await lab(where, ["label", trialId, "--good"]);
@@ -4651,6 +4752,40 @@ describe("a case checked on its known answer: run --answer", () => {
     );
   });
 
+  test("an answer run whose agents ran, though it took no turn the logs show, is the dataset's", async () => {
+    const where = answered();
+    const runner: Runner = async (request) => {
+      const done = await scripted({}).runner(request);
+      const record = done.record as unknown as {
+        accounting: { totals: { agents: number }; byModel: { model: string }[] };
+      };
+      record.accounting.totals.agents = 1;
+      record.accounting.byModel = [{ model: "claude-haiku-5-5" }];
+      return done;
+    };
+    const { code, out } = await lab(where, ["run", "--answer", "--yes"], { runner });
+    expect(code).toBe(5);
+    expect(out).toContain(
+      "a: the known answer errored in answer (answer-agents): the known answer opened 1 agent, in setup or answer",
+    );
+  });
+
+  test("an answer run stays in the store: never mirrored into the records", async () => {
+    const where = answered();
+    writeFileSync(
+      join(where.evals, "awf-lab.json"),
+      JSON.stringify({ kind: "awf.lab-workspace/1", records: "records" }),
+    );
+    const { code } = await lab(where, ["run", "--answer", "--yes"], {
+      runner: scripted({}).runner,
+    });
+    expect(code).toBe(0);
+    const id = runIds(storeOf(where)).at(-1)!;
+    expect(existsSync(join(where.evals, "records", "runs", id))).toBe(false);
+    const reported = await lab(where, ["report", id]);
+    expect(reported.code).toBe(0);
+  });
+
   test("none with a known answer exits 3; run's other flags are refused", async () => {
     const where = project({ a: {}, b: {} });
     const none = await lab(where, ["run", "--answer", "--yes"], { runner: scripted({}).runner });
@@ -4690,11 +4825,13 @@ describe("a case checked on its known answer: run --answer", () => {
     expect(boxes[1]!.read.filter((p) => p.endsWith("/answer"))).toHaveLength(1);
     // Graded by the free graders only: no grader workflow ran on the answer.
     expect(fake.graded).toHaveLength(1);
-    // score grades the workflow's runs, not the answer's.
+    // A bare score grades the workflow's run; the answer's only when named.
     const answers = runIds(storeOf(where)).at(-1)!;
-    const scored = await lab(where, ["score", answers]);
-    expect(scored.code).toBe(2);
-    expect(scored.err).toContain("checked known answers");
+    const bare = await lab(where, ["score", "--dry-run"], { runner });
+    expect(bare.out).not.toContain(answers);
+    const scored = await lab(where, ["score", answers, "--yes"], { runner });
+    expect(scored.code).toBe(0);
+    expect(fake.graded).toHaveLength(2);
   });
 
   test("an answer added to a key grades nothing again", async () => {

@@ -63,7 +63,7 @@ const COMMANDS: Command[] = [
       {
         line: "run --answer [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--dry-run] [--yes] [--json]",
         about:
-          "each case's known answer, its key/answer/, applied by env.ts's setup answer in place of the workflow, observed and graded by expect and the code graders, one trial each: one that fails is the case's to fix; 0 all pass, 5 one fails or errors, 3 none has an answer",
+          "each case's known answer, its key/answer/, applied by env.ts's setup answer in place of the workflow, observed and graded by expect and the code graders, one trial each: one that fails is the case's to fix; it exits as run does, 3 when none has an answer",
         mode: "--answer",
       },
     ],

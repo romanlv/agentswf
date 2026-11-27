@@ -45,9 +45,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   always an exact value. `report --case` and the loop's proposer show them beside the facts.
 - `awf-lab run --answer` checks each case on its known answer, `key/answer/`: `setup`'s
   `answer` applies it in place of the workflow, which never loads, and `observe`, `expect` and the
-  code graders read the result, one trial each, with no agent. A failing one is the case's to fix
-  (exit 5). `loop` checks its tuning cases so before it starts, and refuses one that fails (exit
-  2). The answer is never built into a case, given to a grader, or searched for as a leak.
+  code graders read the result, one trial each, with no agent. A failing one is the case's to fix;
+  it exits as `run` does. `loop` checks its tuning cases so before it starts, and refuses one that
+  fails (exit 2). The answer is never built into a case, given to a grader, or searched for as a
+  leak. `key/answer/` is now reserved: a file a grader read there before is no longer given to it.
 - `awf-lab loop` runs the start twice on the tuning cases before its first try (`spread.json`):
   the cases that came out differently go to the proposer as `unsteady`, and each try's reason
   says how many of the cases it moved on also moved then. `--no-spread` skips it.

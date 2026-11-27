@@ -294,9 +294,11 @@ Settled by the owner, newest first:
   known answer is `key/answer/`, under `key/` so it is never built into a case and the box hides
   it, yet left out of the leak search's file needles, the graders' `key/` and their key digest.
   `setup` returns `answer(known)`, which applies it in place of the workflow, never loaded. It is
-  checked by `run --answer` and by the loop before each command's first step, never by `run`
-  itself, and graded by the free graders only (`expect` and the code graders): no judge, no
-  grader workflow, no budget. The start's spread is advisory, not a stop, and never sets
+  checked by `run --answer` and by the loop before each command's first step (a new loop's before
+  anything of it is written), never by `run` itself, and graded by the free graders only (`expect`
+  and the code graders): no judge, no grader workflow, no budget, nothing toward a loop's cap.
+  `run --answer` exits as `run` does (3 when none has an answer), and its run stays in the store,
+  never in the records; a bare `score` skips it, a named one grades it. The start's spread is advisory, not a stop, and never sets
   `--trials`: it warns when `compare` tells the start from itself, feeds `unsteady` to the
   proposer and annotates each try's reason. No `run --spread`: the loop alone measures it.
 
@@ -959,25 +961,70 @@ The person chose to retire the review tooling in autoresearch rather than freeze
   flags by the table); the run and trial records' `answer: true`; `readableRuns` leaves answer
   runs out unless asked (history, `--failed`, reuse, estimates, the judge's labeled count), and
   `findTrial` asks, so `capture` and `label` name and refuse an answer trial. The spread in
-  `runLoop`, its record `spread.json` (`awf.case-spread/1`), its ledger `spread/runs.json`, the
-  answer checks' ledger `answers/runs.json`, all mirrored to the records; `againstFolder` takes a
+  `runLoop`, its record `spread.json` (`awf.case-spread/1`) and its ledger `spread/runs.json`,
+  both mirrored to the records; `againstFolder` takes a
   folder twice when the loop names them; `columnLabel` says `the same code again`; the report's
   "came out differently" rule is `differingCases`, which the loop reuses.
 - Decided while building: `run --answer` checks held-out cases too (it tunes nothing). A
   facts-missing answer (a key's renamed fact) is errored, not failed: exit 5 either way. An answer
   neither passed nor failed (numbers only, a criteria-only key, a draft) exits 3 and does not
-  refuse a loop. `score` refuses an answer run, and a bare `score` takes the run before; `report
-  {run}` reads one with run's exit table (1 for a failed case, where `run --answer` said 5). The
+  refuse a loop. A bare `score` takes the run before an answer run (the review made a named one
+  graded, and `run --answer` exit as `run` does, so `report {run}` agrees). The
   answer's text is not among the scope check's key words: a built op shares the workflow's own
   code, and forty characters of `import` boilerplate would refuse honest tries; its marker is,
   under `key/`, already hidden from the proposer. The spread runs when no `spread.json` exists
   and no try is decided, so a loop from before task 17 measures none. A try's overlap is the
   cases of its run that came out differently (by the report's rule) that also did in the spread.
-  The answer check's estimate counts in the cap through its own ledger, since every command runs
-  one. `CaseInfo.answer` has no digest, as the design had: nothing reads one. `score` refusing
-  an answer run is beyond the design: its graders are the free ones, and `score` would add the
-  judge.
+  `CaseInfo.answer` has no digest, as the design had: nothing reads one.
 - Open: the answer trial runs your checkout even on a resumed loop whose start has moved on.
+- After the review (below): the loop's answer check no longer fails open (a lab break is the
+  lab's, exit 4), and runs before a new loop writes anything; `AWF_LAB_ANSWER` is unset on every
+  trial but an answer trial's (the runner's `env` takes `undefined` to unset); answer runs are
+  never mirrored into the records, and the box hides the records folder under every code root;
+  `answer-agents` trips on the accounting's agents and models too. `run --answer` uses run's exit
+  table; `answers/runs.json` and its addition to the estimate are gone (the run's id is logged);
+  `score {run}` grades an answer run when named. The spread warns `… noise-prone at {n} trials;
+  start another loop with a higher --trials`, again in the closing block; `case-spread/1` keeps
+  `verdict`, `primary { name, difference }` and `unsteady` (was `differed`); a try with no overlap
+  says `(none of them differed …)`; the spread's plan names `the same code again`. `KnownAnswer`
+  is `{ dir }` alone. Starting a loop refuses an unknown `--cases` name before writing anything.
+
+### Task 17's review
+
+Two reviews of `2ea03b99` (key-hiding and architecture), dispositions:
+
+1. The loop's answer check failed open when the lab broke (`{ exit: 4, checks: [] }` read as no
+   answers, stderr silenced). Fixed: a 4 throws, shown, stderr kept; a lab-errored trial stops the
+   loop as the lab's, never refuses it as the case's.
+2. The check ran after `loop.json` and the start's copy were written. Fixed: a new loop checks
+   first; a resume checks as before. The checkout's `env.ts` against the start copy's is written
+   up in `cases.md` as open.
+3. An ambient `AWF_LAB_ANSWER` made a normal trial an answer trial. Fixed: set or unset on every
+   trial; e2e proves a normal trial loads the workflow with one inherited.
+4. Answer runs were mirrored into committed records. Fixed: never mirrored, `score` on one
+   included; `hiddenOf` hides the records folder under each code root.
+5. Answer files out of the needle: kept so (a correct build and logged tool calls quote them);
+   `cases.md` says plainly what catches a copy, and that nothing does under `"workflow"`.
+6. `answer-agents` read log turns only. Fixed: the accounting's agents and models too; the
+   record can't tell setup's turn from answer's, so the reason says `in setup or answer`.
+7. `key/answer/` reserved: CHANGELOG and the grading paragraph say so.
+8. Two exit tables. Fixed: run's, so `report {run}` and `--json` agree.
+9. `answers/runs.json` and `estimated += answers.total()` dropped: answer trials cost 0.
+10. `score` refusing an answer run dropped: named, it grades one; bare, it skips them.
+11. The spread's warning says to start another loop (a resume can't change trials), and is
+    repeated in the closing block.
+12. `case-spread/1` trimmed; `unsteady` replaces `differed`.
+13. The stall test runs `--no-spread` and asserts the cap's stop is not the spread's; a test cuts
+    the spread and resumes it by reuse; the reuse-exclusion test adds a passing answer run. Its
+    reuse half can't fail without the `readableRuns` filter, since an answer trial has no reuse
+    key: the filter is the second guard; the `--failed` half does fail without it.
+14. No overlap with a measured spread now says `(none of them differed between two runs of the
+    start)`.
+15. The spread's plan names its second column `the same code again`.
+16. `KnownAnswer.json` and `.text` dropped: only the e2e used `text`, for one `readFileSync`.
+17. `cases.md`'s known-answer bullets and loop step 2 trimmed.
+18. (From task 18) an unknown `--cases` name on a new loop was dropped silently. Refused, named,
+    before anything is written.
 
 ### Task 15's notes
 

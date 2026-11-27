@@ -272,7 +272,7 @@ export function chooseRun(
   const given = names[0];
   if (given === undefined) {
     // The store is the project's: another worktree's newest run is not the one you mean.
-    // `score` grades runs of the workflow: an answer run was graded by the free graders as it ran.
+    // A bare `score` grades a run of the workflow; an answer run is graded only when named.
     const yours = ids.filter((id) => {
       try {
         const run = readRunRecord(workspace.store, id);
@@ -307,13 +307,7 @@ export function chooseRun(
       `${given} names ${found.length} runs: ${found.join(", ")}; give the whole id`,
     );
   }
-  const run = readRunOrRefuse(workspace, found[0]!);
-  if (command === "score" && run.answer) {
-    throw new Refusal(
-      `run ${run.id} checked known answers, graded by expect and the code graders as it ran: score grades a run of the workflow`,
-    );
-  }
-  return run;
+  return readRunOrRefuse(workspace, found[0]!);
 }
 
 /** Refuses a lab run's id given where a trial's is wanted, naming where trial ids are listed. */

@@ -1,4 +1,4 @@
-import { type Outcome, RUN_KIND, type RunRecord } from "../format/records";
+import { type Errored, type Outcome, RUN_KIND, type RunRecord } from "../format/records";
 import {
   type Context,
   checkoutFolder,
@@ -16,27 +16,32 @@ import { clearStale } from "./folders";
 import { gitState } from "./git";
 import { checkEnvFile } from "./inspect";
 import { trialOutcome, whyNot } from "./outcome";
-import { writeRecords } from "./record-copies";
 import { Refusal } from "./refusal";
 import { runReport } from "./run-report";
 import { barsOf } from "./runs";
 import { claimRun, clearStaleTrialFiles, readTrials, type StoredTrial, writeRun } from "./store";
 import { plural } from "./text";
 import { runTrial, type TrialLab } from "./trial";
+import { isBroken } from "./verdict";
 
 // `run --answer`: each case's known answer, `key/answer/`, applied by `setup`'s `answer` in place
 // of the workflow, then observed and graded by the free graders. One that doesn't pass is the
 // case's to fix, before a round spends anything on it.
 
 /** One case's known answer, as checked. */
-export type AnswerCheck = { case: string; outcome: Outcome; line: string };
+export type AnswerCheck = {
+  case: string;
+  outcome: Outcome;
+  errored?: Pick<Errored, "by">;
+  line: string;
+};
 
 export type AnswersDone = {
-  /** 0 every answer passed, 5 one failed or errored, 3 none to check or one neither, 4 the lab's. */
+  /** As `run` exits, so `report {run}` agrees; 3 when no case picked has a known answer. */
   exit: number;
   id?: string;
   checks: AnswerCheck[];
-  /** The cases that failed or errored on their known answer. */
+  /** The cases that failed, errored by the dataset or grading, or leaked on their known answer. */
   failing: string[];
   /** Each case's line, then how many had no known answer. */
   lines: string[];
@@ -51,11 +56,7 @@ export type AnswersDone = {
  */
 export async function runAnswers(
   context: Context,
-  given: {
-    cases?: readonly string[];
-    /** Told the run's id once it has one, as a loop's ledger is. */
-    started?: (id: string) => void;
-  } = {},
+  given: { cases?: readonly string[] } = {},
 ): Promise<AnswersDone> {
   const { options, environment, stderr } = context;
   const workspace = workspaceOf(context);
@@ -120,45 +121,41 @@ export async function runAnswers(
       answer: true,
     };
     writeRun(workspace.store, record);
-    given.started?.(id);
-    try {
-      clearStale(tmp);
-      clearStaleTrialFiles(workspace.labHome);
-      const { runner, logs, estimate } = externalsOf(environment);
-      const lab: TrialLab = {
-        workspace,
-        dataset: info,
-        envFile,
-        run: id,
-        runner,
-        logs,
-        ...(estimate ? { estimate } : {}),
-        tmp,
-        env: environment.env ?? process.env,
-        graders,
-        now,
-        answers: true,
-      };
-      const queue = [...answered];
-      const play = async (): Promise<void> => {
-        for (let next = queue.shift(); next; next = queue.shift()) {
-          await runTrial(lab, folder, next, 0, 1, envFile);
-        }
-      };
-      try {
-        await Promise.all(Array.from({ length: Math.min(atOnce, answered.length) }, play));
-      } catch (error) {
-        record = { ...record, broke: (error as Error).message, finished: now().toISOString() };
-        writeRun(workspace.store, record);
-        stderr(`awf-lab: the lab broke during run ${id}: ${(error as Error).message}`);
-        return { id, broke: true as const };
+    // An answer run is a check, kept in the store alone: never mirrored into the records.
+    clearStale(tmp);
+    clearStaleTrialFiles(workspace.labHome);
+    const { runner, logs, estimate } = externalsOf(environment);
+    const lab: TrialLab = {
+      workspace,
+      dataset: info,
+      envFile,
+      run: id,
+      runner,
+      logs,
+      ...(estimate ? { estimate } : {}),
+      tmp,
+      env: environment.env ?? process.env,
+      graders,
+      now,
+      answers: true,
+    };
+    const queue = [...answered];
+    const play = async (): Promise<void> => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        await runTrial(lab, folder, next, 0, 1, envFile);
       }
-      record = { ...record, finished: now().toISOString() };
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(atOnce, answered.length) }, play));
+    } catch (error) {
+      record = { ...record, broke: (error as Error).message, finished: now().toISOString() };
       writeRun(workspace.store, record);
-      return { id, record };
-    } finally {
-      if (workspace.records) writeRecords(workspace.store, workspace.records, id);
+      stderr(`awf-lab: the lab broke during run ${id}: ${(error as Error).message}`);
+      return { id, broke: true as const };
     }
+    record = { ...record, finished: now().toISOString() };
+    writeRun(workspace.store, record);
+    return { id, record };
   });
   if ("broke" in ran) return { exit: 4, id: ran.id, checks: [], failing: [], lines: [] };
   const trials = readTrials(workspace.store, ran.id);
@@ -169,37 +166,29 @@ export async function runAnswers(
     return {
       case: c.name,
       outcome: view.outcome,
+      ...(view.errored ? { errored: view.errored } : {}),
       line: `${c.name}: ${answerLine(trial, view, deciders)}`,
     };
   });
   const failing = checks
-    .filter((c) => c.outcome === "failed" || c.outcome === "errored" || c.outcome === "leaked")
+    .filter((c) => c.outcome === "failed" || isBroken(c.outcome, c.errored))
     .map((c) => c.case);
-  const lab = trials.some((t) => t.record.errored?.by === "lab");
-  const exit = lab
-    ? 4
-    : failing.length > 0
-      ? 5
-      : checks.every((c) => c.outcome === "passed")
-        ? 0
-        : 3;
-  const report = options.json
-    ? await runReport(context, workspace, {
-        info,
-        run: ran.record,
-        trials,
-        bars,
-        graders,
-        criteria: 0,
-      })
-    : undefined;
+  // Run's own exit table, so `report {run}` says the same of it.
+  const report = await runReport(context, workspace, {
+    info,
+    run: ran.record,
+    trials,
+    bars,
+    graders,
+    criteria: 0,
+  });
   return {
-    exit,
+    exit: report.exit,
     id: ran.id,
     checks,
     failing,
     lines: [...checks.map((c) => c.line), ...withoutLine],
-    ...(report ? { json: report.json(exit) } : {}),
+    ...(options.json ? { json: report.json(report.exit) } : {}),
   };
 }
 

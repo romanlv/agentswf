@@ -158,12 +158,11 @@ export type LoopDeps = {
   estimatedIn(runIds: readonly string[]): number;
   /**
    * The known answers of these cases, those that have one: the cases that failed or errored on
-   * theirs, and a line each. Undefined when none has one.
+   * theirs, and a line each. Undefined when none has one; throws when the lab broke.
    */
   checkAnswers(args: {
     cases: readonly string[];
-    started: (runId: string) => void;
-  }): Promise<{ runId?: string; failing: string[]; lines: string[] } | undefined>;
+  }): Promise<{ runId: string; failing: string[]; lines: string[] } | undefined>;
   /** The cases of a two-column run that came out differently between its columns. */
   differed(runId: string): Differed[];
   /**
@@ -287,6 +286,32 @@ export function resumedFlags(
 
 export type LoopOutcome = { exit: 0 | 1 | 3; why: string };
 
+/** What starting a loop needs, refused before anything is written or run. */
+function startable(request: LoopRequest): void {
+  if (!request.program) {
+    throw new Refusal(`no loop ${request.name}: start one with --program {file}`);
+  }
+  if (request.budget === undefined) {
+    throw new Refusal("a loop runs until its estimates reach a cap: --budget {usd} is required");
+  }
+}
+
+/**
+ * The tuning cases' known answers: one that fails is the case's to fix, and a loop's tuning set is
+ * fixed, so the loop is refused. Free: no agent runs, so nothing counts toward the cap.
+ */
+async function checkAnswers(deps: LoopDeps, cases: readonly string[]): Promise<void> {
+  const checked = await deps.checkAnswers({ cases });
+  if (!checked) return;
+  if (checked.failing.length > 0) {
+    for (const line of checked.lines) deps.log(`  ${line}`);
+    throw new Refusal(
+      `the known answer of tuning case ${checked.failing.join(", ")} fails or errors (run ${checked.runId}): the case's to fix, and a loop's tuning cases are fixed; awf-lab run --answer --cases ${checked.failing.join(",")} checks it again`,
+    );
+  }
+  deps.log(`the known answers, run ${checked.runId}: ${checked.lines.join("; ")}`);
+}
+
 /** The loop as it stands, made or resumed; a resumed loop is refused what would judge tries apart. */
 function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
   const { dir } = request;
@@ -332,14 +357,9 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
     }
     return loop;
   }
-  if (!request.program) {
-    throw new Refusal(`no loop ${request.name}: start one with --program {file}`);
-  }
-  if (request.budget === undefined) {
-    throw new Refusal("a loop runs until its estimates reach a cap: --budget {usd} is required");
-  }
+  startable(request);
   mkdirSync(dir, { recursive: true });
-  copyFileSync(request.program, join(dir, "program.md"));
+  copyFileSync(request.program!, join(dir, "program.md"));
   copyStart(request.top, codeOf(dir, 0), request.workspace);
   const made: Loop = {
     kind: LOOP_KIND,
@@ -347,11 +367,11 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
     dataset: request.dataset,
     started: deps.now().toISOString(),
     from: request.from,
-    program: digestOf(readFileSync(request.program)),
+    program: digestOf(readFileSync(request.program!)),
     proposer: request.proposer,
     trials: request.trials,
     params: [...request.params].sort(),
-    cap: { usd: request.budget },
+    cap: { usd: request.budget! },
     tuning,
     holdout: [...request.holdout].sort(),
     comparison: deps.comparison,
@@ -424,7 +444,18 @@ const digestOf = (bytes: Uint8Array) =>
  * from its own records.
  */
 export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<LoopOutcome> {
+  // A new loop's tuning cases are checked on their known answers before anything is written, so a
+  // refused start leaves nothing behind; a resumed loop's, before its next step.
+  const fresh = !readLoop(request.dir);
+  if (fresh) {
+    startable(request);
+    await checkAnswers(
+      deps,
+      request.tuning.map((c) => c.name),
+    );
+  }
   const loop = startOrResume(request, deps);
+  if (!fresh) await checkAnswers(deps, loop.tuning);
   const { dir } = request;
   const byName = new Map(request.tuning.map((c) => [c.name, c]));
   // Every one is there: startOrResume refuses a loop whose tuning case is gone.
@@ -448,19 +479,6 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     exit: 3,
     why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop ${loop.name} again once it holds`,
   });
-  // The tuning cases' known answers, before anything spends: one that fails is the case's to fix,
-  // and a loop's tuning set is fixed.
-  const answers = tryLedger(join(dir, "answers"), deps);
-  const checked = await deps.checkAnswers({ cases: loop.tuning, started: answers.started });
-  if (checked && checked.failing.length > 0) {
-    for (const line of checked.lines) deps.log(`  ${line}`);
-    throw new Refusal(
-      `the known answer of tuning case ${checked.failing.join(", ")} fails or errors: the case's to fix, and a loop's tuning cases are fixed; awf-lab run --answer --cases ${checked.failing.join(",")} checks it again`,
-    );
-  }
-  if (checked) deps.log(`the known answers: ${checked.lines.join("; ")}`);
-  estimated += answers.total();
-
   const spreadFile = join(dir, SPREAD_FILE);
   const spreadLedger = tryLedger(join(dir, "spread"), deps);
   let spread = existsSync(spreadFile) ? readChecked<Spread>(spreadFile, SpreadSchema) : undefined;
@@ -493,12 +511,14 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         spend: spreadLedger.total(),
       });
       writeJson(spreadFile, measured, "wx");
-      for (const line of spreadLines(measured)) deps.log(line);
+      deps.log(spreadLine(measured));
+      const warning = spreadWarning(measured);
+      if (warning) deps.log(warning);
       spread = measured;
     }
   }
   estimated += spread && "spend" in spread ? spread.spend : spreadLedger.total();
-  const unsteady = spread && "differed" in spread ? spread.differed : undefined;
+  const unsteady = spread && "unsteady" in spread ? spread.unsteady : undefined;
   /** What a try's why says of the start's spread: the cases it moved on that also moved alone. */
   const againstSpread = (runId: string) => {
     if (!unsteady) return " (the start's spread not measured)";
@@ -506,7 +526,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     const k = deps.differed(runId).filter((d) => moved.has(d.case)).length;
     return k > 0
       ? ` (${k} of the cases it won or lost also differed between two runs of the start)`
-      : "";
+      : " (none of them differed between two runs of the start)";
   };
 
   /** One try, decided; or why the loop stops before it is. */
@@ -739,7 +759,7 @@ type MeasuredSpread = Extract<Spread, { runId: string }>;
 /** The spread's record, from its run: the comparison of the start with itself. */
 function spreadOf(
   ran: TryRun,
-  differed: Differed[],
+  unsteady: Differed[],
   at: { at: string; trials: number; cases: number; spend: number },
 ): MeasuredSpread {
   const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
@@ -751,43 +771,33 @@ function spreadOf(
     trials: at.trials,
     cases: at.cases,
     verdict: verdict?.verdict ?? null,
-    why: verdict
-      ? `${verdict.verdict}: ${verdict.reason}`
-      : ran.verdict && "error" in ran.verdict
-        ? `the comparison failed: ${ran.verdict.error}`
-        : "no comparison: the dataset has no compare",
-    ...(primary
-      ? {
-          primary: {
-            name: primary.name,
-            difference: primary.difference,
-            ...(primary.interval ? { interval: primary.interval } : {}),
-            won: primary.won,
-            tied: primary.tied,
-            lost: primary.lost,
-          },
-        }
-      : {}),
-    differed,
+    ...(primary ? { primary: { name: primary.name, difference: primary.difference } } : {}),
+    unsteady,
     spend: at.spend,
   };
 }
 
-/** What the loop says of its spread: a line, and a warning when the comparison told it apart. */
-function spreadLines(spread: MeasuredSpread): string[] {
-  const { primary, differed } = spread;
+/** What the loop says of its spread, measured. */
+function spreadLine(spread: MeasuredSpread): string {
+  const { primary, unsteady } = spread;
   const by = primary
     ? `${primary.name} ${primary.difference === null ? "no difference" : `${primary.difference >= 0 ? "+" : ""}${primary.difference.toFixed(2)}`}`
     : (spread.verdict ?? "no comparison");
-  const names = differed.length > 0 ? ` (${differed.map((d) => d.case).join(", ")})` : "";
-  return [
-    `the start twice: ${by}, ${differed.length} of ${spread.cases} cases differed${names}`,
-    ...(spread.verdict === "better" || spread.verdict === "worse"
-      ? [
-          `the comparison told the start from itself (${spread.verdict}): its verdicts at this many trials are noise-prone; raise --trials`,
-        ]
-      : []),
-  ];
+  const names = unsteady.length > 0 ? ` (${unsteady.map((d) => d.case).join(", ")})` : "";
+  return `the start twice: ${by}, ${unsteady.length} of ${spread.cases} cases differed${names}`;
+}
+
+/** The spread's warning, from the loop's record, for the command's closing block. */
+export function spreadWarningOf(dir: string): string | undefined {
+  const file = join(dir, SPREAD_FILE);
+  return existsSync(file) ? spreadWarning(readChecked<Spread>(file, SpreadSchema)) : undefined;
+}
+
+/** The warning when the comparison told the start from itself; a resume can't change trials. */
+function spreadWarning(spread: Spread | undefined): string | undefined {
+  if (!spread || !("runId" in spread)) return undefined;
+  if (spread.verdict !== "better" && spread.verdict !== "worse") return undefined;
+  return `the comparison told the start from itself (${spread.verdict}): its verdicts are noise-prone at ${spread.trials} trial${spread.trials === 1 ? "" : "s"}; start another loop with a higher --trials`;
 }
 
 /** Copies a boxed run's records into the store's, where `awf logs` finds them. */

@@ -23,7 +23,7 @@
     },
     {
       "type": "object",
-      "required": ["kind", "at", "runId", "trials", "cases", "verdict", "why", "differed", "spend"],
+      "required": ["kind", "at", "runId", "trials", "cases", "verdict", "unsteady", "spend"],
       "properties": {
         "kind": {
           "type": "string",
@@ -56,13 +56,9 @@
             }
           ]
         },
-        "why": {
-          "type": "string",
-          "minLength": 1
-        },
         "primary": {
           "type": "object",
-          "required": ["name", "difference", "won", "tied", "lost"],
+          "required": ["name", "difference"],
           "properties": {
             "name": {
               "type": "string",
@@ -77,36 +73,11 @@
                   "type": "null"
                 }
               ]
-            },
-            "interval": {
-              "type": "array",
-              "additionalItems": false,
-              "items": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "minItems": 2
-            },
-            "won": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "tied": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "lost": {
-              "type": "integer",
-              "minimum": 0
             }
           },
           "additionalProperties": false
         },
-        "differed": {
+        "unsteady": {
           "type": "array",
           "items": {
             "type": "object",

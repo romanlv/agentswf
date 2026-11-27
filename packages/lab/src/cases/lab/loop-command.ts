@@ -29,6 +29,7 @@ import {
   resumedFlags,
   runFinal,
   runLoop,
+  spreadWarningOf,
   type TryRun,
 } from "./loop";
 import { patchOf } from "./loop-code";
@@ -135,6 +136,12 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     throw new Refusal("a loop runs until its estimates reach a cap: --budget {usd} is required");
   }
   const tuningNames = resumed?.cases ?? options.cases;
+  const unknown = (options.cases ?? []).filter((n) => !cases.some((c) => c.name === n));
+  if (unknown.length > 0) {
+    throw new Refusal(
+      `no tuning case ${unknown.join(", ")} in ${info.name}; known: ${cases.map((c) => c.name).join(", ")}`,
+    );
+  }
   const state = gitState(workspace.root);
   const outcome = await runLoop(
     {
@@ -157,7 +164,8 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     },
     deps,
   ).finally(() => recorded(undefined));
-  context.stdout(`loop ${name}: ${outcome.why}`);
+  const warning = spreadWarningOf(dir);
+  context.stdout(`loop ${name}: ${outcome.why}${warning ? `\n${warning}` : ""}`);
   return outcome.exit;
 }
 
@@ -196,7 +204,7 @@ function loopDeps(
     estimatedIn(runIds) {
       return runIds.reduce((sum, id) => sum + spendOf(workspace.store, id), 0);
     },
-    async checkAnswers({ cases, started }) {
+    async checkAnswers({ cases }) {
       const scoped: Context = {
         ...context,
         options: {
@@ -206,11 +214,16 @@ function loopDeps(
           dryRun: false,
           json: false,
         } satisfies Options,
-        stderr: () => {},
       };
-      const done = await runAnswers(scoped, { cases, started });
-      if (done.checks.length === 0) return undefined;
-      return { ...(done.id ? { runId: done.id } : {}), failing: done.failing, lines: done.lines };
+      const done = await runAnswers(scoped, { cases });
+      // The lab's break says nothing of a case: the loop stops as the lab's, never refused.
+      if (done.exit === 4) {
+        throw new Error(
+          `the known answers' run ${done.id ?? "(none)"} says nothing of the cases: the lab broke or errored a trial${done.lines.length > 0 ? `; ${done.lines.join("; ")}` : ""}`,
+        );
+      }
+      if (!done.id || done.checks.length === 0) return undefined;
+      return { runId: done.id, failing: done.failing, lines: done.lines };
     },
     differed(runId) {
       const run = readRunRecord(workspace.store, runId);
