@@ -82,6 +82,8 @@ export function codeDigest(root: string, workspace: CaseWorkspace): string | und
  */
 export const LAB_SIDE_FILES = [
   "trial.ts",
+  "blame.ts",
+  "reach.ts",
   "box.ts",
   "folders.ts",
   "run-logs.ts",
