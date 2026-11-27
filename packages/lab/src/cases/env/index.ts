@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-env";
 import type { DatasetError, Phase } from "../format/trial-file";
 import { type Case, CaseWiring, makeCase, PreconditionFailed } from "./case";
@@ -58,7 +60,24 @@ export type Setup<R> = {
   stages?: GivenStages;
   /** Stop once this stage has returned; `result` is `null` then. */
   until?: string;
+  /**
+   * Applies the case's known answer, `key/answer/`, to the case's world, as the workflow would have
+   * (a built file copied into `c.scratch`, the fakes called), and returns the workflow's result.
+   * Only `awf-lab run --answer` calls it, in place of the workflow, which is never loaded then.
+   */
+  answer?: (known: KnownAnswer) => AppliedAnswer<R> | Promise<AppliedAnswer<R>>;
 };
+
+/** A case's known answer: the files of its `key/answer/`, copied for the answer trial. */
+export type KnownAnswer = {
+  /** The copy's folder. */
+  readonly dir: string;
+  json<T = unknown>(name: string): T;
+  text(name: string): string;
+};
+
+/** What the workflow would have returned had it built the known answer, and its stages' values. */
+export type AppliedAnswer<R> = { result: R | null; stages?: Record<string, unknown> };
 
 // Structural, never the lab's own `agentswf` types: a project's copy brands them apart.
 // biome-ignore lint/suspicious/noExplicitAny: any workflow's `run`, whatever its context and args.
@@ -329,6 +348,110 @@ async function runInTrial<M extends WorkflowModule>(
       "dataset",
     );
   }
+  const unused = () => [
+    ...mocks.unused(),
+    ...state.routes.filter((route) => route.calls === 0).map((route) => route.key),
+  ];
+  let refusedWritten = false;
+  const writeRefused = () => {
+    const first = state.refused[0];
+    if (refusedWritten || !first) return;
+    refusedWritten = true;
+    writeLine({
+      error: { by: "dataset", phase: first.phase, code: "refused", reason: first.message },
+    });
+  };
+  const ready = setup;
+  /** `observe` on the result, then the trial's end line and teardown: the run's value. */
+  const observeAndEnd = async (
+    result: unknown,
+    values: Record<string, unknown>,
+    ended: {
+      given: string[];
+      until?: string;
+      neverReached: string[];
+      stop?: Error;
+      workflow?: EnvValue["workflow"];
+    },
+  ): Promise<EnvValue> => {
+    trial.enter("observe");
+    const observeTimer = trial.timer("observe", settings.setupTimeoutMs);
+    let observed: Facts;
+    try {
+      observed = await observeTimer.race(
+        Promise.resolve().then(() => ready.observe(result, { stages: { ...values } })),
+      );
+    } catch (error) {
+      observeTimer.clear();
+      return trial.fail(error, "dataset", "threw");
+    }
+    observeTimer.clear();
+    const problem = unmet() ?? factsProblem(observed);
+    if (problem) return trial.fail(problem, "dataset");
+    const facts = observed as Record<string, Fact>;
+    writeRefused();
+    const unusedNow = unused();
+    writeLine({ unused: unusedNow });
+    writeLine({
+      end: {
+        facts,
+        stages: values,
+        given: ended.given,
+        ...(ended.until !== undefined ? { until: ended.until } : {}),
+        ...(ended.neverReached.length > 0 ? { neverReached: ended.neverReached } : {}),
+      },
+    });
+    if (ended.stop) writeLine({ stopped: { reason: ended.stop.message } });
+    await trial.teardown(Math.max(observeTimer.left(), 1_000));
+    trial.end();
+    if (ended.stop) throw ended.stop;
+    return {
+      ...(ended.workflow ? { workflow: ended.workflow } : {}),
+      result: result ?? null,
+      facts,
+      stages: values,
+      given: ended.given,
+      unused: unusedNow,
+      refused: state.refused,
+    };
+  };
+
+  // An answer trial: the case's known answer applied in place of the workflow, never loaded.
+  const answerDir = process.env[TRIAL_ENV.answer];
+  if (answerDir !== undefined) {
+    const apply = setup.answer;
+    if (typeof apply !== "function") {
+      return trial.fail(
+        new DatasetFailure(
+          "answer-missing",
+          "the case has a known answer, key/answer/, and setup returned no answer: return { answer } to apply it",
+        ),
+        "dataset",
+      );
+    }
+    trial.enter("answer");
+    const answerTimer = trial.timer("answer", settings.timeoutMs);
+    let applied: unknown;
+    try {
+      applied = await answerTimer.race(Promise.resolve().then(() => apply(knownAnswer(answerDir))));
+    } catch (error) {
+      return trial.fail(unmet() ?? error, "dataset", "threw");
+    } finally {
+      answerTimer.clear();
+    }
+    if (typeof applied !== "object" || applied === null || !("result" in applied)) {
+      return trial.fail(
+        new DatasetFailure("threw", "answer returned no { result }: return { result, stages? }"),
+        "dataset",
+      );
+    }
+    const unmetInAnswer = unmet();
+    if (unmetInAnswer) return trial.fail(unmetInAnswer, "dataset");
+    writeRefused();
+    const { result, stages } = applied as AppliedAnswer<unknown>;
+    return observeAndEnd(result ?? null, stages ?? {}, { given: [], neverReached: [] });
+  }
+
   const given = setup.stages ?? {};
   const until = setup.until;
 
@@ -450,19 +573,6 @@ async function runInTrial<M extends WorkflowModule>(
   const unmetInBody = unmet();
   if (unmetInBody) return trial.fail(unmetInBody, "dataset");
 
-  const unused = () => [
-    ...mocks.unused(),
-    ...state.routes.filter((route) => route.calls === 0).map((route) => route.key),
-  ];
-  let refusedWritten = false;
-  const writeRefused = () => {
-    const first = state.refused[0];
-    if (refusedWritten || !first) return;
-    refusedWritten = true;
-    writeLine({
-      error: { by: "dataset", phase: first.phase, code: "refused", reason: first.message },
-    });
-  };
   writeRefused();
   const stop = "threw" in ending && isStop(ending.threw) ? (ending.threw as Error) : undefined;
   if (!reached.until && "threw" in ending) {
@@ -477,51 +587,21 @@ async function runInTrial<M extends WorkflowModule>(
   }
 
   const result = reached.until ? null : (ending as { returned: unknown }).returned;
-  trial.enter("observe");
-  const observeTimer = trial.timer("observe", settings.setupTimeoutMs);
-  let observed: Facts;
-  try {
-    observed = await observeTimer.race(
-      Promise.resolve().then(() => setup.observe(result, { stages: { ...reached.values } })),
-    );
-  } catch (error) {
-    observeTimer.clear();
-    return trial.fail(error, "dataset", "threw");
-  }
-  observeTimer.clear();
-  const problem = unmet() ?? factsProblem(observed);
-  if (problem) return trial.fail(problem, "dataset");
-  const facts = observed as Record<string, Fact>;
-  writeRefused();
-
-  const neverReached = named.filter((name) => !reached.entered.has(name));
-  const unusedNow = unused();
-  writeLine({ unused: unusedNow });
-  writeLine({
-    end: {
-      facts,
-      stages: reached.values,
-      given: Object.keys(given),
-      ...(reached.until && until !== undefined ? { until } : {}),
-      ...(neverReached.length > 0 ? { neverReached } : {}),
-    },
-  });
-  if (stop) writeLine({ stopped: { reason: stop.message } });
-  await trial.teardown(Math.max(observeTimer.left(), 1_000));
-  trial.end();
-  if (stop) throw stop;
-  return {
+  return observeAndEnd(result, reached.values, {
+    given: Object.keys(given),
+    ...(reached.until && until !== undefined ? { until } : {}),
+    neverReached: named.filter((name) => !reached.entered.has(name)),
+    ...(stop ? { stop } : {}),
     workflow: {
       name: inner.meta?.name ?? "",
       ...(inner.meta?.version ? { version: inner.meta.version } : {}),
     },
-    result: result ?? null,
-    facts,
-    stages: reached.values,
-    given: Object.keys(given),
-    unused: unusedNow,
-    refused: state.refused,
-  };
+  });
+}
+
+function knownAnswer(dir: string): KnownAnswer {
+  const text = (name: string) => readFileSync(join(dir, name), "utf8");
+  return { dir, text, json: (name) => JSON.parse(text(name)) };
 }
 
 function factsProblem(facts: unknown): DatasetFailure | undefined {

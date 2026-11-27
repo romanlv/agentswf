@@ -181,6 +181,73 @@ write({
   "evals/spy/cases/look/input.json": "{}",
   "evals/spy/cases/look/key.md":
     '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  key: "denied"\n  git: "denied"\n  canary: "denied"\n  code: "read"\n---\n\nWhy.\n',
+  // A workflow that must never load in an answer trial: its known answer stands in for it.
+  "app/never.ts": [
+    `import { defineWorkflow } ${from("agentswf/workflow")};`,
+    "",
+    'if (process.env.AWF_LAB_ANSWER) throw new Error("the workflow was loaded in an answer trial");',
+    "",
+    "export default defineWorkflow<null, { op: string }>({",
+    '  meta: { name: "never", description: "Builds an op." },',
+    '  run: async () => ({ op: "built" }),',
+    "});",
+    "",
+  ].join("\n"),
+  "evals/answered/dataset.json": JSON.stringify({
+    kind: "awf.case-dataset/0",
+    sandbox: "workflow",
+    agentReach: { network: [] },
+    timeout: "1m",
+    setupTimeout: "1m",
+  }),
+  "evals/answered/env.ts": [
+    `import { copyFileSync, existsSync, readFileSync } ${from("node:fs")};`,
+    `import { join } ${from("node:path")};`,
+    `import { defineEnv } ${from("@agentswf/lab/cases")};`,
+    "",
+    "export default defineEnv({",
+    `  workflow: () => ${lazy("../../app/never")},`,
+    "  setup(c) {",
+    '    const built = join(c.scratch, "op.ts");',
+    "    return {",
+    "      observe: () => ({",
+    '        op: existsSync(built) ? readFileSync(built, "utf8").trim() : null,',
+    "      }),",
+    "      answer: (known) => {",
+    '        copyFileSync(join(known.dir, "op.ts"), built);',
+    '        return { result: { op: known.text("op.ts").trim() } };',
+    "      },",
+    "    };",
+    "  },",
+    "});",
+    "",
+  ].join("\n"),
+  "evals/answered/cases/good/key.md":
+    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "jobs find"\n---\n\nWhy.\n',
+  "evals/answered/cases/good/key/answer/op.ts": "jobs find\n",
+  // The key names a fact observe never gives: the case's to fix, before any round.
+  "evals/answered/cases/renamed/key.md":
+    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  operation: "jobs find"\n---\n\nWhy.\n',
+  "evals/answered/cases/renamed/key/answer/op.ts": "jobs find\n",
+  "evals/unanswered/dataset.json": JSON.stringify({
+    kind: "awf.case-dataset/0",
+    sandbox: "workflow",
+    agentReach: { network: [] },
+    timeout: "1m",
+    setupTimeout: "1m",
+  }),
+  "evals/unanswered/env.ts": [
+    `import { defineEnv } ${from("@agentswf/lab/cases")};`,
+    "",
+    "export default defineEnv({",
+    `  workflow: () => ${lazy("../../app/never")},`,
+    "  setup: () => ({ observe: (result) => ({ op: result.op }) }),",
+    "});",
+    "",
+  ].join("\n"),
+  "evals/unanswered/cases/x/key.md":
+    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "built"\n---\n\nWhy.\n',
+  "evals/unanswered/cases/x/key/answer/op.ts": "built\n",
   "evals/boxed/cases/open/input.json": "{}",
   "evals/boxed/cases/open/key.md":
     '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  box: "open"\n---\n\nWhy.\n',
@@ -343,6 +410,43 @@ test.skipIf(!srt)(
   },
   180_000,
 );
+
+test("run --answer applies each known answer with no workflow loaded and no agent, and names the case to fix", async () => {
+  const home = join(outside, "home-answer");
+  mkdirSync(home);
+  const answer = async (dataset: string) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCases(["run", "--answer", "--dataset", dataset, "--yes"], {
+      cwd: project,
+      home,
+      tmp: outside,
+      env: { PATH: process.env.PATH ?? "", HOME: home },
+      stdout: (t) => out.push(t),
+      stderr: (t) => err.push(t),
+    });
+    return { code, out: out.join("\n"), err: err.join("\n") };
+  };
+  const answered = await answer("answered");
+  expect(answered.out).toContain("good: the known answer passes");
+  expect(answered.out).toContain(
+    "renamed: the known answer errored in observe (facts-missing): observe returned no operation, which the key's expect names",
+  );
+  expect(answered.code).toBe(5);
+  const store = join(
+    home,
+    ".awf/lab",
+    readdirSync(join(home, ".awf/lab")).find((n) => n.startsWith(".e2e-"))!,
+  );
+  const good = readTrials(store, runIds(store)[0]!).find((t) => t.record.case === "good")!.record;
+  expect(good).toMatchObject({ answer: true, runOutcome: "completed", facts: { op: "jobs find" } });
+  expect(good.runFacts).toMatchObject({ _turns: 0 });
+  expect(good.workflow).toBeUndefined();
+
+  const missing = await answer("unanswered");
+  expect(missing.code).toBe(5);
+  expect(missing.out).toContain("x: the known answer errored in setup (answer-missing)");
+}, 180_000);
 
 test("a type error in env.ts stops run with exit 2 before any trial", async () => {
   const home = join(outside, "home2");

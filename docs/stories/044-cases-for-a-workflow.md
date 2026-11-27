@@ -290,6 +290,16 @@ What this story leaves for later, in the order it would pay off:
 
 Settled by the owner, newest first:
 
+- **Task 17's design** (2026-11-27; the session's calls, left for the person's review): a case's
+  known answer is `key/answer/`, under `key/` so it is never built into a case and the box hides
+  it, yet left out of the leak search's file needles, the graders' `key/` and their key digest.
+  `setup` returns `answer(known)`, which applies it in place of the workflow, never loaded. It is
+  checked by `run --answer` and by the loop before each command's first step, never by `run`
+  itself, and graded by the free graders only (`expect` and the code graders): no judge, no
+  grader workflow, no budget. The start's spread is advisory, not a stop, and never sets
+  `--trials`: it warns when `compare` tells the start from itself, feeds `unsteady` to the
+  proposer and annotates each try's reason. No `run --spread`: the loop alone measures it.
+
 - **Task 15's run facts** (2026-11-27, as the review left them): the lab reads them from the
   run's logs after the trial, not `observe`, which runs before the run's record is final. They are
   kept in the trial record's own `runFacts`, under `_` names, and only `expect` reads them:
@@ -388,7 +398,7 @@ lab's lock keep their current scope.
 - [x] 14. Why a trial didn't pass: the case's, the environment's, the harness's or the workflow's
 - [x] 15. Facts from the run's own record: turns, their outcomes, rounds
 - [x] 16. Trials at once
-- [ ] 17. A case checked on a known answer, and the start's own spread, before a round
+- [x] 17. A case checked on a known answer, and the start's own spread, before a round
 - [ ] 18. The loop on a workflow that drives a signed-in browser
 
 Order from here: 14 to 18, 14 first (the rest read better once a trial's cause is known); task 1
@@ -404,7 +414,8 @@ cap for the replay and the lab together.
 ## To measure
 
 - **M7.** How far one version's outcome moves between rounds on a build: jobs-find passed in 75m
-  in the baseline and stopped in 6m in try 1's baseline column, unchanged. Task 17.
+  in the baseline and stopped in 6m in try 1's baseline column, unchanged. Task 17 built the
+  measure, each loop's `spread.json`; a build's loop hasn't run it yet.
 
 M1 was answered by task 5's rounds: the build ran to its merge under the lab's run id in every
 round, with no sign that it minds.
@@ -595,7 +606,9 @@ assertions on a run's tool calls, `--repeat`, `--max-concurrency`) points the sa
   the graders run on once, without the workflow: one that fails there is the case's fault, caught
   before a round spends on it (two of the three case faults would have shown). And the loop runs
   the start twice on its tuning cases before its first try, so a try's difference is read against
-  the start's own (M7), and that sets the trials a case needs.
+  the start's own (M7), and that sets the trials a case needs. (As built: the answer is
+  `key/answer/`, applied by `setup`'s `answer` under `run --answer` and before a loop; the spread
+  is advisory and sets no trials; see Decisions.)
 - **18. The loop on a workflow that drives a signed-in browser.** `loop` needs the lab's box, and
   in it no browser starts (srt grants no `mach-register`, and Chromium registers a Mach port
   first), nor does a saved sign-in reach it (the home folder is hidden). One way: the trial's host
@@ -894,6 +907,38 @@ The person chose to retire the review tooling in autoresearch rather than freeze
     a run, not converted.
   - `check-boundaries.ts` loses the review rules; the README, `docs/status.md`,
     `docs/testing.md` and `docs/foundation.md` name one kind.
+
+### Task 17's notes
+
+- Built: `key/answer/` read as `CaseInfo.answer` (`{ dir }`, never in `keyFiles`), so the
+  marker search's needles, `keyDigestOf` and the loop's key words leave it out; `gradeTrial` gives
+  graders a copy of `key/` without it when there is one. `setup`'s `answer` and the phase
+  `answer` in `env/index.ts`, its `observe` and end shared with the body's; `AWF_LAB_ANSWER`;
+  `answer-missing` and `answer-agents` among the dataset's codes; `TrialLab.answers` copies the
+  answer to `{parent}/answer`, adds it to the box's reads, and errors a trial that took a turn.
+  `run --answer` in `answer-command.ts` (a mode of `run`, so `usage.ts` refuses the rest of run's
+  flags by the table); the run and trial records' `answer: true`; `readableRuns` leaves answer
+  runs out unless asked (history, `--failed`, reuse, estimates, the judge's labeled count), and
+  `findTrial` asks, so `capture` and `label` name and refuse an answer trial. The spread in
+  `runLoop`, its record `spread.json` (`awf.case-spread/1`), its ledger `spread/runs.json`, the
+  answer checks' ledger `answers/runs.json`, all mirrored to the records; `againstFolder` takes a
+  folder twice when the loop names them; `columnLabel` says `the same code again`; the report's
+  "came out differently" rule is `differingCases`, which the loop reuses.
+- Decided while building: `run --answer` checks held-out cases too (it tunes nothing). A
+  facts-missing answer (a key's renamed fact) is errored, not failed: exit 5 either way. An answer
+  neither passed nor failed (numbers only, a criteria-only key, a draft) exits 3 and does not
+  refuse a loop. `score` refuses an answer run, and a bare `score` takes the run before; `report
+  {run}` reads one with run's exit table (1 for a failed case, where `run --answer` said 5). The
+  answer's text is not among the scope check's key words: a built op shares the workflow's own
+  code, and forty characters of `import` boilerplate would refuse honest tries; its marker is,
+  under `key/`, already hidden from the proposer. The spread runs when no `spread.json` exists
+  and no try is decided, so a loop from before task 17 measures none. A try's overlap is the
+  cases of its run that came out differently (by the report's rule) that also did in the spread.
+  The answer check's estimate counts in the cap through its own ledger, since every command runs
+  one. `CaseInfo.answer` has no digest, as the design had: nothing reads one. `score` refusing
+  an answer run is beyond the design: its graders are the free ones, and `score` would add the
+  judge.
+- Open: the answer trial runs your checkout even on a resumed loop whose start has moved on.
 
 ### Task 15's notes
 

@@ -216,7 +216,13 @@ export const RUN_ID = /^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
  */
 export function* readableRuns(
   store: string,
-  options: { dataset?: string; newest?: boolean; before?: string } = {},
+  options: {
+    dataset?: string;
+    newest?: boolean;
+    before?: string;
+    /** Answer runs too, which history, reuse, estimates and labeled counts leave out. */
+    answers?: boolean;
+  } = {},
 ): Generator<{ run: RunRecord; trials: StoredTrial[] }> {
   const { before } = options;
   const ids = runIds(store).filter((id) => before === undefined || id < before);
@@ -225,6 +231,7 @@ export function* readableRuns(
     try {
       const run = readRunRecord(store, id);
       if (!run || (options.dataset !== undefined && run.dataset !== options.dataset)) continue;
+      if (run.answer && !options.answers) continue;
       read = { run, trials: readTrials(store, id) };
     } catch (error) {
       if (error instanceof UnreadableRecord) continue;

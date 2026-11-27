@@ -81,14 +81,19 @@ function varyingNames(run: RunRecord): string[] {
 }
 
 /**
- * A column's name in the report: `against {n}` for another folder, then each parameter that
- * differs between columns, such as `model=b`; your checkout alone is "this checkout".
+ * A column's name in the report: `against {n}` for another folder, `the same code again` for the
+ * first folder named twice, then each parameter that differs between columns, such as `model=b`;
+ * your checkout alone is "this checkout".
  */
 export function columnLabel(run: RunRecord, index: number): string {
   const column = run.columns[index];
   if (!column) return `column ${index}`;
   const params = varyingNames(run).map((name) => `${name}=${column.params[name] ?? "-"}`);
-  const parts = [...(column.folder > 0 ? [`against ${column.folder}`] : []), ...params];
+  const again = column.folder > 0 && run.folders[column.folder]?.path === run.folders[0]?.path;
+  const parts = [
+    ...(column.folder > 0 ? [again ? "the same code again" : `against ${column.folder}`] : []),
+    ...params,
+  ];
   return parts.length > 0 ? parts.join(" ") : "this checkout";
 }
 

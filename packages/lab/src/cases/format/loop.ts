@@ -4,13 +4,15 @@ import Type from "typebox";
  * A loop's records under `{store}/loops/{name}/`: `loop.json`, written once when it starts;
  * `tries/{n}/proposal.json`, the proposer's answer as soon as it is in, so a try cut short resumes
  * with its code; `tries/{n}/try.json`, written once when the try is decided; and `finals/{k}.json`,
- * each check of the kept code on the holdout. The code itself is `start/` and `tries/{n}/code/`.
+ * each check of the kept code on the holdout; `spread.json`, the start run twice before the first
+ * try. The code itself is `start/` and `tries/{n}/code/`.
  */
 
 export const LOOP_KIND = "awf.case-loop/1";
 export const TRY_KIND = "awf.case-try/1";
 export const PROPOSAL_KIND = "awf.case-proposal/1";
 export const FINAL_KIND = "awf.case-final/1";
+export const SPREAD_KIND = "awf.case-spread/1";
 
 const Text = Type.String({ minLength: 1 });
 const Usd = Type.Number({ minimum: 0 });
@@ -120,3 +122,52 @@ export const FinalSchema = Type.Object(
   { additionalProperties: false },
 );
 export type Final = Type.Static<typeof FinalSchema>;
+
+/**
+ * `spread.json`: the start run twice on the tuning cases before the first try, as two columns of
+ * the same code, so a try's difference is read against how far the start moves on its own.
+ * Advisory: it stops nothing and sets no trials. `skipped` under `--no-spread`.
+ */
+export const SpreadSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal(SPREAD_KIND),
+      at: Text,
+      skipped: Type.Literal(true),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal(SPREAD_KIND),
+      at: Text,
+      runId: Text,
+      trials: Type.Integer({ minimum: 1 }),
+      cases: Type.Integer({ minimum: 0 }),
+      /** The dataset's `compare`, the start against itself: `better` or `worse` is noise. */
+      verdict: Type.Union([Text, Type.Null()]),
+      why: Text,
+      /** The comparison's primary metric, the second run's minus the first's. */
+      primary: Type.Optional(
+        Type.Object(
+          {
+            name: Text,
+            difference: Type.Union([Type.Number(), Type.Null()]),
+            interval: Type.Optional(Type.Tuple([Type.Number(), Type.Number()])),
+            won: Type.Integer({ minimum: 0 }),
+            tied: Type.Integer({ minimum: 0 }),
+            lost: Type.Integer({ minimum: 0 }),
+          },
+          { additionalProperties: false },
+        ),
+      ),
+      /** The cases that came out differently between the two runs, each run's passes. */
+      differed: Type.Array(
+        Type.Object({ case: Text, a: Text, b: Text }, { additionalProperties: false }),
+      ),
+      spend: Usd,
+    },
+    { additionalProperties: false },
+  ),
+]);
+export type Spread = Type.Static<typeof SpreadSchema>;

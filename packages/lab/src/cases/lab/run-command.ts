@@ -122,7 +122,8 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   const codeFolders: CodeFolder[] = [];
   if (given.folders) {
     for (const dir of given.folders) {
-      codeFolders.push(await againstFolder(context, workspace, info, dir, codeFolders));
+      // A loop may name one folder twice: the start against itself, for its spread.
+      codeFolders.push(await againstFolder(context, workspace, info, dir, []));
     }
   } else {
     codeFolders.push({ folder: await folderOf(), envFile, state: gitState(workspace.root) });

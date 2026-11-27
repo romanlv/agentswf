@@ -60,6 +60,12 @@ const COMMANDS: Command[] = [
         about:
           "the workflow, as it is in your checkout, on each case, each trial in a throwaway folder, graded against its key",
       },
+      {
+        line: "run --answer [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--dry-run] [--yes] [--json]",
+        about:
+          "each case's known answer, its key/answer/, applied by env.ts's setup answer in place of the workflow, observed and graded by expect and the code graders, one trial each: one that fails is the case's to fix; 0 all pass, 5 one fails or errors, 3 none has an answer",
+        mode: "--answer",
+      },
     ],
     exit: EXIT_VERDICT,
   },
@@ -110,7 +116,7 @@ const COMMANDS: Command[] = [
     name: "loop",
     synopses: [
       {
-        line: "loop {name} --budget {usd} [--program {file}] [--proposer {harness}/{model}] [--rounds {n}] [--trials {n}] [--cases {a,b}] [--param {name}={value}] [--allowance {pct|off}] [--dataset {name}]",
+        line: "loop {name} --budget {usd} [--program {file}] [--proposer {harness}/{model}] [--rounds {n}] [--trials {n}] [--cases {a,b}] [--param {name}={value}] [--allowance {pct|off}] [--no-spread] [--dataset {name}]",
         about:
           "a proposer changes a copy of the code from the tuning cases' feedback, the copy runs against the incumbent case by case until the dataset's compare stops it, and it is kept only when better; the first run names its program and starts from your checkout; again, it resumes",
       },
@@ -272,6 +278,16 @@ const FLAGS: { flag: string; arg?: string; about: string; per?: Record<string, s
     flag: "--allowance",
     arg: "{pct|off}",
     about: "a loop waits while a plan window its agents draw on is this far used; 90 by default",
+  },
+  {
+    flag: "--answer",
+    about:
+      "each case's known answer, key/answer/, in place of the workflow: one trial each, no agents",
+  },
+  {
+    flag: "--no-spread",
+    about:
+      "no run of the start twice on the tuning cases before the first try, which shows how far its outcome moves on its own",
   },
   { flag: "--final", about: "the kept code against the start on the held-out cases, once" },
   { flag: "--patch", about: "the kept code against the start, as a patch" },

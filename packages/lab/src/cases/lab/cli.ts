@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { findConfigFile } from "../../shared/config-file";
+import { answerCommand } from "./answer-command";
 import { captureCommand, label } from "./capture-command";
 import {
   type CasesEnvironment,
@@ -53,6 +54,8 @@ function parse(argv: readonly string[]): {
     good: false,
     final: false,
     patch: false,
+    answer: false,
+    noSpread: false,
   };
   const positional: string[] = [];
   const flags = new Set<string>();
@@ -180,6 +183,12 @@ function parse(argv: readonly string[]): {
       case "--patch":
         options.patch = true;
         break;
+      case "--answer":
+        options.answer = true;
+        break;
+      case "--no-spread":
+        options.noSpread = true;
+        break;
       case "--help":
       case "-h":
         options.help = true;
@@ -241,7 +250,7 @@ export async function runCases(
             `run takes no words, only flags; got ${names.join(" ")}: --cases {a,b} picks cases, --dataset {name} a dataset`,
           );
         }
-        return (await run(context)).exit;
+        return options.answer ? await answerCommand(context) : (await run(context)).exit;
       case "report":
         return await report(context, names);
       case "score":

@@ -16,7 +16,8 @@ folders and marker search, the reach check, `expect`, blame, the run's turns and
 the grade helper, grader workflows through `workflow-graders.ts` and a grade folder that
 `gradeCase()` reads, and `score.ts`, which plans and grades kept trials again; the command line in
 `cli.ts`, which parses and dispatches, its help, each command's flags and the exit codes' meanings
-in one table in `usage.ts` and `verdict.ts`, `run` in `run-command.ts`, `report` in
+in one table in `usage.ts` and `verdict.ts`, `run` in `run-command.ts`, `run --answer` (each case's known answer)
+in `answer-command.ts`, `report` in
 `report-command.ts`, `score` in `score-command.ts`, `capture` and `label` in
 `capture-command.ts`, `runs` in `runs-command.ts`, what the commands share in
 `command-context.ts`, the report a run ends with in `run-report.ts`, and how they write counts, money and time in `text.ts`; the loop in

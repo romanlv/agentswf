@@ -80,6 +80,7 @@ async function captureLocked(
 
   const trial = findTrial(workspace.store, given);
   if (trial) {
+    refuseAnswerTrial(trial, given, "capture");
     if (trial.record.dataset !== info.name) {
       throw new Refusal(
         `trial ${given} is of dataset ${trial.record.dataset}: --dataset ${trial.record.dataset}`,
@@ -206,6 +207,7 @@ export function label(context: Context, names: readonly string[]): number {
       `no trial ${trialId} in ${workspace.store}; awf-lab report --case {case} lists each trial's id`,
     );
   }
+  refuseAnswerTrial(trial, trialId, "label");
   const mark = options.good ? "good" : options.clear ? "cleared" : "needs-work";
   labelTrial(
     workspace,
@@ -221,6 +223,15 @@ export function label(context: Context, names: readonly string[]): number {
       : `labeled ${record.case} trial ${record.trial} ${mark}${options.needsWork ? `: ${options.needsWork}` : ""}`,
   );
   return 0;
+}
+
+/** An answer trial is the known answer's, not the workflow's: nothing to capture or label. */
+function refuseAnswerTrial(trial: StoredTrial, id: string, command: string): void {
+  if (trial.record.answer) {
+    throw new Refusal(
+      `trial ${id} applied case ${trial.record.case}'s known answer, not the workflow: ${command} takes a trial of the workflow's`,
+    );
+  }
 }
 
 function labelTrial(

@@ -4,6 +4,7 @@ import { waitingOnAllowance } from "../../shared/allowance";
 import { checkSchema, describeProblems } from "../../shared/validate";
 import { HypothesisSchema } from "../format/loop";
 import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
+import { runAnswers } from "./answer-command";
 import { boxSpec, hiddenAround, hiddenOf, writeBoxSpec } from "./box";
 import {
   type Context,
@@ -33,9 +34,10 @@ import { patchOf } from "./loop-code";
 import { readLoopRecords, writeLoopRecords } from "./loop-records";
 import { newestEntries, preconditionFailure, trialOutcome, trialSpend, whyNot } from "./outcome";
 import { Refusal } from "./refusal";
+import { differingCases } from "./report";
 import { type RunGiven, run } from "./run-command";
 import { columnVerdicts } from "./run-report";
-import { barsOf, type CaseBar } from "./runs";
+import { barsOf, type CaseBar, rowsOf } from "./runs";
 import { awfRunsOf, newRunId, readRunRecord, readTrials, runSpan, type StoredTrial } from "./store";
 import { type CaseWorkspace, inside } from "./workspace";
 
@@ -131,6 +133,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
       ...(options.program ? { program: resolve(context.cwd, options.program) } : {}),
       proposer: options.proposer ?? started?.proposer ?? DEFAULT_PROPOSER,
       from: { path: workspace.root, commit: state.commit, dirty: state.dirty },
+      spread: !options.noSpread,
     },
     deps,
   ).finally(() => recorded(undefined));
@@ -172,6 +175,33 @@ function loopDeps(
     },
     estimatedIn(runIds) {
       return runIds.reduce((sum, id) => sum + spendOf(workspace.store, id), 0);
+    },
+    async checkAnswers({ cases, started }) {
+      const scoped: Context = {
+        ...context,
+        options: {
+          ...options,
+          dataset: info.name,
+          yes: true,
+          dryRun: false,
+          json: false,
+        } satisfies Options,
+        stderr: () => {},
+      };
+      const done = await runAnswers(scoped, { cases, started });
+      if (done.checks.length === 0) return undefined;
+      return { ...(done.id ? { runId: done.id } : {}), failing: done.failing, lines: done.lines };
+    },
+    differed(runId) {
+      const run = readRunRecord(workspace.store, runId);
+      if (!run || run.columns.length < 2) return [];
+      const trials = bothRan(readTrials(workspace.store, runId), run.columns.length);
+      const ran = new Set(trials.map((t) => t.record.case));
+      const asked = { ...run, asked: run.asked.filter((a) => ran.has(a.case)) };
+      return differingCases(
+        rowsOf(workspace.store, asked, trials, bars, 0),
+        rowsOf(workspace.store, asked, trials, bars, 1),
+      );
     },
     async runFolders({ folders, order, budget, stopOnVerdict, holdout, started }) {
       const { budget: _, ...rest } = options;
@@ -249,6 +279,7 @@ function loopDeps(
                       verdict: first.verdict.verdict,
                       stop: first.verdict.stop,
                       reason: first.verdict.reason,
+                      metrics: first.verdict.metrics,
                     }
                   : { error: first.error },
             }

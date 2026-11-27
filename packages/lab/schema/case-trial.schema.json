@@ -283,7 +283,7 @@
             ]
           },
           "phase": {
-            "enum": ["setup", "body", "observe", "teardown"]
+            "enum": ["setup", "body", "answer", "observe", "teardown"]
           },
           "message": {
             "type": "string"
@@ -400,6 +400,10 @@
             },
             {
               "type": "string",
+              "const": "answer"
+            },
+            {
+              "type": "string",
               "const": "observe"
             },
             {
@@ -427,6 +431,8 @@
             "fact-type",
             "no-observe",
             "precondition",
+            "answer-missing",
+            "answer-agents",
             "reach",
             "login"
           ]
@@ -439,6 +445,10 @@
     },
     "retried": {
       "type": "boolean"
+    },
+    "answer": {
+      "type": "boolean",
+      "const": true
     }
   },
   "additionalProperties": false

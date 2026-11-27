@@ -92,6 +92,10 @@ export type Options = {
   allowance?: number | "off";
   final: boolean;
   patch: boolean;
+  /** `run --answer`: each case's known answer, in place of the workflow. */
+  answer: boolean;
+  /** `loop --no-spread`: no run of the start twice before the first try. */
+  noSpread: boolean;
 };
 
 export type Context = {
@@ -268,9 +272,12 @@ export function chooseRun(
   const given = names[0];
   if (given === undefined) {
     // The store is the project's: another worktree's newest run is not the one you mean.
+    // `score` grades runs of the workflow: an answer run was graded by the free graders as it ran.
     const yours = ids.filter((id) => {
       try {
-        return readRunRecord(workspace.store, id)?.folders[0]?.path === workspace.root;
+        const run = readRunRecord(workspace.store, id);
+        if (command === "score" && run?.answer) return false;
+        return run?.folders[0]?.path === workspace.root;
       } catch (error) {
         if (error instanceof UnreadableRecord) return false;
         throw error;
@@ -300,7 +307,13 @@ export function chooseRun(
       `${given} names ${found.length} runs: ${found.join(", ")}; give the whole id`,
     );
   }
-  return readRunOrRefuse(workspace, found[0]!);
+  const run = readRunOrRefuse(workspace, found[0]!);
+  if (command === "score" && run.answer) {
+    throw new Refusal(
+      `run ${run.id} checked known answers, graded by expect and the code graders as it ran: score grades a run of the workflow`,
+    );
+  }
+  return run;
 }
 
 /** Refuses a lab run's id given where a trial's is wanted, naming where trial ids are listed. */

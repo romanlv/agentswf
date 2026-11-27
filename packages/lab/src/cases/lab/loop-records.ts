@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { git } from "./git";
-import { CHANGE_FILE, codeOf, incumbentOf, readLoop, readTries } from "./loop";
+import { CHANGE_FILE, codeOf, incumbentOf, readLoop, readTries, SPREAD_FILE } from "./loop";
 import { copyStart, rebuildTry } from "./loop-code";
 import { Refusal } from "./refusal";
 import type { CaseWorkspace } from "./workspace";
@@ -13,7 +13,14 @@ import type { CaseWorkspace } from "./workspace";
 
 /** The loop's own files, relative to its folder: never its code, bundles or proposer's runs. */
 function ownFiles(dir: string): string[] {
-  const files = ["loop.json", "program.md", "cap.jsonl"].filter((f) => existsSync(join(dir, f)));
+  const files = [
+    "loop.json",
+    "program.md",
+    "cap.jsonl",
+    SPREAD_FILE,
+    "spread/runs.json",
+    "answers/runs.json",
+  ].filter((f) => existsSync(join(dir, f)));
   const tries = join(dir, "tries");
   if (existsSync(tries)) {
     for (const n of readdirSync(tries)) {

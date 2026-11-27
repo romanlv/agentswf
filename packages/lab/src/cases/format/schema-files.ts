@@ -1,5 +1,5 @@
 import { WorkspaceSchema } from "../../shared/config";
-import { FinalSchema, LoopSchema, ProposalSchema, TrySchema } from "./loop";
+import { FinalSchema, LoopSchema, ProposalSchema, SpreadSchema, TrySchema } from "./loop";
 import { CaseReportSchema, ScoredSchema } from "./output";
 import {
   GradeFileSchema,
@@ -33,6 +33,7 @@ export const CASE_SCHEMA_FILES = {
   "case-try.schema.json": { title: "awf-lab loop's try.json", schema: TrySchema },
   "case-proposal.schema.json": { title: "awf-lab loop's proposal.json", schema: ProposalSchema },
   "case-final.schema.json": { title: "awf-lab loop's final check", schema: FinalSchema },
+  "case-spread.schema.json": { title: "awf-lab loop's spread.json", schema: SpreadSchema },
 } as const;
 
 export type CaseSchemaName = keyof typeof CASE_SCHEMA_FILES;

@@ -276,6 +276,37 @@ function gradersLines(
 
 const failing = (v: CaseVerdict | undefined) => v === "failed" || v === "flaky" || v === "unclear";
 
+/** Each case of yours beside the same case in another column, and the passes between them. */
+function pairedRows(rows: readonly CaseRow[], column: readonly CaseRow[]) {
+  return rows.flatMap((mine) => {
+    const theirs = column.find((r) => r.name === mine.name);
+    return theirs ? [{ mine, theirs, gap: theirs.tally.passed - mine.tally.passed }] : [];
+  });
+}
+
+/** A case's passes and verdict, as the columns' differences show it: `1/2 flaky`. */
+const showRow = (row: CaseRow) =>
+  `${row.tally.passed}/${row.tally.trials} ${row.tally.verdict ?? row.tally.none ?? ""}`.trim();
+
+/** The pairs that came out differently: verdicts differ, or passes by 2 or more; largest first. */
+function cameOutDifferently(pairs: ReturnType<typeof pairedRows>) {
+  return pairs
+    .filter((p) => p.mine.tally.verdict !== p.theirs.tally.verdict || Math.abs(p.gap) >= 2)
+    .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+}
+
+/** The cases that came out differently in another column, as the report lists them. */
+export function differingCases(
+  rows: readonly CaseRow[],
+  column: readonly CaseRow[],
+): { case: string; a: string; b: string }[] {
+  return cameOutDifferently(pairedRows(rows, column)).map(({ mine, theirs }) => ({
+    case: mine.name,
+    a: showRow(mine),
+    b: showRow(theirs),
+  }));
+}
+
 /**
  * With more than one column: each column's folder and verdicts, the cases that came out
  * differently (verdicts differ, or passes by 2 or more), largest difference first, and how many
@@ -315,20 +346,13 @@ function columnLines(
   }
   others.forEach((column, i) => {
     const label = columnLabel(run, i + 1);
-    const pairs = rows.flatMap((mine) => {
-      const theirs = column.find((r) => r.name === mine.name);
-      return theirs ? [{ mine, theirs, gap: theirs.tally.passed - mine.tally.passed }] : [];
-    });
-    const differ = pairs
-      .filter((p) => p.mine.tally.verdict !== p.theirs.tally.verdict || Math.abs(p.gap) >= 2)
-      .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
-    const show = (row: CaseRow) =>
-      `${row.tally.passed}/${row.tally.trials} ${row.tally.verdict ?? row.tally.none ?? ""}`.trim();
+    const pairs = pairedRows(rows, column);
+    const differ = cameOutDifferently(pairs);
     if (differ.length > 0) {
       lines.push(`came out differently in ${label}, largest difference first`);
       for (const { mine, theirs } of differ) {
         lines.push(
-          `  ${mine.name.padEnd(20)} ${reference} ${show(mine)} · ${label} ${show(theirs)}`,
+          `  ${mine.name.padEnd(20)} ${reference} ${showRow(mine)} · ${label} ${showRow(theirs)}`,
         );
       }
     } else lines.push(`no case came out differently in ${label}`);

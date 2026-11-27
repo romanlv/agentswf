@@ -94,6 +94,11 @@ export const RunRecordSchema = Type.Object(
     stopped: Type.Optional(
       Type.Union([Type.Literal("budget"), Type.Literal("compare"), Type.Literal("precondition")]),
     ),
+    /**
+     * `run --answer`'s: each case's known answer, applied by `setup`'s `answer` with no workflow.
+     * History, `--failed`, reuse and the judge's labeled count leave it out.
+     */
+    answer: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
@@ -123,6 +128,7 @@ export const ErroredSchema = Type.Object(
     phase: Type.Union([
       Type.Literal("setup"),
       Type.Literal("body"),
+      Type.Literal("answer"),
       Type.Literal("observe"),
       Type.Literal("teardown"),
       Type.Literal("after"),
@@ -240,6 +246,8 @@ export const TrialRecordSchema = Type.Object(
     errored: Type.Optional(ErroredSchema),
     /** Tried again at the end of its round after the provider's error. */
     retried: Type.Optional(Type.Boolean()),
+    /** An answer trial: the case's known answer, not the workflow, gave its result. */
+    answer: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );

@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
+import type { ComparedMetric } from "../../shared/compare";
 import { checkSchema, describeProblems } from "../../shared/validate";
 import {
   FINAL_KIND,
@@ -23,6 +24,9 @@ import {
   PROPOSAL_KIND,
   type Proposal,
   ProposalSchema,
+  SPREAD_KIND,
+  type Spread,
+  SpreadSchema,
   TRY_KIND,
   type Try,
   TrySchema,
@@ -52,6 +56,9 @@ export const CHANGE_FILE = "change.patch";
 
 /** The trials not the workflow's a try lists for a person, at most; the report has the rest. */
 const OTHERS_SHOWN = 10;
+
+/** The start run twice before the first try, beside `loop.json`. */
+export const SPREAD_FILE = "spread.json";
 
 /** How many tries in a row that kept nothing stop a loop's command: the stall a person should look at. */
 export const STALL = 3;
@@ -119,10 +126,21 @@ export type TryRun = {
   stopped?: "budget" | "compare" | "precondition";
   /** Under a precondition stop, the last trial's: `"{what}" failed: {message}`. */
   precondition?: string;
-  verdict?: { verdict: string; stop: boolean; reason: string } | { error: string };
+  verdict?:
+    | {
+        verdict: string;
+        stop: boolean;
+        reason: string;
+        /** The comparison's metrics, the second column's minus the first's. */
+        metrics?: readonly ComparedMetric[];
+      }
+    | { error: string };
   /** The estimates of its own trials and grades, not those it reused. */
   spend: number;
 };
+
+/** A case that came out differently between a run's two columns, each one's passes. */
+export type Differed = { case: string; a: string; b: string };
 
 /** What the loop is given to run trials and its proposer: `loop-command.ts` binds these to `run`. */
 export type LoopDeps = {
@@ -138,6 +156,16 @@ export type LoopDeps = {
   }): Promise<TryRun>;
   /** What these runs' own trials and their grades are estimated at, from the store's records. */
   estimatedIn(runIds: readonly string[]): number;
+  /**
+   * The known answers of these cases, those that have one: the cases that failed or errored on
+   * theirs, and a line each. Undefined when none has one.
+   */
+  checkAnswers(args: {
+    cases: readonly string[];
+    started: (runId: string) => void;
+  }): Promise<{ runId?: string; failing: string[]; lines: string[] } | undefined>;
+  /** The cases of a two-column run that came out differently between its columns. */
+  differed(runId: string): Differed[];
   /**
    * The feedback of a run's column, for the proposer's bundle: the trials whose outcome is the
    * workflow's. `others` are the rest, a line each, for a person.
@@ -175,6 +203,8 @@ export type LoopRequest = {
   program?: string;
   proposer: string;
   from: { path: string; commit: string | null; dirty: boolean };
+  /** Off under `--no-spread`: the start is not run twice before the first try. */
+  spread: boolean;
 };
 
 export type LoopOutcome = { exit: 0 | 1 | 3; why: string };
@@ -323,6 +353,67 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     exit: 3,
     why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop ${loop.name} again once it holds`,
   });
+  // The tuning cases' known answers, before anything spends: one that fails is the case's to fix,
+  // and a loop's tuning set is fixed.
+  const answers = tryLedger(join(dir, "answers"), deps);
+  const checked = await deps.checkAnswers({ cases: loop.tuning, started: answers.started });
+  if (checked && checked.failing.length > 0) {
+    for (const line of checked.lines) deps.log(`  ${line}`);
+    throw new Refusal(
+      `the known answer of tuning case ${checked.failing.join(", ")} fails or errors: the case's to fix, and a loop's tuning cases are fixed; awf-lab run --answer --cases ${checked.failing.join(",")} checks it again`,
+    );
+  }
+  if (checked) deps.log(`the known answers: ${checked.lines.join("; ")}`);
+  estimated += answers.total();
+
+  const spreadFile = join(dir, SPREAD_FILE);
+  const spreadLedger = tryLedger(join(dir, "spread"), deps);
+  let spread = existsSync(spreadFile) ? readChecked<Spread>(spreadFile, SpreadSchema) : undefined;
+  if (!spread && tries.length === 0) {
+    if (!request.spread) {
+      spread = { kind: SPREAD_KIND, at: deps.now().toISOString(), skipped: true };
+      writeJson(spreadFile, spread, "wx");
+    } else {
+      const left = () => cap - estimated - spreadLedger.total();
+      if (left() <= 0) return capped(" by the start's spread");
+      await deps.waitForAllowance();
+      deps.log(`the start twice, on ${tuning.length} tuning cases`);
+      // Two columns of the same code: reuse gives each its own trials, and try 1's incumbent
+      // reuses them, so the spread costs one more run of the start, once.
+      const ran = await deps.runFolders({
+        folders: [codeOf(dir, 0), codeOf(dir, 0)],
+        order: loop.tuning,
+        budget: left(),
+        stopOnVerdict: false,
+        started: spreadLedger.started,
+      });
+      if (ran.stopped === "budget" || left() <= 0) {
+        return capped(` by the start's spread, run ${ran.runId}`);
+      }
+      if (ran.stopped === "precondition") return unready(ran, "the start's spread: its run");
+      const measured = spreadOf(ran, deps.differed(ran.runId), {
+        at: deps.now().toISOString(),
+        trials: loop.trials,
+        cases: tuning.length,
+        spend: spreadLedger.total(),
+      });
+      writeJson(spreadFile, measured, "wx");
+      for (const line of spreadLines(measured)) deps.log(line);
+      spread = measured;
+    }
+  }
+  estimated += spread && "spend" in spread ? spread.spend : spreadLedger.total();
+  const unsteady = spread && "differed" in spread ? spread.differed : undefined;
+  /** What a try's why says of the start's spread: the cases it moved on that also moved alone. */
+  const againstSpread = (runId: string) => {
+    if (!unsteady) return " (the start's spread not measured)";
+    const moved = new Set(unsteady.map((d) => d.case));
+    const k = deps.differed(runId).filter((d) => moved.has(d.case)).length;
+    return k > 0
+      ? ` (${k} of the cases it won or lost also differed between two runs of the start)`
+      : "";
+  };
+
   /** One try, decided; or why the loop stops before it is. */
   const oneTry = async (): Promise<LoopOutcome | undefined> => {
     const n = tries.length + 1;
@@ -413,6 +504,8 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         cases: tuning.length,
         trials: loop.trials,
         spendLeft: Number(left().toFixed(2)),
+        // The cases that came out differently between two runs of the start: noise, not signal.
+        ...(unsteady ? { unsteady } : {}),
       });
       await deps.waitForAllowance();
       deps.log(`try ${n}: proposing against try ${parent}`);
@@ -462,7 +555,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     decide({
       decision: !verdict ? "failed" : verdict.verdict === "better" ? "kept" : "discarded",
       why: verdict
-        ? `${verdict.verdict}${verdict.stop ? "" : ", not stopped"}: ${verdict.reason}`
+        ? `${verdict.verdict}${verdict.stop ? "" : ", not stopped"}: ${verdict.reason}${againstSpread(ran.runId)}`
         : ran.verdict && "error" in ran.verdict
           ? `the comparison failed: ${ran.verdict.error}`
           : "no comparison: the dataset has no compare",
@@ -544,6 +637,62 @@ export async function runFinal(
     exit: ran.stopped === "budget" ? 3 : 0,
     why: `final check ${k}${again}: try ${kept} against the start on ${loop.holdout.length} held-out cases: ${why}`,
   };
+}
+
+type MeasuredSpread = Extract<Spread, { runId: string }>;
+
+/** The spread's record, from its run: the comparison of the start with itself. */
+function spreadOf(
+  ran: TryRun,
+  differed: Differed[],
+  at: { at: string; trials: number; cases: number; spend: number },
+): MeasuredSpread {
+  const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
+  const primary = verdict?.metrics?.find((m) => m.role === "primary");
+  return {
+    kind: SPREAD_KIND,
+    at: at.at,
+    runId: ran.runId,
+    trials: at.trials,
+    cases: at.cases,
+    verdict: verdict?.verdict ?? null,
+    why: verdict
+      ? `${verdict.verdict}: ${verdict.reason}`
+      : ran.verdict && "error" in ran.verdict
+        ? `the comparison failed: ${ran.verdict.error}`
+        : "no comparison: the dataset has no compare",
+    ...(primary
+      ? {
+          primary: {
+            name: primary.name,
+            difference: primary.difference,
+            ...(primary.interval ? { interval: primary.interval } : {}),
+            won: primary.won,
+            tied: primary.tied,
+            lost: primary.lost,
+          },
+        }
+      : {}),
+    differed,
+    spend: at.spend,
+  };
+}
+
+/** What the loop says of its spread: a line, and a warning when the comparison told it apart. */
+function spreadLines(spread: MeasuredSpread): string[] {
+  const { primary, differed } = spread;
+  const by = primary
+    ? `${primary.name} ${primary.difference === null ? "no difference" : `${primary.difference >= 0 ? "+" : ""}${primary.difference.toFixed(2)}`}`
+    : (spread.verdict ?? "no comparison");
+  const names = differed.length > 0 ? ` (${differed.map((d) => d.case).join(", ")})` : "";
+  return [
+    `the start twice: ${by}, ${differed.length} of ${spread.cases} cases differed${names}`,
+    ...(spread.verdict === "better" || spread.verdict === "worse"
+      ? [
+          `the comparison told the start from itself (${spread.verdict}): its verdicts at this many trials are noise-prone; raise --trials`,
+        ]
+      : []),
+  ];
 }
 
 /** Copies a boxed run's records into the store's, where `awf logs` finds them. */

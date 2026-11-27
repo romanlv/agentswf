@@ -57,6 +57,7 @@ evals/                         in your project, beside your workflows
       files/                   optional: what env.ts reads, such as the email
       key.md                   what a good result looks like
       key/                     optional: files a grader needs
+        answer/                optional: the known answer, which run --answer applies
 ```
 
 A **trial** is one run of the workflow on one case. A **run** is one `awf-lab run`, with all its
@@ -71,11 +72,12 @@ are its.
 | --- | --- |
 | `case new {dataset}/{case}` | a case folder and its key's marker; the first time also `awf-lab.json`, `dataset.json` and a stub `env.ts` |
 | `run [--dataset {name}] [--cases a,b] [--failed] [--trials n] [--against {folder}] [--tags a,b] [--holdout] [--param k=v] [--vary k=a,b] [--fresh] [--dry-run] [--budget {usd}] [--json] [--yes]` | each case, each trial, in each column, in throwaway folders, graded against its key; a trial kept from before stands in when nothing that shaped it changed |
+| `run --answer [--dataset {name}] [--cases a,b] [--tags a,b] [--dry-run] [--json] [--yes]` | each case's known answer in place of the workflow, one trial each: see [the known answer](#the-known-answer) |
 | `report [{run}] [--case {name}] [--json \| --md]` | the last run again, or the one named; one case in full; Markdown to paste |
 | `score [{run}] [--grader {name} \| --judge {harness}/{model} [--voters n]] [--tags a,b] [--dry-run] [--budget {usd}] [--yes] [--json]` | grade kept trials again without running them |
 | `capture {trial id} (--good \| --needs-work "{note}") [--dataset {name}]` | a new case from a past trial, or from a real run by its awf run id, its key a draft |
 | `label {trial id} (--good \| --needs-work "{note}" \| --clear)` | the person's verdict on a trial |
-| `loop {name} --budget {usd} [--program {file}] [--proposer {harness}/{model}] [--rounds n] [--trials n] [--cases a,b] [--param k=v] [--allowance {pct\|off}] [--dataset {name}]` | a proposer changes a copy of the code, kept only when `compare` says better |
+| `loop {name} --budget {usd} [--program {file}] [--proposer {harness}/{model}] [--rounds n] [--trials n] [--cases a,b] [--param k=v] [--allowance {pct\|off}] [--no-spread] [--dataset {name}]` | a proposer changes a copy of the code, kept only when `compare` says better |
 | `loop {name} --final --budget {usd}`, `loop {name} --patch` | the kept code against the start on the holdout, once; or as a patch |
 | `runs` | the runs kept, newest first |
 
@@ -133,8 +135,9 @@ export default defineEnv({
 - **`workflow(c)`**: the workflow as it ships. It may import a copy `setup` made in `c.scratch`
   (for a workflow that finds its project from its own file's folder); mock that copy's modules,
   not your checkout's.
-- **`setup(c)`** builds the case's world and returns `{ observe, argv?, stages?, until? }`. It may
-  set `process.env`, which only the trial's process sees.
+- **`setup(c)`** builds the case's world and returns `{ observe, argv?, stages?, until?, answer? }`.
+  It may set `process.env`, which only the trial's process sees. `answer` is for
+  [the known answer](#the-known-answer).
 - **`observe(result, { stages })`** returns the **facts**: a flat object of strings, numbers,
   booleans and `null`. It never asserts; the key does. `undefined` is a wiring mistake
   (`facts-missing`), `null` says the workflow gave nothing. A name starting `_` is refused
@@ -198,6 +201,53 @@ keeps real copies of what it took. A workflow already loaded before `setup` is r
 
 The model is never faked: it is what a case measures. Give agents a service as tools, not as a
 command, and cases can fake it.
+
+### The known answer
+
+A case may hold a known-good answer in `key/answer/`, any files: the op a real run built, a
+recorded result. `awf-lab run --answer` applies it in place of the workflow, then runs `observe`
+and grades: one that fails there is the case's fault (a key that names a fact otherwise, a config
+the checkout refuses), caught before a round spends on it.
+
+```ts
+setup(c) {
+  const built = join(c.scratch, "op.ts");
+  return {
+    observe: () => ({ op: readFileSync(built, "utf8") }),
+    // What the workflow would have done, had it built the known answer.
+    answer: (known) => {
+      copyFileSync(join(known.dir, "op.ts"), built);
+      return { result: { op: known.text("op.ts") } };
+    },
+  };
+},
+```
+
+- **`answer(known)`** applies the answer to the case's world, as the workflow would (copy a file
+  into `c.scratch`, call the fakes), and returns `{ result, stages? }`, which `observe` reads as the
+  workflow's. `known` is a copy of `key/answer/`: `known.dir`, `known.json(name)`,
+  `known.text(name)`. `setup` runs first, so `c.require` holds; the workflow is never imported.
+- **The answer trial**: one per case that has an answer, on your checkout, under `concurrency`,
+  phase `answer` in place of `body`. It is graded by `expect` and the code graders only, never the
+  judge or a grader workflow, so it costs nothing and takes no `--budget`. One whose run took an
+  agent's turn errors as the dataset's, `answer-agents`; a case with `key/answer/` whose `setup`
+  returns no `answer` errors as `answer-missing`. A throw in `answer` is the dataset's.
+- **Lines and exit**: `{case}: the known answer passes`, `… fails: {why}: the case's to fix`,
+  `… errored in {phase} ({code}): {reason}`, then `{n} cases have no known answer`. Exit 0 every
+  answer passed, 5 one failed or errored, 3 none has an answer (or one neither passed nor failed),
+  4 the lab broke. `--json` prints the run's report as `report --json` does. `run --answer` takes
+  no `--trials`, `--against`, `--vary`, `--failed`, `--fresh`, `--holdout` or `--budget`; it
+  checks held-out cases too.
+- **The record** is an ordinary run with `answer: true`, on its trials too: `report {run}` and
+  `report --case` read it, `runs` marks it `answers`. History, `--failed`, reuse, estimates and
+  the judge's labeled count leave it out; `score` refuses it (a bare `score` takes the run before),
+  and `capture` and `label` refuse its trials.
+- **What the answer is not**: under `key/`, it is never built into a case and the lab's box hides
+  it. It is not a needle of the leak search (a correct build may write the same bytes; the marker
+  search stays), not given to any grader, nor in a grader's key digest: adding one grades nothing
+  again.
+- **The loop** checks its tuning cases' answers before each command's first step: one that fails
+  or errors refuses the loop (exit 2), naming the cases, since a loop's tuning set is fixed.
 
 ## `key.md`
 
@@ -321,7 +371,7 @@ A trial's outcome, the first that applies:
 | Outcome | When |
 | --- | --- |
 | leaked | the marker, or a copy of a `key/` file, turned up |
-| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned, or a run fact the run's record gave no value for; `stage-missing`, a given value its schema refused, `precondition`: a `c.require` that failed), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **harness's** (the run's last settled turn ended `blocked` or `failed`, and then the workflow's body failed or the workflow stopped itself: the harness stopped the agent, so no change to the workflow is shown to fix it; not the body's timeout, nor an `error` fact), the **provider's** (a missing login; or one lost on that last failed turn, when the workflow's error or stop quotes the turn's reason, `… needs a login …`: the run's turn line holds no reason, so a workflow that drops it leaves a lost login the harness's; tried once more), or the **lab's** |
+| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned, or a run fact the run's record gave no value for; `stage-missing`, a given value its schema refused, `precondition`: a `c.require` that failed; `answer-missing` and `answer-agents`, an answer trial's), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **harness's** (the run's last settled turn ended `blocked` or `failed`, and then the workflow's body failed or the workflow stopped itself: the harness stopped the agent, so no change to the workflow is shown to fix it; not the body's timeout, nor an `error` fact), the **provider's** (a missing login; or one lost on that last failed turn, when the workflow's error or stop quotes the turn's reason, `… needs a login …`: the run's turn line holds no reason, so a workflow that drops it leaves a lost login the harness's; tried once more), or the **lab's** |
 | failed | a grader failed it, or the workflow erred: its body failed, timed out or stopped, or `error` was set; a turn that timed out or went unanswered stays the workflow's, as does a graded failure whatever its turns |
 | undecided | a grader could not tell |
 | passed | every grader with a verdict passed it |
@@ -348,7 +398,7 @@ never change it by their verdict.
 
 ## Grading
 
-A grader is given the case (folder, input, key without its marker, `key/`), the result, the saved
+A grader is given the case (folder, input, key without its marker, `key/` but `key/answer/`), the result, the saved
 files, the scratch folder during the trial, `params`, and with `readsFacts` the facts and stages'
 values. It returns `verdict?`, `numbers?` (`{ count, of }` summed per column, or `{ value }`
 shown as a median), `reasons`, `parts?` (one per thing judged, with `label`, `why`, `settled`,
@@ -546,7 +596,21 @@ a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
 1. **The first run** names `--program`, the operator's steering, which the proposer reads every
    try, and copies your repository as it stands into the store: what git would hold, less each
    dataset's `cases/` and the records folder, its installs linked. The start is the incumbent.
-2. **Each try**: the incumbent runs on the tuning cases, the dataset's cases but the holdout, in
+   Each run of `loop` first checks the tuning cases' [known answers](#the-known-answer), and is
+   refused (exit 2) while one fails.
+2. **The start's spread**, once, before try 1: the start runs twice on the tuning cases, as two
+   columns of the same code (`the same code again`), every case. The line `the start twice:
+   {primary} {difference}, {k} of {n} cases differed ({names})` says how far its outcome moves on
+   its own (M7). If `compare` calls the start better or worse than itself, the loop warns that its
+   verdicts at this many trials are noise-prone (raise `--trials`) and goes on: the spread stops
+   nothing and sets no trials. The cases that differed go to the proposer in `rules.json` as
+   `unsteady`, and each try's reason adds `({k} of the cases it won or lost also differed between
+   two runs of the start)`. Each column has its own trials and try 1's incumbent reuses them, so
+   it costs one more run of the start; its estimate counts toward the cap, which can stop it (exit
+   3, `by the start's spread`), and a resume runs it again, reusing what finished. Once recorded it
+   stands. `--no-spread` skips it, recorded so; each try's reason then says `the start's spread
+   not measured`.
+3. **Each try**: the incumbent runs on the tuning cases, the dataset's cases but the holdout, in
    an order seeded by the loop's name (`--cases` picks some); its trials are reused where nothing
    changed. The proposer, in the lab's box, reads a bundle (the program, each tuning trial's facts,
    outcome and every grader's verdict, numbers, reasons and parts, the earlier tries, the rules)
@@ -559,14 +623,15 @@ a `compare` in `graders.ts`, and runs until its estimates reach `--budget`.
    learns from. A held-out case, its key and its trials never reach it, and neither box reads a
    key of the workspace, wherever the code it runs sits. With no trial the workflow's, the
    proposer isn't run: the command ends, exit 3, the try undecided.
-3. **The scope check**, in code, before anything runs: a try that changed nothing, anything under
+4. **The scope check**, in code, before anything runs: a try that changed nothing, anything under
    `evals/` or an install, put a tuning key's marker or about fifty characters of its words in a
    changed file (forty-character windows, ten apart), or wrote a file git doesn't see is refused.
-4. **The run**: the incumbent and the try, as two columns, case by case in the seeded order, each
+   A known answer's words are not among them: a built answer may share the workflow's own code.
+5. **The run**: the incumbent and the try, as two columns, case by case in the seeded order, each
    case's trials in both started before the next, until `compare` says stop, given only the cases
    both ran; under `concurrency`, a case is checked once it and every case before it ended, and
    the trials running then finish. On `better` the try is the incumbent; otherwise it is discarded.
-5. **Stops**: the cap (exit 3), checked before each run and before the proposer; three tries in
+6. **Stops**: the cap (exit 3), checked before each run and before the proposer; three tries in
    a row that kept nothing, which stop the command but not the loop (look at them, then run it
    again and it goes on); the rounds (`--rounds`, 1 unless told). The cap counts the
    proposer's and the trials' estimates, summed from each try's records as it goes: the runs it
@@ -591,7 +656,9 @@ cut short is no check, recorded nothing, and exits 3); `--patch` prints the
 kept code against the start. Records: `{store}/loops/{name}/loop.json`, `program.md`,
 `cap.jsonl` (a cap a resume set), `tries/{n}/` (`code/`, `bundle/`, `runs.json`,
 `proposer.jsonl`, `proposal.json`, `change.patch`, the try's change against its parent's code,
-`try.json`), `finals/{k}.json`; their schemas are `schema/case-{loop,try,proposal,final}.schema.json`.
+`try.json`), `spread.json` with `spread/runs.json`, `answers/runs.json` (the answer checks' runs,
+counted in the cap), `finals/{k}.json`; their schemas are
+`schema/case-{loop,try,proposal,final,spread}.schema.json`.
 
 With `records` set, each loop command also writes the loop's own files into
 `{records}/loops/{name}/`: all of the above but the code, the bundles and the proposer's runs. A
@@ -604,7 +671,7 @@ records, is refused.
 ## The key stays hidden, and how far
 
 `key.md` and `key/` are never copied into a case or scratch folder, and no trial record holds
-them. A grader workflow's run, in the store, does. The marker is searched before and after each
+them; an answer trial alone reads a copy of `key/answer/`, beside its folders. A grader workflow's run, in the store, does. The marker is searched before and after each
 trial, git history included; a trial where it turns up is leaked and not counted. It catches a
 copied key, not one read and reworded. A workflow whose agents work inside your repository can
 read a committed key from git history: keep its agents' folders outside it.
@@ -630,7 +697,7 @@ newest run, not another worktree's.
 Records hold real inputs and results: keep a dataset of private data in a private repository.
 
 The records (`case-run`, `case-trial`, `case-score`, `case-grade`, `case-label`, and the loop's
-`case-loop`, `case-try`, `case-proposal` and `case-final`), `grade.json` and `awf-lab.json` are
+`case-loop`, `case-try`, `case-proposal`, `case-final` and `case-spread`), `grade.json` and `awf-lab.json` are
 `/1`; `key.md`, `dataset.json`, `report --json` (`case-report`) and `score --json`
 (`case-scored`) are `/0`. An older version is named and refused or left out, never
 converted. agents.wf is in evaluation: the code shapes you write against (`defineEnv`, `c`, a

@@ -64,6 +64,11 @@ export type TrialLab = {
   env: Readonly<Record<string, string | undefined>>;
   graders: readonly LabGrader[];
   now: () => Date;
+  /**
+   * An answer run's: each trial applies its case's known answer, copied beside the trial's folders,
+   * through `setup`'s `answer`; one whose run took an agent turn errors as the dataset's.
+   */
+  answers?: true;
 };
 
 export type TrialDone = { record: TrialRecord; score?: ScoreRecord; dir: string };
@@ -98,8 +103,10 @@ export async function runTrial(
   const trialFile = boxed
     ? join(folders.parent, "trial", "trial.jsonl")
     : trialFileOf(workspace.labHome);
+  const answer = lab.answers && info.answer ? join(folders.parent, "answer") : undefined;
   try {
     buildCase(dataset.dir, info, folders.dir);
+    if (answer && info.answer) cpSync(info.answer.dir, answer, { recursive: true });
     const input = folderDigest(folders.dir);
     keepInput(workspace.store, input, folders.dir);
     const reuse = reuseOf(input);
@@ -113,6 +120,7 @@ export async function runTrial(
       trial,
       params,
       ...(reuse ? { reuse } : {}),
+      ...(answer ? { answer: true as const } : {}),
       awf: { bin: folder.awf.bin, version: folder.version },
       input,
       sandbox: boxed ? "lab" : "workflow",
@@ -141,7 +149,7 @@ export async function runTrial(
     const runRoot = boxed ? join(folders.parent, "runs") : storeRuns;
     const box: BoxSpec | undefined = boxed
       ? boxSpec({
-          read: [folder.root, folders.dir],
+          read: [folder.root, folders.dir, ...(answer ? [answer] : [])],
           write: [".", dirname(trialFile)],
           hide: hiddenOf(folder.root, workspace),
           network: boxNetwork(dataset.dataset.agentReach, settings.realHosts),
@@ -157,6 +165,7 @@ export async function runTrial(
       [TRIAL_ENV.root]: folder.root,
       [TRIAL_ENV.settings]: JSON.stringify(settings),
       [TRIAL_ENV.params]: JSON.stringify(params),
+      ...(answer ? { [TRIAL_ENV.answer]: answer } : {}),
     };
     const result = await lab.runner({
       workflow: envFile,
@@ -235,7 +244,8 @@ export async function runTrial(
             reason: reach.problems[0]!,
           }
         : undefined) ??
-      harnessStop(blamed, turns ?? []);
+      harnessStop(blamed, turns ?? []) ??
+      (answer ? agentTurns(turns ?? []) : undefined);
     const accounting = run?.accounting;
     // A run cut short prints no record, though its agents ran: its folder still says what it is
     // estimated at.
@@ -317,6 +327,18 @@ export async function runTrial(
     rmSync(folders.parent, { recursive: true, force: true });
     rmSync(trialFile, { force: true });
   }
+}
+
+/** An answer trial that took an agent's turn: its `answer` ran what it was to stand in for. */
+function agentTurns(turns: readonly { kind: string }[]): Errored | undefined {
+  const n = turns.filter((t) => t.kind === "turn").length;
+  if (n === 0) return undefined;
+  return {
+    by: "dataset",
+    phase: "answer",
+    code: "answer-agents",
+    reason: `the known answer took ${n} agent turn${n === 1 ? "" : "s"}: setup's answer applies the answer to the case's world, with no agent`,
+  };
 }
 
 /** How long each stage the run ran took; a stage given or reused ran no work of its own. */

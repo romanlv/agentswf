@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { minorOf } from "../../shared/version";
 import type { Errored, GraderEntry, Previous } from "../format/records";
@@ -159,6 +159,23 @@ export function previousFrom(
   return { key: entry.key, parts: entry.parts };
 }
 
+/**
+ * The `key/` a grader is given: the case's own, or with a known answer a copy in `work` without
+ * `key/answer/`, which no grader reads, so adding one grades nothing again.
+ */
+function gradersKeyDir(info: Pick<CaseInfo, "dir" | "answer">, work: string): string | undefined {
+  const keyDir = join(info.dir, "key");
+  if (!existsSync(keyDir)) return undefined;
+  if (!info.answer) return keyDir;
+  const copy = join(work, "key");
+  rmSync(copy, { recursive: true, force: true });
+  cpSync(keyDir, copy, {
+    recursive: true,
+    filter: (from) => from !== info.answer!.dir && !from.startsWith(`${info.answer!.dir}/`),
+  });
+  return readdirSync(copy).length > 0 ? copy : undefined;
+}
+
 export type GradeTrial = {
   info: CaseInfo;
   facts: Record<string, Fact>;
@@ -215,7 +232,7 @@ export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
   }
   const { marker: _, ...bare } = info.key;
   const inputFile = join(trial.caseDir, "input.json");
-  const keyDir = join(info.dir, "key");
+  const keyDir = gradersKeyDir(info, trial.work);
   const ordered = [
     ...trial.graders.filter((g) => !g.costly),
     ...trial.graders.filter((g) => g.costly),
@@ -242,7 +259,7 @@ export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
           dir: trial.caseDir,
           input: existsSync(inputFile) ? JSON.parse(readFileSync(inputFile, "utf8")) : {},
           key: bare,
-          ...(existsSync(keyDir) ? { keyDir } : {}),
+          ...(keyDir ? { keyDir } : {}),
         },
         facts: trial.facts,
         stages: trial.stages,

@@ -27,12 +27,18 @@ export type DatasetInfo = { name: string; dir: string; dataset: Dataset };
 /** A file of a case's `key/`: what the marker search looks for, by digest and blob id. */
 export type KeyFile = { path: string; size: number; digest: string; bytes: Uint8Array };
 
+/** A case's known answer, `key/answer/`: what `run --answer` checks the case on. */
+const ANSWER_DIR = "answer";
+
 export type CaseInfo = {
   name: string;
   dir: string;
   key: Key;
   note: string;
+  /** The files of `key/` but `key/answer/`, which graders and the marker search read. */
   keyFiles: KeyFile[];
+  /** `key/answer/`, when the case has one: never read here, never graded or searched for. */
+  answer?: { dir: string };
 };
 
 export const sha256 = (bytes: Uint8Array | string) =>
@@ -195,8 +201,10 @@ function readCase(name: string, dir: string): CaseInfo {
   if (!read.ok) throw new Refusal(describeProblems(keyFile, read.problems));
   const keyFiles: KeyFile[] = [];
   const keyDir = join(dir, "key");
+  const answerDir = join(keyDir, ANSWER_DIR);
   if (existsSync(keyDir)) {
-    for (const path of filesUnder(keyDir)) {
+    // A correct build may write a file byte for byte the answer's: no leak, so no needle.
+    for (const path of filesUnder(keyDir).filter((f) => !f.startsWith(`${answerDir}/`))) {
       const bytes = new Uint8Array(readFileSync(path));
       if (bytes.byteLength === 0) {
         throw new Refusal(
@@ -206,7 +214,16 @@ function readCase(name: string, dir: string): CaseInfo {
       keyFiles.push({ path, size: bytes.byteLength, digest: sha256(bytes), bytes });
     }
   }
-  return { name, dir, key: read.value.key, note: read.value.note, keyFiles };
+  const answer =
+    existsSync(answerDir) && statSync(answerDir).isDirectory() ? { dir: answerDir } : undefined;
+  return {
+    name,
+    dir,
+    key: read.value.key,
+    note: read.value.note,
+    keyFiles,
+    ...(answer ? { answer } : {}),
+  };
 }
 
 type Walk = {
