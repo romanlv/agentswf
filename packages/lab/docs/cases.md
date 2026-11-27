@@ -213,8 +213,10 @@ must-not:
 Why this case exists.
 ```
 
-- **`expect`**: facts and the exact values they must have. Strings are quoted. `error` and names
-  starting `_` are reserved: a non-empty `error` fact fails the trial as the workflow's.
+- **`expect`**: facts and the exact values they must have. Strings are quoted. A number fact may
+  be given a bound instead, as a string: `"<= 3"` (at most) or `">= 1"` (at least). `error` is
+  reserved: a non-empty `error` fact fails the trial as the workflow's. A name starting `_` is a
+  run fact, below, never one of `observe`'s.
 - **`must`, `must-not`**: criteria, sentences the judge decides. A criterion is known by its text:
   edit it and it is judged again.
 - **Optional**: `known-failing: true`, `pass: 2/3` (this case's bar), `draft: true` (never
@@ -222,6 +224,32 @@ Why this case exists.
   groups cases by and `--tags` picks them by. No grader reads tags: editing them grades nothing.
 - **`marker`**: random words `case new` writes, a tripwire for a leaked key.
 - Read strictly (YAML 1.2 core): an unknown field is refused, and `no` is not a boolean.
+
+### Run facts
+
+After a trial, the lab reads the run's own record (`awf logs`) and keeps, beside `observe`'s
+facts, what it says of the path the run took. Only `expect` reads them, when the key names one;
+the report's `--case` view and the loop's proposer show them with the facts, so a slow or stopped
+trial says where its time went. Turns only: a compaction is no turn.
+
+| Fact | Means |
+| --- | --- |
+| `_turns` | the turns the run took |
+| `_turns_{outcome}` | the turns that ended so, each 0 or more: `answered`, `unanswered`, `blocked`, `timed_out`, `failed`, `cancelled` |
+| `_turns_by_{agent}` | the turns the agent took: a check loop's rounds are its checker's turns |
+| `_ms_by_{agent}` | the time its turns took, each from its delivery to its settling |
+| `_ms` | the run's wall time |
+
+```yaml
+expect:
+  _turns_blocked: 0
+  _turns_timed_out: 0
+  _turns_by_checker: "<= 3"
+```
+
+A name the run gave no value for, such as an agent that took no turn, is `facts-missing`. They are
+kept in the trial record, so `score` grades a key that names one on a kept trial without running
+it; a trial kept from before the lab read them has none.
 
 ## `dataset.json` and `awf-lab.json`
 
@@ -275,7 +303,7 @@ A trial's outcome, the first that applies:
 | Outcome | When |
 | --- | --- |
 | leaked | the marker, or a copy of a `key/` file, turned up |
-| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned; `stage-missing`, a given value its schema refused, `precondition`: a `c.require` that failed), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **harness's** (the workflow erred and the run's record shows a turn that ended `blocked` or `failed`: the harness stopped the agent, so no change to the workflow is shown to fix it), the **provider's** (a missing login; tried once more), or the **lab's** |
+| errored | the **dataset's** (`setup`/`observe`/teardown threw or timed out, a refused call, `reach`, `prepare` refused the argv, `fact-type`: a fact no string, number, boolean or null, or of another type than the key's value; `facts-missing`: a fact undefined, or one the key's `expect` names that `observe` never returned, or a run fact the run's record gave no value for; `stage-missing`, a given value its schema refused, `precondition`: a `c.require` that failed), **grading's** (a grader threw or timed out; under `score`, `expect`'s `fact-type` and `facts-missing` against a key changed since the trial ran), the **harness's** (the workflow erred and the run's record shows a turn that ended `blocked` or `failed`: the harness stopped the agent, so no change to the workflow is shown to fix it), the **provider's** (a missing login; tried once more), or the **lab's** |
 | failed | a grader failed it, or the workflow erred: its body failed, timed out or stopped, or `error` was set; a turn that timed out or went unanswered stays the workflow's, as does a graded failure whatever its turns |
 | undecided | a grader could not tell |
 | passed | every grader with a verdict passed it |

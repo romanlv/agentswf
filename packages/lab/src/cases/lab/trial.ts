@@ -25,7 +25,7 @@ import {
 import { decidersOf, gradeTrial, type LabGrader } from "./grading";
 import type { FolderSetup } from "./inspect";
 import { checkReach, type OpenedAgent } from "./reach";
-import { turnsOf } from "./run-logs";
+import { runFactsOf, turnsOf } from "./run-logs";
 import {
   appendScore,
   awfRunsOf,
@@ -244,13 +244,14 @@ export async function runTrial(
         ? await lab.estimate(folder.awf, boxed ? storeRuns : runRoot, id, env)
         : undefined;
     const estimate = accounting?.totals.estimate ?? lost;
+    const ms = accounting?.wallMs ?? result.ms;
     const record: TrialRecord = {
       ...base,
       ...(blamed.workflow ? { workflow: blamed.workflow } : {}),
       ...(run ? { runId: run.runId, runOutcome: run.outcome } : {}),
       ...(run && run.outcome !== "completed" ? { runReason: run.reason } : {}),
       models: accounting ? accounting.byModel.map((m) => m.model) : [],
-      ms: accounting?.wallMs ?? result.ms,
+      ms,
       ...(estimate !== undefined ? { estimate } : {}),
       ...(accounting
         ? {
@@ -261,6 +262,7 @@ export async function runTrial(
         : {}),
       ...(blamed.result !== undefined ? { result: blamed.result } : {}),
       ...(blamed.facts ? { facts: blamed.facts } : {}),
+      ...(turns ? { runFacts: runFactsOf(turns, ms) } : {}),
       ...(blamed.stages ? { stages: blamed.stages } : {}),
       ...stageTimes(run?.stages, blamed.given),
       ...(blamed.given ? { given: blamed.given } : {}),
@@ -282,6 +284,7 @@ export async function runTrial(
       const graded = await gradeTrial({
         info,
         facts: record.facts ?? {},
+        ...(record.runFacts ? { runFacts: record.runFacts } : {}),
         stages: record.stages ?? {},
         result: record.result ?? null,
         caseDir: folders.dir,

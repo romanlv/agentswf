@@ -7,8 +7,8 @@ export type ReadKey = { key: Key; note: string };
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
 
-/** Fact names a key may not give: `error` is checked on every trial, and `_` names are reserved. */
-const RESERVED = (name: string) => name === "error" || name.startsWith("_");
+/** A fact name a key may not give: `error` is checked on every trial. `_` names are run facts. */
+const RESERVED = (name: string) => name === "error";
 
 /** A key field written as the wrong kind of value, in a line. */
 const KINDS: Record<string, (value: unknown) => string> = {

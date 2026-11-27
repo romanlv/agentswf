@@ -35,6 +35,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   c.require(what, check)` in `setup` names a precondition, which errors the trial before the
   workflow runs, and two in a row stop the run (`stopped: "precondition"`, exit 3), a loop's
   included, which resumes once it holds.
+- `awf-lab`: a key's `expect` checks the run's own path through run facts the lab reads from the
+  run's record: `_turns_blocked`, `_turns_timed_out` and each other outcome's count,
+  `_turns_by_{agent}`, `_ms_by_{agent}` and `_ms`; and gives a number fact a bound, `"<= 3"` or
+  `">= 1"`. `report --case` and the loop's proposer show them beside the facts.
 
 - `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
   `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf

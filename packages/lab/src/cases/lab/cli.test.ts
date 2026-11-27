@@ -24,6 +24,7 @@ import type { CasesEnvironment } from "./command-context";
 import type { LabGrader } from "./grading";
 import { type FolderSetup, inspectFolder, MIN_AGENTSWF } from "./inspect";
 import { PROPOSER } from "./loop-command";
+import { newestEntries } from "./outcome";
 import { Refusal } from "./refusal";
 import { readTrials, runIds } from "./store";
 import { usageProblems } from "./usage";
@@ -754,6 +755,79 @@ describe("a harness's stop is the harness's, not the workflow's", () => {
     expect(code).toBe(1);
     const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     expect(trial!.record.errored).toBeUndefined();
+  });
+});
+
+describe("run facts: what the run's own record says of its path", () => {
+  const blockedOnce = { logs: logsByCase({ a: logsPage("builder:blocked:build") }) };
+
+  test("a blocked turn is _turns_blocked 1, which a key's expect fails with its reason", async () => {
+    const { code, out, where } = await run(
+      { a: { key: keyMd("expect:\n  ok: true\n  _turns_blocked: 0\n") } },
+      { a: [pass] },
+      1,
+      blockedOnce,
+    );
+    expect(code).toBe(1);
+    expect(out).toContain("_turns_blocked is 1, the key wants 0");
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.record.runFacts).toMatchObject({
+      _turns: 1,
+      _turns_blocked: 1,
+      _turns_by_builder: 1,
+    });
+    const shown = await lab(where, ["report", "--case", "a"]);
+    expect(shown.out).toContain('run facts: {"_ms":');
+  });
+
+  test("an at-most bound on rounds passes at it and fails past it", async () => {
+    const { code, out } = await run(
+      {
+        a: { key: keyMd('expect:\n  _turns_by_checker: "<= 2"\n') },
+        b: { key: keyMd('expect:\n  _turns_by_checker: "<= 2"\n') },
+      },
+      { a: [pass], b: [pass] },
+      1,
+      {
+        logs: logsByCase({
+          a: logsPage("checker:answered:check", "checker:answered:check"),
+          b: logsPage("checker:answered:check", "checker:answered:check", "checker:answered:check"),
+        }),
+      },
+    );
+    expect(code).toBe(1);
+    expect(out).toContain("_turns_by_checker is 3, the key wants <= 2");
+    expect(out).not.toContain("_turns_by_checker is 2");
+  });
+
+  test("a run fact no turn gave is facts-missing", async () => {
+    const { code, out } = await run(
+      { a: { key: keyMd("expect:\n  _turns_by_checker: 1\n") } },
+      { a: [pass] },
+    );
+    expect(code).toBe(5);
+    expect(out).toContain("the run's record gave no _turns_by_checker");
+  });
+
+  test("score grades a key's new run fact on a kept trial, running nothing", async () => {
+    const where = project({ a: {} });
+    const fake = scripted({ a: [pass] });
+    const first = await lab(where, ["run", "--yes"], { runner: fake.runner, ...blockedOnce });
+    expect(first.code).toBe(0);
+    const ran = fake.calls.length;
+    writeFileSync(
+      join(where.ds, "cases/a/key.md"),
+      keyMd("expect:\n  ok: true\n  _turns_blocked: 0\n"),
+    );
+    const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    expect(scored.code).toBe(1);
+    expect(scored.out).toContain("graded again: expect ×1");
+    expect(fake.calls).toHaveLength(ran);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    const newest = newestEntries(trial!.scores).find((e) => e.grader === "expect");
+    expect(newest?.reasons).toEqual([
+      { about: "_turns_blocked", text: "_turns_blocked is 1, the key wants 0" },
+    ]);
   });
 });
 
@@ -3612,7 +3686,13 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const { err } = await lab(
       where,
       ["loop", "l", "--budget", "5", "--program", program, "--rounds", "1"],
-      { runner, logs: logsByCase({ a: logsPage("builder:blocked:build") }) },
+      {
+        runner,
+        logs: logsByCase({
+          a: logsPage("builder:blocked:build"),
+          c: logsPage("checker:answered:check", "checker:timed-out:check"),
+        }),
+      },
     );
     expect(err).toContain(
       "try 1: 2 trials not the workflow's, left out of the proposer's feedback:",
@@ -3626,8 +3706,9 @@ describe("the loop: a proposer's copy kept only when better", () => {
         join(storeOf(where), "loops", "l", "tries", "1", "bundle", "feedback.json"),
         "utf8",
       ),
-    ) as { case: string }[];
+    ) as { case: string; runFacts?: Record<string, number> }[];
     expect(feedback.map((t) => t.case)).toEqual(["c"]);
+    expect(feedback[0]!.runFacts).toMatchObject({ _turns_by_checker: 2, _turns_timed_out: 1 });
   });
 
   test("refused without --budget, without compare, or outside the lab's box", async () => {

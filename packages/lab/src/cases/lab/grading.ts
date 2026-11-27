@@ -8,7 +8,7 @@ import { type CaseInfo, sha256 } from "./dataset";
 import { gradeExpect } from "./expect";
 
 /** `expect`'s version: its minor goes up when it compares facts differently. */
-export const EXPECT_VERSION = "1.0.0";
+export const EXPECT_VERSION = "1.0.1";
 
 /** What a grader is called with, during a trial or under `score`. */
 export type GradeCall = {
@@ -162,6 +162,8 @@ export function previousFrom(
 export type GradeTrial = {
   info: CaseInfo;
   facts: Record<string, Fact>;
+  /** The run facts, which only `expect` reads. */
+  runFacts?: Record<string, number>;
   stages: Record<string, unknown>;
   result: unknown;
   caseDir: string;
@@ -200,7 +202,7 @@ export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
   if (trial.expect) {
     const expected = info.key.expect ?? {};
     const started = Date.now();
-    const result = gradeExpect(expected, trial.facts);
+    const result = gradeExpect(expected, trial.facts, trial.runFacts);
     if ("errored" in result) return { errored: { code: result.errored, reason: result.reason } };
     entries.push({
       grader: "expect",

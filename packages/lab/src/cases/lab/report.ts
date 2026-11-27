@@ -706,6 +706,7 @@ export function renderCase({
       for (const problem of record.reach.problems) lines.push(`  reach: ${problem}`);
     }
     if (record.facts) lines.push(`  facts: ${JSON.stringify(record.facts)}`);
+    if (record.runFacts) lines.push(`  run facts: ${JSON.stringify(record.runFacts)}`);
     if (record.result !== undefined) lines.push(`  result: ${JSON.stringify(record.result)}`);
     for (const entry of newestEntries(trial.scores)) {
       const verdict = entry.errored

@@ -215,6 +215,15 @@
         }
       }
     },
+    "runFacts": {
+      "type": "object",
+      "patternProperties": {
+        "^.*$": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
     "stages": {
       "type": "object",
       "patternProperties": {

@@ -39,3 +39,33 @@ export function turnsOf(text: string): RunTurn[] | undefined {
     ];
   });
 }
+
+/** How a turn can end; each has a count among the run facts, 0 included. */
+const OUTCOMES = ["answered", "unanswered", "blocked", "timed-out", "failed", "cancelled"];
+
+const factName = (outcome: string) => outcome.replaceAll("-", "_");
+
+/**
+ * The run facts: what the run's own record says of its path, beside `observe`'s facts and under
+ * reserved `_` names. Turns only; compactions are left out. A turn's time is from its delivery to
+ * its settling.
+ */
+export function runFactsOf(turns: readonly RunTurn[], ms: number): Record<string, number> {
+  const facts: Record<string, number> = { _ms: ms, _turns: 0 };
+  for (const outcome of OUTCOMES) facts[`_turns_${factName(outcome)}`] = 0;
+  const add = (name: string, n: number) => {
+    facts[name] = (facts[name] ?? 0) + n;
+  };
+  for (const turn of turns) {
+    if (turn.kind !== "turn") continue;
+    add("_turns", 1);
+    add(`_turns_${factName(turn.outcome)}`, 1);
+    add(`_turns_by_${turn.agent}`, 1);
+    const took =
+      turn.deliveredAt && turn.settledAt
+        ? Date.parse(turn.settledAt) - Date.parse(turn.deliveredAt)
+        : 0;
+    add(`_ms_by_${turn.agent}`, Number.isFinite(took) && took > 0 ? took : 0);
+  }
+  return facts;
+}

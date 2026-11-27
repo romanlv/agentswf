@@ -32,6 +32,9 @@ describe("parseKey", () => {
   test("refuses an unknown field, a reserved fact and a criterion given twice", () => {
     expect(parseKey(key("expects:\n  a: true\n")).ok).toBe(false);
     expect(parseKey(key('expect:\n  error: ""\n')).ok).toBe(false);
+    expect(parseKey(key('expect:\n  _turns_blocked: 0\n  _turns_by_checker: "<= 3"\n')).ok).toBe(
+      true,
+    );
     expect(parseKey(key("must:\n  - a\n  - a\n")).ok).toBe(false);
   });
 

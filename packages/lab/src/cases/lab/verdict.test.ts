@@ -158,4 +158,28 @@ describe("gradeExpect", () => {
       errored: "fact-type",
     });
   });
+
+  test("a number fact within a bound passes at it and fails past it", () => {
+    const at = (n: number) => gradeExpect({ rounds: "<= 3" }, { rounds: n });
+    expect(at(3)).toEqual({ verdict: "passed", reasons: [] });
+    expect(at(4)).toEqual({
+      verdict: "failed",
+      reasons: [{ about: "rounds", text: "rounds is 4, the key wants <= 3" }],
+    });
+    expect(gradeExpect({ n: ">= 1" }, { n: 0 })).toMatchObject({ verdict: "failed" });
+    // A bound is for numbers: a string fact is compared exactly, and a bound no form names errs.
+    expect(gradeExpect({ s: "<= 3" }, { s: "<= 3" })).toMatchObject({ verdict: "passed" });
+    expect(gradeExpect({ n: "< 3" }, { n: 1 })).toMatchObject({ errored: "fact-type" });
+  });
+
+  test("a _ name is read from the run facts alone; one they lack is facts-missing", () => {
+    expect(gradeExpect({ _turns: 2 }, { _turns: 2 }, {})).toEqual({
+      errored: "facts-missing",
+      reason: "the run's record gave no _turns, which the key's expect names",
+    });
+    expect(gradeExpect({ _turns: 2, ok: true }, { ok: true }, { _turns: 2 })).toEqual({
+      verdict: "passed",
+      reasons: [],
+    });
+  });
 });

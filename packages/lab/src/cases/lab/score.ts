@@ -245,6 +245,7 @@ export async function runScore(args: {
       const result = await gradeTrial({
         info,
         facts: trial.record.facts ?? {},
+        ...(trial.record.runFacts ? { runFacts: trial.record.runFacts } : {}),
         stages: trial.record.stages ?? {},
         result: trial.record.result ?? null,
         caseDir: inputDirOf(args.store, trial.record.input),

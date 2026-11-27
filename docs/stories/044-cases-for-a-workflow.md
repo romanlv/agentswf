@@ -23,8 +23,8 @@ this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 
 | | |
 | --- | --- |
-| **Built** | task 14 (2026-11-27): a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
-| **Next** | tasks 15, 17 and 18, the rest of what the builds rounds showed a hill-climb lacks; then 3's and 6's live checks |
+| **Built** | task 15 (2026-11-27): run facts from the run's record (turns by outcome and agent, their times), which `expect` checks, with bounds such as `"<= 3"`. Task 14: a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
+| **Next** | tasks 17 and 18, the rest of what the builds rounds showed a hill-climb lacks; then 3's and 6's live checks |
 | **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them) |
 
 Tried live: the mail dataset (21 trials, all 7 cases passed, 36 criteria judged), the same against
@@ -290,6 +290,13 @@ What this story leaves for later, in the order it would pay off:
 
 Settled by the owner, newest first:
 
+- **Task 15's run facts** (2026-11-27): the lab reads them from the run's logs after the trial,
+  not `observe`, which runs before the run's record is final. They are kept in the trial record's
+  own `runFacts`, under `_` names, and only `expect` reads them: `_turns`, `_turns_{outcome}`
+  (each outcome, 0 included, `-` as `_`), `_turns_by_{agent}` (a check loop's rounds),
+  `_ms_by_{agent}` and `_ms`. `expect` gives a number fact a bound, `"<= n"` or `">= n"`. The report's case view
+  and the proposer's feedback show them, the feedback with `stageMs`.
+
 - **Task 14's design** (2026-11-27): a harness's stop is errored by the harness, not failed: when
   the workflow erred and the run's record shows a turn that ended `blocked` or `failed` (a
   `timed-out` or `unanswered` one stays the workflow's; a missing login stays the provider's; a
@@ -372,7 +379,7 @@ lab's lock keep their current scope.
 - [x] 12. The loop, for any dataset
 - [x] 13. One kind: the review kind retired, records at `/1`
 - [x] 14. Why a trial didn't pass: the case's, the environment's, the harness's or the workflow's
-- [ ] 15. Facts from the run's own record: turns, their outcomes, rounds
+- [x] 15. Facts from the run's own record: turns, their outcomes, rounds
 - [x] 16. Trials at once
 - [ ] 17. A case checked on a known answer, and the start's own spread, before a round
 - [ ] 18. The loop on a workflow that drives a signed-in browser
@@ -878,6 +885,33 @@ The person chose to retire the review tooling in autoresearch rather than freeze
     a run, not converted.
   - `check-boundaries.ts` loses the review rules; the README, `docs/status.md`,
     `docs/testing.md` and `docs/foundation.md` name one kind.
+
+### Task 15's notes
+
+- Built: `runFactsOf` in `lab/run-logs.ts`, from the turns task 14's `turnsOf` reads; `runFacts`
+  on the trial record, set in `trial.ts` whenever the logs were read; `gradeExpect` reads a `_`
+  name from them alone and takes a bound; `gradeTrial` passes them to `expect` only, from
+  `trial.ts` and from `score`, which reads them off the kept record; the key reader lets `_` names
+  through (only `error` is reserved); `report --case` prints `run facts:`; the loop's feedback
+  carries `runFacts` and `stageMs`, and the proposer's prompt names them.
+- Decided while building: a field of their own, not merged into `facts`. Merged, every grader and
+  the criteria judge would be given them, so a key that names none could be judged on new input;
+  apart, only `expect` reads them, and `facts` stays what `observe` returned. An `observe` fact
+  named `_x` is never what a key's `_x` reads.
+- Rounds are turns by agent, not stages run again: the engine refuses a stage entered twice in an
+  attempt ("a loop goes inside one stage"), and labels are free text a workflow often interpolates
+  per round. A check loop's rounds are its checker's `_turns_by_{agent}`.
+- Stage times stay `stageMs` (shown in the report already), not `_` facts: no key asked for one,
+  and the proposer gets `stageMs` in its feedback. `_ms` is the trial's `ms`, as a fact `expect`
+  can bound.
+- The bound is a string a number fact is compared with, `<=` and `>=` only; any other string
+  against a number is `fact-type`, as before. `expect` is 1.0.1, a patch: no grade it made before
+  compares differently, so no kept grade goes stale.
+- A run fact the logs gave no value for (an agent that took no turn) is `facts-missing`, named as
+  the run record's. A trial whose run printed no record has no run facts.
+- Trials kept from before have no `runFacts`; editing `trial.ts` and `format/` changes the lab's
+  side of the reuse key, as every such change does, so they are not reused, and `score` on one
+  whose key now names a run fact errors it as grading's `facts-missing`.
 
 ### Task 14's notes
 

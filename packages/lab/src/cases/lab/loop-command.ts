@@ -276,6 +276,8 @@ function loopDeps(
           trial: record.trial,
           outcome: view.outcome,
           ...(record.facts ? { facts: record.facts } : {}),
+          ...(record.runFacts ? { runFacts: record.runFacts } : {}),
+          ...(record.stageMs ? { stageMs: record.stageMs } : {}),
           ...(record.workflowError ? { workflowError: record.workflowError } : {}),
           grades: newestEntries(scores).map((e) => ({
             grader: e.grader,
