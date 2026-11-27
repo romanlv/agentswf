@@ -404,8 +404,9 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   docker `exec -t`).
 
 - [044 — run a workflow on cases you wrote, with its services faked, and get a score](stories/044-cases-for-a-workflow.md):
-  in progress, tasks 0, 2, 4, 5, 7 to 17 done, 7 to 13's review resolved; 3 and 6 built, their live
-  checks waiting on task 1. `awf-lab run` runs a dataset in a project's
+  awaiting human review: tasks 0, 2, 4, 5 and 7 to 17 done and reviewed, 18's resume half done;
+  left are the person's: task 1's labels (3's live check follows), 6's live check, Q16 (18's
+  browser half) and Q17. `awf-lab run` runs a dataset in a project's
   `evals/`: each trial is the folder's own `awf run` of `env.ts` (`@agentswf/lab/cases`:
   `defineEnv`, strict `c.mock`, `c.fake`, `c.http` through the lab's `fetch` preload, given stages
   and `until`), graded by the key's `expect`, its `must` and `must-not` by the criteria judge, and

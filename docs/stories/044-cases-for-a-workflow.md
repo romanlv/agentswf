@@ -3,7 +3,7 @@ id: "044"
 title: "Run a workflow on cases you wrote, with its services faked, and get a score"
 summary: "A person writes cases (an input and what a good result looks like); awf-lab runs the workflow with outside services faked, grades each result, and exits non-zero on a regression. The same cases run on other code or parameters side by side, the person's labels keep the graders honest, and an agent loop can change a workflow, keep what is better and check it on a holdout, for any workflow."
 type: story
-status: in-progress
+status: awaiting-human-review
 epic: loop
 discovered_in: "a conversation about evals built from runs, 2026-11-09"
 depends_on: ["008", "010", "011", "013"]
@@ -24,7 +24,7 @@ this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 | | |
 | --- | --- |
 | **Built** | task 15 (2026-11-27): run facts from the run's record (turns by outcome and by agent), which `expect` checks, with bounds such as `{ max: 3 }`. The factory rounds' findings (2026-11-27): the small ones fixed, the rest Q17's or awf's. Task 14: a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
-| **Next** | task 18's browser half, once Q16 is decided; then 3's and 6's live checks |
+| **Next** | the person's review (see "Human review"); then task 18's browser half once Q16 is decided, and 3's and 6's live checks |
 | **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them); Q16, how a boxed loop reaches a signed-in browser (task 18); Q17, what the reuse key covers |
 
 Tried live: the mail dataset (21 trials, all 7 cases passed, 36 criteria judged), the same against
@@ -719,10 +719,15 @@ Met while benchmarking factory's MR reviewer on air-1 (autoresearch's
 - [x] Every autoresearch dataset converts and verifies (task 11).
 - [x] A loop keeps a better try and never shows a holdout (task 12).
 - [x] One kind, records at `/1` (task 13).
+- [x] A harness's stop errored by the harness, preconditions and their stop, the proposer fed the
+  workflow's trials only (task 14); run facts checked by `expect` (task 15); a known answer checked
+  with no agents, and the start's spread before a loop's first try (task 17); a resumed loop
+  takes its flags from `loop.json` (task 18's first half). Each by tests on scripted agents.
 - [x] `bun test`, `bunx tsc --noEmit`, `bun run scripts/check-boundaries.ts`.
 
-Live, still open: the builds dataset (task 5); the judge on task 1's held-out part (task 3); a
-real run of each workflow captured (task 6).
+Live, still open: the judge on task 1's held-out part (task 3); a real run of each workflow
+captured (task 6). Tasks 14 to 18 have no live check yet: their next live round is a loop on a
+dataset with known answers (workday-web's builds, once Q16 lets it loop).
 
 ## Review record
 
@@ -738,7 +743,7 @@ Implementation notes. The commits on `workflow-cases` carry each task's findings
 - [x] Evidence and research support the proposed design.
 - [x] Expensive interface, record-format, and stage-gate decisions are settled.
 - [x] Tasks are ordered, coherent, and independently verifiable.
-- [ ] Open questions are resolved or explicitly moved out of scope (Q16).
+- [ ] Open questions are resolved or explicitly moved out of scope (Q16, Q17: the person's).
 
 ## Implementation notes
 
@@ -1339,8 +1344,33 @@ Still open: `"network": "any"` from task 10's plan is neither built nor needed y
 
 ## Human review
 
-- [ ] Every task is complete and story-level verification passes.
-- [ ] Set the story status to `awaiting-human-review` and present the outcome, decisions, review
+Presented 2026-11-27. What is left is the person's: task 1's labels (and with them 3's live check),
+6's live check, Q16 and Q17. Everything else is built, reviewed and verified.
+
+- **Built since the last review** (2026-11-27): tasks 14, 15, 17 and 18's resume half, each with two
+  subagent reviews (architecture and scope; correctness and proof) and a round of fixes, recorded
+  under "Task 14's review", "Task 15's review", "Task 17's review" and "Task 18's notes"; the
+  factory rounds' findings, each with its disposition.
+- **Decisions the session made, for the person to confirm or reverse** (under Decisions): harness
+  stops are errored, not failed, so they never reach a proposer and exit 5; two different cases in
+  a row failing a precondition stop a run (exit 3, only when every broken trial was a
+  precondition); run facts are the lab's, read after the run, and only `expect` sees them, with a
+  `{ min, max }` bound; a known answer lives in `key/answer/`, checked by `run --answer` and before
+  a loop, by free graders only; the start's spread is advice that never stops a loop nor sets its
+  trials; `--final` runs under the loop's trials and parameters.
+- **Deviations from the task text**: task 15's `observe` does not get the run's events (the record
+  is final only after the run); rounds are an agent's turns, since the engine refuses a stage
+  entered twice; task 18's first idea (the host side outside srt) is rejected, as it would run
+  proposer-written code unboxed (Q16).
+- **Risks**: the answer check runs your checkout's `env.ts` while a resumed loop's tries run the
+  start copy's; under `"sandbox": "workflow"` nothing catches a workflow copying a known answer; a
+  lost login mid-run reads as the provider's only when the workflow's error quotes the turn's
+  reason; nothing of tasks 14 to 18 has run live.
+- **Verified** 2026-11-27: `bun test` 3124 pass, 0 fail; `bun run check` (Biome, tsc, boundaries)
+  clean.
+
+- [ ] Every task is complete and story-level verification passes (but the person's: 1, 3, 6, Q16, Q17).
+- [x] Set the story status to `awaiting-human-review` and present the outcome, decisions, review
   findings and dispositions, verification results, deviations and remaining risks.
 - [ ] Record the human's approval or requested changes here.
 - [ ] Only after explicit approval, mark the story `done` and update `Stories at a glance`.
