@@ -13,7 +13,7 @@ import { type CaseRow, newestEntries } from "./outcome";
 import { agreements, poolNumbers } from "./pooled";
 import { pairedDifference, ratesOf } from "./rates";
 import { type RunReport, renderRun, tagRows } from "./report";
-import { type CaseBar, rowsOf, unreadableRuns } from "./runs";
+import { type CaseBar, rowsOf } from "./runs";
 import { readableRuns, type StoredTrial } from "./store";
 import { trialSettingsOf } from "./trial-settings";
 import type { CaseWorkspace } from "./workspace";
@@ -140,7 +140,6 @@ export async function runReport(
     ungradedOf: (name) => bars.get(name)?.ungraded,
     ...(args.followsPlan ? { followsPlan: true } : {}),
     ...(verdicts ? { verdicts } : {}),
-    leftOut: unreadableRuns(workspace.store).filter((id) => id < run.id),
     ...personal,
   });
   return {

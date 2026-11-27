@@ -134,6 +134,8 @@ function figure(x: number): string {
   return `${x > 0 ? "+" : "−"}${text}`;
 }
 
+const more = (k: number) => `${k} more ${k === 1 ? "case" : "cases"}`;
+
 const shown = (m: ComparedMetric) =>
   `${m.name} ${figure(m.difference ?? 0)}${m.interval ? ` [${figure(m.interval[0])}, ${figure(m.interval[1])}]` : ""}`;
 
@@ -241,7 +243,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
       if (n < FEWEST) {
         const few = `${n} ${n === 1 ? "case" : "cases"} with ${options.primary}: too few for an interval; ${counts}`;
         return last
-          ? verdict("undecided", true, few)
+          ? verdict("undecided", true, `${few}; ${more(FEWEST - n)} would give one`)
           : verdict("undecided", false, `${few}; ${pending}`);
       }
       const primaryGain = gainInterval(primary, primarySpec)!;
@@ -269,6 +271,20 @@ export function pairedComparison(options: PairedOptions): Comparison {
       const unproven = guardState
         .filter((g) => !g.within)
         .map((g) => (g.m.cases < FEWEST ? `${g.m.name} (${g.m.cases} cases)` : g.m.name));
+      // What more cases would do for each guard not shown within its margin, if its mean and
+      // spread held: the interval narrows as one over the square root of the cases.
+      const guardsNeed = guardState
+        .filter((g) => !g.within)
+        .map(({ m, margin }) => {
+          if (m.cases < FEWEST)
+            return `${more(FEWEST - m.cases)} with ${m.name} would give it an interval`;
+          const [low, high] = gainInterval(m, spec(m.name))!;
+          const room = (low + high) / 2 + margin;
+          if (room <= 0)
+            return `the mean of ${m.name} is past its margin itself: more cases won't show it within`;
+          const k = Math.ceil(m.cases * ((high - low) / 2 / room) ** 2) - m.cases;
+          return `about ${more(Math.max(1, k))} at this spread would show ${m.name} within ${margin}`;
+        });
       if (look < 0) return verdict("undecided", false, `${shown(primary)} ${pending}`);
 
       const c = obrienFleming(
@@ -295,6 +311,21 @@ export function pairedComparison(options: PairedOptions): Comparison {
             ? `not shown within margin: ${unproven.join(", ")}`
             : undefined;
       if (past && !blocked) return verdict("better", true, `better at ${at}: ${shown(primary)}`);
+      // At the last look, what would settle it: the cases the rule itself can count.
+      const settle = (bound: boolean) => {
+        const clauses = [
+          ...(bound && t > 0
+            ? [
+                `about ${more(Math.max(1, Math.ceil(n * (critical / t) ** 2) - n))} at this spread would pass the bound`,
+              ]
+            : []),
+          ...(past && primary.won < minWon
+            ? [`${more(minWon - primary.won)} won would meet the floor`]
+            : []),
+          ...guardsNeed,
+        ];
+        return clauses.length > 0 ? `; ${clauses.join("; ")}` : "";
+      };
       if (!last && !past && options.minGain !== undefined && primaryGain[1] < options.minGain) {
         return verdict(
           "undecided",
@@ -330,7 +361,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
             return verdict(
               "undecided",
               true,
-              `${decided}, but not shown within margin: ${unproven.join(", ")}`,
+              `${decided}, but not shown within margin: ${unproven.join(", ")}${settle(false)}`,
             );
           }
           if (mayWorse && gain[1] < -margin) return verdict("worse", true, decided);
@@ -342,7 +373,11 @@ export function pairedComparison(options: PairedOptions): Comparison {
       }
       const why = notes.length > 0 ? `; ${notes.join("; ")}` : "";
       if (past)
-        return verdict("undecided", true, `${shown(primary)} past the bound, but ${blocked}`);
+        return verdict(
+          "undecided",
+          true,
+          `${shown(primary)} past the bound, but ${blocked}${settle(false)}`,
+        );
       const equivalent =
         equivalence !== undefined &&
         primaryGain[0] >= -equivalence &&
@@ -354,7 +389,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
         return verdict(
           "undecided",
           true,
-          `${shown(primary)}: a gain, but not past the bound that planned looks require`,
+          `${shown(primary)}: a gain, but not past the bound that planned looks require${settle(true)}`,
         );
       }
       if (equivalence !== undefined) {

@@ -4,14 +4,7 @@ import { columnLike } from "./columns";
 import type { CaseInfo, DatasetInfo } from "./dataset";
 import { decidersOf, type LabGrader } from "./grading";
 import { type CaseRow, caseRow, trialOutcome } from "./outcome";
-import {
-  readableRuns,
-  readRunRecord,
-  readTrials,
-  runIds,
-  type StoredTrial,
-  UnreadableRecord,
-} from "./store";
+import { readableRuns, type StoredTrial } from "./store";
 import { type CaseVerdict, caseVerdict } from "./verdict";
 
 /**
@@ -105,20 +98,6 @@ function earlier(
       return [{ run, verdicts: verdictsOf(run, trials, bars, column) }];
     },
   );
-}
-
-/** The runs whose records this lab can't read, which history leaves out. */
-export function unreadableRuns(store: string): string[] {
-  return runIds(store).filter((n) => {
-    try {
-      readRunRecord(store, n);
-      readTrials(store, n);
-      return false;
-    } catch (error) {
-      if (error instanceof UnreadableRecord) return true;
-      throw error;
-    }
-  });
 }
 
 /** Up to five earlier verdicts of each case in the run's reference column, newest last. */

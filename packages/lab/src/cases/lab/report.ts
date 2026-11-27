@@ -37,8 +37,6 @@ export type RunReport = {
   tagsOf?: (caseName: string) => readonly string[];
   /** The labeled trials the current judge graded, across the dataset's runs. */
   judgeLabeled?: { labeled: number; needsWork: number };
-  /** Earlier runs history leaves out: their records don't read. */
-  leftOut?: readonly string[];
   /** Whose grades decide each case, from the current dataset and keys; all when unread. */
   decidersOf?: (caseName: string) => ReadonlySet<string> | undefined;
   /** Why no grader grades a case, from its key as it is now. */
@@ -337,6 +335,20 @@ function columnLines(
   };
   row(reference, rows, 0);
   for (const [i, column] of others.entries()) row(columnLabel(run, i + 1), column, i + 1);
+  // A budget that stopped the run part way leaves columns short of different cases.
+  const notRun = run.columns.map((_, i) => {
+    const ran = new Set(trials.filter((t) => t.record.column === i).map((t) => t.record.case));
+    return run.asked.map((a) => a.case).filter((name) => !ran.has(name));
+  });
+  if (notRun.some((names) => names.join() !== notRun[0]!.join())) {
+    for (const [i, names] of notRun.entries()) {
+      if (names.length > 0) {
+        lines.push(
+          `  ${columnLabel(run, i)}: ${plural(names.length, "case")} not run (${names.join(", ")})`,
+        );
+      }
+    }
+  }
   // A dataset graded by numbers compares by them: each other column's, as yours are below.
   for (const i of others.keys()) {
     const pooled = poolNumbers(trials.filter((t) => t.record.column === i + 1));
@@ -344,25 +356,33 @@ function columnLines(
       lines.push(`  numbers, ${columnLabel(run, i + 1)}: ${pooledText(pooled)}`);
     }
   }
+  // With no trial passed or failed in any column, as when every case is graded by numbers only,
+  // the pass and fail lines would only say that nothing did.
+  const decided = new Set(["passed", "failed", "stopped", "undecided"]);
+  const passFail = [rows, ...others].some((list) =>
+    list.some((r) => r.outcomes.some((o) => decided.has(o))),
+  );
   others.forEach((column, i) => {
     const label = columnLabel(run, i + 1);
     const pairs = pairedRows(rows, column);
     const differ = cameOutDifferently(pairs);
-    if (differ.length > 0) {
-      lines.push(`came out differently in ${label}, largest difference first`);
-      for (const { mine, theirs } of differ) {
-        lines.push(
-          `  ${mine.name.padEnd(20)} ${reference} ${showRow(mine)} · ${label} ${showRow(theirs)}`,
-        );
-      }
-    } else lines.push(`no case came out differently in ${label}`);
-    const more = pairs.filter((p) => p.gap > 0).length;
-    const fewer = pairs.filter((p) => p.gap < 0).length;
-    lines.push(
-      `more passes: ${label} on ${plural(more, "case")}, ${reference} on ${plural(fewer, "case")}`,
-    );
-    const difference = pairedDifference(rows, column);
-    if (difference) lines.push(`difference from ${reference}: ${describeDifference(difference)}`);
+    if (passFail) {
+      if (differ.length > 0) {
+        lines.push(`came out differently in ${label}, largest difference first`);
+        for (const { mine, theirs } of differ) {
+          lines.push(
+            `  ${mine.name.padEnd(20)} ${reference} ${showRow(mine)} · ${label} ${showRow(theirs)}`,
+          );
+        }
+      } else lines.push(`no case came out differently in ${label}`);
+      const more = pairs.filter((p) => p.gap > 0).length;
+      const fewer = pairs.filter((p) => p.gap < 0).length;
+      lines.push(
+        `more passes: ${label} on ${plural(more, "case")}, ${reference} on ${plural(fewer, "case")}`,
+      );
+      const difference = pairedDifference(rows, column);
+      if (difference) lines.push(`difference from ${reference}: ${describeDifference(difference)}`);
+    }
     const said = verdicts?.[i];
     if (said && "error" in said) lines.push(`compare, ${label}: could not tell: ${said.error}`);
     else if (said) {
@@ -372,9 +392,11 @@ function columnLines(
       );
     }
   });
-  lines.push(`rates, ${reference}: ${describeRates(ratesOf(rows))}`);
-  for (const [i, column] of others.entries()) {
-    lines.push(`rates, ${columnLabel(run, i + 1)}: ${describeRates(ratesOf(column))}`);
+  if (passFail) {
+    lines.push(`rates, ${reference}: ${describeRates(ratesOf(rows))}`);
+    for (const [i, column] of others.entries()) {
+      lines.push(`rates, ${columnLabel(run, i + 1)}: ${describeRates(ratesOf(column))}`);
+    }
   }
   if (run.asked.every((a) => a.trials === 1)) {
     lines.push("One trial each: these are examples, not rates.");
@@ -429,7 +451,6 @@ export function renderRun({
   criteria,
   stale,
   decidersOf,
-  leftOut,
   others = [],
   person,
   judgeLabeled,
@@ -646,11 +667,6 @@ export function renderRun({
   }
   lines.push(...judgeLines(trials, criteria, judgeLabeled));
   if (person) lines.push(...personLines(run, person));
-  if (leftOut && leftOut.length > 0) {
-    lines.push(
-      `history leaves out ${plural(leftOut.length, "earlier run")} whose records don't read: awf-lab runs`,
-    );
-  }
   lines.push(
     trials.some((t) => t.record.sandbox === "lab")
       ? "sandbox: the lab's box around each trial, srt, reading no key; the workflow's own set aside"

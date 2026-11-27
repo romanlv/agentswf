@@ -56,6 +56,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   `--cases`, `--trials`, `--param`, `--proposer`, and `--budget`, which keeps the cap) is taken
   from `loop.json`, and the line `loop {name} resumes with its own …` says which. A flag given
   that differs is refused, naming both values, as is a loop whose tuning case is gone.
+- `awf-lab`'s report names, for columns that ran different cases (a `--budget` stopped the run),
+  each one's cases not run; leaves out the pass and fail lines when no trial in any column passed
+  or failed, as when every case is graded by numbers; and no longer repeats the runs whose
+  records don't read, which `awf-lab runs` names.
+- `better.paired`, undecided once its plan has run, says what more cases would do at the spread
+  so far: about how many would pass the bound or show a guard within its margin, or that a
+  guard's mean is past its margin.
 
 - `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
   `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf

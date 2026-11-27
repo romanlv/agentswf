@@ -2176,7 +2176,7 @@ describe("the criteria judge, through the command line", () => {
   });
 });
 
-test("a run whose records don't read is left out of history and named by runs, not a stop", async () => {
+test("a run whose records don't read is left out of history and named by runs alone, not a stop", async () => {
   const where = project({ a: {} });
   const fake = scripted({});
   await lab(where, ["run", "--yes"], { runner: fake.runner });
@@ -2189,7 +2189,7 @@ test("a run whose records don't read is left out of history and named by runs, n
     "records don't read (scores.jsonl: kind: awf.case-score/0 is from before the lab's records were /1",
   );
   expect(listed.out).toContain("left out of history");
-  expect(again.out).toContain("history leaves out 1 earlier run whose records don't read");
+  expect(again.out).not.toContain("records don't read");
 });
 
 describe("--against: the same cases on code in another folder", () => {

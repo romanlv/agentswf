@@ -83,6 +83,7 @@ describe("pairedComparison", () => {
     );
     expect(four.metrics[0]!.interval).toBeUndefined();
     expect(compare(base, other, 4)).toMatchObject({ verdict: "undecided", stop: true });
+    expect(compare(base, other, 4).reason).toEndWith("; 1 more case would give one");
   });
 
   test("worse stops at any case count, not only at a look", () => {
@@ -102,6 +103,41 @@ describe("pairedComparison", () => {
     const noisy = at(8, [0, 0.3, 0, 0, 0.2, 0, 0, 0]);
     expect(noisy).toMatchObject({ verdict: "undecided", stop: false });
     expect(noisy.reason).toContain("past the bound, but not shown within margin: errors");
+  });
+
+  test("at the last look, a guard not shown within its margin says how many more cases would show it", () => {
+    const base = around(8, 0.2);
+    const up = base.map(([x], i) => [x! + 0.3 + (i % 2) * 0.05]);
+    // Errors moved ±0.06 a case: mean 0, half-width t(7) · 0.064 / √8 ≈ 0.054, past 0.05. At this
+    // spread the half-width is 0.05 at 8 · (0.054 / 0.05)² ≈ 9.2 cases, so 10: 2 more.
+    const errors = base.map((_, i) => (i % 2 ? 0.16 : 0.04));
+    const verdict = compare(
+      scores(base, { errors: base.map(() => 0.1) }),
+      scores(up, { errors }),
+      8,
+    );
+    expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
+    expect(verdict.reason).toEndWith(
+      "past the bound, but not shown within margin: errors; about 2 more cases at this spread would show errors within 0.05",
+    );
+    const atTen = compare(
+      scores(around(10, 0.2), { errors: Array(10).fill(0.1) }),
+      scores(
+        around(10, 0.2).map(([x], i) => [x! + 0.3 + (i % 2) * 0.05]),
+        { errors: Array.from({ length: 10 }, (_, i) => (i % 2 ? 0.16 : 0.04)) },
+      ),
+      10,
+    );
+    expect(atTen.verdict).toBe("better");
+    // A guard whose mean is past its margin is not a matter of more cases.
+    const worse = compare(
+      scores(base, { errors: base.map(() => 0.1) }),
+      scores(up, { errors: base.map((_, i) => (i % 2 ? 0.26 : 0.04)) }),
+      8,
+    );
+    expect(worse.reason).toEndWith(
+      "the mean of errors is past its margin itself: more cases won't show it within",
+    );
   });
 
   test("a guard with too few values says so, and blocks better at the last look", () => {
@@ -198,7 +234,9 @@ describe("pairedComparison", () => {
     });
     expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
     expect(verdict.reason).toStartWith("decided by cost −0.50");
-    expect(verdict.reason).toEndWith("but not shown within margin: errors (3 cases)");
+    expect(verdict.reason).toEndWith(
+      "but not shown within margin: errors (3 cases); 2 more cases with errors would give it an interval",
+    );
   });
 
   test("improving the column never loses it a verdict, at the equivalence's edges too", () => {
@@ -297,7 +335,9 @@ describe("pairedComparison", () => {
         metrics: METRICS,
         planned: 10,
       });
-    expect(at(0).reason).toContain("only 5 cases won, 6 needed");
+    expect(at(0).reason).toContain(
+      "only 5 cases won, 6 needed; 1 more case won would meet the floor",
+    );
     expect(at(-0.001).verdict).not.toBe("better");
   });
 
@@ -440,6 +480,7 @@ describe("pairedComparison", () => {
     expect(verdict.metrics[0]!.interval![0]).toBeGreaterThan(0);
     expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
     expect(verdict.reason).toContain("a gain, but not past the bound");
+    expect(verdict.reason).toEndWith("; about 2 more cases at this spread would pass the bound");
   });
 
   test("the last look comes when every planned case has run, whichever the primary has", () => {

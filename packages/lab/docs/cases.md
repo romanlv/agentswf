@@ -446,8 +446,11 @@ asked again grades only what changed. Switching judges is an edit of `judgeAgent
 Another checkout of the project, with its own install. Its `env.ts`, code and `awf` run; its
 cases, keys, `dataset.json` and graders are never read, so what counts as a pass comes from your
 checkout. The report puts columns side by side: verdicts, time and cost, numbers, the cases that
-came out differently (largest first), "also fails in {column}". Which column is better is
-[`compare`](#compare-what-better-means)'s.
+came out differently (largest first), "also fails in {column}". When the columns ran different
+cases, as a `--budget` that stopped the run leaves them, each short column names its cases not
+run, once. With no trial passed or failed in any column, as when every case is graded by numbers
+only, the pass and fail lines (came out differently, more passes, rates) are left out. Which
+column is better is [`compare`](#compare-what-better-means)'s.
 
 ## Reuse
 
@@ -516,9 +519,10 @@ One line per case that did not pass, with its passes, the first failing check an
 its history; "passed, with notes" for unused mocks or stages never reached; "not graded" with why
 (the key is a draft, or has no expect, must or must-not). Then case verdicts and trial counts
 (errored by whom, undecided, leaked, splits), each only when there are some, median time and cost
-per trial with grading's cost apart (no cost when the workflow ran no agents), each dataset grader's pooled numbers, median time per stage, the judge and
-whether it shares a family with the workflow's model, grades out of date, and runs history left
-out. `report --case` shows each trial's result, facts, votes and reasons, and the command for its
+per trial with grading's cost apart (no cost when the workflow ran no agents), each dataset
+grader's pooled numbers, median time per stage, the judge and whether it shares a family with the
+workflow's model, and grades out of date. Runs history leaves out are named by `runs`, not in each
+report. `report --case` shows each trial's result, facts, votes and reasons, and the command for its
 agents' logs. `--json` output is `awf.case-report/0`; schemas are in `schema/`. After `run`'s own
 plan, which named the dataset, the code and the parameters, its report starts at the run's id.
 
@@ -553,7 +557,10 @@ export const compare = better.paired({
 
 - **`better.paired({ primary, guards?, tiebreak?, … })`**: a sequential paired rule on per-case
   means: "worse" as soon as it shows, "better" only past an O'Brien–Fleming bound at the planned
-  looks, guards that may not get worse by their margin, tie-breakers.
+  looks, guards that may not get worse by their margin, tie-breakers. Undecided once the plan has
+  run, its reason ends with what more cases would do, at the spread so far: about how many would
+  pass the bound or show a guard within its margin, how many more won would meet the floor, or
+  that a guard's mean is past its margin, which more cases won't change.
 - **`better.mean(fn, { direction?, onFailure? })`**: better on the mean of a number of your own per
   trial, paired by case.
 - **`defineComparison({ version, compare })`**: your own rule, given `{ reference, column,

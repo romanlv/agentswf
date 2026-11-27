@@ -463,5 +463,9 @@ is prioritised in [`stories/todo/README.md`](stories/todo/README.md#Priorities).
 - A contained `awf-lab` trial ([story 013](stories/013-autoresearch-loop.md)) has an open network,
   as a real reviewer has: generated workflow code could send the copied codex credential out.
   Closing it waits on [`workflow-in-sandbox`](stories/todo/workflow-in-sandbox.md)'s docker box.
+- In `awf run --in srt`, a codex turn that wrote a valid `result.json` can still end
+  `cleanup-unresolved` when its release is quarantined, failing the turn and the run with it (2 of
+  19 mixed trials on story 044's factory rounds, 2026-11-26); claude and cursor did not. A
+  liveness follow-up for the engine.
 - A box `awf run --in` made is left in `~/.awf/boxes`, its copied credentials with it, when the
   outer awf is killed hard; nothing reaps it yet.
