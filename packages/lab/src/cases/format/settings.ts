@@ -1,3 +1,4 @@
+import type { TurnRecord } from "@agentswf/contract/records";
 import Type from "typebox";
 import { AgentSchema } from "../../shared/config";
 
@@ -142,6 +143,58 @@ export type Dataset = Type.Static<typeof DatasetSchema>;
 export const FactSchema = Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()]);
 export type Fact = Type.Static<typeof FactSchema>;
 
+/**
+ * A bound a key gives a number fact instead of its exact value: at least `min`, at most `max`, or
+ * both. `key.ts` checks that one is given and that `min` is not past `max`.
+ */
+export const BoundSchema = Type.Object(
+  { min: Type.Optional(Type.Number()), max: Type.Optional(Type.Number()) },
+  { additionalProperties: false },
+);
+export type Bound = Type.Static<typeof BoundSchema>;
+
+/** What a key's `expect` gives a fact: its exact value, or a bound on a number. */
+export const ExpectedSchema = Type.Union([...FactSchema.anyOf, BoundSchema]);
+export type Expected = Type.Static<typeof ExpectedSchema>;
+
+/** How a turn can end, each with a `_turns_{outcome}` run fact, `-` written `_`. */
+export const TURN_OUTCOMES = [
+  "answered",
+  "unanswered",
+  "blocked",
+  "timed-out",
+  "failed",
+  "cancelled",
+] as const satisfies readonly TurnRecord["outcome"][];
+// An outcome the contract adds and this list lacks fails to compile here.
+const everyOutcome: [Exclude<TurnRecord["outcome"], (typeof TURN_OUTCOMES)[number]>] extends [never]
+  ? true
+  : never = true;
+void everyOutcome;
+
+/** A run fact's name for an outcome or an agent's turns. */
+export const runFactName = {
+  outcome: (outcome: string) => `_turns_${outcome.replaceAll("-", "_")}`,
+  agent: (agent: string) => `_turns_by_${agent}`,
+};
+
+/** An agent's name in its run, as the contract's `AgentKey` says. */
+const AGENT_KEY = /^[a-z0-9][a-z0-9._@-]*$/;
+
+/**
+ * Why a key may not name `name` as a run fact, or undefined when the lab derives it: `_turns`, an
+ * outcome's, or an agent's, whose name the run alone knows.
+ */
+export function runFactNameProblem(name: string): string | undefined {
+  if (name === "_turns") return undefined;
+  if (TURN_OUTCOMES.some((outcome) => name === runFactName.outcome(outcome))) return undefined;
+  if (name.startsWith("_turns_by_")) {
+    if (AGENT_KEY.test(name.slice("_turns_by_".length))) return undefined;
+    return "names no agent: an agent's name is lowercase letters, digits, ., _, @ and -";
+  }
+  return `is no run fact: the lab gives _turns, ${TURN_OUTCOMES.map(runFactName.outcome).join(", ")} and _turns_by_{agent}`;
+}
+
 const Criterion = Type.String({ minLength: 1 });
 const MARKER_PATTERN = "^[a-z]+(-[a-z]+){2,}$";
 const TAG_PATTERN = "^[a-z0-9][a-z0-9-]*$";
@@ -151,7 +204,7 @@ export const KeySchema = Type.Object(
   {
     kind: Type.Literal(KEY_KIND),
     marker: Type.String({ pattern: MARKER_PATTERN }),
-    expect: Type.Optional(Type.Record(Type.String({ pattern: FACT_NAME_PATTERN }), FactSchema)),
+    expect: Type.Optional(Type.Record(Type.String({ pattern: FACT_NAME_PATTERN }), ExpectedSchema)),
     must: Type.Optional(Type.Array(Criterion, { minItems: 1 })),
     "must-not": Type.Optional(Type.Array(Criterion, { minItems: 1 })),
     "known-failing": Type.Optional(Type.Literal(true)),

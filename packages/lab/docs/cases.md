@@ -137,8 +137,9 @@ export default defineEnv({
   set `process.env`, which only the trial's process sees.
 - **`observe(result, { stages })`** returns the **facts**: a flat object of strings, numbers,
   booleans and `null`. It never asserts; the key does. `undefined` is a wiring mistake
-  (`facts-missing`), `null` says the workflow gave nothing. Under `until`, `result` is `null`:
-  annotate `observe(result: Result | null)`.
+  (`facts-missing`), `null` says the workflow gave nothing. A name starting `_` is refused
+  (`fact-type`): those are run facts, which the lab reads itself. Under `until`, `result` is
+  `null`: annotate `observe(result: Result | null)`.
 - **`stages`** gives a stage its value instead of running its work (side effects included, so
   `setup` recreates what later code reads); **`until`** stops the workflow once that stage
   returned. A name found nowhere in the workflow's source errors the trial (`stage-missing`); a
@@ -216,10 +217,13 @@ must-not:
 Why this case exists.
 ```
 
-- **`expect`**: facts and the exact values they must have. Strings are quoted. A number fact may
-  be given a bound instead, as a string: `"<= 3"` (at most) or `">= 1"` (at least). `error` is
-  reserved: a non-empty `error` fact fails the trial as the workflow's. A name starting `_` is a
-  run fact, below, never one of `observe`'s.
+- **`expect`**: facts and the exact values they must have. Strings are quoted, and a string is
+  always matched exactly. A number fact may be given a bound instead, a map: `{ max: 3 }` (at
+  most), `{ min: 1 }` (at least) or both, `{ min: 1, max: 3 }`; one with neither, or a `min` past
+  its `max`, is refused when the key is read. A bound on a fact `observe` returned as no number is
+  `fact-type`, and `null` against one fails, as against a value. `error` is reserved: a non-empty
+  `error` fact fails the trial as the workflow's. A name starting `_` is a run fact, below, never
+  one of `observe`'s.
 - **`must`, `must-not`**: criteria, sentences the judge decides. A criterion is known by its text:
   edit it and it is judged again.
 - **Optional**: `known-failing: true`, `pass: 2/3` (this case's bar), `draft: true` (never
@@ -231,28 +235,39 @@ Why this case exists.
 ### Run facts
 
 After a trial, the lab reads the run's own record (`awf logs`) and keeps, beside `observe`'s
-facts, what it says of the path the run took. Only `expect` reads them, when the key names one;
-the report's `--case` view and the loop's proposer show them with the facts, so a slow or stopped
-trial says where its time went. Turns only: a compaction is no turn.
+facts, how many turns the path took. Only `expect` reads them, when the key names one; the
+report's `--case` view and the loop's proposer show them with the facts, the proposer with the
+trial's time and each stage's. They are counts, never times: a time differs run to run.
 
 | Fact | Means |
 | --- | --- |
-| `_turns` | the turns the run took |
-| `_turns_{outcome}` | the turns that ended so, each 0 or more: `answered`, `unanswered`, `blocked`, `timed_out`, `failed`, `cancelled` |
-| `_turns_by_{agent}` | the turns the agent took: a check loop's rounds are its checker's turns |
-| `_ms_by_{agent}` | the time its turns took, each from its delivery to its settling |
-| `_ms` | the run's wall time |
+| `_turns` | every turn the run took |
+| `_turns_{outcome}` | the turns that ended so, each 0 or more: `_turns_answered`, `_turns_unanswered`, `_turns_blocked`, `_turns_timed_out`, `_turns_failed`, `_turns_cancelled` |
+| `_turns_by_{agent}` | the turns the workflow started for that agent: a check loop's rounds are its checker's turns |
+
+What a turn counts: one operation, as its line in the run's record settled. A nudge is part of
+its turn, never one of its own; a compaction is no turn. A turn a message to the agent started
+(its line's `cause`) counts in `_turns` and its outcome's, not its agent's. An agent's turns are
+counted by its name over the whole run: every nested call and every attempt. An agent the run
+opened that took no turn is 0.
+
+Names: an outcome's `-` is written `_` (`timed-out` is `_turns_timed_out`); an agent's name is
+as the workflow gave it, so one with `@` or `.` is quoted in YAML. The key is read against these
+names: any other `_` name (`_turn_blocked`, `_ms`) is refused there, as is a run fact given
+anything but a number or a bound. An agent's name can't be checked until the run: one the run
+never opened, such as a typo, is `facts-missing`.
 
 ```yaml
 expect:
   _turns_blocked: 0
   _turns_timed_out: 0
-  _turns_by_checker: "<= 3"
+  _turns_by_checker: { max: 3 }
+  "_turns_by_review@2": { min: 1 }
 ```
 
-A name the run gave no value for, such as an agent that took no turn, is `facts-missing`. They are
-kept in the trial record, so `score` grades a key that names one on a kept trial without running
-it; a trial kept from before the lab read them has none.
+They are kept in the trial record, so `score` grades a key that names one on a kept trial without
+running it. A trial kept before the lab read them has none: a key naming one errors it as
+grading's `facts-missing`, `kept before the lab read run facts; run it again`.
 
 ## `dataset.json` and `awf-lab.json`
 

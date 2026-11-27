@@ -28,6 +28,18 @@
             },
             {
               "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
             }
           ]
         }

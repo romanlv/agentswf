@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { harnessStop } from "./blame";
-import { runFactsOf, turnsOf } from "./run-logs";
+import { agentsOpenedOf, runFactsOf, turnsOf } from "./run-logs";
 
 const page = (events: unknown[]) => JSON.stringify({ v: 1, run: {}, events });
 const turn = (fields: object) => ({
@@ -100,27 +100,31 @@ describe("harnessStop", () => {
 });
 
 describe("runFactsOf", () => {
-  test("counts turns by outcome and agent, and times each agent's turns; compactions left out", () => {
-    const turns = turnsOf(
-      page([
-        turn({
-          agent: "checker",
-          outcome: "answered",
-          deliveredAt: "2026-11-27T10:00:00.000Z",
-          settledAt: "2026-11-27T10:01:00.000Z",
-        }),
-        turn({ agent: "checker", outcome: "timed-out" }),
-        turn({
-          agent: "builder",
-          outcome: "blocked",
-          deliveredAt: "2026-11-27T10:02:00.000Z",
-          settledAt: "2026-11-27T10:02:30.000Z",
-        }),
-        turn({ kind: "compact", agent: "builder", outcome: "answered" }),
-      ]),
-    )!;
-    expect(runFactsOf(turns, 1234)).toEqual({
-      _ms: 1234,
+  const opened = (agent: string, fields: object = {}) => ({
+    handle: "o1",
+    at: "2026-11-27T10:00:00.000Z",
+    kind: "agent-opened",
+    attempt: 1,
+    agent,
+    callPath: [],
+    harness: "claude",
+    cwd: "/w",
+    ...fields,
+  });
+
+  test("counts turns by outcome and by agent over call paths and attempts; compactions left out", () => {
+    const text = page([
+      opened("checker"),
+      opened("builder"),
+      opened("idle"),
+      opened("operator", { caller: true }),
+      turn({ agent: "checker", outcome: "answered" }),
+      turn({ agent: "checker", outcome: "timed-out", attempt: 2, callPath: ["c1"] }),
+      turn({ agent: "builder", outcome: "blocked" }),
+      turn({ kind: "compact", agent: "builder", outcome: "answered" }),
+    ]);
+    expect(agentsOpenedOf(text)).toEqual(["checker", "builder", "idle"]);
+    expect(runFactsOf(turnsOf(text)!, agentsOpenedOf(text)!)).toEqual({
       _turns: 3,
       _turns_answered: 1,
       _turns_unanswered: 0,
@@ -129,9 +133,23 @@ describe("runFactsOf", () => {
       _turns_failed: 0,
       _turns_cancelled: 0,
       _turns_by_checker: 2,
-      _ms_by_checker: 60_000,
       _turns_by_builder: 1,
-      _ms_by_builder: 30_000,
+      _turns_by_idle: 0,
+    });
+  });
+
+  test("a turn a message started counts among the turns, not as its agent's", () => {
+    const text = page([
+      opened("checker"),
+      turn({ agent: "checker", outcome: "answered" }),
+      turn({ agent: "checker", outcome: "answered", cause: { message: { from: "builder" } } }),
+    ]);
+    const turns = turnsOf(text)!;
+    expect(turns[1]!.caused).toBe(true);
+    expect(runFactsOf(turns, ["checker"])).toMatchObject({
+      _turns: 2,
+      _turns_answered: 2,
+      _turns_by_checker: 1,
     });
   });
 });

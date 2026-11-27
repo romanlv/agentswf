@@ -536,6 +536,13 @@ function factsProblem(facts: unknown): DatasetFailure | undefined {
       `fact ${missing.join(", ")} is undefined: return null where the workflow gave nothing`,
     );
   }
+  const reserved = entries.find(([name]) => name.startsWith("_"));
+  if (reserved) {
+    return new DatasetFailure(
+      "fact-type",
+      `fact ${reserved[0]} starts with _, which names a run fact: the lab reads those from the run's record, so give observe's fact another name`,
+    );
+  }
   for (const [name, value] of entries) {
     const flat =
       value === null ||

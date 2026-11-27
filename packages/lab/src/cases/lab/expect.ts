@@ -1,4 +1,4 @@
-import type { Fact } from "../format/settings";
+import type { Bound, Expected, Fact } from "../format/settings";
 
 export type ExpectResult =
   | { verdict: "passed" | "failed"; reasons: { about: string; text: string }[] }
@@ -6,49 +6,67 @@ export type ExpectResult =
 
 const show = (value: Fact) => JSON.stringify(value);
 
-/** A bound a key gives a number fact as a string: `"<= 3"`, `">= 1"`. */
-const BOUND = /^\s*(<=|>=)\s*(-?\d+(?:\.\d+)?)\s*$/;
+const isBound = (want: Expected): want is Bound => want !== null && typeof want === "object";
+
+/** A bound in words: `at most 3`, `at least 1`, `between 1 and 3`. */
+function said({ min, max }: Bound): string {
+  if (min !== undefined && max !== undefined) return `between ${min} and ${max}`;
+  return min !== undefined ? `at least ${min}` : `at most ${max}`;
+}
+
+const within = (got: number, { min, max }: Bound) =>
+  (min === undefined || got >= min) && (max === undefined || got <= max);
+
+/** Why a run fact a key names is missing from a trial kept before the lab read them. */
+export const BEFORE_RUN_FACTS = "kept before the lab read run facts; run it again";
 
 /**
- * The built-in `expect` grader: every fact the key names equals the key's value exactly, or for a
- * number fact, is within a bound the key gives as `"<= n"` or `">= n"`. A name starting `_` is a
- * run fact, read from `runFacts` alone. A fact the key names that wasn't given, or values of two
- * types neither `null`, is a wiring mistake and the dataset's; `null` against a value, either way,
- * is the workflow's fail.
+ * The built-in `expect` grader: every fact the key names equals the key's value exactly, or is a
+ * number within the bound the key gives, `{ min, max }`. A name starting `_` is a run fact, read
+ * from `runFacts` alone; `runFacts` undefined is a trial kept before the lab read them. A fact the
+ * key names that wasn't given, or values of two types neither `null`, is a wiring mistake and the
+ * dataset's; `null` against a value or a bound, either way, is the workflow's fail.
  */
 export function gradeExpect(
-  expected: Readonly<Record<string, Fact>>,
+  expected: Readonly<Record<string, Expected>>,
   facts: Readonly<Record<string, Fact>>,
-  runFacts: Readonly<Record<string, number>> = {},
+  runFacts?: Readonly<Record<string, number>>,
 ): ExpectResult {
   const factOf = (name: string): Fact | undefined => {
-    const from = name.startsWith("_") ? runFacts : facts;
+    const from = name.startsWith("_") ? (runFacts ?? {}) : facts;
     return Object.hasOwn(from, name) ? from[name] : undefined;
   };
   const missing = Object.keys(expected).filter((name) => factOf(name) === undefined);
   if (missing.length > 0) {
-    const observed = missing.filter((name) => !name.startsWith("_"));
     const run = missing.filter((name) => name.startsWith("_"));
-    const said = [
+    if (run.length > 0 && !runFacts) {
+      return { errored: "facts-missing", reason: `${run.join(", ")}: ${BEFORE_RUN_FACTS}` };
+    }
+    const observed = missing.filter((name) => !name.startsWith("_"));
+    const parts = [
       ...(observed.length > 0 ? [`observe returned no ${observed.join(", ")}`] : []),
       ...(run.length > 0 ? [`the run's record gave no ${run.join(", ")}`] : []),
     ];
     return {
       errored: "facts-missing",
-      reason: `${said.join("; ")}, which the key's expect names`,
+      reason: `${parts.join("; ")}, which the key's expect names`,
     };
   }
   const reasons: { about: string; text: string }[] = [];
   for (const [name, want] of Object.entries(expected)) {
     const got = factOf(name) as Fact;
-    if (got === want) continue;
-    const bound = typeof got === "number" && typeof want === "string" ? BOUND.exec(want) : null;
-    if (bound && typeof got === "number") {
-      const limit = Number(bound[2]);
-      if (bound[1] === "<=" ? got <= limit : got >= limit) continue;
-      reasons.push({ about: name, text: `${name} is ${got}, the key wants ${bound[1]} ${limit}` });
+    if (isBound(want)) {
+      if (typeof got === "number" && within(got, want)) continue;
+      if (got !== null && typeof got !== "number") {
+        return {
+          errored: "fact-type",
+          reason: `${name} is ${typeof got} ${show(got)}, the key wants a number ${said(want)}`,
+        };
+      }
+      reasons.push({ about: name, text: `${name} is ${show(got)}, the key wants ${said(want)}` });
       continue;
     }
+    if (got === want) continue;
     if (got !== null && want !== null && typeof got !== typeof want) {
       return {
         errored: "fact-type",

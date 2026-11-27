@@ -24,7 +24,7 @@ import type { CasesEnvironment, Options } from "./command-context";
 import type { LabGrader } from "./grading";
 import { type FolderSetup, inspectFolder, MIN_AGENTSWF } from "./inspect";
 import { PROPOSER } from "./loop-command";
-import { newestEntries } from "./outcome";
+import { newestEntries, trialOutcome } from "./outcome";
 import { Refusal } from "./refusal";
 import { run as runCommand } from "./run-command";
 import { readTrials, runIds } from "./store";
@@ -663,18 +663,23 @@ describe("the marker search reads the run's own folder", () => {
   });
 });
 
-/** `awf logs --json`'s page for a run whose turns ended so, each `agent:outcome[:stage]`. */
+/**
+ * `awf logs --json`'s page for a run whose turns ended so, each `agent:outcome[:stage]`, or
+ * `opened:agent` for an agent the run opened.
+ */
 function logsPage(...turns: string[]): string {
   return JSON.stringify({
     v: 1,
     run: {},
     events: turns.map((turn, i) => {
       const [agent, outcome, stage] = turn.split(":");
+      const at = { handle: `l${i + 1}`, at: "2026-11-27T10:00:00.000Z", attempt: 1 };
+      if (agent === "opened") {
+        return { ...at, kind: "agent-opened", agent: outcome, callPath: [], harness: "claude" };
+      }
       return {
-        handle: `l${i + 1}`,
-        at: "2026-11-27T10:00:00.000Z",
+        ...at,
         kind: "turn",
-        attempt: 1,
         agent,
         outcome,
         operationId: `op${i + 1}`,
@@ -831,6 +836,14 @@ describe("a harness's stop is the harness's, not the workflow's", () => {
 
 describe("run facts: what the run's own record says of its path", () => {
   const blockedOnce = { logs: logsByCase({ a: logsPage("builder:blocked:build") }) };
+  /** Each case's outcome in the run's first trial. */
+  const outcomes = (where: ReturnType<typeof project>, n = 1) =>
+    Object.fromEntries(
+      readTrials(storeOf(where), nthRun(storeOf(where), n)).map((t) => [
+        t.record.case,
+        trialOutcome(t.record, t.scores).outcome,
+      ]),
+    );
 
   test("a blocked turn is _turns_blocked 1, which a key's expect fails with its reason", async () => {
     const { code, out, where } = await run(
@@ -840,6 +853,7 @@ describe("run facts: what the run's own record says of its path", () => {
       blockedOnce,
     );
     expect(code).toBe(1);
+    expect(outcomes(where)).toEqual({ a: "failed" });
     expect(out).toContain("_turns_blocked is 1, the key wants 0");
     const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     expect(trial!.record.runFacts).toMatchObject({
@@ -848,14 +862,14 @@ describe("run facts: what the run's own record says of its path", () => {
       _turns_by_builder: 1,
     });
     const shown = await lab(where, ["report", "--case", "a"]);
-    expect(shown.out).toContain('run facts: {"_ms":');
+    expect(shown.out).toContain('run facts: {"_turns":1,');
   });
 
   test("an at-most bound on rounds passes at it and fails past it", async () => {
-    const { code, out } = await run(
+    const { code, out, where } = await run(
       {
-        a: { key: keyMd('expect:\n  _turns_by_checker: "<= 2"\n') },
-        b: { key: keyMd('expect:\n  _turns_by_checker: "<= 2"\n') },
+        a: { key: keyMd("expect:\n  _turns_by_checker: { max: 2 }\n") },
+        b: { key: keyMd("expect:\n  _turns_by_checker: { max: 2 }\n") },
       },
       { a: [pass], b: [pass] },
       1,
@@ -867,16 +881,30 @@ describe("run facts: what the run's own record says of its path", () => {
       },
     );
     expect(code).toBe(1);
-    expect(out).toContain("_turns_by_checker is 3, the key wants <= 2");
+    expect(outcomes(where)).toEqual({ a: "passed", b: "failed" });
+    expect(out).toContain("_turns_by_checker is 3, the key wants at most 2");
     expect(out).not.toContain("_turns_by_checker is 2");
   });
 
-  test("a run fact no turn gave is facts-missing", async () => {
-    const { code, out } = await run(
-      { a: { key: keyMd("expect:\n  _turns_by_checker: 1\n") } },
-      { a: [pass] },
+  test("an agent the run opened that took no turn counts 0; one never opened is facts-missing", async () => {
+    const { code, out, where } = await run(
+      {
+        a: { key: keyMd("expect:\n  _turns_by_checker: 0\n") },
+        b: { key: keyMd("expect:\n  _turns_by_checker: 1\n") },
+      },
+      { a: [pass], b: [pass] },
+      1,
+      {
+        logs: logsByCase({
+          a: logsPage("opened:checker", "opened:builder", "builder:answered:build"),
+          b: logsPage("opened:builder", "builder:answered:build"),
+        }),
+      },
     );
     expect(code).toBe(5);
+    expect(outcomes(where)).toEqual({ a: "passed", b: "errored" });
+    const [a] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(a!.record.runFacts).toMatchObject({ _turns_by_checker: 0, _turns_by_builder: 1 });
     expect(out).toContain("the run's record gave no _turns_by_checker");
   });
 
@@ -894,11 +922,31 @@ describe("run facts: what the run's own record says of its path", () => {
     expect(scored.code).toBe(1);
     expect(scored.out).toContain("graded again: expect ×1");
     expect(fake.calls).toHaveLength(ran);
+    expect(outcomes(where)).toEqual({ a: "failed" });
     const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     const newest = newestEntries(trial!.scores).find((e) => e.grader === "expect");
     expect(newest?.reasons).toEqual([
       { about: "_turns_blocked", text: "_turns_blocked is 1, the key wants 0" },
     ]);
+  });
+
+  test("score on a trial kept before the lab read run facts errors it as grading's", async () => {
+    const where = project({ a: {} });
+    const fake = scripted({ a: [pass] });
+    expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(0);
+    const [kept] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    const file = join(kept!.dir, "trial.json");
+    const { runFacts: _, ...before } = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify(before));
+    writeFileSync(join(where.ds, "cases/a/key.md"), keyMd("expect:\n  _turns_blocked: 0\n"));
+    const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    expect(scored.code).toBe(5);
+    expect(outcomes(where)).toEqual({ a: "errored" });
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    const newest = newestEntries(trial!.scores).find((e) => e.grader === "expect");
+    expect(newest?.errored).toEqual({
+      reason: "facts-missing: _turns_blocked: kept before the lab read run facts; run it again",
+    });
   });
 });
 
@@ -3860,9 +3908,10 @@ describe("the loop: a proposer's copy kept only when better", () => {
         join(storeOf(where), "loops", "l", "tries", "1", "bundle", "feedback.json"),
         "utf8",
       ),
-    ) as { case: string; runFacts?: Record<string, number> }[];
+    ) as { case: string; ms: number; runFacts?: Record<string, number> }[];
     expect(feedback.map((t) => t.case)).toEqual(["c"]);
     expect(feedback[0]!.runFacts).toMatchObject({ _turns_by_checker: 2, _turns_timed_out: 1 });
+    expect(feedback[0]!.ms).toBeNumber();
   });
 
   test("with no trial the workflow's, the proposer isn't run: 3, the try undecided", async () => {

@@ -275,6 +275,7 @@ function loopDeps(
           case: record.case,
           trial: record.trial,
           outcome: view.outcome,
+          ms: record.ms,
           ...(record.facts ? { facts: record.facts } : {}),
           ...(record.runFacts ? { runFacts: record.runFacts } : {}),
           ...(record.stageMs ? { stageMs: record.stageMs } : {}),

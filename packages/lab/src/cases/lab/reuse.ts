@@ -76,6 +76,18 @@ export function codeDigest(root: string, workspace: CaseWorkspace): string | und
   return hash.digest("hex");
 }
 
+/**
+ * The lab code beside `env/` and `format/` that makes a trial's record: what starts it, builds its
+ * folders and boxes it, and reads its run's logs into run facts.
+ */
+export const LAB_SIDE_FILES = [
+  "trial.ts",
+  "box.ts",
+  "folders.ts",
+  "run-logs.ts",
+  "../../shared/runner.ts",
+] as const;
+
 let labDigest: string | undefined;
 
 /** The lab's side of a trial: the code a trial's process runs from `@agentswf/lab/cases`. */
@@ -92,8 +104,7 @@ function labSideDigest(): string {
         .update("\0");
     }
   }
-  // And the lab code that starts a trial, builds its folders and boxes it.
-  for (const file of ["trial.ts", "box.ts", "folders.ts", "../../shared/runner.ts"]) {
+  for (const file of LAB_SIDE_FILES) {
     hash
       .update(`${file}\0`)
       .update(readFileSync(join(import.meta.dir, file)))

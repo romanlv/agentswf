@@ -214,10 +214,15 @@ export const TrialRecordSchema = Type.Object(
     result: Type.Optional(Type.Unknown()),
     facts: Type.Optional(Type.Record(Type.String(), FactSchema)),
     /**
-     * The run facts, read from the run's own logs once it ended: turns by outcome and agent, times.
-     * Under `_` names, which `expect` reads beside `facts`; no other grader is given them.
+     * The run facts, read from the run's own logs once it ended: turns by outcome and by agent.
+     * Under `_` names, which `expect` reads beside `facts`; no other grader is given them. Empty
+     * when the logs were no page; absent on a trial kept before the lab read them.
      */
-    runFacts: Type.Optional(Type.Record(Type.String(), Type.Number({ minimum: 0 }))),
+    runFacts: Type.Optional(
+      Type.Record(Type.String({ pattern: "^_" }), Type.Number({ minimum: 0 }), {
+        additionalProperties: false,
+      }),
+    ),
     stages: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     /** Each stage the workflow ran, by name: how long it took. A given stage ran no work. */
     stageMs: Type.Optional(Type.Record(Type.String(), Type.Number({ minimum: 0 }))),

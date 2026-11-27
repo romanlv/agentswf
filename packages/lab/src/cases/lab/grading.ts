@@ -7,8 +7,8 @@ import type { Answer } from "./answer";
 import { type CaseInfo, sha256 } from "./dataset";
 import { gradeExpect } from "./expect";
 
-/** `expect`'s version: its minor goes up when it compares facts differently. */
-export const EXPECT_VERSION = "1.0.1";
+/** `expect`'s version: its minor goes up when a kept grade would change. */
+export const EXPECT_VERSION = "1.1.0";
 
 /** What a grader is called with, during a trial or under `score`. */
 export type GradeCall = {

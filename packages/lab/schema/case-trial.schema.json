@@ -218,11 +218,12 @@
     "runFacts": {
       "type": "object",
       "patternProperties": {
-        "^.*$": {
+        "^_": {
           "type": "number",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "stages": {
       "type": "object",

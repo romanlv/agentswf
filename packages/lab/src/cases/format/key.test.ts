@@ -32,10 +32,52 @@ describe("parseKey", () => {
   test("refuses an unknown field, a reserved fact and a criterion given twice", () => {
     expect(parseKey(key("expects:\n  a: true\n")).ok).toBe(false);
     expect(parseKey(key('expect:\n  error: ""\n')).ok).toBe(false);
-    expect(parseKey(key('expect:\n  _turns_blocked: 0\n  _turns_by_checker: "<= 3"\n')).ok).toBe(
-      true,
-    );
     expect(parseKey(key("must:\n  - a\n  - a\n")).ok).toBe(false);
+  });
+
+  test("reads a bound, { min, max }, on any fact, and refuses one with neither or min past max", () => {
+    const said = (expectYaml: string) => {
+      const read = parseKey(key(`expect:\n${expectYaml}`));
+      return read.ok ? read.value.key.expect : read.problems.map((p) => `${p.path} ${p.message}`);
+    };
+    expect(said("  rounds: { max: 3 }\n  n: { min: 1, max: 1 }\n")).toEqual({
+      rounds: { max: 3 },
+      n: { min: 1, max: 1 },
+    });
+    expect(said("  n: {}\n")).toEqual([
+      "/expect/n is a bound with neither min nor max: give one, such as { max: 3 }",
+    ]);
+    expect(said("  n: { min: 3, max: 1 }\n")).toEqual([
+      "/expect/n is a bound whose min 3 is past its max 1",
+    ]);
+    expect(said("  n: { most: 3 }\n")).not.toHaveProperty("n");
+    expect(said('  n: { max: "3" }\n')).not.toHaveProperty("n");
+    // A string is an exact value again, never a bound.
+    expect(said('  n: "<= 3"\n')).toEqual({ n: "<= 3" });
+  });
+
+  test("a _ name is one of the run facts the lab derives, given a number or a bound", () => {
+    const said = (expectYaml: string) => {
+      const read = parseKey(key(`expect:\n${expectYaml}`));
+      return read.ok ? "ok" : read.problems.map((p) => `${p.path} ${p.message}`);
+    };
+    expect(
+      said(
+        '  _turns: 4\n  _turns_blocked: 0\n  _turns_timed_out: 0\n  _turns_by_checker: { max: 3 }\n  "_turns_by_review@2.x-1": 1\n',
+      ),
+    ).toBe("ok");
+    expect(said("  _turn_blocked: 0\n")).toEqual([
+      "/expect/_turn_blocked is no run fact: the lab gives _turns, _turns_answered, _turns_unanswered, _turns_blocked, _turns_timed_out, _turns_failed, _turns_cancelled and _turns_by_{agent}",
+    ]);
+    expect(said("  _ms: { max: 60000 }\n")[0]).toContain("/expect/_ms is no run fact");
+    expect(said("  _turns_timed-out: 0\n")[0]).toContain("is no run fact");
+    expect(said("  _turns_by_: 1\n")[0]).toContain("names no agent");
+    expect(said("  _turns_by_Checker: 1\n")[0]).toContain("names no agent");
+    expect(said('  _turns: "<= 3"\n')).toEqual([
+      '/expect/_turns is a run fact, a number: give a number or a bound, such as { max: 3 }, not "<= 3"',
+    ]);
+    expect(said("  _turns: true\n")[0]).toContain("is a run fact, a number");
+    expect(said("  _turns: { max: x }\n")[0]).toContain("is a run fact, a number");
   });
 
   test("says a schema's problems in words: an unknown field, the kind, a missing marker, a pattern", () => {

@@ -10,7 +10,7 @@ type Input = {
   argv: string[];
   until?: string;
   given?: Record<string, unknown>;
-  facts?: "null" | "undefined" | "object";
+  facts?: "null" | "undefined" | "object" | "reserved";
 };
 
 export default defineEnv({
@@ -78,6 +78,7 @@ export default defineEnv({
         }
         if (input.facts === "undefined") return { missing: (result as { nope?: string }).nope };
         if (input.facts === "object") return { stages: stages as never };
+        if (input.facts === "reserved") return { _turns: 1 };
         return {
           count: result?.count ?? null,
           notes: result?.notes.join("|") ?? null,

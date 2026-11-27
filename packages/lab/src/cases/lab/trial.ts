@@ -25,7 +25,7 @@ import {
 import { decidersOf, gradeTrial, type LabGrader } from "./grading";
 import type { FolderSetup } from "./inspect";
 import { checkReach, type OpenedAgent } from "./reach";
-import { runFactsOf, turnsOf } from "./run-logs";
+import { agentsOpenedOf, runFactsOf, turnsOf } from "./run-logs";
 import {
   appendScore,
   awfRunsOf,
@@ -244,14 +244,13 @@ export async function runTrial(
         ? await lab.estimate(folder.awf, boxed ? storeRuns : runRoot, id, env)
         : undefined;
     const estimate = accounting?.totals.estimate ?? lost;
-    const ms = accounting?.wallMs ?? result.ms;
     const record: TrialRecord = {
       ...base,
       ...(blamed.workflow ? { workflow: blamed.workflow } : {}),
       ...(run ? { runId: run.runId, runOutcome: run.outcome } : {}),
       ...(run && run.outcome !== "completed" ? { runReason: run.reason } : {}),
       models: accounting ? accounting.byModel.map((m) => m.model) : [],
-      ms,
+      ms: accounting?.wallMs ?? result.ms,
       ...(estimate !== undefined ? { estimate } : {}),
       ...(accounting
         ? {
@@ -262,7 +261,9 @@ export async function runTrial(
         : {}),
       ...(blamed.result !== undefined ? { result: blamed.result } : {}),
       ...(blamed.facts ? { facts: blamed.facts } : {}),
-      ...(turns ? { runFacts: runFactsOf(turns, ms) } : {}),
+      // Empty when the logs were no page; absent only on a trial kept before the lab read them.
+      runFacts:
+        turns && logs && "text" in logs ? runFactsOf(turns, agentsOpenedOf(logs.text) ?? []) : {},
       ...(blamed.stages ? { stages: blamed.stages } : {}),
       ...stageTimes(run?.stages, blamed.given),
       ...(blamed.given ? { given: blamed.given } : {}),

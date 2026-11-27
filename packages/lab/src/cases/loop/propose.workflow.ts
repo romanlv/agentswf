@@ -15,7 +15,7 @@ export const DEFAULT_PROPOSER = "claude/claude-sonnet-5-5";
 const PROMPT = `You are the proposer in a loop that improves a workflow against cases with known answers. Your working directory holds:
 
 - \`bundle/program.md\`: the operator's program. Read it first and follow it.
-- \`bundle/feedback.json\`: how the current code did on each tuning case and trial: its facts; its run facts, from the run's own record (\`_turns_{outcome}\`, \`_turns_by_{agent}\`, \`_ms_by_{agent}\`, \`_ms\`), and each stage's time in ms, which say where a slow or stopped trial spent its time; its outcome; and every grader's verdict, numbers, reasons and parts.
+- \`bundle/feedback.json\`: how the current code did on each tuning case and trial: its facts; its run facts, from the run's own record (\`_turns\`, \`_turns_{outcome}\`, \`_turns_by_{agent}\`), and its time and each stage's in ms, which say where a slow or stopped trial spent its time; its outcome; and every grader's verdict, numbers, reasons and parts.
 - \`bundle/history.json\`: every earlier try, its change, its prediction and what the comparison decided. Do not repeat a discarded idea unchanged.
 - \`bundle/rules.json\`: how a try is judged, and the spend left.
 - \`code/\`: a copy of the project's code, the best so far. \`code/evals/\` holds the dataset's env.ts and is read-only.

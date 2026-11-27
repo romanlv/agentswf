@@ -38,9 +38,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   once it holds. Every errored or leaked trial, the dataset's too, is left out of the proposer's
   feedback, and the loop lists them.
 - `awf-lab`: a key's `expect` checks the run's own path through run facts the lab reads from the
-  run's record: `_turns_blocked`, `_turns_timed_out` and each other outcome's count,
-  `_turns_by_{agent}`, `_ms_by_{agent}` and `_ms`; and gives a number fact a bound, `"<= 3"` or
-  `">= 1"`. `report --case` and the loop's proposer show them beside the facts.
+  run's record: `_turns`, `_turns_blocked`, `_turns_timed_out` and each other outcome's count,
+  and `_turns_by_{agent}`, the turns the workflow started for an agent (0 for one opened that took
+  none); a `_` name the lab doesn't derive is refused when the key is read, and `observe` may not
+  return one. A number fact may be given a bound, `{ max: 3 }`, `{ min: 1 }` or both; a string is
+  always an exact value. `report --case` and the loop's proposer show them beside the facts.
 
 - `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
   `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf

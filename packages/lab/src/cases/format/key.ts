@@ -1,6 +1,14 @@
 import { isMap, isScalar, parseDocument } from "yaml";
 import { type Checked, checkSchema, explainProblems, type Problem } from "../../shared/validate";
-import { type Key, KeySchema, passProblem, SETTINGS_PATTERNS } from "./settings";
+import {
+  BoundSchema,
+  type Expected,
+  type Key,
+  KeySchema,
+  passProblem,
+  runFactNameProblem,
+  SETTINGS_PATTERNS,
+} from "./settings";
 
 /** A `key.md`: its frontmatter, checked, and the note below it. */
 export type ReadKey = { key: Key; note: string };
@@ -9,6 +17,25 @@ const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
 
 /** A fact name a key may not give: `error` is checked on every trial. `_` names are run facts. */
 const RESERVED = (name: string) => name === "error";
+
+/** Why an `expect` value is no bound or run fact's value, or undefined. */
+function expectedProblem(name: string, value: Expected): string | undefined {
+  // The schema's pattern leaves a `_` name's value unchecked.
+  if (name.startsWith("_") && !checkSchema(BoundSchema, value).ok && typeof value !== "number") {
+    return `is a run fact, a number: give a number or a bound, such as { max: 3 }, not ${JSON.stringify(value)}`;
+  }
+  if (value !== null && typeof value === "object") {
+    const { min, max } = value;
+    if (min === undefined && max === undefined) {
+      return "is a bound with neither min nor max: give one, such as { max: 3 }";
+    }
+    if (min !== undefined && max !== undefined && min > max) {
+      return `is a bound whose min ${min} is past its max ${max}`;
+    }
+    return undefined;
+  }
+  return undefined;
+}
 
 /** A key field written as the wrong kind of value, in a line. */
 const KINDS: Record<string, (value: unknown) => string> = {
@@ -67,8 +94,12 @@ export function parseKey(text: string): Checked<ReadKey> {
   const problems: Problem[] = [];
   const pass = passProblem(key.pass);
   if (pass) problems.push({ path: "", message: pass });
-  for (const name of Object.keys(key.expect ?? {})) {
-    if (RESERVED(name)) problems.push({ path: `/expect/${name}`, message: "is reserved" });
+  for (const [name, value] of Object.entries(key.expect ?? {})) {
+    const problem = RESERVED(name)
+      ? "is reserved"
+      : ((name.startsWith("_") ? runFactNameProblem(name) : undefined) ??
+        expectedProblem(name, value));
+    if (problem) problems.push({ path: `/expect/${name}`, message: problem });
   }
   // Core schema reads `no` as a string; written unquoted it was almost surely meant as something
   // else, so every string in `expect` is quoted, and an unquoted one is refused.

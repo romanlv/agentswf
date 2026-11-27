@@ -187,6 +187,7 @@ const runs = {
   factsNull: { input: { scenario: "plain", argv: ["plain"], facts: "null" } },
   factsUndefined: { input: { scenario: "plain", argv: ["early"], facts: "undefined" } },
   factsObject: { input: { scenario: "plain", argv: ["plain"], facts: "object" } },
+  factsReserved: { input: { scenario: "plain", argv: ["plain"], facts: "reserved" } },
   prepare: { input: { scenario: "plain", argv: ["bad"] } },
   events: { env: "events.env.ts" },
   loadedEarly: { env: "early.env.ts" },
@@ -527,6 +528,17 @@ describe("whose error", () => {
       phase: "observe",
       code: "fact-type",
     });
+  });
+
+  test("an observe fact named _ is refused: those name run facts", () => {
+    expect(errorOf(results.factsReserved)).toMatchObject({
+      by: "dataset",
+      phase: "observe",
+      code: "fact-type",
+    });
+    expect(errorOf(results.factsReserved)?.reason).toContain(
+      "fact _turns starts with _, which names a run fact",
+    );
   });
 
   test("the workflow's prepare refusing the argv is the dataset's", () => {

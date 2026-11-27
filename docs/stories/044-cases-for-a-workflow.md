@@ -23,7 +23,7 @@ this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 
 | | |
 | --- | --- |
-| **Built** | task 15 (2026-11-27): run facts from the run's record (turns by outcome and agent, their times), which `expect` checks, with bounds such as `"<= 3"`. Task 14: a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
+| **Built** | task 15 (2026-11-27): run facts from the run's record (turns by outcome and by agent), which `expect` checks, with bounds such as `{ max: 3 }`. Task 14: a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
 | **Next** | tasks 17 and 18, the rest of what the builds rounds showed a hill-climb lacks; then 3's and 6's live checks |
 | **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them) |
 
@@ -290,20 +290,27 @@ What this story leaves for later, in the order it would pay off:
 
 Settled by the owner, newest first:
 
-- **Task 15's run facts** (2026-11-27): the lab reads them from the run's logs after the trial,
-  not `observe`, which runs before the run's record is final. They are kept in the trial record's
-  own `runFacts`, under `_` names, and only `expect` reads them: `_turns`, `_turns_{outcome}`
-  (each outcome, 0 included, `-` as `_`), `_turns_by_{agent}` (a check loop's rounds),
-  `_ms_by_{agent}` and `_ms`. `expect` gives a number fact a bound, `"<= n"` or `">= n"`. The report's case view
-  and the proposer's feedback show them, the feedback with `stageMs`.
+- **Task 15's run facts** (2026-11-27, as the review left them): the lab reads them from the
+  run's logs after the trial, not `observe`, which runs before the run's record is final. They are
+  kept in the trial record's own `runFacts`, under `_` names, and only `expect` reads them:
+  `_turns` (every turn), `_turns_{outcome}` (each outcome, 0 included, `-` as `_`) and
+  `_turns_by_{agent}` (the turns the workflow started, no message's; by name over every call path
+  and attempt; 0 for an agent opened that took none). Counts only, no times. A nudge is part of its
+  turn. A key's `_` name must be one of these, checked when it is read; `observe` may return none.
+  `expect` gives a number fact a bound, a map `{ min, max }`, and a string is always exact. The
+  report's case view and the proposer's feedback show them, the feedback with `ms` and `stageMs`.
 
-- **Task 14's design** (2026-11-27): a harness's stop is errored by the harness, not failed: when
-  the workflow erred and the run's record shows a turn that ended `blocked` or `failed` (a
-  `timed-out` or `unanswered` one stays the workflow's; a missing login stays the provider's; a
-  graded failure stays failed until task 15's `expect` on turns), exit 5, never retried, left out
-  of `compare`. Preconditions are `await c.require(what, check)` in `setup`, errored by the
-  dataset as `precondition` before the workflow runs; two in a row stop the run
-  (`stopped: "precondition"`, exit 3), and a loop whose run stops so ends undecided and resumes.
+- **Task 14's design** (2026-11-27, as the review left it): a harness's stop is errored by the
+  harness, not failed: when the run's last settled turn ended `blocked` or `failed` and then the
+  workflow's body failed or the workflow stopped itself (`wf.stop`); never on the body's timeout
+  or an `error` fact (a `timed-out` or `unanswered` turn stays the workflow's; a login lost on that
+  turn is the provider's when the workflow's ending quotes the turn's reason; a graded failure
+  stays failed, which task 15's `expect` on turns can check), exit 5, never retried, left out of
+  `compare`. Preconditions are `await c.require(what, check)` in `setup`, errored by the dataset
+  as `precondition` before the workflow runs; two cases in a row failing one stop the run
+  (`stopped: "precondition"`, exit 3 over a 5 only when every broken trial failed one), and a loop
+  whose run stops so ends undecided and resumes; a try whose incumbent has no trial the
+  workflow's runs no proposer.
   The proposer sees only trials whose outcome is the workflow's; errored and leaked ones are
   listed for a person.
 
@@ -577,6 +584,8 @@ assertions on a run's tool calls, `--repeat`, `--max-concurrency`) points the sa
   Then `expect` checks the path where it matters, deterministically: no turn ended `blocked` or
   timed out, at most {n} check rounds. It also tells a proposer why a case was slow, not only
   that it failed. Grading still judges the outcome first; these facts are for the keys that ask.
+  (As built: the lab reads the run's record after it; only `expect` sees run facts; see
+  Decisions.)
 - **16. Trials at once.** A dataset's limit on trials running together, default one: seven build
   cases in two columns ran fourteen trials of 20 to 75 minutes in a row, about seven hours,
   though they share nothing but the site, which allows a few sessions per account. A round then
@@ -888,30 +897,68 @@ The person chose to retire the review tooling in autoresearch rather than freeze
 
 ### Task 15's notes
 
-- Built: `runFactsOf` in `lab/run-logs.ts`, from the turns task 14's `turnsOf` reads; `runFacts`
-  on the trial record, set in `trial.ts` whenever the logs were read; `gradeExpect` reads a `_`
-  name from them alone and takes a bound; `gradeTrial` passes them to `expect` only, from
-  `trial.ts` and from `score`, which reads them off the kept record; the key reader lets `_` names
-  through (only `error` is reserved); `report --case` prints `run facts:`; the loop's feedback
-  carries `runFacts` and `stageMs`, and the proposer's prompt names them.
+- Built: `runFactsOf` in `lab/run-logs.ts`, from the turns task 14's `turnsOf` reads and the
+  agents `agentsOpenedOf` reads; `runFacts` on the trial record, set in `trial.ts` on every trial
+  it records (empty when the logs were no page); `gradeExpect` reads a `_` name from them alone
+  and takes a bound; `gradeTrial` passes them to `expect` only, from `trial.ts` and from `score`,
+  which reads them off the kept record; the key reader checks `_` names against the ones the lab
+  derives (`runFactNameProblem` in `format/settings.ts`, beside `TURN_OUTCOMES`); `report --case`
+  prints `run facts:`; the loop's feedback carries `runFacts`, `ms` and `stageMs`, and the
+  proposer's prompt names them. (As the review left it; the first build's bound was a string, and
+  it had `_ms` and `_ms_by_{agent}`.)
 - Decided while building: a field of their own, not merged into `facts`. Merged, every grader and
   the criteria judge would be given them, so a key that names none could be judged on new input;
-  apart, only `expect` reads them, and `facts` stays what `observe` returned. An `observe` fact
-  named `_x` is never what a key's `_x` reads.
+  apart, only `expect` reads them, and `facts` stays what `observe` returned. `observe` may not
+  return a `_` name (the dataset's `fact-type`), as a key may not give `error`.
 - Rounds are turns by agent, not stages run again: the engine refuses a stage entered twice in an
   attempt ("a loop goes inside one stage"), and labels are free text a workflow often interpolates
   per round. A check loop's rounds are its checker's `_turns_by_{agent}`.
-- Stage times stay `stageMs` (shown in the report already), not `_` facts: no key asked for one,
-  and the proposer gets `stageMs` in its feedback. `_ms` is the trial's `ms`, as a fact `expect`
-  can bound.
-- The bound is a string a number fact is compared with, `<=` and `>=` only; any other string
-  against a number is `fact-type`, as before. `expect` is 1.0.1, a patch: no grade it made before
-  compares differently, so no kept grade goes stale.
-- A run fact the logs gave no value for (an agent that took no turn) is `facts-missing`, named as
-  the run record's. A trial whose run printed no record has no run facts.
-- Trials kept from before have no `runFacts`; editing `trial.ts` and `format/` changes the lab's
-  side of the reuse key, as every such change does, so they are not reused, and `score` on one
-  whose key now names a run fact errors it as grading's `facts-missing`.
+- Times are no run facts: stage times stay `stageMs` (shown in the report already) and the
+  trial's time `ms`, both in the proposer's feedback. A time differs run to run, so a key's check
+  on one would not be the deterministic path check the task asks for.
+- The bound is a map, `{ min?, max? }`, checked when the key is read (one given, numbers, `min` not
+  past `max`). It is allowed on any fact, not only run facts: the key reader can't know an
+  `observe` fact's type, and one rule is smaller than two; a bound on an `observe` fact that is no
+  number is `fact-type` at grading, as an exact value of another type is. `expect` is 1.1.0, a
+  minor: a kept grade of a key with a string `"<= n"` would now compare exactly, so it is graded
+  again.
+- Counting: a turn line is one operation as it settled, and a nudge is a check-in inside that
+  operation (`operation-liveness.ts` runs it as the operation's successor; `TurnRecord` says "a
+  turn, nudges included"), so nudges are never separate turns and can't be told apart in the
+  line. A turn a message started has `cause`: it counts in `_turns` and its outcome's, which say
+  what happened on the path, but not as its agent's, which counts the turns the workflow asked
+  for. An agent is counted by its name over every call path and attempt.
+- An agent the logs' `agent-opened` lines name is 0 until it takes a turn (the calling session's
+  left out); a `_turns_by_{agent}` for one never opened stays `facts-missing`, named as the run
+  record's, which catches a typo the key reader can't.
+- Trials kept from before have no `runFacts`, told apart from an empty set: a key naming a run
+  fact on one errors it as `facts-missing`, `kept before the lab read run facts; run it again`
+  (grading's, under `score`). `run-logs.ts` is in the lab's side of the reuse key
+  (`LAB_SIDE_FILES` in `reuse.ts`), so a change to how run facts are read runs trials again.
+
+### Task 15's review
+
+A review of `d401f22d`. Fixed, each with a test:
+
+- **The bound was a string a key's reader couldn't check** (must-fix): a map, `{ min?, max? }`,
+  checked when the key is read; a string is always exact again, and `expect` is 1.1.0.
+- **A `_` name was any name** (must-fix): a key's `_` name must be `_turns`, an outcome's or
+  `_turns_by_{agent}`, else refused when it is read; `observe` returning one errors the trial as
+  the dataset's `fact-type`.
+- **Time facts were not deterministic** (should-fix): `_ms` and `_ms_by_{agent}` dropped; the
+  feedback has `ms` and `stageMs`.
+- **An agent opened that took no turn was `facts-missing`** (should-fix): 0, seeded from
+  `agent-opened`; one never opened stays `facts-missing`.
+- **What a turn counts was unsaid** (should-fix): a message's turn (`cause`) is not its agent's;
+  nudges are inside their turn; by name over call paths and attempts; said in `cases.md`.
+- **A pre-15 trial and an empty one looked alike** (should-fix): absent `runFacts` errors a key's
+  run fact with `kept before the lab read run facts; run it again`.
+- **`run-logs.ts` was outside the reuse key** (should-fix): in `LAB_SIDE_FILES`, tested.
+- Nits: `TURN_OUTCOMES` checked against the contract's outcomes both ways at compile time; the
+  trial schema's `runFacts` names `^_`, others refused; `EXPECT_VERSION`'s comment; the task's
+  line in "14 to 18"; the name rule in `cases.md`; the cli tests assert each case's outcome, and a
+  fake log with `agent-opened` proves the 0; task 14's design and notes read as the review left
+  them.
 
 ### Task 14's notes
 
@@ -923,16 +970,17 @@ The person chose to retire the review tooling in autoresearch rather than freeze
   "precondition"` on the run record; `PRECONDITION_STOP` and `preconditionFailure` in
   `outcome.ts`, which the report and the loop name; the loop's `feedback` now returns the
   workflow's trials and a line for each of the rest.
-- Decided while building: the harness's blame applies where `workflowError` is set (the body
-  failed or timed out, or `observe` returned `error`); a `wf.stop` trial is `stopped`, not
-  `workflowError`, and stays as it was. The turn named is the last `blocked` or `failed` turn;
-  compactions don't count. A turn line holds no reason of its own, so the reason is the agent,
-  stage and outcome, then the run's reason as the trial's `workflowError` has it. A reach problem
-  (the dataset's) wins over the harness's.
-- A precondition stop exits 3 over a 5, since the trials that failed one errored by the dataset
-  and `budgetExit` lifts only a 0; a failed case (1) and the lab's (4) still win
-  (`exitCodeOf`'s `preconditionStop`). The run record keeps no reason: the report and the loop
-  read the trial that ended last of those that failed one (`at` + `ms`).
+- Decided while building (as the review left it): the harness's blame applies when the run's
+  last settled turn ended `blocked` or `failed` and then the body failed or the workflow stopped
+  itself (`wf.stop`); not on the body's timeout or an `error` fact, so `blame` says where a
+  `workflowError` came from (`erred`). Compactions don't count. A turn line holds no reason of its
+  own, so the reason is the agent, stage and outcome, then the run's reason as the trial's
+  `workflowError` has it. A reach problem (the dataset's) wins over the harness's.
+- A precondition stop exits 3 over a 5 only when every broken trial failed a precondition
+  (`budgetExit` lifts only a 0); a failed case (1) and the lab's (4) still win
+  (`exitCodeOf`'s `preconditionStop`). The streak counts cases, not trials. The run record keeps
+  no reason: the report and the loop read the trial that ended last of those that failed one
+  (`at` + `ms`).
 - `c.require` gives back what `check` returned. A failed one that `setup` caught still errors
   the trial, before the body. Called outside `setup`, it errors as the dataset's, code `threw`.
 - The loop logs a header and a line each, up to ten, then `and {n} more: awf-lab report {run}`.

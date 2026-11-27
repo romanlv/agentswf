@@ -164,16 +164,29 @@ describe("gradeExpect", () => {
   });
 
   test("a number fact within a bound passes at it and fails past it", () => {
-    const at = (n: number) => gradeExpect({ rounds: "<= 3" }, { rounds: n });
+    const at = (n: number) => gradeExpect({ rounds: { max: 3 } }, { rounds: n });
     expect(at(3)).toEqual({ verdict: "passed", reasons: [] });
     expect(at(4)).toEqual({
       verdict: "failed",
-      reasons: [{ about: "rounds", text: "rounds is 4, the key wants <= 3" }],
+      reasons: [{ about: "rounds", text: "rounds is 4, the key wants at most 3" }],
     });
-    expect(gradeExpect({ n: ">= 1" }, { n: 0 })).toMatchObject({ verdict: "failed" });
-    // A bound is for numbers: a string fact is compared exactly, and a bound no form names errs.
+    expect(gradeExpect({ n: { min: 1 } }, { n: 0 })).toEqual({
+      verdict: "failed",
+      reasons: [{ about: "n", text: "n is 0, the key wants at least 1" }],
+    });
+    expect(gradeExpect({ n: { min: 1, max: 3 } }, { n: 5 })).toEqual({
+      verdict: "failed",
+      reasons: [{ about: "n", text: "n is 5, the key wants between 1 and 3" }],
+    });
+    expect(gradeExpect({ n: { min: 1, max: 3 } }, { n: 2 })).toMatchObject({ verdict: "passed" });
+    // null against a bound is the workflow's fail; a string against one, the dataset's wiring.
+    expect(gradeExpect({ n: { max: 3 } }, { n: null })).toMatchObject({ verdict: "failed" });
+    expect(gradeExpect({ n: { max: 3 } }, { n: "2" })).toMatchObject({ errored: "fact-type" });
+  });
+
+  test("a string is an exact value, never a bound", () => {
     expect(gradeExpect({ s: "<= 3" }, { s: "<= 3" })).toMatchObject({ verdict: "passed" });
-    expect(gradeExpect({ n: "< 3" }, { n: 1 })).toMatchObject({ errored: "fact-type" });
+    expect(gradeExpect({ n: "<= 3" }, { n: 1 })).toMatchObject({ errored: "fact-type" });
   });
 
   test("a _ name is read from the run facts alone; one they lack is facts-missing", () => {
@@ -185,5 +198,13 @@ describe("gradeExpect", () => {
       verdict: "passed",
       reasons: [],
     });
+  });
+
+  test("a trial kept before the lab read run facts has none, told apart from an empty set", () => {
+    expect(gradeExpect({ _turns: 2 }, {})).toEqual({
+      errored: "facts-missing",
+      reason: "_turns: kept before the lab read run facts; run it again",
+    });
+    expect(gradeExpect({ ok: true }, { ok: true })).toMatchObject({ verdict: "passed" });
   });
 });
