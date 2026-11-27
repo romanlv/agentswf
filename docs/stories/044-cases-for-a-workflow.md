@@ -24,8 +24,8 @@ this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 | | |
 | --- | --- |
 | **Built** | task 15 (2026-11-27): run facts from the run's record (turns by outcome and by agent), which `expect` checks, with bounds such as `{ max: 3 }`. Task 14: a harness's stop errored by the harness, `c.require` preconditions and the stop on two in a row, the proposer fed the workflow's trials only. Task 16: trials at once. Tasks 9 to 13: parameters and columns, one store per project, run ids, records, reuse, labels, tags and rates, `compare`, judges compared; the lab's box; air-1 on cases, `hide`; the loop; one kind, records at `/1`. Before them: cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`; time per stage. Task 5's dataset, workday-web's `evals/builds`, and three rounds by hand on it |
-| **Next** | tasks 17 and 18, the rest of what the builds rounds showed a hill-climb lacks; then 3's and 6's live checks |
-| **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them) |
+| **Next** | task 18's browser half, once Q16 is decided; then 3's and 6's live checks |
+| **Waiting on the person** | task 1, labels on the mail dataset (`awf-lab label`; the judges are ready to compare on them); Q16, how a boxed loop reaches a signed-in browser (task 18) |
 
 Tried live: the mail dataset (21 trials, all 7 cases passed, 36 criteria judged), the same against
 a worktree with a worse prompt (the other column failed 2 of 3), and refund-desk with a grader
@@ -399,7 +399,7 @@ lab's lock keep their current scope.
 - [x] 15. Facts from the run's own record: turns, their outcomes, rounds
 - [x] 16. Trials at once
 - [x] 17. A case checked on a known answer, and the start's own spread, before a round
-- [ ] 18. The loop on a workflow that drives a signed-in browser
+- [ ] 18. The loop on a workflow that drives a signed-in browser: a resume taking its flags from `loop.json` is done; the browser waits on Q16
 
 Order from here: 14 to 18, 14 first (the rest read better once a trial's cause is known); task 1
 waits on the person; 3's last check follows 1 (the judge on its held-out third), and 6's needs a
@@ -407,7 +407,28 @@ real build captured.
 
 ## Open questions
 
-None open. Answered: Q1–Q9 in the design, Q10–Q14 under Decisions; Q15 (task 5's site, cases and
+- **Q16. How a boxed loop reaches a signed-in browser (task 18).** Found: srt 0.0.80 has no
+  `mach-register` and no custom-profile option, so Chromium starts in no srt box; srt does allow
+  unix sockets (`allowUnixSockets`; awf's `--in` spec takes `sockets`, the lab's `BoxSpec` never
+  sets it). workday-web already drives a host Chromium over one unix socket
+  (`core/browser-server.ts`, `WORKDAY_BROWSER=ws+unix://…`), and signs in headless from its
+  git-ignored `.env.sandbox`, which the box hides. The "one way" in "14 to 18" (the workflow's host
+  side outside srt, its agents inside) is rejected: in a loop the workflow's process runs
+  proposer-written code, which would run unboxed and could read any key. Proposed instead: the
+  whole trial stays boxed, and only a browser runs outside, started per trial by the lab from
+  your checkout (`dataset.json` `outside: { browser: { run: [...], ready: "ready" } }`, its script
+  under `evals/`, on a socket the box may reach, `agentReach.sockets: true`); `give:
+  [".env.sandbox"]` copies named files into the box. No engine, contract or sandbox change. To
+  decide: (a) the browser is a door: boxed code driving it can `goto("file://…key.md")` or
+  download to host paths, and the lab can't verify a person's helper. Either the rule "an outside
+  browser runs where it reads none of your files" (Playwright's server in a container with no
+  mounts, say) is enough, or the lab owns a containerized browser service (more surface, a Docker
+  dependency). (b) Whether a test tenant's password file may be given into a box that runs
+  proposer-written code. (c) A browser per trial or per run. Also: trials in the box run agents
+  headless, with no panes, unlike production; and a whole build still costs more than most caps
+  without `until` or given stages.
+
+Answered: Q1–Q9 in the design, Q10–Q14 under Decisions; Q15 (task 5's site, cases and
 spend): workday-web's sandbox tenant, which is safe to write to, its replay's requests, and a $150
 cap for the replay and the lab together.
 
@@ -701,7 +722,7 @@ Implementation notes. The commits on `workflow-cases` carry each task's findings
 - [x] Evidence and research support the proposed design.
 - [x] Expensive interface, record-format, and stage-gate decisions are settled.
 - [x] Tasks are ordered, coherent, and independently verifiable.
-- [ ] Open questions are resolved or explicitly moved out of scope (Q15).
+- [ ] Open questions are resolved or explicitly moved out of scope (Q16).
 
 ## Implementation notes
 
