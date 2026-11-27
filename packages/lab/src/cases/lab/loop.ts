@@ -32,6 +32,7 @@ import {
   TrySchema,
 } from "../format/loop";
 import { retiredRecord } from "../format/records";
+import { readParams } from "./columns";
 import type { CaseInfo } from "./dataset";
 import {
   branchCode,
@@ -205,8 +206,8 @@ export type LoopRequest = {
   from: { path: string; commit: string | null; dirty: boolean };
   /** Off under `--no-spread`: the start is not run twice before the first try. */
   spread: boolean;
-  /** On a resume, the flags `resumedFlags` took from `loop.json`, as they are said. */
-  fromRecord?: readonly string[];
+  /** A resume, its flags `loop.json`'s. */
+  resumed?: boolean;
 };
 
 /** The flags a loop is started with, which a resume takes from `loop.json` when they are absent. */
@@ -220,7 +221,7 @@ export type LoopFlags = {
 
 /**
  * A resumed loop's flags: each one absent is the record's, and one given that differs is refused,
- * naming both. `took` says what the record gave.
+ * naming both. `--param` is refused a name given twice, as a start is.
  */
 export function resumedFlags(
   loop: Loop,
@@ -231,45 +232,43 @@ export function resumedFlags(
   trials: number;
   params: string[];
   proposer: string;
-  took: string[];
 } {
+  readParams(given.params, []);
   const sorted = (values: readonly string[]) => [...new Set(values)].sort();
+  // Each flag's values as they are said: --param once per value, the others' joined.
   const flags = [
     {
       flag: "--dataset",
-      recorded: loop.dataset,
-      now: given.dataset,
-      took: `--dataset ${loop.dataset}`,
+      recorded: [loop.dataset],
+      now: given.dataset === undefined ? undefined : [given.dataset],
     },
     {
       flag: "--cases",
-      recorded: sorted(loop.tuning).join(","),
-      now: given.cases ? sorted(given.cases).join(",") : undefined,
-      took: `--cases (its ${loop.tuning.length} tuning case${loop.tuning.length === 1 ? "" : "s"})`,
+      recorded: [sorted(loop.tuning).join(",")],
+      now: given.cases === undefined ? undefined : [sorted(given.cases).join(",")],
     },
     {
       flag: "--trials",
-      recorded: String(loop.trials),
-      now: given.trials === undefined ? undefined : String(given.trials),
-      took: `--trials ${loop.trials}`,
+      recorded: [String(loop.trials)],
+      now: given.trials === undefined ? undefined : [String(given.trials)],
     },
     {
       flag: "--param",
-      recorded: loop.params.join(" "),
-      now: given.params.length > 0 ? sorted(given.params).join(" ") : undefined,
-      took: loop.params.length > 0 ? loop.params.map((p) => `--param ${p}`).join(" ") : undefined,
+      recorded: sorted(loop.params),
+      now: given.params.length > 0 ? sorted(given.params) : undefined,
     },
     {
       flag: "--proposer",
-      recorded: loop.proposer,
-      now: given.proposer,
-      took: `--proposer ${loop.proposer}`,
+      recorded: [loop.proposer],
+      now: given.proposer === undefined ? undefined : [given.proposer],
     },
   ];
-  const differ = flags.filter((f) => f.now !== undefined && f.now !== f.recorded);
+  const differ = flags.filter(
+    (f) => f.now !== undefined && f.now.join(" ") !== f.recorded.join(" "),
+  );
   if (differ.length > 0) {
-    const said = (f: (typeof flags)[number], value: string) =>
-      value === "" ? `no ${f.flag}` : `${f.flag} ${value}`;
+    const said = (f: (typeof flags)[number], values: readonly string[]) =>
+      values.length === 0 ? `no ${f.flag}` : values.map((v) => `${f.flag} ${v}`).join(" ");
     throw new Refusal(
       `loop ${loop.name} was started with ${differ.map((f) => `${said(f, f.recorded)}, not ${said(f, f.now!)}`).join("; ")}: leave ${differ.length === 1 ? "it" : "them"} out and it resumes with its own, or start another loop`,
     );
@@ -280,7 +279,6 @@ export function resumedFlags(
     trials: loop.trials,
     params: [...loop.params],
     proposer: loop.proposer,
-    took: flags.flatMap((f) => (f.now === undefined && f.took ? [f.took] : [])),
   };
 }
 
@@ -463,12 +461,10 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   const evals = relative(request.top, request.workspace.evals);
   const tries = readTries(dir);
   const cap = capOf(dir, loop, request.budget, deps);
-  if (request.fromRecord) {
-    const took = [
-      ...request.fromRecord,
-      ...(request.budget === undefined ? [`the cap ${usd(cap)}`] : []),
-    ];
-    if (took.length > 0) deps.log(`loop ${loop.name} resumes with its own ${took.join(", ")}`);
+  if (request.resumed) {
+    deps.log(
+      `loop ${loop.name} resumes as loop.json has it${request.budget === undefined ? `, its cap ${usd(cap)}` : ""}`,
+    );
   }
   let estimated = tries.reduce((sum, t) => sum + t.spend.proposer + t.spend.trials, 0);
   const capped = (what: string): LoopOutcome => ({

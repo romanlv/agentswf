@@ -54,8 +54,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   says how many of the cases it moved on also moved then. `--no-spread` skips it.
 - `awf-lab loop {name}` resumes with the flags it was started with: one left out (`--dataset`,
   `--cases`, `--trials`, `--param`, `--proposer`, and `--budget`, which keeps the cap) is taken
-  from `loop.json`, and the line `loop {name} resumes with its own …` says which. A flag given
+  from `loop.json`, said in one line, `loop {name} resumes as loop.json has it`. A flag given
   that differs is refused, naming both values, as is a loop whose tuning case is gone.
+  `loop {name} --final` runs under the loop's `--trials` as well as its `--param`.
 - `awf-lab`'s report names, for columns that ran different cases (a `--budget` stopped the run),
   each one's cases not run; leaves out the pass and fail lines when no trial in any column passed
   or failed, as when every case is graded by numbers; and no longer repeats the runs whose

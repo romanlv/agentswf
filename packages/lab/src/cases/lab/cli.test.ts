@@ -3573,10 +3573,22 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(err).toContain("try 3: kept");
   });
 
-  test("a final check runs under the loop's own parameters, and takes no --param", async () => {
+  test("a final check runs under the loop's own parameters and trials, and takes no --param", async () => {
     const { where, program } = loopProject(1);
     const fake = loopRunner([3]);
-    const args = ["l", "--budget", "5", "--program", program, "--rounds", "1", "--param", "m=x"];
+    const args = [
+      "l",
+      "--budget",
+      "5",
+      "--program",
+      program,
+      "--rounds",
+      "1",
+      "--param",
+      "m=x",
+      "--trials",
+      "2",
+    ];
     expect((await loop(where, args, fake.runner)).err).toContain("try 1: kept");
     const final = await loop(where, ["l", "--final", "--budget", "5"], fake.runner);
     expect(final.code).toBe(0);
@@ -3584,6 +3596,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const newest = runIds(store).at(-1)!;
     const run = JSON.parse(readFileSync(join(store, "runs", newest, "run.json"), "utf8"));
     expect(run.columns.map((c: { params: unknown }) => c.params)).toEqual([{ m: "x" }, { m: "x" }]);
+    expect(run.asked.every((a: { trials: number }) => a.trials === 2)).toBe(true);
     const given = await loop(
       where,
       ["l", "--final", "--budget", "5", "--param", "m=y"],
@@ -3623,9 +3636,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(first.err).toContain("try 1: kept");
     const resumed = await loop(where, ["l"], runner);
     expect(resumed.code).toBe(0);
-    expect(resumed.err).toContain(
-      "loop l resumes with its own --dataset ds, --cases (its 2 tuning cases), --trials 2, --param m=x, --proposer claude/claude-haiku-5-5, the cap $5.00",
-    );
+    expect(resumed.err).toContain("loop l resumes as loop.json has it, its cap $5.00\n");
     expect(resumed.err).toContain("try 2: ");
     expect(proposers).toEqual([
       "--runtime claude/claude-haiku-5-5",
@@ -3646,10 +3657,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       runner,
     );
     expect(same.code).toBe(0);
-    expect(same.err).toContain(
-      "loop l resumes with its own --dataset ds, --proposer claude/claude-haiku-5-5",
-    );
-    expect(same.err).not.toContain("the cap");
+    expect(same.err).toContain("loop l resumes as loop.json has it\n");
   });
 
   test("a resume is refused a flag that differs from loop.json, named, and a tuning case gone", async () => {
@@ -3699,6 +3707,13 @@ describe("the loop: a proposer's copy kept only when better", () => {
     // Two at once, each named.
     expect(await refused(["--trials", "3", "--param", "m=y"])).toContain(
       "--trials 1, not --trials 3; --param m=x, not --param m=y: leave them out",
+    );
+    // Each --param said as given, compared as a set; a name given twice refused as a start is.
+    expect(await refused(["--param", "n=y", "--param", "m=x"])).toContain(
+      "loop l was started with --param m=x, not --param m=x --param n=y",
+    );
+    expect(await refused(["--param", "m=x", "--param", "m=x"])).toContain(
+      "--param m=x: m is given twice",
     );
     rmSync(join(where.ds, "cases", "b"), { recursive: true });
     expect(await refused([])).toContain(

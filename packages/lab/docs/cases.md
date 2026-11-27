@@ -77,7 +77,7 @@ are its.
 | `score [{run}] [--grader {name} \| --judge {harness}/{model} [--voters n]] [--tags a,b] [--dry-run] [--budget {usd}] [--yes] [--json]` | grade kept trials again without running them |
 | `capture {trial id} (--good \| --needs-work "{note}") [--dataset {name}]` | a new case from a past trial, or from a real run by its awf run id, its key a draft |
 | `label {trial id} (--good \| --needs-work "{note}" \| --clear)` | the person's verdict on a trial |
-| `loop {name} --budget {usd} [--program {file}] [--proposer {harness}/{model}] [--rounds n] [--trials n] [--cases a,b] [--param k=v] [--allowance {pct\|off}] [--no-spread] [--dataset {name}]` | a proposer changes a copy of the code, kept only when `compare` says better |
+| `loop {name} [--budget {usd}] [--program {file}] [--proposer {harness}/{model}] [--rounds n] [--trials n] [--cases a,b] [--param k=v] [--allowance {pct\|off}] [--no-spread] [--dataset {name}]` | a proposer changes a copy of the code, kept only when `compare` says better; `--budget` starts it, and a resume keeps its cap without one |
 | `loop {name} --final --budget {usd}`, `loop {name} --patch` | the kept code against the start on the holdout, once; or as a patch |
 | `runs` | the runs kept, newest first |
 
@@ -664,13 +664,14 @@ needs.
 proposed again, its estimate from before still counted. A resume takes from `loop.json` each flag
 it was started with that it isn't given (`--dataset`, `--cases`, `--trials`, `--param`,
 `--proposer`) and keeps the cap unless `--budget` sets another, and says so in one line: `loop
-{name} resumes with its own --dataset {name}, --cases (its {n} tuning cases), …, the cap {usd}`.
-A flag given that differs from the record is refused, naming both values; so is a loop whose
-dataset's holdout or `graders.ts` changed, or whose tuning case is gone: its tries are judged
-alike. `--rounds` and `--allowance` are each command's own. A loop takes no `--tags`, `--against`, `--vary`, `--failed`, `--fresh` or `--holdout`;
-`--final` takes only `--budget`, and `--patch` nothing.
+{name} resumes as loop.json has it`, with `, its cap {usd}` when no `--budget` was given. A flag
+given that differs from the record is refused, naming both values (each `--param` as given, in
+any order); so is a loop whose dataset's holdout or `graders.ts` changed, or whose tuning case is
+gone: its tries are judged alike. `--rounds` and `--allowance` are each command's own. A loop
+takes no `--tags`, `--against`, `--vary`, `--failed`, `--fresh` or `--holdout`; `--final` takes
+only `--budget`, and `--patch` nothing.
 `--final --budget {usd}` runs the kept code against the start on the held-out cases, under the
-loop's `--param`, each check recorded (a second says it was asked again; one a precondition stop
+loop's `--param` and `--trials`, each check recorded (a second says it was asked again; one a precondition stop
 cut short is no check, recorded nothing, and exits 3); `--patch` prints the
 kept code against the start. Records: `{store}/loops/{name}/loop.json`, `program.md`,
 `cap.jsonl` (a cap a resume set), `tries/{n}/` (`code/`, `bundle/`, `runs.json`,

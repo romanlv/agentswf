@@ -102,16 +102,9 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     );
   }
   const bars = barsOf(info, [...cases, ...held], await countedGraders(context, workspace, info));
-  // A final check runs under the loop's own parameters; a resume under its trials too.
+  // A resume and a final check run under the loop's own parameters and trials.
   const scoped = started
-    ? {
-        ...context,
-        options: {
-          ...options,
-          param: [...started.params],
-          ...(resumed ? { trials: resumed.trials } : {}),
-        },
-      }
+    ? { ...context, options: { ...options, param: [...started.params], trials: started.trials } }
     : context;
   const deps = loopDeps(scoped, {
     workspace,
@@ -160,7 +153,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
       proposer: resumed?.proposer ?? options.proposer ?? DEFAULT_PROPOSER,
       from: { path: workspace.root, commit: state.commit, dirty: state.dirty },
       spread: !options.noSpread,
-      ...(resumed ? { fromRecord: resumed.took } : {}),
+      ...(resumed ? { resumed: true } : {}),
     },
     deps,
   ).finally(() => recorded(undefined));
