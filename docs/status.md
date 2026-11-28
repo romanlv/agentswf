@@ -88,7 +88,7 @@ exists, the code is right, then this page.
   - **docker**: headless agents in a container, with a filtering proxy and a relay for `wfa`, and
     claude, codex and pi in panes of the box's own Herdr, all verified live.
 - `awf run --in srt` (or `--in {file}`) runs a whole run in one srt box: the engine, the
-  workflow's code and every agent, headless (story 045). awf carries in each harness login the
+  workflow's code and every agent, headless (story 046). awf carries in each harness login the
   operator has, as a sandboxed agent's, and writes a refreshed token back after; the workflow's
   sandboxes are set aside. claude, cursor and codex verified live. awf-lab's box runs on it.
 - A workflow names each agent's skills, `{ path }` or a public `{ repo, skill, ref? }`, and the
@@ -422,7 +422,7 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   its first try (task 17). A resumed loop takes the flags it isn't given from `loop.json` (task
   18's first half). Next: task 18's browser, which waits on the person's Q16; task 1
   (labels on the mail dataset) is the person's, then 3's and 6's live checks.
-- [045 — run a whole workflow in a box](stories/045-workflow-in-a-box.md): awaiting human review.
+- [046 — run a whole workflow in a box](stories/046-workflow-in-a-box.md): awaiting human review.
   `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,
   each harness login carried in as a sandboxed agent's; codex now logs in inside awf-lab's box.
 

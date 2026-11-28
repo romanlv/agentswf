@@ -2,7 +2,7 @@ import { gather, problems } from "./lab-cases";
 import { assertLiveOptIn, report } from "./live";
 
 /**
- * awf-lab's box, live (story 045): the lookup case of `lab-cases`, its whole trial run by
+ * awf-lab's box, live (story 046): the lookup case of `lab-cases`, its whole trial run by
  * `awf run --in srt`, on one codex agent, whose login is a file only awf carries into the box and
  * writes back. Checks what `lab-cases` checks, and that the trial ran in the lab's box. srt must
  * be installed and codex logged in. ~20 s, ~$0.001.

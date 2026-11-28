@@ -701,7 +701,7 @@ Met while benchmarking factory's MR reviewer on air-1 (autoresearch's
   meet the floor; or a guard's mean is past its margin, which more cases won't change). The
   comparison's version is the author's and only displayed, so nothing is bumped.
 - **Codex and cursor can't log in inside the box** — Fixed earlier by `7befa98f`, `bd92e717` and
-  `c6606cf8` (story 045's `awf run --in`): the box seeds codex's `auth.json` and writes a refreshed
+  `c6606cf8` (story 046's `awf run --in`): the box seeds codex's `auth.json` and writes a refreshed
   token back, and carries cursor's `CURSOR_API_KEY` as a secret (`boxNeeds`, `run-in.ts`).
 - **A codex answer that was persisted can still fail the run** (`cleanup-unresolved` after a
   quarantined release, 2 of 19 mixed trials, codex in `--in srt` only) — Outside the story: an

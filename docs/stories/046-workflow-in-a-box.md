@@ -1,5 +1,5 @@
 ---
-id: "045"
+id: "046"
 title: "Run a whole workflow in a box"
 summary: "awf run --in srt (or --in {file}) runs the engine, the workflow's code and every agent in one box awf makes, carrying each harness login in as a sandboxed agent's; awf-lab's box runs on it."
 type: story

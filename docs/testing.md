@@ -206,7 +206,7 @@ What they cover between them:
   and must answer with the fake. Checks the trial passed `expect`, the fake was called once and no
   call was refused. `tests/lab-cases.test.ts` checks these checks for free. 1 claude haiku agent
   in srt, from `CLAUDE_CODE_OAUTH_TOKEN`; srt must be installed. ~10 s, ~$0.002.
-- `lab-box` — the same case with its whole trial in awf-lab's box, `awf run --in srt` (story 045),
+- `lab-box` — the same case with its whole trial in awf-lab's box, `awf run --in srt` (story 046),
   on one codex `gpt-6-luna` agent, whose `auth.json` only awf carries in: the same checks, and the
   trial recorded in the lab's box. srt must be installed and codex logged in. ~10 s, <$0.01.
 - `sandbox-panes-docker` — the same, with the panes in the box's own Herdr, typed in behind a

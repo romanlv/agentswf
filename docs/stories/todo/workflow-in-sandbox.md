@@ -13,7 +13,7 @@ depends_on: ["004"]
 Run the engine and the workflow code inside a box or on a remote machine, so every agent and the
 control plane live there together.
 
-**Built for srt in [[045-workflow-in-a-box|story 045]]**: `awf run --in srt` (or `--in {file}`),
+**Built for srt in [[046-workflow-in-a-box|story 046]]**: `awf run --in srt` (or `--in {file}`),
 the provider seam's `box`, and awf-lab's box on it. What is left here: docker, a remote machine,
 and the questions below that srt did not answer.
 
@@ -39,7 +39,7 @@ Notes:
   - Can story 004's providers nest inside such a box? For example, srt inside a Linux box needs
     bubblewrap.
   - How are the credentials and the run directory carried in and out of a remote machine? For a
-    local box, 045 answers: `seedHome`'s copy-in and refresh-only write-back, and a run root the
+    local box, 046 answers: `seedHome`'s copy-in and refresh-only write-back, and a run root the
     box writes.
   - How does the operator watch progress from outside a remote machine? A local box passes the
     inner `awf run`'s output through.
