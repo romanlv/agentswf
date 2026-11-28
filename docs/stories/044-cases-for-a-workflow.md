@@ -726,8 +726,8 @@ Met while benchmarking factory's MR reviewer on air-1 (autoresearch's
 - [x] `bun test`, `bunx tsc --noEmit`, `bun run scripts/check-boundaries.ts`.
 
 Live, still open: the judge on task 1's held-out part (task 3); a real run of each workflow
-captured (task 6). Tasks 14 to 18 have no live check yet: their next live round is a loop on a
-dataset with known answers (workday-web's builds, once Q16 lets it loop).
+captured (task 6). Tasks 14 to 18 ran live on refund-desk's `tricky` (2026-11-28, under "Live
+checks"); on a build, once Q16 lets workday-web's builds loop.
 
 ## Review record
 
@@ -1339,13 +1339,34 @@ Still open: `"network": "any"` from task 10's plan is neither built nor needed y
   last resort taken) was cut short by the tenant's outage, est. $16.35. Over 39 trials, about 10h:
   the agents' thinking 3.7h, their tool calls 3.8h (the browser 2.2h, 8 s a call), the workflow's
   own verify and checks between turns 2h. Three case faults found and fixed on the way.
+- Tasks 14 to 18 (2026-11-28): refund-desk's `tricky` in the lab's box, its cases given known
+  answers, a precondition that the ticket names the case's order, and run facts on two keys.
+  `run --answer` passed all 12 answers with no agents. Three cases with `_turns_by_desk: 1` and
+  `_turns_blocked: 0` passed, their run facts read from boxed runs. The precondition, broken by hand,
+  stopped the run after two cases, exit 3. A loop (`live45`, Haiku 4.5, two trials, a $3 cap)
+  refused a resume given `--trials 3`, measured the start's spread (`passed +0.05, 1 of 10 cases
+  differed (whole-set)`, est. $1.07), reused those trials as try 1's incumbent, and discarded try 1
+  as a tie on all ten: the proposer went for `whole-set`, the one unsteady case, with an
+  enumerate-then-sum step (est. $0.67). Found and fixed on the way, each with a test:
+  - a loop's trials could not read its copy of the code: since `awf run --in`, the box hid the
+    store whole, the copy inside it;
+  - a link the box hides denies what it leads to: the copy's `node_modules`, the checkout's install;
+  - a spread whose trials all errored was recorded as "no difference": now it records nothing and
+    stops (exit 3), as a try with no trial of the workflow's does;
+  - a key naming run facts failed its known answer (`facts-missing`), so a loop refused to start:
+    an answer is graded without them;
+  - a loop's plan called its copy "this checkout".
+  The review after found a store linked to another disk no longer hidden, nor its copy kept when
+  the lab's home is a link: the box now hides both by their real folders.
 - Environment: `srt` is installed under Node 22.20.0 only while mise selects Node 24; live runs
   put Node 22's bin first on `PATH`.
 
 ## Human review
 
 Presented 2026-11-27. What is left is the person's: task 1's labels (and with them 3's live check),
-6's live check, Q16 and Q17. Everything else is built, reviewed and verified.
+6's live check, Q16 and Q17. Everything else is built, reviewed and verified. Task 6's check needs
+a real run of each workflow first, and none is on this machine: the mail one reads and answers the
+school inbox, with an AgentMail login its project lacks; a build is a run on the Workday tenant.
 
 - **Built since the last review** (2026-11-27): tasks 14, 15, 17 and 18's resume half, each with two
   subagent reviews (architecture and scope; correctness and proof) and a round of fixes, recorded
@@ -1365,9 +1386,9 @@ Presented 2026-11-27. What is left is the person's: task 1's labels (and with th
 - **Risks**: the answer check runs your checkout's `env.ts` while a resumed loop's tries run the
   start copy's; under `"sandbox": "workflow"` nothing catches a workflow copying a known answer; a
   lost login mid-run reads as the provider's only when the workflow's error quotes the turn's
-  reason; nothing of tasks 14 to 18 has run live.
-- **Verified** 2026-11-27: `bun test` 3124 pass, 0 fail; `bun run check` (Biome, tsc, boundaries)
-  clean.
+  reason; tasks 14 to 18 ran live on refund-desk's stage cases only, not on a build.
+- **Verified** 2026-11-28: `bun test` 3129 pass, 0 fail (with srt on `PATH`, so the box's srt
+  tests ran); `bun run check` (Biome, tsc, boundaries) clean.
 
 - [ ] Every task is complete and story-level verification passes (but the person's: 1, 3, 6, Q16, Q17).
 - [x] Set the story status to `awaiting-human-review` and present the outcome, decisions, review
