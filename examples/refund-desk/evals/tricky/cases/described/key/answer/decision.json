@@ -1,0 +1,5 @@
+{
+  "action": "refund",
+  "amount": 24.25,
+  "reply": "We're sorry about this: $24.25 is on its way back to you."
+}
