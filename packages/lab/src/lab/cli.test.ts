@@ -1105,6 +1105,25 @@ describe("the code folder", () => {
     expect(code).toBe(2);
     expect(err).toContain("is inside the repository");
   });
+
+  test("the lock is the store's: another project's run doesn't stop this one, its own does", async () => {
+    const { where } = await run({ a: {} }, { a: [pass] });
+    const held = JSON.stringify({ pid: process.ppid });
+    mkdirSync(join(where.home, ".awf/lab/other-0123"), { recursive: true });
+    writeFileSync(join(where.home, ".awf/lab/other-0123/lock"), held);
+    // Where every lab's lock was, machine-wide, before each store had its own.
+    writeFileSync(join(where.home, ".awf/lab/lock"), held);
+    const again = await lab(where, ["run", "--yes", "--fresh"], {
+      runner: scripted({ a: [pass] }).runner,
+    });
+    expect(again.code).toBe(0);
+    writeFileSync(join(storeOf(where), "lock"), held);
+    const refused = await lab(where, ["run", "--yes", "--fresh"], { runner: scripted({}).runner });
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain(
+      `another awf-lab command on this project's store (process ${process.ppid})`,
+    );
+  });
 });
 
 describe("the checks of a folder before the first trial: exit 2", () => {

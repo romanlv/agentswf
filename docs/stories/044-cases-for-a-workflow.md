@@ -410,8 +410,18 @@ statistical thresholds for "came out differently" at a few trials (the list is f
 
 Left as built, after the review rounds, until use says otherwise: `run` and `score` without a
 terminal start without asking; the `/1` loop records keep `spend` and a trial's `runId`; the
-lab's I/O files stay an exemption list; `AWF_CONTROL_ROOT` stays documented; `whole-set` and the
-lab's lock keep their current scope.
+lab's I/O files stay an exemption list; `AWF_CONTROL_ROOT` stays documented; `whole-set` keeps
+its current scope.
+
+**The lab's lock is the store's** (2026-11-28): one `run`, `score`, `capture` or answer check at a
+time on a project's store, not on the machine. Machine-wide, an air-1 run in autoresearch held up
+a capture of a workday build for hours, though the two share nothing. The lock keeps a dataset's
+grade folders, which hold keys, from agents of its other runs, and those share its store; another
+project's agents gain nothing from them.
+
+**History is by case name** (2026-11-28): editing a case's files doesn't clear its history, renaming
+it does. Counting only trials of the case as it is now needs the case's digest in the trial record,
+which keeps only the reuse key; a stale `✗` after a fix is rare and reads as what it is.
 
 ## Tasks at a glance
 
@@ -562,8 +572,7 @@ says "met" is caught.
     delivered to, without which the workflow has nowhere to send a summary. The first run failed
     four of five that way, as the workflow's error. The fault was the capture's.
   - **Those four failures stay in the cases' history** (`history ✗`) after the case's files were
-    fixed, though the case's digest changed. Whether history should count only trials of the
-    case as it is now is open.
+    fixed, though the case's digest changed. Left so: history is by case name (Decisions).
 
 
 ### 14 to 18: what the builds rounds showed a hill-climb lacks
@@ -631,10 +640,12 @@ Small, known, and left until use asks for them:
 - A reused trial doesn't count toward the precondition streak.
 - The answer check runs your checkout's `env.ts`, even on a resumed loop whose start has moved on.
 - `capture` looks for real runs in your checkout and the repository's top only, not in a `.awf`
-  higher up; a budget stop exits 1 or 5 when the report already exits worse.
+  higher up, nor where a workflow keeps its own awf home (web-to-cli's `.state`); a budget stop exits 1 or 5 when the report already exits worse.
 - Needing an awf command, since the lab asks awf only through its commands (boundary 5): a check
   before the first trial that the harness logins a run needs are there, and that a `harness/model`
   runtime is one the harness takes. Until then both are refused inside the first trial.
+- Grade folders are made in the system's temp folder, which the box doesn't hide: with
+  `concurrency` above 1, a trial's agents could read another trial's grade folder and its key.
 - Docker as the box's second provider; `agentReach.webSearch` is not enforced in the box;
   `"network": "any"` is neither built nor needed yet.
 

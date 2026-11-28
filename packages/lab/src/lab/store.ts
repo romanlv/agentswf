@@ -116,18 +116,17 @@ function lockHolder(file: string): number | undefined {
 }
 
 /**
- * One `run` or `score` at a time on a machine, under a lockfile in `~/.awf/lab/` whatever `store`
- * says, freed when its process is gone. The lock is made whole, a file with this pid linked into
+ * One `run`, `score`, `capture` or answer check at a time on a store, under a lockfile in it, freed
+ * when its process is gone. It keeps a dataset's grade folders, which hold keys, from agents of its
+ * other runs; another project's labs keep their own store and run meanwhile. The lock is made whole, a file with this pid linked into
  * place, so no lab ever reads it half written; a stale one is moved aside before it is removed,
  * and only when it still holds the pid found dead. Returns the release, or who holds it: a pid,
  * or `undefined` for a lock this lab can't read, which it never removes.
  */
-export function takeLock(
-  labHome: string,
-): { release: () => void } | { heldBy: number | undefined } {
-  mkdirSync(labHome, { recursive: true });
-  const file = join(labHome, "lock");
-  const mine = join(labHome, `lock.${process.pid}-${randomUUID()}`);
+export function takeLock(store: string): { release: () => void } | { heldBy: number | undefined } {
+  mkdirSync(store, { recursive: true });
+  const file = join(store, "lock");
+  const mine = join(store, `lock.${process.pid}-${randomUUID()}`);
   writeFileSync(mine, JSON.stringify({ pid: process.pid }));
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -143,7 +142,7 @@ export function takeLock(
       }
       const pid = lockHolder(file);
       if (pid === undefined || alive(pid)) return { heldBy: pid };
-      const aside = join(labHome, `lock.stale-${randomUUID()}`);
+      const aside = join(store, `lock.stale-${randomUUID()}`);
       try {
         renameSync(file, aside);
       } catch {

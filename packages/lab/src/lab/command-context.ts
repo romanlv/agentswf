@@ -225,15 +225,15 @@ export async function confirmPlan(
 }
 
 function lockHeld(workspace: CaseWorkspace, heldBy: number | undefined): string {
-  const file = join(workspace.labHome, "lock");
+  const file = join(workspace.store, "lock");
   return heldBy === undefined
     ? `${file} holds no process this lab can read: remove it once no awf-lab runs`
-    : `another awf-lab run or score (process ${heldBy}) holds ${file}`;
+    : `another awf-lab command on this project's store (process ${heldBy}) holds ${file}`;
 }
 
-/** Runs `work` holding the lab's lock, refused while another command holds it. */
+/** Runs `work` holding the store's lock, refused while another command holds it. */
 export async function withLock<T>(workspace: CaseWorkspace, work: () => Promise<T>): Promise<T> {
-  const lock = takeLock(workspace.labHome);
+  const lock = takeLock(workspace.store);
   if ("heldBy" in lock) throw new Refusal(lockHeld(workspace, lock.heldBy));
   try {
     return await work();

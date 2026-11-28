@@ -10,7 +10,7 @@ current as it changes.
 score records, and the loop's), `env/` (`@agentswf/lab` and the `fetch` preload: what runs in
 a trial's own process, in the project), `loop/` (the loop's proposer, a workflow), `judge/` (the
 criteria judge, a workflow, and its version), and `lab/` (the lab's side: datasets and cases,
-`case new`, the checks before the first trial, the lock and the store under `~/.awf/lab/`, each trial's
+`case new`, the checks before the first trial, the store under `~/.awf/lab/` and its lock, each trial's
 folders and marker search, the reach check, `expect`, blame, the run's turns and run facts from `awf logs --json` in
 `run-logs.ts`, verdicts, the report; grading in
 `grading.ts`, shared by `run` and `score`: a dataset's code graders through `code-graders.ts` and

@@ -23,6 +23,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Changed
 
+- `awf-lab` locks a project's store, not the machine: a `run`, `score` or `capture` in one project
+  no longer waits for another project's run to end. Two runs of one project still take turns.
 - `awf` reads the project's `.env`, the nearest from the folder you run it in up to the
   repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
   `CURSOR_API_KEY` there now reaches every run of the project. Before, only `OPENROUTER_API_KEY`
