@@ -16,6 +16,8 @@ verified, and accepted by a human. Tasks are the ordered units of work inside a 
    story's scope.
 2. Refine selected work into a numbered story in this directory using
    [`_template.md`](_template.md).
+   Its number is the next after the highest in this index, on main. Claim it before writing the
+   story on a branch: commit its index entry to main first, so two branches never take one number.
    Refinement includes reading the relevant code, repository evidence, and external sources when
    they can change the design.
 3. Mark the story `ready` only when every readiness item is satisfied. `ready` means the proposed

@@ -4,7 +4,13 @@ import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import type { HarnessAllowance, RefusalCode } from "@agentswf/contract/records";
 import type { JsonObject, JsonValue } from "@agentswf/contract/workflow";
-import { type Harness, handBack, type RunProcess, terminalAttached } from "@agentswf/harness";
+import {
+  createSessionAccounting,
+  type Harness,
+  handBack,
+  type RunProcess,
+  terminalAttached,
+} from "@agentswf/harness";
 import type { SandboxProviders } from "@agentswf/sandbox";
 import manifest from "../package.json" with { type: "json" };
 import { stageFigures } from "./accounting/format";
@@ -243,7 +249,15 @@ export async function runOperatorCli(
     tick: () => tickCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     wake: () => wakeCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     park: () => parkCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
-    runs: () => runsCommand(argv.slice(1), cwd, { stdout, stderr }, now(), environment.home),
+    runs: () =>
+      runsCommand(
+        argv.slice(1),
+        cwd,
+        { stdout, stderr },
+        now(),
+        environment.home,
+        createSessionAccounting(),
+      ),
     logs: () =>
       logsCommand(
         argv.slice(1),
@@ -723,7 +737,8 @@ async function runAttempt(
   }
 
   // Before any agent starts; in a terminal, the progress block's header names the run instead.
-  if (!terminal && !quiet) notice(startedLine(meta.name, id, command));
+  if (!terminal && !quiet)
+    notice(startedLine(meta.name, id, command, previous ? { attempt: n } : undefined));
   const progress = watchProgress(`${meta.name}/${id}${n > 1 ? ` · attempt ${n}` : ""}`, startedAt, {
     // Quiet, only awf's own problems among the progress's lines.
     stderr: quiet ? (line) => line.startsWith("awf: ") && stderr(line) : stderr,

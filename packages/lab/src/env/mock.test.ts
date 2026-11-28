@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import * as fs from "node:fs";
+// biome-ignore lint/style/noRestrictedImports: the test proves c.mock refuses the module as an env.ts would import it; no consumer links a test
 import * as bun from "bun";
 import * as legacy from "./fixtures/app/legacy.cjs";
 import * as service from "./fixtures/app/service";
