@@ -45,6 +45,13 @@ const FIELDS = {
         "Paths in the code folder, relative to it, the lab's box hides as it hides keys: tracked files that hold or quote a key, such as an older lab's fixtures.",
     }),
   ),
+  reuseIgnore: Type.Optional(
+    Type.Array(Type.String({ minLength: 1 }), {
+      uniqueItems: true,
+      description:
+        "Paths in the code folder, relative to it, that shape no trial, such as docs/: a change there keeps kept trials reusable. The lab's box hides them, so a trial that reads one fails rather than reuse going stale.",
+    }),
+  ),
 };
 
 export const WorkspaceSchema = Type.Object(

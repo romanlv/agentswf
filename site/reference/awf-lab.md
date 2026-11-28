@@ -122,6 +122,7 @@ evals/
 | `store` | where the lab keeps its runs, instead of `~/.awf/lab/` |
 | `records` | a folder inside `evals/` that each lab run's records are copied to, to be committed |
 | `hide` | paths the box hides as it hides keys, for committed files that quote one |
+| `reuseIgnore` | paths that shape no trial, such as `["docs/"]`: a change there keeps kept trials reusable. The box hides them too |
 
 ### `dataset.json` {#dataset-json}
 
@@ -386,12 +387,18 @@ A kept trial stands in for a new one, for `reuseDays`, while nothing that shaped
 lab compares one fingerprint over:
 
 - your code: every file git would hold, except each dataset's cases, keys, `dataset.json`,
-  graders and `capture.ts`, `awf-lab.json` and the records folder, so `env.ts` and what it
-  imports count;
+  graders and `capture.ts`, `awf-lab.json`, the records folder and `reuseIgnore`'s paths, so
+  `env.ts` and what it imports count;
 - the parameters and the built case;
 - the trial settings: `sandbox`, `agentReach`, the timeouts, `realHosts` and `keep` in
   `dataset.json`, and `hide` in `awf-lab.json`;
 - the `agentswf` version, and the lab's own.
+
+`reuseIgnore` is your claim that a path shapes no trial: a round's notes written into `docs/`
+then no longer discard every kept trial. Under the lab's box it is checked, since the box hides
+those paths and a trial that reads one fails; under `"sandbox": "workflow"` it isn't, and a wrong
+entry reuses stale trials, so `--fresh` is the fix. It can't help a change to one variant's file,
+which every column's code holds: compare that with `--against`.
 
 A key, grader or bar changes no trial: the lab run grades reused trials again where needed.
 Errored, leaked and stopped trials are never reused. Outside git nothing is. More trials than

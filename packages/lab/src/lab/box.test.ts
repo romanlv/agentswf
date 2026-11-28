@@ -54,12 +54,13 @@ function project() {
     store,
     labHome: join(top, "lab-home"),
     hide: ["datasets"],
+    reuseIgnore: ["docs"],
   };
   return { top, root, evals, caseDir, store, workspace };
 }
 
 describe("the lab's box", () => {
-  test("hides keys, git history, ignored files, `hide`'s paths and the store; never node_modules", () => {
+  test("hides keys, git history, ignored files, `hide`'s and `reuseIgnore`'s paths and the store; never node_modules", () => {
     const { root, caseDir, store, workspace } = project();
     const hidden = hiddenOf(root, workspace);
     for (const path of [
@@ -68,6 +69,7 @@ describe("the lab's box", () => {
       join(root, ".git"),
       join(root, ".env"),
       join(root, "datasets"),
+      join(root, "docs"),
       store,
     ]) {
       expect(hidden).toContain(path);

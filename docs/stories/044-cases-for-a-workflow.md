@@ -312,6 +312,16 @@ What this story leaves for later, in the order it would pay off:
 
 Settled by the owner, newest first:
 
+- **Q17, what the reuse key covers** (2026-11-28; the owner left it to the session, which asked a
+  Fable subagent): `awf-lab.json`'s `reuseIgnore` lists paths that shape no trial (`["docs/"]`);
+  the code digest leaves them out and the lab's box hides them, so under the box a wrong entry
+  fails a trial instead of reusing a stale one. Under `"sandbox": "workflow"` it is the person's
+  claim, unchecked. Refused for `evals/` or a path around it, where `env.ts` lives. Rejected: the
+  module graph (a trial reads files nothing imports, such as prompts, and the box lets it read the
+  whole code folder); leaving `*.md` out by default (prompts are often Markdown); leaving it as it
+  was (a round's notes discarded every kept trial). Not addressed: a change to one variant's file
+  reruns every column, since every column's code holds it; `--against` compares that.
+
 - **Task 17's design** (2026-11-27; the session's calls, left for the person's review): a case's
   known answer is `key/answer/`, under `key/` so it is never built into a case and the box hides
   it, yet left out of the leak search's file needles, the graders' `key/` and their key digest.
@@ -466,17 +476,7 @@ last check follows 1 (the judge on its held-out third), and 6's needs a real bui
 %% maybe it should use docker sandbox if srt cannot be used here %% 
 
 
-- **Q17. What the reuse key covers.** `codeDigest` hashes every file git holds in the folder, so a
-  change that shapes no trial still discards every kept trial: a round's notes written into the
-  project's docs between rounds stopped the next round reusing the reference's trials, and a
-  one-file variant change reran production's column (about $9). Options: (a) the digest follows
-  what `env.ts` and the workflow import (the module graph), which misses files read at run time,
-  such as prompts read with `readFileSync`; (b) `awf-lab.json` names paths that shape no trial
-  (`"inert": ["docs/"]`), a person's claim, where a wrong one gives stale reuse; (c) leave it.
-  (b) is the smaller surface. This is Q11's reuse decision, so it is the person's.  
-%% i don't care, reason about it and firgure out the best option, this feels minor, use fable subagent to figure it out %%
-
-Answered: Q1–Q9 in the design, Q10–Q14 under Decisions; Q15 (task 5's site, cases and
+Answered: Q1–Q9 in the design, Q10–Q14 and Q17 under Decisions; Q15 (task 5's site, cases and
 spend): workday-web's sandbox tenant, which is safe to write to, its replay's requests, and a $150
 cap for the replay and the lab together.
 
@@ -626,7 +626,7 @@ Small, known, and left until use asks for them:
   rename orphans them; two machines claiming one run id in the same second read as one run.
 - The code digest skips symlinked files and, for an `--against` folder, leaves out paths by your
   checkout's layout; the lab's own share of the reuse key covers `env/` and `format/`, not
-  `shared/`. (What the digest covers at all is Q17.)
+  `shared/`.
 - pass^k is left out when cases asked different trial counts.
 - A reused trial doesn't count toward the precondition streak.
 - The answer check runs your checkout's `env.ts`, even on a resumed loop whose start has moved on.
@@ -696,7 +696,7 @@ checks"); on a build, once Q16 lets workday-web's builds loop.
 - [x] Evidence and research support the proposed design.
 - [x] Expensive interface, record-format, and stage-gate decisions are settled.
 - [x] Tasks are ordered, coherent, and independently verifiable.
-- [ ] Open questions are resolved or explicitly moved out of scope (Q16, Q17: the person's).
+- [ ] Open questions are resolved or explicitly moved out of scope (Q16: the person's).
 
 
 ## Live checks

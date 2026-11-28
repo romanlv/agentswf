@@ -410,7 +410,7 @@ function planText(args: {
     ...paramLines(args.paramPlan, columns.length),
     ...(reuse.count > 0
       ? [
-          `reuses ${reuse.count} of ${plural(total * columns.length, "trial")}: nothing that shaped them changed; --fresh runs new ones`,
+          `reuses ${reuse.count} of ${plural(total * columns.length, "trial")}: nothing that shaped them changed${args.workspace.reuseIgnore ? ` (${args.workspace.reuseIgnore.join(", ")} left out)` : ""}; --fresh runs new ones`,
         ]
       : []),
     ...(regrade

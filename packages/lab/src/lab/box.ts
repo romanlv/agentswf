@@ -82,7 +82,9 @@ export function hiddenOf(
       : undefined;
   for (const at of roots) {
     hidden.push(join(at, ".git"), ...ignoredOf(at));
-    for (const path of workspace.hide ?? []) hidden.push(join(at, path));
+    for (const path of [...(workspace.hide ?? []), ...(workspace.reuseIgnore ?? [])]) {
+      hidden.push(join(at, path));
+    }
     if (records) hidden.push(join(at, records));
   }
   const ownEvals = (at: string) => join(at, workspace.evals.slice(workspace.root.length));

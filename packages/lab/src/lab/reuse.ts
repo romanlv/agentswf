@@ -29,7 +29,8 @@ const sha = () => createHash("sha256");
 /**
  * The code a folder's trials run: every file git would hold there (tracked, or new and not
  * ignored), less what only grades or records: each dataset's cases, `dataset.json`, graders and
- * `capture.ts`, `awf-lab.json`, and the records folder. `env.ts` and what it imports stay in.
+ * `capture.ts`, `awf-lab.json`, the records folder, and `reuseIgnore`'s paths, which the box hides
+ * so a trial can't read them. `env.ts` and what it imports stay in.
  * Undefined outside git: such a folder's trials are never reused.
  */
 export function codeDigest(root: string, workspace: CaseWorkspace): string | undefined {
@@ -45,8 +46,10 @@ export function codeDigest(root: string, workspace: CaseWorkspace): string | und
         existsSync(join(workspace.evals, name, "dataset.json")),
       )
     : [];
+  const ignored = workspace.reuseIgnore ?? [];
   const left = (path: string) => {
     if (path === join(evals, "awf-lab.json")) return true;
+    if (ignored.some((each) => path === each || path.startsWith(`${each}/`))) return true;
     if (records && (path === records || path.startsWith(`${records}/`))) return true;
     return datasets.some((name) => {
       const at = join(evals, name);

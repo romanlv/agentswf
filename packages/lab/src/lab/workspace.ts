@@ -27,6 +27,8 @@ export type CaseWorkspace = {
   records?: string;
   /** Paths relative to a code folder the lab's box hides, as it hides keys. */
   hide?: string[];
+  /** Paths relative to a code folder that shape no trial: the reuse key leaves them out, the box hides them. */
+  reuseIgnore?: string[];
   /** Where the lock and the trial files live, whatever `store` says: `~/.awf/lab`. */
   labHome: string;
   judgeAgent?: Agent;
@@ -73,19 +75,31 @@ export function openCaseWorkspace(config: string, home: string): CaseWorkspace {
       throw new Refusal(`${config}: records ${records} must be a folder inside ${evals}`);
     }
   }
-  const hide = (common.hide ?? []).map((path) => {
-    const relativePath = normalize(path).replace(/\/+$/, "");
-    if (
-      isAbsolute(relativePath) ||
-      !inside(root, join(root, relativePath)) ||
-      relativePath === "."
-    ) {
+  const pathsOf = (field: "hide" | "reuseIgnore") =>
+    (common[field] ?? []).map((path) => {
+      const relativePath = normalize(path).replace(/\/+$/, "");
+      if (
+        isAbsolute(relativePath) ||
+        !inside(root, join(root, relativePath)) ||
+        relativePath === "."
+      ) {
+        throw new Refusal(
+          `${config}: ${field} ${path} must be a path inside the code folder, relative to it`,
+        );
+      }
+      return relativePath;
+    });
+  const hide = pathsOf("hide");
+  const reuseIgnore = pathsOf("reuseIgnore");
+  // env.ts and what it imports are in evals/: a change there always shapes trials.
+  for (const path of reuseIgnore) {
+    const at = join(root, path);
+    if (at === evals || inside(at, evals) || inside(evals, at)) {
       throw new Refusal(
-        `${config}: hide ${path} must be a path inside the code folder, relative to it`,
+        `${config}: reuseIgnore ${path} holds or is inside ${relative(root, evals)}, where env.ts is: it shapes trials`,
       );
     }
-    return relativePath;
-  });
+  }
   return {
     config,
     evals,
@@ -94,6 +108,7 @@ export function openCaseWorkspace(config: string, home: string): CaseWorkspace {
     store,
     ...(records ? { records } : {}),
     ...(hide.length > 0 ? { hide } : {}),
+    ...(reuseIgnore.length > 0 ? { reuseIgnore } : {}),
     labHome,
     ...(common.judgeAgent ? { judgeAgent: common.judgeAgent } : {}),
   };
