@@ -2,7 +2,7 @@ import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-en
 import type { DatasetError, Phase } from "../format/trial-file";
 import { type Case, CaseWiring, makeCase, PreconditionFailed } from "./case";
 import { fileOf, Mocks } from "./mock";
-import { copiedModule, missingStageNames } from "./sources";
+import { copiedModule } from "./sources";
 import { shared, trialParams, trialSettings, writeLine } from "./state";
 
 export {
@@ -38,8 +38,11 @@ export type Fact = string | number | boolean | null;
 /** `undefined` is allowed here and refused at run time (`facts-missing`), so branches may differ. */
 export type Facts = Record<string, Fact | undefined>;
 
-/** A stage's value given by the case: called when the stage is entered, in place of its work. */
-export type GivenStages = Record<string, () => unknown>;
+/**
+ * Stages given their value by the case, in place of their work: the value itself, or a function
+ * returning it, called when the stage is entered. A stage's value is data, never a function.
+ */
+export type GivenStages = Record<string, unknown>;
 
 /**
  * What `setup` returns. One shape, not a union on `until`: TypeScript can't pick a union's member
@@ -493,16 +496,9 @@ async function runInTrial<M extends WorkflowModule>(
   if (copied) {
     return refuse(undefined, `mocked ${copied} in your checkout; the workflow loads the copy`);
   }
+  // A name the run never enters, misspelt or skipped, is noted "never reached" after it: no source
+  // scan, which can't see a stage named at run time or in another package.
   const named = [...Object.keys(given), ...(until !== undefined ? [until] : [])];
-  if (file) {
-    const missing = missingStageNames(named, file, loadedBefore, settings.datasetDir);
-    if (missing.length > 0) {
-      return refuse(
-        "stage-missing",
-        `no stage ${missing.join(", ")} in the workflow's source: check the name in stages or until`,
-      );
-    }
-  }
   let args: unknown = null;
   try {
     args = inner.prepare ? inner.prepare({ argv: setup.argv ?? [], cwd: wf.cwd }) : null;
@@ -519,11 +515,12 @@ async function runInTrial<M extends WorkflowModule>(
   const stage = async (name: string, ...rest: unknown[]) => {
     if (reached.until && until !== undefined) throw new UntilReached(until);
     reached.entered.add(name);
-    const give = Object.hasOwn(given, name) ? given[name] : undefined;
+    const give = Object.hasOwn(given, name);
+    const value = give ? given[name] : undefined;
     const work = give
       ? async () => {
           try {
-            return await give();
+            return typeof value === "function" ? await value() : value;
           } catch (error) {
             givenProblem ??= new DatasetFailure(
               "threw",
@@ -533,9 +530,9 @@ async function runInTrial<M extends WorkflowModule>(
           }
         }
       : rest.at(-1);
-    let value: unknown;
+    let returned: unknown;
     try {
-      value = await wf.stage(name, ...rest.slice(0, -1), work);
+      returned = await wf.stage(name, ...rest.slice(0, -1), work);
     } catch (error) {
       if (give && !isStop(error)) {
         givenProblem ??= new DatasetFailure(
@@ -546,12 +543,12 @@ async function runInTrial<M extends WorkflowModule>(
       throw error;
     }
     // A stage with no result is `undefined`, which a run's value can't hold.
-    if (value !== undefined) reached.values[name] = value;
+    if (returned !== undefined) reached.values[name] = returned;
     if (name === until) {
       reached.until = true;
       throw new UntilReached(name);
     }
-    return value;
+    return returned;
   };
   const labWf = Object.create(wf, { stage: { value: stage } });
 

@@ -24,7 +24,6 @@ export const DATASET_ERRORS = [
   "workflow-loaded-early",
   "events",
   "given-refused",
-  "stage-missing",
   "facts-missing",
   "fact-type",
   "no-observe",

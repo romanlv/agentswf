@@ -10,6 +10,8 @@ type Input = {
   argv: string[];
   until?: string;
   given?: Record<string, unknown>;
+  givenValues?: Record<string, unknown>;
+  allow?: string[];
   facts?: "null" | "undefined" | "object" | "reserved";
 };
 
@@ -60,14 +62,16 @@ export default defineEnv({
       "GET https://api.test/items/:id": (_request, { params }) => Response.json({ id: params.id }),
       "POST https://api.test/forms": () => new Response(null, { status: 201 }),
     });
+    for (const host of input.allow ?? []) c.http.allow(host);
 
     const given = input.given;
     return {
       argv: input.argv,
       until: input.until,
+      // `given` as functions returning the value, `givenValues` as the values themselves.
       stages: given
         ? Object.fromEntries(Object.entries(given).map(([name, value]) => [name, () => value]))
-        : undefined,
+        : input.givenValues,
       observe: (result, { stages }) => {
         if (input.scenario === "precondition-late") {
           release();

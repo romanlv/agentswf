@@ -39,11 +39,13 @@ export function installFetch(realHosts: readonly string[] = []): void {
       );
     }
     if (found === "unrouted") {
-      if (hostListed(realHosts, url.hostname)) return onward();
+      if (hostListed(realHosts, url.hostname) || hostListed(state.allowed, url.hostname)) {
+        return onward();
+      }
       throw refuse(
         `${request.method} ${request.url}`,
         "host",
-        `reached ${url.hostname}: add a route, or list it in realHosts`,
+        `reached ${url.hostname}: add a route, list it in realHosts, or c.http.allow it`,
       );
     }
     found.route.calls += 1;

@@ -20,6 +20,8 @@ export type Shared = {
   phase: Phase;
   refused: Refused[];
   routes: Route[];
+  /** Hosts this case lets through to the real `fetch`, with `c.http.allow`, beside `realHosts`. */
+  allowed: string[];
   requests: HttpRequest[];
   /** `globalThis.fetch` as it was before the preload; undefined until it ran. */
   realFetch?: typeof fetch;
@@ -35,7 +37,14 @@ const append = appendFileSync;
 
 export function shared(): Shared {
   const holder = globalThis as { [KEY]?: Shared };
-  holder[KEY] ??= { phase: "setup", refused: [], routes: [], requests: [], closed: false };
+  holder[KEY] ??= {
+    phase: "setup",
+    refused: [],
+    routes: [],
+    allowed: [],
+    requests: [],
+    closed: false,
+  };
   return holder[KEY];
 }
 

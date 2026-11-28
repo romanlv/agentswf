@@ -59,7 +59,15 @@ export type Case = {
   /** A strict stand-in for an object a factory returns; `name` labels its refusals. */
   fake<T extends object>(fakes: Partial<T>, options?: { name?: string }): Faked<T>;
   /** Answers the workflow's `fetch` from routes keyed `"{METHOD} {URL pattern}"`. */
-  http: ((routes: Routes) => void) & { readonly requests: readonly HttpRequest[] };
+  http: ((routes: Routes) => void) & {
+    readonly requests: readonly HttpRequest[];
+    /**
+     * Lets this case's requests to one host, such as a live host its `input.json` names, through
+     * to the real `fetch`, as `realHosts` does for the dataset. A host no route names; under the
+     * lab's box, one the box's network reaches too, as it reaches only the dataset's.
+     */
+    allow(host: string): void;
+  };
   /** Teardown, run after `observe` even when the run fails, last given first. */
   cleanup(fn: () => unknown): void;
   /**
@@ -96,6 +104,23 @@ export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => un
     state.routes.push(...parsed);
   };
   Object.defineProperty(http, "requests", { get: () => state.requests });
+  const allow = (host: string) => {
+    if (!state.realFetch) {
+      throw new Error("c.http.allow needs the lab's fetch preload: run the case with awf-lab");
+    }
+    if (typeof host !== "string" || !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(host)) {
+      throw new Error(
+        `c.http.allow takes a host name, such as tenant.example.com: got ${JSON.stringify(host)}`,
+      );
+    }
+    if (state.routes.some((route) => route.hostname === host.toLowerCase())) {
+      throw new Error(
+        `c.http.allow: ${host} has routes in this case, so it can't also go to the real fetch`,
+      );
+    }
+    state.allowed.push(host.toLowerCase());
+  };
+  Object.assign(http, { allow });
 
   return {
     input,

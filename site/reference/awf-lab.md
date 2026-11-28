@@ -218,12 +218,13 @@ What `setup` returns:
 | --- | --- |
 | `observe` | required: reads the facts |
 | `argv` | the workflow's arguments, as `awf run {file} -- {argv}` gives them |
-| `stages` | `{ stage: () => value }`: those stages return the value instead of running, side effects included, so `setup` recreates what later code reads |
+| `stages` | `{ stage: value }`, or `{ stage: () => value }` to build it when the stage is entered: those stages return the value instead of running, side effects included, so `setup` recreates what later code reads |
 | `until` | stop once this stage returns; `observe`'s `result` is then `null`, so annotate it `Result \| null` |
 | `answer` | `(known) => ({ result, stages? })`: applies the [known answer](#known-answer) |
 
-A stage named in `stages` or `until` that appears nowhere in the workflow errors the trial
-(`stage-missing`). A real stage never entered is noted "never reached".
+A stage named in `stages` or `until` that the run never enters, misspelt or skipped by the
+workflow, is noted "never reached" on the case's report line, beside the fakes never called; the
+trial is graded on what the run returned.
 
 What `c` gives:
 
@@ -235,7 +236,7 @@ What `c` gives:
 | `c.params` | the trial's parameters, from `--param` and `--vary` |
 | `c.mock(module, fakes, { real? })` | replaces every function the module exports and returns `bun:test` mocks. A call to one not faked errors the trial, even if the workflow catches the error. `real` keeps named ones real; classes stay real unless faked. `node:*` and `bun` can't be mocked |
 | `c.fake<T>(fakes)` | a strict typed stand-in for an object, such as a client a factory returns: a member not given is refused when called |
-| `c.http(routes)`, `c.http.requests` | answers the workflow's `fetch` by `"{METHOD} {URL pattern}"`, each route with a literal host, and records the requests. A host no route names is refused unless it is in `realHosts`. A client on Node's `http` or `Bun.fetch` isn't seen: mock its module |
+| `c.http(routes)`, `c.http.requests` | answers the workflow's `fetch` by `"{METHOD} {URL pattern}"`, each route with a literal host, and records the requests. A host no route names is refused unless it is in `realHosts` or the case lets it through with `c.http.allow(host)`, for a live host its `input.json` names; under the lab's box the box's own network still decides what it reaches. A client on Node's `http` or `Bun.fetch` isn't seen: mock its module |
 | `await c.require(what, check)` | a precondition, in `setup`: if `check` is falsy or throws, the trial errors before the workflow runs |
 | `c.cleanup(fn)` | runs after `observe`, even when the run failed |
 

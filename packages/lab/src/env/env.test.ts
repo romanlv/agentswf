@@ -157,6 +157,15 @@ const runs = {
     },
     settings: { realHosts: ["localhost"] },
   },
+  fetchAllowed: {
+    input: {
+      scenario: "plain",
+      argv: ["fetch", "https://elsewhere.test/x", `http://localhost:${real.port}/real`],
+      allow: ["localhost"],
+    },
+  },
+  allowUrl: { input: { scenario: "plain", argv: ["plain"], allow: ["https://tenant.test"] } },
+  allowRouted: { input: { scenario: "plain", argv: ["plain"], allow: ["api.test"] } },
   fake: { input: { scenario: "plain", argv: ["fake", "close"] } },
   nothingToSend: { input: { scenario: "nothing-to-send", argv: ["plain"] } },
   class: { input: { scenario: "plain", argv: ["class"] } },
@@ -166,6 +175,10 @@ const runs = {
   swallow: { input: { scenario: "plain", argv: ["swallow"], until: "gather" } },
   stopAfter: { input: { scenario: "plain", argv: ["stop-after"], until: "gather" } },
   misspelled: { input: { scenario: "plain", argv: ["plain"], until: "gahter" } },
+  givenValues: { input: { scenario: "plain", argv: ["plain"], givenValues: { gather: ["v1"] } } },
+  givenUnused: {
+    input: { scenario: "plain", argv: ["plain"], givenValues: { gahter: ["v1"] } },
+  },
   early: { input: { scenario: "plain", argv: ["early"], until: "decide" } },
   throws: { input: { scenario: "plain", argv: ["throw"], until: "decide" } },
   setupThrows: { input: { scenario: "setup-throws", argv: ["plain"] } },
@@ -194,12 +207,6 @@ const runs = {
   located: { env: "located.env.ts" },
   missing: { env: "missing.env.ts" },
   bare: { bare: true },
-  rootedLoaded: { env: "rooted/env.ts" },
-  rootedDataset: {
-    env: "rooted/env.ts",
-    input: { until: "decidee" },
-    settings: { datasetDir: join(FIXTURES, "rooted") },
-  },
   cancelTerm: { input: { scenario: "plain", argv: ["slow"] }, signal: "SIGTERM" },
   cancelInt: { input: { scenario: "plain", argv: ["slow"] }, signal: "SIGINT" },
   exits: { input: { scenario: "plain", argv: ["exit"] } },
@@ -309,13 +316,30 @@ describe("refused calls", () => {
     expect(t.value?.refused).toHaveLength(1);
   });
 
+  test("fetch: a host the case allowed goes to the real fetch, and only that host", () => {
+    const t = results.fetchAllowed;
+    expect(t.value?.result).toMatchObject({
+      notes: [
+        "refused: reached elsewhere.test: add a route, list it in realHosts, or c.http.allow it",
+        "200 real",
+      ],
+    });
+    expect(refusedOf(t).map(({ what }) => what)).toEqual(["GET https://elsewhere.test/x"]);
+  });
+
+  test("c.http.allow takes a host name, never a URL or a host the case routes", () => {
+    expect(errorOf(results.allowUrl)).toMatchObject({ by: "dataset", phase: "setup" });
+    expect(errorOf(results.allowUrl)?.reason).toContain("takes a host name");
+    expect(errorOf(results.allowRouted)?.reason).toContain("api.test has routes in this case");
+  });
+
   test("fetch: a route answers, an unmatched routed host and an unknown host are refused, realHosts pass", () => {
     const t = results.fetch;
     expect(t.value?.result).toMatchObject({
       notes: [
         '200 {"id":"7"}',
         "refused: no route for GET https://api.test/nope in this case: add one to c.http",
-        "refused: reached elsewhere.test: add a route, or list it in realHosts",
+        "refused: reached elsewhere.test: add a route, list it in realHosts, or c.http.allow it",
         "200 real",
       ],
     });
@@ -394,12 +418,24 @@ describe("stages", () => {
     expect(t.lines).toContainEqual({ stopped: { reason: "enough" } });
   });
 
-  test("a misspelled stage errors as stage-missing before the body runs", () => {
+  test("a misspelled until is no error: the body runs to its end, noted never reached", () => {
     const t = results.misspelled;
-    expect(t.exitCode).toBe(1);
-    expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "stage-missing" });
-    expect(errorOf(t)?.reason).toContain("gahter");
-    expect(t.lines.some((line) => "end" in line)).toBe(false);
+    expect(t.exitCode).toBe(0);
+    expect(errorOf(t)).toBeUndefined();
+    expect(endOf(t)?.neverReached).toEqual(["gahter"]);
+    expect(endOf(t)?.until).toBeUndefined();
+  });
+
+  test("a stage given its value, not a function, returns it in place of its work", () => {
+    const t = results.givenValues;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)).toMatchObject({ given: ["gather"], stages: { gather: ["v1"] } });
+  });
+
+  test("a given stage the run never enters is noted never reached", () => {
+    const t = results.givenUnused;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)?.neverReached).toEqual(["gahter"]);
   });
 
   test("a body that returns before until is graded on its result, noted never reached", () => {
@@ -565,20 +601,6 @@ describe("whose error", () => {
     expect(t.exitCode).toBe(2);
     expect(t.stdout).toContain("awf-lab run");
     expect(t.lines).toEqual([]);
-  });
-});
-
-describe("stage names are looked for in the workflow's source only", () => {
-  test("a name env.ts itself holds, loaded before setup, is still missing", () => {
-    const t = results.rootedLoaded;
-    expect(errorOf(t)).toMatchObject({ by: "dataset", code: "stage-missing" });
-    expect(errorOf(t)?.reason).toContain("gahter");
-  });
-
-  test("a name only a dataset file holds, never loaded, is still missing", () => {
-    const t = results.rootedDataset;
-    expect(errorOf(t)).toMatchObject({ by: "dataset", code: "stage-missing" });
-    expect(errorOf(t)?.reason).toContain("decidee");
   });
 });
 
