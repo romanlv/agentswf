@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Case } from "@agentswf/lab/cases";
+import type { Case } from "@agentswf/lab";
 import type { Ticket } from "../helpdesk";
 import type { Order } from "../shop";
 

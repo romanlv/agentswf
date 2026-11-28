@@ -1,0 +1,15 @@
+usage: awf-lab [--config {file}] report [{run}] [--case {name}] [--json | --md]
+
+the last run again, or the run named by its id or last 4 characters
+
+  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
+                    there
+  --case {name}     one case in full: each trial, its id, facts and grades
+  --json            the report as JSON
+  --md              the report as Markdown, to paste into a pull request or an issue
+
+exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any
+  trial; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
+  other trial broken, or nothing graded; 4 the lab broke, or a trial errored by the lab or was
+  cancelled: its result says nothing of the workflow; 5 a trial errored by the dataset, by grading
+  or by the harness, or leaked

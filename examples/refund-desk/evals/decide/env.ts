@@ -2,7 +2,7 @@
 // needed, and the run stops once the agent has decided. A prompt change is checked here, on
 // many tickets, for the cost of one agent turn each.
 
-import { defineEnv } from "@agentswf/lab/cases";
+import { defineEnv } from "@agentswf/lab";
 import { daysBetween } from "../../days";
 import type { Decision } from "../../workflow";
 import { readCase } from "../case-files";

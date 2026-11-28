@@ -1,12 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import {
-  CONFIG_FILE,
-  RETIRED_FIELDS,
-  WORKSPACE_KIND,
-  type WorkspaceConfig,
-  WorkspaceSchema,
-} from "./config";
+import { CONFIG_FILE, WORKSPACE_KIND, type WorkspaceConfig, WorkspaceSchema } from "./config";
 import { checkSchema, describeProblems } from "./validate";
 
 /**
@@ -23,8 +17,7 @@ export function findConfigFile(cwd: string, explicit?: string): string | undefin
 }
 
 /**
- * The file, checked. A `/0` workspace or one holding the older lab's fields is refused by name:
- * neither is converted.
+ * The file, checked.
  */
 export function readConfigFile(file: string): WorkspaceConfig {
   let raw: unknown;
@@ -36,20 +29,8 @@ export function readConfigFile(file: string): WorkspaceConfig {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new Error(`${file} is not a JSON object`);
   }
-  const fields = Object.keys(raw).filter((name) => Object.hasOwn(RETIRED_FIELDS, name));
-  if (fields.length > 0) {
-    const went = fields.map((name) => `${name} → ${RETIRED_FIELDS[name] ?? "nothing"}`);
-    throw new Error(
-      `${file} holds the older lab's fields, retired with it: ${went.join("; ")}. A workspace of cases holds kind, judgeAgent, store, records and hide`,
-    );
-  }
-  const kind = (raw as { kind?: unknown }).kind;
-  if (kind !== WORKSPACE_KIND) {
-    throw new Error(
-      kind === "awf.lab-workspace/0"
-        ? `${file}: awf.lab-workspace/0 is retired; make it "kind": "${WORKSPACE_KIND}"`
-        : `${file} needs "kind": "${WORKSPACE_KIND}"`,
-    );
+  if ((raw as { kind?: unknown }).kind !== WORKSPACE_KIND) {
+    throw new Error(`${file} needs "kind": "${WORKSPACE_KIND}"`);
   }
   const checked = checkSchema(WorkspaceSchema, raw);
   if (!checked.ok) throw new Error(describeProblems(file, checked.problems));

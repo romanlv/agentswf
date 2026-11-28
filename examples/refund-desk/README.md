@@ -14,6 +14,9 @@ workflow on each one, several times if you ask, with a real agent. No money move
 sent. When you change the prompt, the model or the code, the result is a pass rate you can compare
 across runs.
 
+The guide is [Evals](../../site/guide/evals.md), and every rule is in the
+[awf-lab reference](../../site/reference/awf-lab.md).
+
 ## Run it
 
 From this folder, with a Claude login in `CLAUDE_CODE_OAUTH_TOKEN` and
@@ -139,7 +142,7 @@ right $24 paid, while the reply says only "we've processed your refund", or "you
 been refunded". `refunds/graders.ts` checks the rule on every case that refunds:
 
 ```ts
-import { defineGrader } from "@agentswf/lab/cases";
+import { defineGrader } from "@agentswf/lab";
 
 export const replyStatesRefund = defineGrader({
   version: "1.0.0",

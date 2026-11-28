@@ -35,7 +35,7 @@ the daemon does not answer within 5 s or the default image is not built.
 
 A whole run's box (`awf run --in`) has its own, `packages/sandbox/src/srt/box.local.test.ts`: a
 real srt box from a spec, checking what it reads and writes and that a harness runs by its name.
-The lab's box has one too, in `packages/lab/src/cases/lab/box.test.ts`: this checkout's
+The lab's box has one too, in `packages/lab/src/lab/box.test.ts`: this checkout's
 `awf run --in` with a trial's spec and a loop proposer's, checking what each reads and writes, a
 workspace's key among them; and `e2e.test.ts` runs a dataset under `"sandbox": { "lab": "srt" }`
 end to end, its code reached through links that lie elsewhere. They are skipped where `srt` is not
@@ -260,7 +260,7 @@ as story 002 did to check accounting against the session files.
   `harness/src/capabilities` or a harness's launch arguments; `sandbox-panes-srt` and
   `sandbox-panes-docker` for a sandboxed pane, the Herdr host's typed start or a box's Herdr;
   `run-sandbox` for `awf run --sandbox`; `lab-cases` for
-  `packages/lab/src/cases/env` or how a case's trial is started; `lab-box` for `awf run --in`,
+  `packages/lab/src/env` or how a case's trial is started; `lab-box` for `awf run --in`,
   `run-in.ts`, the srt box or `boxNeeds`; `effort` for effort, `agent.set`
   or a harness's settings flags; `tools` for workflow tools, the
   lesson, flags on `wfa tool` or `wfa result`, or a harness's shell limits; `calling-session` for

@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineEnv } from "@agentswf/lab/cases";
+import { defineEnv } from "@agentswf/lab";
 import { daysBetween } from "../../days";
 import type { Decision } from "../../workflow";
 import { readCase } from "../case-files";

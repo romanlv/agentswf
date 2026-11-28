@@ -1,0 +1,54 @@
+usage: awf-lab [--config {file}] run [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--failed]
+                                     [--holdout] [--trials {n}] [--against {folder}]
+                                     [--param {name}={value}] [--vary {name}={a,b}] [--fresh]
+                                     [--dry-run] [--budget {usd}] [--yes] [--json]
+       awf-lab [--config {file}] run --answer [--dataset {name}] [--cases {a,b}] [--tags {a,b}]
+                                     [--dry-run] [--yes] [--json]
+
+run: the workflow, as it is in your checkout, on each case, each trial in a throwaway folder, graded
+  against its key
+run --answer: each case's known answer, its key/answer/, applied by env.ts's setup answer in place
+  of the workflow, observed and graded by expect and the code graders, one trial each: one that
+  fails is the case's to fix; it exits as run does, 3 when none has an answer
+
+  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
+                    there
+  --dataset {name}  the dataset: a folder beside awf-lab.json holding a dataset.json; needed only
+                    when evals/ holds more than one
+  --cases {a,b}     only these cases
+  --tags {a,b}      only the cases whose key lists one of these tags
+  --failed          only the cases whose newest verdict was failed, flaky or unclear, each with that
+                    run's trials unless --trials says, and none reused
+  --holdout         run only the cases dataset.json holds out: without it run leaves them out, and a
+                    loop tunes on none of them, so loop --final checks on cases nothing was tuned on
+  --trials {n}      trials per case; 1 by default. Trial 1 of every case and column runs first,
+                    then trial 2
+  --against {folder}
+                    also run the cases on the code in another checkout of the project, as a column
+                    beside yours; repeatable. Its env.ts and code run; its cases, keys and graders
+                    are never read
+  --param {name}={value}
+                    a parameter for every trial, which env.ts reads as c.params and graders as
+                    params; repeatable. A name is a letter, then letters, digits, - or _; a value is
+                    a string
+  --vary {name}={a,b}
+                    a column for each value, each folder; repeatable, every combination run. The
+                    reference column is your checkout under each --vary's first value: the exit
+                    code, history and --failed are its. For many named settings, one parameter
+                    that env.ts looks up in a table: --vary variant=lenses,fork
+  --fresh           run every trial anew; without it, a trial kept from an earlier run stands in
+                    when nothing that shaped it changed (the code, env.ts, the parameters, the case,
+                    the trial settings), within the dataset's reuseDays, 14 by default
+  --dry-run         print the plan, and run nothing
+  --budget {usd}    stop starting trials once their estimates reach it: exit 3; the trials already
+                    running finish
+  --yes             no question before the run; there is none when the input isn't a terminal
+  --answer          each case's known answer, key/answer/, in place of the workflow: one trial each,
+                    no agents
+  --json            the report as JSON, awf.case-report/0
+
+exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any
+  trial; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
+  other trial broken, or nothing graded; 4 the lab broke, or a trial errored by the lab or was
+  cancelled: its result says nothing of the workflow; 5 a trial errored by the dataset, by grading
+  or by the harness, or leaked

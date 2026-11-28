@@ -2,7 +2,7 @@
 // whether it is courteous, and the majority decides. awf-lab runs it after the code graders, in an
 // `awf run` of its own, and stores each vote; `awf-lab report --case {name}` shows them. Bump
 // `meta.version`'s minor when the question or the voters change, so `awf-lab score` grades again.
-import { gradeCase } from "@agentswf/lab/cases";
+import { gradeCase } from "@agentswf/lab";
 import { typed } from "agentswf/typebox";
 import { defineWorkflow } from "agentswf/workflow";
 import Type from "typebox";

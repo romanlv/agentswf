@@ -86,7 +86,7 @@ pane reaches it); an environment allowlist for the box (see Decisions).
   `workflowReads`, `selfCommand`; `run-command.ts` — `--in`; `operator-cli.ts` — dispatch, the
   continue check; `sandboxes.ts` — `boxWebSearch`; `workflow-runner.ts` — `boxed` on activations;
   `machine.ts` — `~/.awf/boxes`.
-- `packages/lab/src/cases/lab/box.ts` — now the lab's paths only: `boxSpec`, `hiddenOf`,
+- `packages/lab/src/lab/box.ts` — now the lab's paths only: `boxSpec`, `hiddenOf`,
   `hiddenAround`, `boxNetwork`, `boxReach`; `trial.ts`, `loop-command.ts`, `shared/runner.ts`.
 
 ## Tasks at a glance

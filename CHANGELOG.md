@@ -12,11 +12,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 ### Breaking
 
 - `awf-lab` has one kind: cases for any workflow. The review kind is retired with its commands
-  and flags, each refused with what replaced it (`show` → `report --case`, `list` → `runs`,
-  `--scorer` → `score --grader`, `--baseline` → the reference column, `--comparison` → `compare`
-  in `graders.ts`), and `@agentswf/lab/review` is gone. `awf-lab.json` is
-  `"kind": "awf.lab-workspace/1"`, and the lab's records are `/1`: a `/0` one is named, never
-  converted, so earlier runs drop out of history and are not reused.
+  and flags (`show` is `report --case`, `list` is `runs`, `--scorer` is `score --grader`,
+  `--baseline` is the reference column, `--comparison` is `compare` in `graders.ts`),
+  `@agentswf/lab/review` is gone, and `@agentswf/lab/cases` is `@agentswf/lab`. `awf-lab.json` is
+  `"kind": "awf.lab-workspace/1"`, and the lab's records are `/1`: a `/0` one fails its schema and
+  is left out, never converted, so earlier runs drop out of history and are not reused.
 - Headless claude runs on your Claude plan, as its TUI does, and its record reads `billing` from
   the login. `metered: true` is gone: delete it from every runtime. A workflow that still passes it
   fails to type-check, and a fork's runtime with `metered` is refused at run time.
@@ -28,7 +28,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   graders; compares columns (`--against`, `--param`, `--vary`) by the dataset's `compare`; runs a
   whole trial in srt (`"sandbox": { "lab": "srt" }`); runs several trials at once
   (`"concurrency"`); and loops (`awf-lab loop`), keeping a
-  proposer's change only when better. `packages/lab/docs/cases.md` is the reference. Each
+  proposer's change only when better. The site's Evals and Autoresearch guides teach it, and its
+  awf-lab reference has every rule. Each
   command takes only its own flags, and `awf-lab {command} --help` prints its own.
 - `awf-lab`: a trial is errored by the harness (exit 5), not failed, when its workflow erred or
   stopped itself right after a turn that ended `blocked` or `failed`. A login lost on that turn is

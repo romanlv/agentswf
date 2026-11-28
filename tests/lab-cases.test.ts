@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { TrialRecord } from "../packages/lab/src/cases/format/records";
+import type { TrialRecord } from "../packages/lab/src/format/records";
 import { type Evidence, FAKE, problems } from "./lab-cases";
 
 const trial = (over: Partial<TrialRecord> = {}) =>

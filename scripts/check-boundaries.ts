@@ -96,8 +96,8 @@ function rules(root: string): Rule[] {
 const COMPARE = "packages/lab/src/shared/compare";
 /** What the lab's folders share: the process seam, `awf-lab.json`, the checks, the comparison. */
 const SHARED = "packages/lab/src/shared";
-/** The case kind: no word of any one workflow's domain. */
-const CASES = "packages/lab/src/cases";
+/** The lab: no word of any one workflow's domain. */
+const LAB = "packages/lab/src";
 
 const DECISION_PROVIDER = /^packages\/engine\/src\/decisions\/openrouter(\.ts)?$/;
 const DECISION_FAKE = /^packages\/engine\/src\/decisions\/fake(\.ts)?$/;
@@ -302,15 +302,14 @@ const RULES: Rule[] = [
     ],
   },
   // A workflow's cases are written against the lab's case surface, as an author's evals are: they
-  // import the workflow and its modules, `@agentswf/lab/cases`, and may use the runtime.
+  // import the workflow and its modules, `@agentswf/lab`, and may use the runtime.
   {
     dir: "examples",
     files: "**/evals/**/*.ts",
     forbid: [
       {
-        pattern: /^(@agentswf\/(?!lab\/cases$)|agentswf(?!\/(workflow|typebox)$))/,
-        reason:
-          "a workflow's cases use @agentswf/lab/cases, agentswf/workflow and agentswf/typebox",
+        pattern: /^(@agentswf\/(?!lab$)|agentswf(?!\/(workflow|typebox)$))/,
+        reason: "a workflow's cases use @agentswf/lab, agentswf/workflow and agentswf/typebox",
       },
     ],
   },
@@ -330,11 +329,11 @@ const RULES: Rule[] = [
 ];
 
 /**
- * The lab: the case kind imports only itself and the shared folder, the shared folder only itself.
+ * The lab imports only itself, and its shared folder only itself.
  * Each stays pure but for the files named as doing I/O.
  */
 const ownShared = (target: string) => containsPath(SHARED, target);
-const ownCases = (target: string) => containsPath(CASES, target) || containsPath(SHARED, target);
+const ownLab = (target: string) => containsPath(LAB, target);
 /** The lab's side never loads an `agentswf`: it starts a folder's own `awf` as a process. */
 const NO_AGENTSWF = {
   pattern: /^agentswf(\/|$)/,
@@ -350,24 +349,24 @@ const LAB_RULES: Rule[] = [
     pure: true,
     paths: checkedElsewhere,
   },
-  { dir: CASES, paths: ownCases },
+  { dir: LAB, except: ["shared/**"], paths: ownLab },
   // What runs in a project's own process: the running engine's author surface, nothing else of awf.
   {
-    dir: `${CASES}/env`,
+    dir: `${LAB}/env`,
     except: ["**/*.test.ts", "fixtures/**"],
     allow: [],
     forbid: [
       {
         pattern: /^(@agentswf\/|agentswf(?!\/workflow$))/,
         reason:
-          "@agentswf/lab/cases runs in a project's process: it imports agentswf/workflow, which the running engine serves, and no @agentswf package",
+          "@agentswf/lab runs in a project's process: it imports agentswf/workflow, which the running engine serves, and no @agentswf package",
       },
     ],
     paths: checkedElsewhere,
   },
   // The lab's own criteria judge: a workflow the lab's `awf` runs, reading its grade folder.
   {
-    dir: `${CASES}/judge`,
+    dir: `${LAB}/judge`,
     except: ["**/*.test.ts"],
     forbid: [
       {
@@ -376,11 +375,11 @@ const LAB_RULES: Rule[] = [
           "the criteria judge is a workflow: it imports agentswf/workflow and its own folders",
       },
     ],
-    paths: (target: string) => ownCases(target) && !containsPath(`${CASES}/lab`, target),
+    paths: (target: string) => ownLab(target) && !containsPath(`${LAB}/lab`, target),
   },
   // A loop's proposer: a workflow the lab's `awf` runs in the lab's box.
   {
-    dir: `${CASES}/loop`,
+    dir: `${LAB}/loop`,
     except: ["**/*.test.ts"],
     forbid: [
       {
@@ -388,23 +387,23 @@ const LAB_RULES: Rule[] = [
         reason: "the proposer is a workflow: it imports agentswf/workflow and the case formats",
       },
     ],
-    paths: (target: string) => ownCases(target) && !containsPath(`${CASES}/lab`, target),
+    paths: (target: string) => ownLab(target) && !containsPath(`${LAB}/lab`, target),
   },
   {
-    dir: `${CASES}/format`,
+    dir: `${LAB}/format`,
     except: ["**/*.test.ts"],
     pure: true,
     paths: checkedElsewhere,
     forbid: [NO_AGENTSWF],
   },
   {
-    dir: `${CASES}/lab`,
+    dir: `${LAB}/lab`,
     except: ["**/*.test.ts"],
     forbid: [NO_AGENTSWF],
     paths: checkedElsewhere,
   },
   {
-    dir: `${CASES}/lab`,
+    dir: `${LAB}/lab`,
     paths: checkedElsewhere,
     except: [
       "**/*.test.ts",
@@ -445,7 +444,7 @@ const LAB_RULES: Rule[] = [
   },
 ];
 
-/** Words of one workflow's domain, which the case kind never names (story 044). */
+/** Words of one workflow's domain, which the lab never names (story 044). */
 const DOMAIN_WORDS = /\b(mail|review|finding)/i;
 
 /** `source` without its comments, strings and template text kept. */
@@ -474,11 +473,11 @@ function withoutComments(source: string): string {
 }
 
 /**
- * Each file under the case kind whose name, identifiers or strings name a domain word; a test and
+ * Each file of the lab whose name, identifiers or strings name a domain word; a test and
  * its fixtures are examples, and may.
  */
 async function domainWordProblems(root: string): Promise<string[]> {
-  const dir = join(root, CASES);
+  const dir = join(root, LAB);
   if (!existsSync(dir)) return [];
   const problems: string[] = [];
   for await (const file of new Glob("**/*").scan({ cwd: dir, absolute: true })) {
@@ -494,7 +493,7 @@ async function domainWordProblems(root: string): Promise<string[]> {
     const word = withoutComments(await Bun.file(file).text()).match(DOMAIN_WORDS);
     if (word) {
       problems.push(
-        `${where}: names "${word[0]}", a word of one workflow's domain; the case kind knows none`,
+        `${where}: names "${word[0]}", a word of one workflow's domain; the lab knows none`,
       );
     }
   }

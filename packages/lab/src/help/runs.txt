@@ -1,0 +1,8 @@
+usage: awf-lab [--config {file}] runs
+
+the runs kept, newest first
+
+  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
+                    there
+
+exit: 0 done, 2 refused, 4 the lab broke

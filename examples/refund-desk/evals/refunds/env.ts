@@ -1,7 +1,7 @@
 // The whole workflow on one ticket: the helpdesk answers from the case's ticket, the shop from its
 // order and day. The agent is real; no money moves and no reply is sent.
 
-import { defineEnv } from "@agentswf/lab/cases";
+import { defineEnv } from "@agentswf/lab";
 import * as shop from "../../shop";
 import { readCase } from "../case-files";
 
@@ -11,6 +11,7 @@ export default defineEnv({
   async setup(c) {
     const { ticket, order, today } = await readCase(c);
 
+    // #region fakes
     c.http({
       "GET https://helpdesk.example/api/tickets/:id": () => Response.json(ticket),
       "POST https://helpdesk.example/api/tickets/:id/replies": () =>
@@ -21,6 +22,7 @@ export default defineEnv({
       refund: async () => {},
       today: () => today,
     });
+    // #endregion fakes
 
     /** The texts posted to this ticket's replies. */
     const replies = () =>

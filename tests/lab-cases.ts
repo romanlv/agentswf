@@ -9,9 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { TrialRecord } from "../packages/lab/src/cases/format/records";
-import { runCases } from "../packages/lab/src/cases/lab/cli";
-import { readTrials, runIds } from "../packages/lab/src/cases/lab/store";
+import type { TrialRecord } from "../packages/lab/src/format/records";
+import { runCases } from "../packages/lab/src/lab/cli";
+import { readTrials, runIds } from "../packages/lab/src/lab/store";
 
 /**
  * A tool handler calling a mocked module, live (story 044): awf-lab runs one case of a project
@@ -84,7 +84,7 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
     setupTimeout: "1m",
   }),
   "evals/lookup/env.ts": [
-    `import { defineEnv } ${from("@agentswf/lab/cases")};`,
+    `import { defineEnv } ${from("@agentswf/lab")};`,
     `import * as directory ${from("../../app/directory")};`,
     "",
     "export default defineEnv({",

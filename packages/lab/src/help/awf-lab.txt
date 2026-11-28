@@ -1,0 +1,22 @@
+awf-lab runs a workflow on cases whose answers are known, grades each result, and compares
+versions of the code.
+
+usage: awf-lab [--config {file}] {command} [arguments]
+
+Write cases
+  case       case new {dataset}/{case}: a case folder and its key
+  capture    A case from a trial, or from a real run
+  label      Your verdict on a trial, which the lab's grades are checked against
+
+Run and grade
+  run        The workflow on each case, graded against its key; or each case's known answer
+  score      Grade a run's trials again, without running one
+  report     A run's report again, or one case in full
+  runs       The runs kept, newest first
+
+Improve
+  loop       An agent changes the code, and a change is kept only when it is shown better
+
+awf-lab {command} -h   a command's usage, options and exit codes
+--config {file}        the awf-lab.json to use; without it, the nearest here or above, or in an
+                       evals/ there

@@ -118,49 +118,49 @@ test("an example imports agentswf/workflow and agentswf/typebox, and its test ag
   }
 });
 
-test("the case kind imports only itself and the shared folder, and names no domain word", async () => {
-  const cases = "packages/lab/src/cases";
+test("the lab imports only itself, its shared folder only itself, and names no domain word", async () => {
+  const src = "packages/lab/src";
   const shared = "packages/lab/src/shared";
   await write({
     "packages/lab/package.json": manifest("@agentswf/lab"),
     [`${shared}/runner.ts`]: 'import "node:fs";\n',
     [`${shared}/compare/index.ts`]: "export {};\n",
     [`${shared}/compare/index.test.ts`]: "export {};\n",
-    [`${shared}/config.ts`]: 'import "../cases/format/settings";\nimport "node:path";\n',
-    [`${cases}/format/settings.ts`]: 'import "../../shared/config";\n',
-    [`${cases}/lab/verdict.ts`]:
+    [`${shared}/config.ts`]: 'import "../format/settings";\nimport "node:path";\n',
+    [`${src}/format/settings.ts`]: 'import "../shared/config";\n',
+    [`${src}/lab/verdict.ts`]:
       'import "../format/settings";\nimport "../../review/format/format";\n',
-    [`${cases}/lab/store.ts`]: 'import "node:fs";\n// a mail case, in a comment\n',
-    [`${cases}/lab/grade.ts`]: 'export const label = "finding";\n',
-    [`${cases}/lab/mailbox.ts`]: "export {};\n",
-    [`${cases}/lab/grade.test.ts`]: 'export const fixture = "mail";\n',
+    [`${src}/lab/store.ts`]: 'import "node:fs";\n// a mail case, in a comment\n',
+    [`${src}/lab/grade.ts`]: 'export const label = "finding";\n',
+    [`${src}/lab/mailbox.ts`]: "export {};\n",
+    [`${src}/lab/grade.test.ts`]: 'export const fixture = "mail";\n',
   });
   const found = (await boundaryProblems(root)).filter(
-    (problem) => problem.includes(cases) || problem.includes(shared),
+    (problem) => problem.includes(src) || problem.includes(shared),
   );
   expect(found).toEqual([
-    `${cases}/lab/grade.ts: names "finding", a word of one workflow's domain; the case kind knows none`,
-    `${cases}/lab/mailbox.ts: its name holds a word of one workflow's domain (mail, review, finding)`,
-    `${cases}/lab/verdict.ts: names "review", a word of one workflow's domain; the case kind knows none`,
-    `${cases}/lab/verdict.ts: path import ../../review/format/format reaches what ${cases} may not`,
+    `${src}/lab/grade.ts: names "finding", a word of one workflow's domain; the lab knows none`,
+    `${src}/lab/mailbox.ts: its name holds a word of one workflow's domain (mail, review, finding)`,
+    `${src}/lab/verdict.ts: names "review", a word of one workflow's domain; the lab knows none`,
+    `${src}/lab/verdict.ts: path import ../../review/format/format reaches what ${src} may not`,
     `${shared}/config.ts: imports node:path — ${shared} is pure: no runtime builtins`,
-    `${shared}/config.ts: path import ../cases/format/settings reaches what ${shared} may not`,
+    `${shared}/config.ts: path import ../format/settings reaches what ${shared} may not`,
   ]);
 });
 
-test("the case kind's env imports only agentswf/workflow of awf, and the lab's side no agentswf", async () => {
-  const cases = "packages/lab/src/cases";
+test("the lab's env imports only agentswf/workflow of awf, and the lab's side no agentswf", async () => {
+  const src = "packages/lab/src";
   const shared = "packages/lab/src/shared";
   await write({
     "packages/lab/package.json": manifest("@agentswf/lab"),
-    [`${cases}/env/index.ts`]: 'export const w = require("agentswf/workflow");\n',
-    [`${cases}/env/mock.ts`]: 'import "agentswf";\nimport "@agentswf/contract/records";\n',
-    [`${cases}/env/case.ts`]: 'import "agentswf/testing";\n',
-    [`${cases}/env/env.test.ts`]: 'import "agentswf/testing";\n',
-    [`${cases}/env/fixtures/app/workflow.ts`]: 'import "agentswf/typebox";\n',
-    [`${cases}/lab/inspect.ts`]: 'import "agentswf/workflow";\n',
-    [`${cases}/lab/cli.test.ts`]: 'import "agentswf/workflow";\n',
-    [`${cases}/format/records.ts`]: 'import "agentswf";\n',
+    [`${src}/env/index.ts`]: 'export const w = require("agentswf/workflow");\n',
+    [`${src}/env/mock.ts`]: 'import "agentswf";\nimport "@agentswf/contract/records";\n',
+    [`${src}/env/case.ts`]: 'import "agentswf/testing";\n',
+    [`${src}/env/env.test.ts`]: 'import "agentswf/testing";\n',
+    [`${src}/env/fixtures/app/workflow.ts`]: 'import "agentswf/typebox";\n',
+    [`${src}/lab/inspect.ts`]: 'import "agentswf/workflow";\n',
+    [`${src}/lab/cli.test.ts`]: 'import "agentswf/workflow";\n',
+    [`${src}/format/records.ts`]: 'import "agentswf";\n',
     [`${shared}/runner.ts`]: 'import "agentswf/workflow";\n',
   });
   const found = (await boundaryProblems(root)).filter(
@@ -170,14 +170,14 @@ test("the case kind's env imports only agentswf/workflow of awf, and the lab's s
       !problem.includes("does not declare"),
   );
   const env =
-    "@agentswf/lab/cases runs in a project's process: it imports agentswf/workflow, which the running engine serves, and no @agentswf package";
+    "@agentswf/lab runs in a project's process: it imports agentswf/workflow, which the running engine serves, and no @agentswf package";
   const lab = "the lab starts a folder's own awf as a process, and never loads an agentswf";
   expect(found).toEqual([
-    `${cases}/env/case.ts: imports agentswf/testing — ${env}`,
-    `${cases}/env/mock.ts: imports @agentswf/contract/records — ${env}`,
-    `${cases}/env/mock.ts: imports agentswf — ${env}`,
-    `${cases}/format/records.ts: imports agentswf — ${lab}`,
-    `${cases}/lab/inspect.ts: imports agentswf/workflow — ${lab}`,
+    `${src}/env/case.ts: imports agentswf/testing — ${env}`,
+    `${src}/env/mock.ts: imports @agentswf/contract/records — ${env}`,
+    `${src}/env/mock.ts: imports agentswf — ${env}`,
+    `${src}/format/records.ts: imports agentswf — ${lab}`,
+    `${src}/lab/inspect.ts: imports agentswf/workflow — ${lab}`,
     `${shared}/runner.ts: imports agentswf/workflow — ${lab}`,
   ]);
 });

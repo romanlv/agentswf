@@ -1,6 +1,6 @@
 // bun packages/lab/src/write-schemas.ts — regenerates schema/*.schema.json from the formats.
 import { join } from "node:path";
-import { CASE_SCHEMA_FILES, renderCaseSchemaFile } from "./cases/format/schema-files";
+import { CASE_SCHEMA_FILES, renderCaseSchemaFile } from "./format/schema-files";
 
 const SCHEMA_DIR = join(import.meta.dir, "..", "schema");
 

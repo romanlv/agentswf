@@ -7,8 +7,8 @@
     "awf-lab": "./src/cli.ts"
   },
   "exports": {
-    "./cases": "./src/cases/env/index.ts",
-    "./cases/fetch": "./src/cases/env/fetch.ts"
+    ".": "./src/env/index.ts",
+    "./fetch": "./src/env/fetch.ts"
   },
   "dependencies": {
     "@agentswf/contract": "workspace:*",

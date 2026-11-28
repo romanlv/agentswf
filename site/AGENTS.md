@@ -147,6 +147,9 @@ One page owns each of these; every other page says it in a clause at most and li
 | Keeping `.awf/runs` out of git (awf writes `.awf/runs/.gitignore` itself on first use) | `/guide/how-it-works#the-record` |
 | A workflow is trusted code; what agents may do; what awf refuses | `/guide/security` |
 | Every `wfa` command's flags, exit codes, refusal codes and limits | `/reference/wfa` |
+| What an eval is, a case, a trial, facts, the three ways to grade, verdicts, columns, `compare` in words | `/guide/evals` |
+| What the loop needs, one try, the holdout, the spread, when it stops | `/guide/autoresearch` |
+| Every `awf-lab` command, flag, file field, `c` call, grader field, `compare` option, outcome, exit code, the box, reuse, the store | `/reference/awf-lab` |
 | The review-loop sample | `examples/site/index.ts#loop`; pages that extend it keep its shape (`VERDICT` with `changes`) |
 
 ## Typing a schema

@@ -13,9 +13,10 @@ depends_on: ["008", "010", "011", "013"]
 
 **How to read this.** "Where it stands" says what is built and what is left. Outcome and How it
 works say what the toolset is for. "The design of tasks 9 to 13, as planned" is how they were
-designed before they were built; where it and `cases.md` differ, `cases.md` is what runs. The
-rules of what is built are in the lab's reference, [`packages/lab/docs/cases.md`](../../packages/lab/docs/cases.md);
-this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
+designed before they were built; where it and the site's reference differ, the reference is what
+runs. The rules of what is built are in [`site/reference/awf-lab.md`](../../site/reference/awf-lab.md),
+taught by [`site/guide/evals.md`](../../site/guide/evals.md) and
+[`site/guide/autoresearch.md`](../../site/guide/autoresearch.md); this story no longer repeats them. [[workflow-cases]] is the earlier thinking.
 
 ## Where it stands
 
@@ -95,7 +96,7 @@ report: a verdict per case (passed, failed, flaky, unclear), history, columns, c
 - **Nondeterminism is expected**: several trials a case, a flaky verdict apart from failed, and
   history beside each case.
 
-The commands, the file formats and every rule: [`packages/lab/docs/cases.md`](../../packages/lab/docs/cases.md).
+The commands, the file formats and every rule: [`site/reference/awf-lab.md`](../../site/reference/awf-lab.md).
 
 ## Scope
 
@@ -134,8 +135,8 @@ reference). Out of scope:
 
 ## Code map
 
-- `packages/lab/src/cases/`: `format/` (pure: settings, keys, records), `env/`
-  (`@agentswf/lab/cases`, run in the project's process), `lab/` (the lab's side), `judge/` (the
+- `packages/lab/src/`: `format/` (pure: settings, keys, records), `env/`
+  (`@agentswf/lab`, run in the project's process), `lab/` (the lab's side), `judge/` (the
   criteria judge). `packages/lab/AGENTS.md` lists the files allowed I/O.
 - `packages/lab/src/shared/`: the process seam, `awf-lab.json`, the plan-window wait, the checks,
   and `compare/`, the paired rule `better.paired` wraps.
@@ -146,7 +147,7 @@ reference). Out of scope:
 
 ## The design of tasks 9 to 13, as planned
 
-Built since; where this and `cases.md` differ, `cases.md` is what runs.
+Built since; where this and the site's reference differ, the reference is what runs.
 
 ### Task 9: parameters, reuse, labels, rates, `compare`
 
@@ -402,6 +403,9 @@ lab's lock keep their current scope.
 - [x] 16. Trials at once
 - [x] 17. A case checked on a known answer, and the start's own spread, before a round
 - [ ] 18. The loop on a workflow that drives a signed-in browser: a resume taking its flags from `loop.json` is done; the browser waits on Q16
+- [ ] 19. The loop says before its first try when no try could be kept
+- [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
+- [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
 
 Order from here: 14 to 18, 14 first (the rest read better once a trial's cause is known); task 1
 waits on the person; 3's last check follows 1 (the judge on its held-out third), and 6's needs a
@@ -437,7 +441,11 @@ real build captured.
   between columns, but a start and a sign-in each. Per run: cheaper, but state carries over from
   trial to trial, and one browser serves both columns.
   Also: trials in the box run agents headless, with no panes, unlike production; and a whole build
-  still costs more than most caps without `until` or given stages.
+  still costs more than most caps without `until` or given stages. 
+
+%% maybe it should use docker sandbox if srt cannot be used here %% 
+
+
 - **Q17. What the reuse key covers.** `codeDigest` hashes every file git holds in the folder, so a
   change that shapes no trial still discards every kept trial: a round's notes written into the
   project's docs between rounds stopped the next round reusing the reference's trials, and a
@@ -445,7 +453,8 @@ real build captured.
   what `env.ts` and the workflow import (the module graph), which misses files read at run time,
   such as prompts read with `readFileSync`; (b) `awf-lab.json` names paths that shape no trial
   (`"inert": ["docs/"]`), a person's claim, where a wrong one gives stale reuse; (c) leave it.
-  (b) is the smaller surface. This is Q11's reuse decision, so it is the person's.
+  (b) is the smaller surface. This is Q11's reuse decision, so it is the person's.  
+%% i don't care, reason about it and firgure out the best option, this feels minor, use fable subagent to figure it out %%
 
 Answered: Q1–Q9 in the design, Q10–Q14 under Decisions; Q15 (task 5's site, cases and
 spend): workday-web's sandbox tenant, which is safe to write to, its replay's requests, and a $150
@@ -709,6 +718,36 @@ Met while benchmarking factory's MR reviewer on air-1 (autoresearch's
 - **A run's budget leaves its last columns short** (`--budget 90` on 3 columns × 27 cases: 21
   cases in one, 19 in another) — Fixed `064de759`: when columns ran different cases, the report
   names each short column's cases not run, once.
+
+### 19 to 21: found writing the site's pages (2026-11-28)
+
+Writing `/guide/evals`, `/guide/autoresearch` and `/reference/awf-lab` for a reader who is not an
+ML engineer showed these.
+
+- **19. No try can be kept on the datasets we have.** `better.paired` calls a column better only
+  once it has won `minWon` cases, 6 unless set, and a try can win only a case the start doesn't
+  always pass. refund-desk's `tricky` passes 9 of its 10 tuning cases, so no try there can be kept,
+  however good; its holdout of 2 can't make `--final` say better or worse either. No live loop has
+  kept a try (refund-desk's, air-1's, air16). The loop finds this out only after spending on tries.
+  Proposed: after the start's spread, the loop counts the tuning cases the start didn't pass in
+  every trial. Fewer than the comparison's floor, and it stops before the first try, saying how
+  many cases it has, how many it needs, and that the dataset needs more cases the workflow fails
+  (or a lower `minWon`). The same check on the holdout warns that `--final` can't decide. Needs the
+  floor read from `compare` (it is `better.paired`'s option, not on the `Comparison` the lab sees),
+  so the seam is the comparison saying the fewest cases it could decide on.
+- **20. The lab is installable.** `@agentswf/lab` is `private`, 0.0.0, so the site's Install tells
+  a reader to clone the repository and `bun link` it; the box and the loop also need an `agentswf`
+  with `awf run --in` (story 046), unreleased. To decide before release: ship it inside `agentswf`
+  (the `awf-lab` bin, `agentswf/lab` for `defineEnv` and `better`), so one install and one version
+  serve both and the folder's `awf` always matches; or publish `@agentswf/lab` on its own, with its
+  own version and a peer range on `agentswf`. Then the reference's Install section changes, and
+  `examples/` may import it as any author does.
+- **21. Leftovers removed.** The `/cases` subpath, kept to tell cases from the review kind that
+  task 13 retired, is gone: `@agentswf/lab` and `@agentswf/lab/fetch`, and `src/cases/` is `src/`.
+  `retired.ts` and the older lab's named refusals (`/0` workspaces and records, the older lab's
+  fields, commands and flags) are gone: a `/0` record still fails its schema and is left out, with
+  the schema's message (autoresearch's store still holds 77 of them, all from loops before
+  `/1`). `awf-lab`'s help is in `src/help/*.txt`, as `awf`'s is, and the reference includes it.
 
 ## Verification
 

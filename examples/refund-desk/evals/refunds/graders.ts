@@ -1,4 +1,4 @@
-import { defineGrader } from "@agentswf/lab/cases";
+import { defineGrader } from "@agentswf/lab";
 
 /** The dollar amounts a text names: "$24", "$ 24.00", "$1,024". */
 function dollars(text: string): number[] {

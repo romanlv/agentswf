@@ -30,7 +30,7 @@ Notes:
     become shared; `startWorkflow` and `WorkflowOwner` stay, about 1,000 lines. `LogicalAgent.run`
     and `compact` repeat about 40 lines of admission (closed and scope checks, idempotent replay,
     queueing, progress, tracking) that one helper could hold.
-  - `packages/lab/src/cases/lab/cli.ts` (1,903 on 2026-11-18; the review kind's, 1,720, was retired
+  - `packages/lab/src/lab/cli.ts` (1,903 on 2026-11-18; the review kind's, 1,720, was retired
     by story 044): argument parsing and usage; then one file per command (run, score, report,
     capture, label, runs), as `loop-command.ts` already is.
   - `packages/harness/src/adapters/herdr.ts` (1,141): `createHerdrCommands` with `startAgent`,
