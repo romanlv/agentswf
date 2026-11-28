@@ -35,6 +35,11 @@ export default defineWorkflow<{ mode: string; urls: string[] }, Outcome>({
             return undefined;
           })
         : work();
+    if (mode === "configured") {
+      // Loaded only here: it throws when loaded without its setting.
+      const client = await import("./configured");
+      return { mode, count: 0, sent: [], notes: [await client.send("hi")] };
+    }
     if (mode === "early") return { mode, count: 0, sent: [], notes: ["nothing to do"] };
     if (mode === "throw") throw new Error("the workflow broke");
     if (mode === "slow") await Bun.sleep(30_000);

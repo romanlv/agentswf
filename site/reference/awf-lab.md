@@ -241,6 +241,11 @@ What `c` gives:
 | `await c.require(what, check)` | a precondition, in `setup`: if `check` is falsy or throws, the trial errors before the workflow runs |
 | `c.cleanup(fn)` | runs after `observe`, even when the run failed |
 
+A module that reads a setting from `process.env` as it loads, and throws without it, is never
+imported at the top of `env.ts`: `setup` sets `process.env`, `await import`s the module, and
+passes it to `c.mock`, which keeps the fakes strict and typed. Only a module that does more as it
+loads, such as connecting, needs `mock.module` before its import.
+
 A fake or route never called is listed on the case's report line. Don't fake the date with
 `setSystemTime`, which freezes the engine too; fake the workflow's own clock function. Two cases
 in a row that fail a precondition stop the lab run: the environment isn't ready, and the rest

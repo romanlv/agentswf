@@ -188,6 +188,7 @@ const runs = {
   },
   bodySlow: { input: { scenario: "plain", argv: ["slow"] }, settings: { timeoutMs: 500 } },
   mockNode: { input: { scenario: "mock-node", argv: ["plain"] } },
+  envModule: { input: { scenario: "env-module", argv: ["configured"] } },
   preconditionFalsy: { input: { scenario: "precondition-falsy", argv: ["plain"] } },
   preconditionThrows: { input: { scenario: "precondition-throws", argv: ["plain"] } },
   preconditionCaught: { input: { scenario: "precondition-caught", argv: ["plain"] } },
@@ -314,6 +315,12 @@ describe("refused calls", () => {
     ]);
     expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "refused" });
     expect(t.value?.refused).toHaveLength(1);
+  });
+
+  test("a module that reads process.env as it loads: setup sets it, imports it, and mocks it, typed", () => {
+    const t = results.envModule;
+    expect(errorOf(t)).toBeUndefined();
+    expect(t.value?.result).toMatchObject({ notes: ["faked: hi"] });
   });
 
   test("fetch: a host the case allowed goes to the real fetch, and only that host", () => {

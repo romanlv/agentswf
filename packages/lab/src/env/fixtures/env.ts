@@ -24,6 +24,12 @@ export default defineEnv({
     if (input.scenario === "setup-throws") throw new Error("setup broke");
     if (input.scenario === "setup-slow") await Bun.sleep(30_000);
     if (input.scenario === "mock-node") c.mock(fs, {});
+    if (input.scenario === "env-module") {
+      // A module that reads process.env as it loads: set it, import it, then mock it.
+      process.env.FIXTURE_CLIENT_KEY = "case-key";
+      const client = await import("./app/configured");
+      c.mock(client, { send: async (text) => `faked: ${text}` });
+    }
     if (input.scenario === "precondition-falsy") await c.require("the site answers", () => false);
     if (input.scenario === "precondition-throws") {
       await c.require("a fresh name", async () => {
