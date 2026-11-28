@@ -1433,4 +1433,37 @@ school inbox, with an AgentMail login its project lacks; a build is a run on the
 - [x] Set the story status to `awaiting-human-review` and present the outcome, decisions, review
   findings and dispositions, verification results, deviations and remaining risks.
 - [ ] Record the human's approval or requested changes here.
+
+### The person's review, first pass (2026-11-28)
+
+Made on main's older copy of this story, against design text since moved to
+[`site/reference/awf-lab.md`](../../site/reference/awf-lab.md); each is set against what is built.
+
+Changes asked for:
+
+- **R1. `stages` takes a value**, or a function returning it (called when the stage is entered):
+  `stages: { intake, explore }`. Built: functions only (`GivenStages`).
+- **R2. No source scan for stage names.** A name in `stages` or `until` the run never enters,
+  misspelt or skipped, is noted at runtime: "never reached {stage}", and an unused `stages` key is
+  listed beside unused mocks. The scan breaks on dynamic or imported names. Built: the scan, and
+  `stage-missing` errors the trial.
+- **R3. `c.http.allow(host)`**: a case lets one host through to the real `fetch`, for live hosts
+  that differ per case and come from `input.json`. Built: `realHosts` in `dataset.json` only.
+- **R4. A refused engine host says to list it in `realHosts`**, which unblocks the dataset at once.
+- **R5. A module that only reads `process.env` when it loads**: `setup` sets `process.env`,
+  `await import`s it and passes it to `c.mock`, keeping strictness and types; `mock.module` only
+  for a module that does more. A documented pattern; to check that it works as written.
+- **R6. The judge's voter count is a setting, its default from task 1**: task 1 scores the judge
+  at three voters and at one, and the result picks the default. Built: `judgeAgent.voters`, odd,
+  up to 9, 3 unless set; task 1's one-voter score is new.
+- **R7. A criterion pairs by its text**, not an `id`. Built so: a criterion has no `id`.
+
+To talk through (no change decided):
+
+- **R8. The settings files.** Show which files configure what; `awf-lab.json` beside
+  `dataset.json` reads as confusing. Consider other layouts.
+- **R9. `c.` in `env.ts`** is hard to read; maybe `case.`, or another name.
+- **R10. `c.mock`'s meaning.** It is `spyOn` on every export, not jest's or Bun's `mock`, which
+  replaces a module. Could it use their names and semantics, so neither people nor agents learn a
+  new API, and `mock` never means something else here?
 - [ ] Only after explicit approval, mark the story `done` and update `Stories at a glance`.
