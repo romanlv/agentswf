@@ -75,6 +75,34 @@ describe("the lab's box", () => {
     expect(hidden).not.toContain(join(root, "node_modules"));
   });
 
+  test("a store linked from the lab's home to another disk is hidden by its real folder, around the box's own", () => {
+    const { top, workspace } = project();
+    const labHome = join(top, "lab-home");
+    const real = join(top, "disk", "project-1");
+    const copy = join(real, "loops/l/start/project");
+    const tryDir = join(real, "loops/l/tries/1");
+    for (const dir of [labHome, copy, tryDir, join(real, "runs"), join(labHome, "other-1")]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const store = join(labHome, "project-1");
+    symlinkSync(real, store);
+    const linked = { ...workspace, store, labHome };
+    // An ordinary trial: the whole store, by its real folder.
+    expect(hiddenOf(workspace.root, linked)).toContain(real);
+    // A loop's trial, its copy found by its real path: kept, everything else of the store hidden.
+    const trial = hiddenOf(copy, linked);
+    expect(trial).toContain(join(real, "runs"));
+    expect(trial).toContain(join(real, "loops/l/tries"));
+    // The lab's home whole: the copy lies outside its real folder.
+    expect(trial).toContain(labHome);
+    expect(trial.some((path) => copy.startsWith(path))).toBe(false);
+    // The proposer: around its try.
+    const proposer = hiddenOf(join(tryDir, "code"), linked, [tryDir]);
+    expect(proposer).toContain(join(real, "runs"));
+    expect(proposer).toContain(join(real, "loops/l/start"));
+    expect(proposer.some((path) => tryDir.startsWith(path))).toBe(false);
+  });
+
   test("hides the records folder under every code root it reads, as each holds it", () => {
     const { top, root, workspace } = project();
     const worktree = join(top, "worktree");

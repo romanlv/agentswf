@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { AgentReach } from "../format/settings";
 import { type CaseWorkspace, inside } from "./workspace";
@@ -65,10 +65,11 @@ export function hiddenOf(
   workspace: CaseWorkspace,
   keep: readonly string[] = [root],
 ): string[] {
+  // By real paths, as srt denies them: a store, or the lab's home, may be a link to another disk.
+  const kept = keep.map(realOf);
   const hidden = [
-    ...hiddenAround(workspace.labHome, keep),
-    // A store set outside the lab's home, as awf-lab.json's store may be.
-    ...(inside(workspace.labHome, workspace.store) ? [] : hiddenAround(workspace.store, keep)),
+    ...hiddenAround(realOf(workspace.labHome), kept),
+    ...hiddenAround(realOf(workspace.store), kept),
   ];
   if (workspace.records) hidden.push(workspace.records);
   // The code folder's, and the workspace's checkout's wherever it is: another folder of code, such
@@ -130,8 +131,9 @@ function ignoredOf(root: string): string[] {
 /**
  * Everything under `dir` but the paths to `keep`: each folder on the way to one, its other
  * entries. srt lets a denied folder win over a path allowed inside it, so a folder the box must
- * reach inside a hidden one is kept by hiding around it. A link on the way is never hidden: srt
- * denies what it leads to, such as the checkout's install a loop's copy links.
+ * reach inside a hidden one is kept by hiding around it. `dir` and `keep` are real paths. A link
+ * is never hidden: srt denies what it leads to, such as the checkout's install a loop's copy links;
+ * what it leads to is hidden where it lies, when that is the store or the lab's home.
  */
 export function hiddenAround(dir: string, keep: readonly string[]): string[] {
   if (keep.includes(dir) || !existsSync(dir)) return [];
@@ -139,12 +141,14 @@ export function hiddenAround(dir: string, keep: readonly string[]): string[] {
   if (toward.length === 0) return [dir];
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);
-    if (lstatSync(path).isSymbolicLink()) return [];
-    return toward.some((k) => k === path || k.startsWith(`${path}/`))
-      ? hiddenAround(path, toward)
-      : [path];
+    if (toward.some((k) => k === path || k.startsWith(`${path}/`))) {
+      return hiddenAround(path, toward);
+    }
+    return lstatSync(path).isSymbolicLink() ? [] : [path];
   });
 }
+
+const realOf = (path: string) => (existsSync(path) ? realpathSync(path) : path);
 
 /** The trial's reach under the box: the box itself, which every agent ran in. */
 export function boxReach(spec: BoxSpec, agents: readonly string[]) {

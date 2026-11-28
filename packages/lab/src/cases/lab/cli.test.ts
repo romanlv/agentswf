@@ -4752,6 +4752,18 @@ describe("a case checked on its known answer: run --answer", () => {
     expect(scored.code).toBe(0);
   });
 
+  test("a known answer whose expect names only run facts gets no expect grade: it checks nothing there", async () => {
+    const where = project({
+      a: { key: keyMd("expect:\n  _turns_blocked: 0\n"), keyFiles: { "answer/op.ts": BUILT } },
+    });
+    const { out } = await lab(where, ["run", "--answer", "--yes"], {
+      runner: scripted({ a: [pass] }).runner,
+    });
+    expect(out).toBe("a: the known answer is not graded");
+    const [trial] = readTrials(storeOf(where), runIds(storeOf(where)).at(-1)!);
+    expect(trial!.scores.flatMap((s) => s.entries).map((e) => e.grader)).not.toContain("expect");
+  });
+
   test("a known answer that fails is the case's to fix, exiting as run does; history, --failed and reuse leave it out", async () => {
     const where = answered();
     const failing = await lab(where, ["run", "--answer", "--yes", "--cases", "a"], {

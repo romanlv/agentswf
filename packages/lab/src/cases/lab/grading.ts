@@ -218,12 +218,13 @@ export type TrialGrades =
 export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
   const { info } = trial;
   const entries: GraderEntry[] = [];
-  if (trial.expect) {
-    const expected = trial.answer
-      ? Object.fromEntries(
-          Object.entries(info.key.expect ?? {}).filter(([name]) => !name.startsWith("_")),
-        )
-      : (info.key.expect ?? {});
+  const expected = trial.answer
+    ? Object.fromEntries(
+        Object.entries(info.key.expect ?? {}).filter(([name]) => !name.startsWith("_")),
+      )
+    : (info.key.expect ?? {});
+  // An answer's `expect` naming only run facts checks nothing of it: no entry, rather than a pass.
+  if (trial.expect && (!trial.answer || Object.keys(expected).length > 0)) {
     const started = Date.now();
     const result = gradeExpect(expected, trial.facts, trial.runFacts);
     if ("errored" in result) return { errored: { code: result.errored, reason: result.reason } };

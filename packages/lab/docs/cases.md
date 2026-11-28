@@ -230,7 +230,8 @@ setup(c) {
 - **The answer trial**: one per case that has an answer, on your checkout, under `concurrency`,
   phase `answer` in place of `body`. It is graded by `expect` and the code graders only, never the
   judge or a grader workflow, so it costs nothing and takes no `--budget`. `expect` leaves out the
-  key's [run facts](#run-facts): they check the path a workflow's run took, and an answer took none. One whose run had an
+  key's [run facts](#run-facts): they check the path a workflow's run took, and an answer took none.
+  An `expect` naming only run facts grades nothing of the answer: with no code grader, `not graded`. One whose run had an
   agent (a turn in its logs, or an agent or model in its accounting) errors as the dataset's,
   `answer-agents`, said to be `in setup or answer` since the record can't tell which; a case with
   `key/answer/` whose `setup` returns no `answer` errors as `answer-missing`. A throw in `answer`
