@@ -4239,10 +4239,14 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const warning =
       "the comparison told the start from itself (better): its verdicts are noise-prone at 1 trial; start another loop with a higher --trials";
     expect(first.err).toContain(warning);
-    expect(first.err).toContain("the same code again: ");
+    const dir = join(storeOf(where), "loops", "l");
+    // Both columns are the loop's copy of the code, named so: never "this checkout".
+    const copy = realpathSync(join(dir, "start"));
+    expect(first.err).toMatch(new RegExp(`\ncode: ${copy}\\S*, `));
+    expect(first.err).toContain(`the same code again: ${copy}`);
+    expect(first.err).not.toContain("code: this checkout");
     // Said again in the closing block, as on every command of the loop.
     expect(first.out).toContain(warning);
-    const dir = join(storeOf(where), "loops", "l");
     const spread = JSON.parse(readFileSync(join(dir, "spread.json"), "utf8"));
     expect(spread.unsteady).toEqual([{ case: "b", a: "0/1 failed", b: "1/1 passed" }]);
     expect(spread.verdict).toBe("better");

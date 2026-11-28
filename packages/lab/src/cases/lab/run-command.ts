@@ -405,7 +405,7 @@ function planText(args: {
     `${info.name} · ${plural(selected.length, "case")} · ${counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : plural(total, "trial")}`,
     ...args.codeFolders.map(
       (c, i) =>
-        `${i === 0 ? "code" : c.folder.root === args.codeFolders[0]!.folder.root ? "the same code again" : `against ${i}`}: ${describeFolder({ path: i === 0 ? undefined : c.folder.root, ...c.state })} · agentswf ${c.folder.version}`,
+        `${i === 0 ? "code" : c.folder.root === args.codeFolders[0]!.folder.root ? "the same code again" : `against ${i}`}: ${describeFolder({ path: i === 0 && c.folder.root === args.workspace.root ? undefined : c.folder.root, ...c.state })} · agentswf ${c.folder.version}`,
     ),
     ...paramLines(args.paramPlan, columns.length),
     ...(reuse.count > 0
