@@ -25,8 +25,8 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 
 | | |
 | --- | --- |
-| **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 21). Live on the mail triage, refund-desk, air-1 and workday-web's builds |
-| **Next** | the person's review (R1 to R10 under "Human review"); task 19; task 18's browser half once Q16 is decided; 6's live check on a build |
+| **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 19, 21). Live on the mail triage, refund-desk, air-1 and workday-web's builds |
+| **Next** | the person's review (R8 to R10 under "Human review" to talk through); task 18's browser half once Q16 is decided; 6's live check on a build |
 | **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser; task 20, how the lab is installed |
 
 The point of tasks 12 and 14 to 19 is the hill-climb itself, for any workflow: the datasets are
@@ -434,11 +434,11 @@ lab's lock keep their current scope.
 - [x] 16. Trials at once
 - [x] 17. A case checked on a known answer, and the start's own spread, before a round
 - [ ] 18. The loop on a workflow that drives a signed-in browser: a resume taking its flags from `loop.json` is done; the browser waits on Q16
-- [ ] 19. The loop says before its first try when no try could be kept
+- [x] 19. The loop says before its first try when no try could be kept
 - [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
 
-Order from here: 19, then 18's browser half once Q16 is decided; task 1 waits on the person; 3's
+Order from here: 18's browser half once Q16 is decided; task 1 waits on the person; 3's
 last check follows 1 (the judge on its held-out third), and 6's needs a real build captured.
 
 ## Open questions
@@ -646,14 +646,12 @@ ML engineer showed these.
 - **19. No try can be kept on the datasets we have.** `better.paired` calls a column better only
   once it has won `minWon` cases, 6 unless set, and a try can win only a case the start doesn't
   always pass. refund-desk's `tricky` passes 9 of its 10 tuning cases, so no try there can be kept,
-  however good; its holdout of 2 can't make `--final` say better or worse either. No live loop has
-  kept a try (refund-desk's, air-1's, air16). The loop finds this out only after spending on tries.
-  Proposed: after the start's spread, the loop counts the tuning cases the start didn't pass in
-  every trial. Fewer than the comparison's floor, and it stops before the first try, saying how
-  many cases it has, how many it needs, and that the dataset needs more cases the workflow fails
-  (or a lower `minWon`). The same check on the holdout warns that `--final` can't decide. Needs the
-  floor read from `compare` (it is `better.paired`'s option, not on the `Comparison` the lab sees),
-  so the seam is the comparison saying the fewest cases it could decide on.
+  however good; no live loop has kept a try (refund-desk's, air-1's, air16). Built 2026-11-28: a
+  comparison may give `room({ reference, planned })`, how many cases a column could still win
+  against the start and how many it must; `better.paired` gives it on `passed` (on a number it
+  can't know the best). After the start's spread, a loop whose room is short stops before its
+  first try, exit 3, saying both counts. Not built: the same warning for a holdout too small for
+  `--final` to decide.
 - **20. The lab is installable.** `@agentswf/lab` is `private`, 0.0.0, so the site's Install tells
   a reader to clone the repository and `bun link` it; the box and the loop also need an `agentswf`
   with `awf run --in` (story 046), unreleased. To decide before release: ship it inside `agentswf`
@@ -803,17 +801,19 @@ is set against what is built.
 Changes asked for:
 
 - **R1. `stages` takes a value**, or a function returning it (called when the stage is entered):
-  `stages: { intake, explore }`. Built: functions only (`GivenStages`).
+  `stages: { intake, explore }`. Done 2026-11-28.
 - **R2. No source scan for stage names.** A name in `stages` or `until` the run never enters,
   misspelt or skipped, is noted at runtime: "never reached {stage}", and an unused `stages` key is
-  listed beside unused mocks. The scan breaks on dynamic or imported names. Built: the scan, and
-  `stage-missing` errors the trial.
+  listed beside unused mocks. The scan breaks on dynamic or imported names. Done 2026-11-28: the
+  scan and `stage-missing` are gone.
 - **R3. `c.http.allow(host)`**: a case lets one host through to the real `fetch`, for live hosts
-  that differ per case and come from `input.json`. Built: `realHosts` in `dataset.json` only.
+  that differ per case and come from `input.json`. Done 2026-11-28; under the lab's box the box's
+  network, fixed from the dataset's when it opens, still decides what is reached.
 - **R4. A refused engine host says to list it in `realHosts`**, which unblocks the dataset at once.
+  Already so: every refused host's message says it, now with `c.http.allow` too.
 - **R5. A module that only reads `process.env` when it loads**: `setup` sets `process.env`,
   `await import`s it and passes it to `c.mock`, keeping strictness and types; `mock.module` only
-  for a module that does more. A documented pattern; to check that it works as written.
+  for a module that does more. Checked 2026-11-28 by a test, and in the reference.
 - **R6. The judge's voter count is a setting, its default from task 1**: task 1 scores the judge
   at three voters and at one, and the result picks the default. Built: `judgeAgent.voters`, odd,
   up to 9, 3 unless set; task 1's one-voter score is new.
