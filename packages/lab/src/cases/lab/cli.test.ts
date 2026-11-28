@@ -4072,7 +4072,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     };
     const { code, out } = await lab(
       where,
-      ["loop", "l", "--budget", "5", "--program", program, "--rounds", "1"],
+      ["loop", "l", "--budget", "5", "--program", program, "--rounds", "1", "--no-spread"],
       { runner, logs: async () => ({ text: logsPage("builder:blocked:build") }) },
     );
     expect(code).toBe(3);
@@ -4297,6 +4297,34 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(fake.ran.length - ranBefore).toBe(6);
     expect(existsSync(join(dir, "spread.json"))).toBe(true);
   }, 20_000);
+
+  test("a spread whose trials are none the workflow's measures nothing: 3, unrecorded, no try", async () => {
+    const { where, program } = loopProject(1);
+    const fake = loopRunner([2]);
+    const runner: Runner = async (request) => {
+      if (request.workflow !== PROPOSER && request.env?.[TRIAL_ENV.root] !== undefined) {
+        const broke: Behaviour[] = [{ setupError: "workflow file not found" }];
+        return scripted({ a: broke, b: broke, c: broke }).runner(request);
+      }
+      return fake.runner(request);
+    };
+    const { code, out, err } = await lab(
+      where,
+      ["loop", "l", "--budget", "5", "--program", program],
+      {
+        runner,
+      },
+    );
+    expect(code).toBe(3);
+    expect(out).toMatch(
+      /the start's spread: every trial of a column of run \S+ was errored or leaked, so it measures nothing; nothing decided: awf-lab report \S+/,
+    );
+    expect(err).not.toContain("the start twice: ");
+    expect(fake.shown).toHaveLength(0);
+    const dir = join(storeOf(where), "loops", "l");
+    expect(existsSync(join(dir, "spread.json"))).toBe(false);
+    expect(existsSync(join(dir, "tries", "1"))).toBe(false);
+  });
 
   test("a measured spread no try's cases overlap says so in the try's why", async () => {
     const { where, program } = loopProject(1);
@@ -4690,6 +4718,34 @@ describe("a case checked on its known answer: run --answer", () => {
     expect(listed.out).toContain(`${id}  ds  answers, 1 case, 1 trial  finished`);
     const json = await lab(where, ["run", "--answer", "--yes", "--json"], { runner });
     expect(JSON.parse(json.out)).toMatchObject({ kind: "awf.case-report/0" });
+  });
+
+  test("a known answer is graded without the key's run facts, which only a workflow's run has; under score too", async () => {
+    const keyed = (expect: string) =>
+      project({ a: { key: keyMd(expect), keyFiles: { "answer/op.ts": BUILT } } });
+    const where = keyed(
+      "expect:\n  ok: true\n  _turns_by_checker: { max: 2 }\n  _turns_blocked: 0\n",
+    );
+    const passing = await lab(where, ["run", "--answer", "--yes"], {
+      runner: scripted({ a: [{ facts: { ok: true } }] }).runner,
+    });
+    expect(passing.out).toBe("a: the known answer passes");
+    expect(passing.code).toBe(0);
+    const failing = await lab(where, ["run", "--answer", "--yes"], {
+      runner: scripted({ a: [fail] }).runner,
+    });
+    expect(failing.out).toBe(
+      "a: the known answer fails: expect: ok is false, the key wants true: the case's to fix",
+    );
+    // A key changed since: score grades the named answer run again, still without them.
+    const id = runIds(storeOf(where)).at(-2)!;
+    writeFileSync(
+      join(where.ds, "cases/a/key.md"),
+      keyMd("expect:\n  ok: true\n  _turns_by_reviewer: 1\n"),
+    );
+    const scored = await lab(where, ["score", id, "--yes"]);
+    expect(scored.err).not.toContain("facts-missing");
+    expect(scored.code).toBe(0);
   });
 
   test("a known answer that fails is the case's to fix, exiting as run does; history, --failed and reuse leave it out", async () => {

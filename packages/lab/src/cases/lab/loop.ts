@@ -500,6 +500,13 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         return capped(` by the start's spread, run ${ran.runId}`);
       }
       if (ran.stopped === "precondition") return unready(ran, "the start's spread: its run");
+      // A column with no trial of the workflow's measures nothing; unrecorded, a resume measures again.
+      if ([0, 1].some((column) => deps.feedback(ran.runId, column).trials.length === 0)) {
+        return {
+          exit: 3,
+          why: `the start's spread: every trial of a column of run ${ran.runId} was errored or leaked, so it measures nothing; nothing decided: awf-lab report ${ran.runId}`,
+        };
+      }
       const measured = spreadOf(ran, deps.differed(ran.runId), {
         at: deps.now().toISOString(),
         trials: loop.trials,

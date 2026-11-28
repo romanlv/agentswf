@@ -1,9 +1,17 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { awfArgv, awfCommand } from "../../shared/runner";
-import { boxNetwork, boxSpec, hiddenAround, hiddenOf, writeBoxSpec } from "./box";
+import { boxNetwork, boxSpec, hiddenOf, writeBoxSpec } from "./box";
 import type { CaseWorkspace } from "./workspace";
 
 const roots: string[] = [];
@@ -212,6 +220,45 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
     expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
   }, 120_000);
 
+  test("a loop's trial reads its copy of the code in the store, and nothing else of the store", async () => {
+    const { top, root, workspace } = project();
+    const labHome = join(top, "lab-home");
+    const store = join(labHome, "project-1");
+    const code = join(store, "loops/l/start/project");
+    const trial = join(top, "trial");
+    for (const dir of [join(code, "evals/ds"), join(store, "runs/other"), join(trial, "case")]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    writeFileSync(join(code, "evals/ds/env.ts"), "export default {};\n");
+    writeFileSync(join(store, "runs/other/trial.json"), "{}\n");
+    writeFileSync(join(store, "loops/l/loop.json"), "{}\n");
+    // The copy links the checkout's install, as a loop's does: hiding the link would hide it.
+    const install = join(top, "install");
+    mkdirSync(install);
+    writeFileSync(join(install, "dep.js"), "module.exports = 1;\n");
+    symlinkSync(install, join(store, "loops/l/start/node_modules"));
+    const spec = boxSpec({
+      read: [code, join(trial, "case"), install],
+      write: ["."],
+      hide: hiddenOf(code, { ...workspace, store, labHome }),
+      network: [],
+    });
+    const cases: [string, boolean][] = [
+      [`r:${join(code, "evals/ds/env.ts")}`, true],
+      [`r:${join(store, "runs/other/trial.json")}`, false],
+      [`r:${join(store, "loops/l/loop.json")}`, false],
+      [`r:${join(install, "dep.js")}`, true],
+      [`r:${join(root, "workflow.ts")}`, false],
+    ];
+    const seen = await inBox(
+      top,
+      spec,
+      join(trial, "case"),
+      cases.map(([op]) => op),
+    );
+    expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
+  }, 120_000);
+
   test("a loop's proposer writes the try's copy but not its evals/, reads its bundle, and nothing else of the store", async () => {
     const { top, root, caseDir, workspace } = project();
     // The store inside the lab's home, both hidden, as on a machine.
@@ -230,12 +277,7 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
     const spec = boxSpec({
       read: [root, bundle, join(code, "evals")],
       write: [code, own],
-      hide: [
-        ...hiddenOf(code, { ...workspace, store, labHome }).filter(
-          (path) => path !== store && path !== labHome,
-        ),
-        ...hiddenAround(labHome, [tryDir]),
-      ],
+      hide: hiddenOf(code, { ...workspace, store, labHome }, [tryDir]),
       network: [],
     });
     const cases: [string, boolean][] = [

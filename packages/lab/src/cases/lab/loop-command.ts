@@ -5,7 +5,7 @@ import { checkSchema, describeProblems } from "../../shared/validate";
 import { HypothesisSchema } from "../format/loop";
 import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
 import { runAnswers } from "./answer-command";
-import { boxSpec, hiddenAround, hiddenOf, writeBoxSpec } from "./box";
+import { boxSpec, hiddenOf, writeBoxSpec } from "./box";
 import {
   type Context,
   countedGraders,
@@ -41,7 +41,7 @@ import { type RunGiven, run } from "./run-command";
 import { columnVerdicts } from "./run-report";
 import { barsOf, type CaseBar, rowsOf } from "./runs";
 import { awfRunsOf, newRunId, readRunRecord, readTrials, runSpan, type StoredTrial } from "./store";
-import { type CaseWorkspace, inside } from "./workspace";
+import type { CaseWorkspace } from "./workspace";
 
 export const PROPOSER = join(import.meta.dir, "../loop/propose.workflow.ts");
 
@@ -369,16 +369,7 @@ function loopDeps(
         read: [lab, bundle, join(code, relative(at.top, workspace.evals))],
         write: [code, own],
         // The store and the lab's home whole but this try's folder, where the proposer works.
-        hide: [
-          ...hiddenOf(code, workspace).filter(
-            (path) => path !== workspace.store && path !== workspace.labHome,
-          ),
-          ...hiddenAround(workspace.labHome, [tryDir]),
-          // A store set outside the lab's home, as awf-lab.json's store may be.
-          ...(inside(workspace.labHome, workspace.store)
-            ? []
-            : hiddenAround(workspace.store, [tryDir])),
-        ],
+        hide: hiddenOf(code, workspace, [tryDir]),
         network: [],
       });
       const result = await runner({

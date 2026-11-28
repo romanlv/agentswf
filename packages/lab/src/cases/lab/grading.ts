@@ -191,6 +191,8 @@ export type GradeTrial = {
   params: Record<string, string>;
   /** Grade `expect` too. */
   expect: boolean;
+  /** A known answer's trial: `expect` leaves out the key's run facts, as no workflow's run took a path. */
+  answer?: boolean;
   /** The graders to run, cheap ones first; costly ones after. */
   graders: readonly LabGrader[];
   /** Whose grades decide this case's verdict. */
@@ -217,7 +219,11 @@ export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
   const { info } = trial;
   const entries: GraderEntry[] = [];
   if (trial.expect) {
-    const expected = info.key.expect ?? {};
+    const expected = trial.answer
+      ? Object.fromEntries(
+          Object.entries(info.key.expect ?? {}).filter(([name]) => !name.startsWith("_")),
+        )
+      : (info.key.expect ?? {});
     const started = Date.now();
     const result = gradeExpect(expected, trial.facts, trial.runFacts);
     if ("errored" in result) return { errored: { code: result.errored, reason: result.reason } };

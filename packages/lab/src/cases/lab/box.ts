@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { AgentReach } from "../format/settings";
 import { type CaseWorkspace, inside } from "./workspace";
@@ -56,11 +56,20 @@ export function boxNetwork(reach: AgentReach, realHosts: readonly string[]): str
 
 /**
  * What the box hides inside the code folder it lets the trial read: `.git` (a committed key is in
- * its history), every dataset's keys, the records folder, `hide`'s paths and the store. The home
+ * its history), every dataset's keys, the records folder, `hide`'s paths, and the store and the
+ * lab's home but `keep`, the box's own folder there, such as a loop's copy of the code. The home
  * folder is denied whole by the box.
  */
-export function hiddenOf(root: string, workspace: CaseWorkspace): string[] {
-  const hidden = [workspace.store, workspace.labHome];
+export function hiddenOf(
+  root: string,
+  workspace: CaseWorkspace,
+  keep: readonly string[] = [root],
+): string[] {
+  const hidden = [
+    ...hiddenAround(workspace.labHome, keep),
+    // A store set outside the lab's home, as awf-lab.json's store may be.
+    ...(inside(workspace.labHome, workspace.store) ? [] : hiddenAround(workspace.store, keep)),
+  ];
   if (workspace.records) hidden.push(workspace.records);
   // The code folder's, and the workspace's checkout's wherever it is: another folder of code, such
   // as a loop's copy, may reach the checkout through a read the box was given.
@@ -121,7 +130,8 @@ function ignoredOf(root: string): string[] {
 /**
  * Everything under `dir` but the paths to `keep`: each folder on the way to one, its other
  * entries. srt lets a denied folder win over a path allowed inside it, so a folder the box must
- * reach inside a hidden one is kept by hiding around it.
+ * reach inside a hidden one is kept by hiding around it. A link on the way is never hidden: srt
+ * denies what it leads to, such as the checkout's install a loop's copy links.
  */
 export function hiddenAround(dir: string, keep: readonly string[]): string[] {
   if (keep.includes(dir) || !existsSync(dir)) return [];
@@ -129,6 +139,7 @@ export function hiddenAround(dir: string, keep: readonly string[]): string[] {
   if (toward.length === 0) return [dir];
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);
+    if (lstatSync(path).isSymbolicLink()) return [];
     return toward.some((k) => k === path || k.startsWith(`${path}/`))
       ? hiddenAround(path, toward)
       : [path];
