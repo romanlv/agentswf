@@ -390,7 +390,7 @@ lab's lock keep their current scope.
 - [ ] 3. Criteria are judged: built; its check against the person waits on task 1
 - [x] 4. The same cases on code in another folder
 - [x] 5. web-to-cli's build runs on cases: workday-web's `evals/builds`, ten replayed requests, three rounds
-- [ ] 6. A past run becomes a case: built; its live check on a build is open
+- [ ] 6. A past run becomes a case: built; live on the mail triage (2026-11-28), open on a build
 - [x] 7. What reviews and the loop need, set against the design
 - [x] 8. Grader workflows and `score`
 - [x] 9. Parameters, reuse, labels, rates and `compare` (the live labels are the person's)
@@ -517,8 +517,32 @@ says "met" is caught.
   judge, a stage case from a past run's values, M1. Live: two cases against a worktree with
   another builder model, and one stage case; about two hours and twenty dollars. The build's
   sandbox is checked to keep agents out of the home folder, the store, `evals/` and the records.
-- **6.** A real run of each workflow becomes a case with one command, and that case runs: needs
-  task 5's dataset and a mail `capture.ts`.
+- **6.** A real run of each workflow becomes a case with one command, and that case runs. The
+  build's half needs task 5's dataset.
+
+  **The mail triage, live 2026-11-28.** Four past runs, from the machine the triage runs on, were
+  copied into the project's `.awf/runs`. The mail dataset gained a `capture.ts`, and one `capture
+  {run} --good` each gave five cases: an email it skipped, three teacher posts on Edsby (two in one
+  run) and a same-day school event. Run once each on haiku, all five ran end to end, at $0.02 in
+  all. They are drafts, so none was graded. Against the past runs' facts, `relevant` and
+  `children` matched on all five, and `short` on four: the same-day event, short on its run, was
+  not short on the trial. What it showed:
+  - **A run keeps no email.** Its record has the verdicts; only the reader's prompt quotes the
+    email, its attachments' text, the post and the week's notes. So `capture.ts` parses the
+    prompt back, and is tied to its format. An attachment with no text layer was a file in the
+    reader's folder, gone with the run, so it can't be captured.
+  - **Two emails can share a subject.** Pairing a result's items with readers by subject alone
+    gave both the first email. They pair in order now.
+  - **A case from a real mailbox holds the person's own details**: their address, their name in
+    a greeting, Edsby's per-person ids and login keys in every link, the message ids the notes
+    keep. `capture.ts` scrubs those, so what it writes can be committed. It keeps the names the
+    workflow's own priorities hold, since a teacher's name is how a post is tied to a child.
+  - **The prompt doesn't carry what isn't shown to the reader**: here, who an email was
+    delivered to, without which the workflow has nowhere to send a summary. The first run failed
+    four of five that way, as the workflow's error. The fault was the capture's.
+  - **Those four failures stay in the cases' history** (`history ✗`) after the case's files were
+    fixed, though the case's digest changed. Whether history should count only trials of the
+    case as it is now is open.
 
 ### 9. Parameters, reuse, labels, rates and `compare`
 
