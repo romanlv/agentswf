@@ -19,6 +19,8 @@ export {
   type ComparisonCall,
   defineComparison,
   type MetricOptions,
+  type Room,
+  type RoomCall,
   type Verdict,
 } from "./compare";
 export { type GradeCase, gradeCase } from "./grade-case";

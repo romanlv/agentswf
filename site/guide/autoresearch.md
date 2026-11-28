@@ -94,6 +94,11 @@ which cases those are, and each try's verdict says how many of the cases it won 
 among them. A try whose wins are all on such cases was probably lucky, not better. `--no-spread`
 skips this run.
 
+The same run tells whether a try could be kept at all. A try is better only once it wins enough
+cases, six with `better.paired` unless `minWon` says, and it can win only a case your code
+doesn't already pass every time. When too few are left, the loop stops here, before any try,
+and says how many it has and needs: the dataset needs more cases the workflow fails.
+
 ## When it stops
 
 - **The budget.** `--budget {usd}` is required. The loop adds up the estimates of every trial and

@@ -37,10 +37,25 @@ export type ComparisonCall = {
   planned: number;
 };
 
+/** The start's trials, before any try: what `room` reads. */
+export type RoomCall = {
+  reference: readonly ComparedTrial[];
+  /** The cases a try would run. */
+  planned: number;
+};
+
+/**
+ * Whether any column could be called better than the reference on these cases: how many it could
+ * still win, and how many it must. A loop stops before its first try when `canWin < needed`.
+ */
+export type Room = { canWin: number; needed: number; what: string };
+
 export type CaseComparison = {
   readonly kind: typeof COMPARISON_KIND;
   readonly version: string;
   compare(call: ComparisonCall): Verdict;
+  /** Optional: undefined, or no `room`, when the rule can't tell from the start alone. */
+  room?(call: RoomCall): Room | undefined;
 };
 
 export type { Verdict };
@@ -50,11 +65,18 @@ export function defineComparison(options: {
   /** Semver; bump it whenever the rule changes, as the report names it beside each verdict. */
   version?: string;
   compare(call: ComparisonCall): Verdict;
+  /** How many cases a column could still win against the start, and how many it must. */
+  room?(call: RoomCall): Room | undefined;
 }): CaseComparison {
   const version = options.version ?? DEFAULT_VERSION;
   const bad = checkVersion(version);
   if (bad) throw new Error(`defineComparison: ${bad}`);
-  return { kind: COMPARISON_KIND, version, compare: options.compare };
+  return {
+    kind: COMPARISON_KIND,
+    version,
+    compare: options.compare,
+    ...(options.room ? { room: options.room } : {}),
+  };
 }
 
 /** How a metric is read: which way is better, and what a trial whose workflow failed scores. */
@@ -126,8 +148,25 @@ export const better = {
     ];
     const specs = names.map((name) => specOf(name, metrics?.[name]));
     const comparison = pairedComparison({ ...rule, version: version ?? DEFAULT_VERSION });
+    const needed = rule.minWon ?? 6;
     return defineComparison({
       ...(version ? { version } : {}),
+      // Only on `passed` can the start alone say a case can't be won: one it passed in every trial.
+      // A number's best is the grader's to know, so another primary says nothing.
+      room:
+        rule.primary === "passed"
+          ? ({ reference }) => {
+              const cases = new Set(reference.map((t) => t.case));
+              const canWin = [...cases].filter((name) =>
+                reference.some((t) => t.case === name && t.passed !== true),
+              ).length;
+              return {
+                canWin,
+                needed,
+                what: `${canWin} of ${cases.size} cases the start didn't pass in every trial; better needs ${needed} won (minWon)`,
+              };
+            }
+          : undefined,
       compare: ({ reference, column, planned }) =>
         comparison.compare({
           reference: scoresOf(reference, names),

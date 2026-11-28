@@ -1,6 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { CAPTURE_KIND, type Capture } from "./capture";
-import { type CaseComparison, COMPARISON_KIND, type ComparisonCall } from "./compare";
+import {
+  type CaseComparison,
+  COMPARISON_KIND,
+  type ComparisonCall,
+  type RoomCall,
+} from "./compare";
 import { type CodeGrader, GRADER_KIND } from "./grader";
 
 /**
@@ -11,6 +16,8 @@ import { type CodeGrader, GRADER_KIND } from "./grader";
  * - `capture`: runs the dataset's `capture.ts` on a real run; answers `{ cases }` or `{ error }`.
  * - `compare`: runs `graders.ts`'s `compare` on two columns' trials; answers `{ verdict, version }`,
  *   `{ none: true }` when it exports none, or `{ error }`.
+ * - `room`: runs its `room` on the start's trials; answers `{ room }`, `{ none: true }` when it has
+ *   none or can't tell, or `{ error }`.
  * - `versions`: each grader's declared version, without grading: a `graders.ts` export's, or a
  *   grader workflow's `meta.version` (null when it gives none); answers `{ versions }`, or
  *   `{ error }` naming the first that doesn't load.
@@ -37,6 +44,13 @@ type Request =
       /** `graders.ts`. */
       file: string;
       input: ComparisonCall;
+      out: string;
+    }
+  | {
+      mode: "room";
+      /** `graders.ts`. */
+      file: string;
+      input: RoomCall;
       out: string;
     }
   | {
@@ -70,6 +84,18 @@ if (request.mode === "compare") {
     } else {
       answer({ verdict: comparison.compare(request.input), version: comparison.version });
     }
+  } catch (error) {
+    answer({ error: error instanceof Error ? error.message : String(error) });
+  }
+} else if (request.mode === "room") {
+  try {
+    const module = (await import(request.file)) as Record<string, unknown>;
+    const comparison = module.compare as Partial<CaseComparison> | undefined;
+    const room =
+      comparison?.kind === COMPARISON_KIND && typeof comparison.room === "function"
+        ? comparison.room(request.input)
+        : undefined;
+    answer(room ? { room } : { none: true });
   } catch (error) {
     answer({ error: error instanceof Error ? error.message : String(error) });
   }

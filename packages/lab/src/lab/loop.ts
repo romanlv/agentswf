@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
+import type { Room } from "../env/compare";
 import {
   FINAL_KIND,
   type Final,
@@ -163,6 +164,11 @@ export type LoopDeps = {
   }): Promise<{ runId: string; failing: string[]; lines: string[] } | undefined>;
   /** The cases of a two-column run that came out differently between its columns. */
   differed(runId: string): Differed[];
+  /**
+   * What the dataset's comparison says of a run of the start, every column of it the start's: how
+   * many cases a try could still win, and how many it must. Undefined when it can't tell.
+   */
+  room(runId: string): Promise<Room | undefined>;
   /**
    * The feedback of a run's column, for the proposer's bundle: the trials whose outcome is the
    * workflow's. `others` are the rest, a line each, for a person.
@@ -515,6 +521,17 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       const warning = spreadWarning(measured);
       if (warning) deps.log(warning);
       spread = measured;
+    }
+  }
+  // Before the first try: a try is kept only once it wins enough cases, and it can win only one the
+  // start doesn't always pass. Too few such, and no try could be kept, however good.
+  if (tries.length === 0 && spread && "runId" in spread) {
+    const room = await deps.room(spread.runId);
+    if (room && room.canWin < room.needed) {
+      return {
+        exit: 3,
+        why: `no try could be kept on these cases: ${room.what}; nothing decided: add cases the workflow fails, or lower minWon, then start another loop`,
+      };
     }
   }
   estimated += spread && "spend" in spread ? spread.spend : spreadLedger.total();

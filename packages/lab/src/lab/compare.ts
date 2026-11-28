@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { ComparedTrial } from "../env/compare";
+import type { ComparedTrial, Room } from "../env/compare";
 import type { RunRecord } from "../format/records";
 import type { Verdict } from "../shared/compare";
 import { runHelper } from "./code-graders";
@@ -83,6 +83,38 @@ export async function compareColumns(args: {
       else verdicts.push({ verdict: answer.verdict as Verdict, version: String(answer.version) });
     }
     return verdicts;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * What the dataset's `compare` says of the room above the start: how many cases a try could still
+ * win against these trials, and how many it must. Undefined when it says nothing or can't tell.
+ */
+export async function roomOf(args: {
+  trials: readonly StoredTrial[];
+  bars: ReadonlyMap<string, CaseBar>;
+  planned: number;
+  datasetDir: string;
+  root: string;
+  tmp: string;
+  env: Record<string, string>;
+  timeoutMs: number;
+}): Promise<Room | undefined> {
+  const file = join(args.datasetDir, "graders.ts");
+  if (!existsSync(file)) return undefined;
+  const reference = args.trials.flatMap(
+    (t) => comparedTrial(t, args.bars.get(t.record.case)?.deciders) ?? [],
+  );
+  const work = mkdtempSync(join(args.tmp, "awf-lab-room-"));
+  try {
+    const answer = await runHelper(
+      { mode: "room", file, input: { reference, planned: args.planned } },
+      { root: args.root, work, env: args.env, timeoutMs: args.timeoutMs, name: "room" },
+    );
+    if (typeof answer.error === "string") throw new Error(`${file}: ${answer.error}`);
+    return answer.none ? undefined : (answer.room as Room);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

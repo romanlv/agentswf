@@ -3539,6 +3539,38 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(fake.ran.filter((r) => r.name === "h")).toHaveLength(2);
   });
 
+  test("a start that leaves too few cases to win stops before the first try, 3, with no proposer", async () => {
+    const withRoom = (needed: number) =>
+      COMPARE.replace(
+        "compare: ({",
+        `room: ({ reference }) => {
+    const cases = new Set(reference.map((t) => t.case));
+    const canWin = [...cases].filter((c) => reference.some((t) => t.case === c && !t.passed)).length;
+    return { canWin, needed: ${needed}, what: canWin + " of " + cases.size + " cases left" };
+  },
+  compare: ({`,
+      );
+    // Quality 3 passes every tuning case: none left to win.
+    const full = loopProject(3, {}, withRoom(1));
+    const stopped = loopRunner([3]);
+    const ran = await loop(
+      full.where,
+      ["l", "--budget", "5", "--program", full.program],
+      stopped.runner,
+    );
+    expect(ran.code).toBe(3);
+    expect(ran.out + ran.err).toContain("no try could be kept on these cases: 0 of 3 cases left");
+    expect(stopped.shown).toHaveLength(0);
+    // Quality 1 fails two of three: room enough for a try to be kept.
+    const room = loopProject(1, {}, withRoom(1));
+    const kept = await loop(
+      room.where,
+      ["l", "--budget", "5", "--program", room.program, "--rounds", "1"],
+      loopRunner([3]).runner,
+    );
+    expect(kept.err).toContain("try 1: kept");
+  });
+
   test("under concurrency the comparison still decides each try, from the cases both ran", async () => {
     const { where, program } = loopProject(1, { concurrency: 2 });
     const fake = loopRunner([2, 1, 3]);

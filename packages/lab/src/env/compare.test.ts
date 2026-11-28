@@ -81,3 +81,31 @@ describe("what better means for a dataset", () => {
     );
   });
 });
+
+describe("the room above the start", () => {
+  test("better.paired on passed: a case the start passed in every trial can't be won", () => {
+    const compare = better.paired({ primary: "passed" });
+    // Nine pass in both trials; one fails once.
+    const reference = cases.flatMap((c) => [
+      trial(c, true),
+      trial(c, c !== "case-0", { trial: 2 }),
+    ]);
+    expect(compare.room?.({ reference, planned: cases.length })).toMatchObject({
+      canWin: 1,
+      needed: 6,
+    });
+    const lower = better.paired({ primary: "passed", minWon: 1 });
+    expect(lower.room?.({ reference, planned: cases.length })).toMatchObject({
+      canWin: 1,
+      needed: 1,
+    });
+  });
+
+  test("on another primary, and on a comparison of your own without one, it says nothing", () => {
+    expect(better.paired({ primary: "match.recall" }).room).toBeUndefined();
+    const own = defineComparison({
+      compare: () => ({ verdict: "tie", stop: true, reason: "", metrics: [] }),
+    });
+    expect(own.room).toBeUndefined();
+  });
+});

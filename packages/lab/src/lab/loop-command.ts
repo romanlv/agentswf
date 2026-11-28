@@ -13,8 +13,10 @@ import {
   externalsOf,
   loadDataset,
   type Options,
+  tmpOf,
   workspaceOf,
 } from "./command-context";
+import { roomOf } from "./compare";
 import { type DatasetInfo, fileDigest } from "./dataset";
 import { gitState } from "./git";
 import { checkEnvFile, inspectFolder } from "./inspect";
@@ -41,6 +43,7 @@ import { type RunGiven, run } from "./run-command";
 import { columnVerdicts } from "./run-report";
 import { barsOf, type CaseBar, rowsOf } from "./runs";
 import { awfRunsOf, newRunId, readRunRecord, readTrials, runSpan, type StoredTrial } from "./store";
+import { trialSettingsOf } from "./trial-settings";
 import type { CaseWorkspace } from "./workspace";
 
 export const PROPOSER = join(import.meta.dir, "../loop/propose.workflow.ts");
@@ -217,6 +220,20 @@ function loopDeps(
       }
       if (!done.id || done.checks.length === 0) return undefined;
       return { runId: done.id, failing: done.failing, lines: done.lines };
+    },
+    async room(runId) {
+      const run = readRunRecord(workspace.store, runId);
+      if (!run) return undefined;
+      return roomOf({
+        trials: readTrials(workspace.store, runId),
+        bars,
+        planned: run.asked.length,
+        datasetDir: info.dir,
+        root: workspace.root,
+        tmp: tmpOf(context),
+        env: envOf(context),
+        timeoutMs: trialSettingsOf(info.name, info.dataset).setupTimeoutMs,
+      });
     },
     differed(runId) {
       const run = readRunRecord(workspace.store, runId);

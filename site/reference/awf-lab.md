@@ -328,7 +328,11 @@ first. It is built for 5 to 40 cases with a few trials each.
 paired by case. **`defineComparison({ version, compare })`** is a rule of your own: `compare`
 gets `{ reference, column, planned }`, each trial with its `passed`, `numbers`, `cost` and
 `seconds`, and returns `{ verdict, stop, reason, metrics }`. `stop` matters only to the loop:
-`run` runs every trial it planned. A `compare` runs in a process in your checkout.
+`run` runs every trial it planned. Its optional `room({ reference, planned })` says, from the
+start's trials alone, how many cases a column could still win and how many it must:
+`{ canWin, needed, what }`. `better.paired` on `passed` gives one (a case the start passed in
+every trial can't be won; `needed` is `minWon`); on any other primary it can't tell. A `compare`
+runs in a process in your checkout.
 
 ## Outcomes, verdicts and exit codes {#outcomes}
 
@@ -485,6 +489,9 @@ command.
   workflow's to read, the command stops, exit 3.
 - **The spread**: if `compare` tells the start apart from itself, the loop warns that its
   verdicts are noise-prone, and suggests a new loop with a higher `--trials`.
+- **The room**: after the spread, when `compare` has a `room` and it says fewer cases can be won
+  than are needed, the loop stops before its first try, exit 3: no try could be kept, however
+  good. Add cases the workflow fails, or lower `minWon`.
 - **The scope check** refuses a try that changed nothing, changed `evals/` or `node_modules`, put
   a tuning key's marker or about forty characters of its text in a changed file, or wrote a file
   git doesn't see.
