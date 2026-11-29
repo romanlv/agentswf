@@ -301,14 +301,17 @@ function sharedArgs(needs: SandboxedHarness, webSearch: boolean): readonly strin
   return webSearch || isAbsent(needs.webSearch) ? needs.args : [...needs.webSearch, ...needs.args];
 }
 
-/** The arguments an agent's harness is launched with: its sandbox's, where it has one, then its skills'. */
+/**
+ * The arguments an agent's harness is launched with: its sandbox's, where it has one or runs in its
+ * run's box, then its skills'.
+ */
 export function launchArgs(
   harness: string,
-  agent: { occupant?: unknown; webSearch?: boolean },
+  agent: { occupant?: unknown; boxed?: boolean; webSearch?: boolean },
   skills?: { args: readonly string[] },
 ): string[] {
   return [
-    ...(agent.occupant ? sandboxedArgs(harness, agent.webSearch === true) : []),
+    ...(agent.occupant || agent.boxed ? sandboxedArgs(harness, agent.webSearch === true) : []),
     ...(skills?.args ?? []),
   ];
 }
@@ -346,6 +349,58 @@ export async function sandboxNeeds(
     reads: needs.reads?.(executable) ?? (await installReads(executable, environment)),
   };
 }
+
+/**
+ * What `harness` needs in a whole run's box (`awf run --in`), whose `HOME` is `home`: its state in
+ * its default place there, pointed at whatever the operator's environment says, holding its
+ * credentials copied in as a sandboxed agent's are; its domains for any model it may run. Absent
+ * where the operator has no login for it to carry, or it is not installed: its agents then fail the
+ * login check inside, as they would on a machine without it.
+ */
+export async function boxNeeds(
+  harness: Harness,
+  home: string,
+  environment: Environment = process.env,
+): Promise<HarnessSandboxNeeds | Absent> {
+  const needs = sandboxed(harness);
+  if (isAbsent(needs)) return needs;
+  const tokenValue = needs.token ? environment[needs.token.env]?.trim() : undefined;
+  if (needs.token && !tokenValue) return { absent: `${needs.token.env} is not set` };
+  const operator = harnessState(environment)[harness];
+  for (const { file } of needs.seed) {
+    if (!(await Bun.file(join(operator, file)).exists())) {
+      return { absent: `${join(operator, file)} is missing` };
+    }
+  }
+  const command = harnessSpec(harness).interactive().argv[0]!;
+  const executable = await findExecutable(command, environment).catch((error: Error) => error);
+  if (executable instanceof Error) return { absent: executable.message };
+  const reads = needs.reads?.(executable) ?? (await installReads(executable, environment));
+  // A read that holds the harness's whole state would bare its login: pi's `bin/` sits in it.
+  const real = await realpath(operator).catch(() => operator);
+  const whole = reads.find((path) => holds(path, operator) || holds(path, real));
+  if (whole) return { absent: `its install, ${whole}, holds its state, which a box does not read` };
+  const state = harnessState({ HOME: home })[harness];
+  const own = ownHome(harness, needs, state, environment);
+  // The box's `HOME` is its own already; a harness that moves it moves it for every process.
+  const { HOME: _, ...env } = own.env;
+  return {
+    ...own,
+    env: { ...env, [HOME_ENV[harness]]: state },
+    secrets: needs.token && tokenValue ? { [needs.token.env]: tokenValue } : {},
+    domains:
+      harness === "pi"
+        ? [...new Set(Object.values(PI_PROVIDER_DOMAINS).flat())]
+        : needs.domains(undefined),
+    ...(needs.shortDirectory ? { shortDirectory: needs.shortDirectory } : {}),
+    ...(needs.sharedWrites ? { sharedWrites: needs.sharedWrites() } : {}),
+    command,
+    executable,
+    reads,
+  };
+}
+
+const holds = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer}/`);
 
 /**
  * What the executable needs besides itself: a node package's root and node's own install; the

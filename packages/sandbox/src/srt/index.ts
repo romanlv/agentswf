@@ -32,6 +32,8 @@ import { removeSecrets, shellQuote, writeSecrets } from "../secrets";
 import {
   agentProfile,
   baseProfile,
+  boxProfile,
+  checkBoxProfile,
   checkProfile,
   DENIED,
   type SrtHost,
@@ -80,17 +82,28 @@ export function createSrtProvider(options: SrtOptions): SandboxProvider<SrtEnvir
       }
       return {};
     },
-    async open(spec, context) {
-      // srt applies every allow, then every deny: a `write` inside a `read` inside a `write`
-      // would be denied, narrower than the spec says.
-      for (const path of spec.write) {
-        const read = spec.read.find((root) => root !== path && contains(root, path));
-        if (read && spec.write.some((root) => root !== read && contains(root, read))) {
-          throw new Error(
-            `srt cannot make ${path} writable inside ${read}, read-only inside a write`,
-          );
-        }
+    async box(spec, context) {
+      checkNesting(spec);
+      // A folder empty as the box opens is the run's to fill, as a trial's scratch folder is: no
+      // tool of the host's works there yet, and srt, guarding a path, refuses to make the folders
+      // above it, so a checkout holding `.claude/` could not be made there.
+      const fresh = await emptyOf(spec.write);
+      const guarded = (await protectedPaths(spec)).filter(
+        (path) => !fresh.some((root) => contains(root, path)),
+      );
+      const settings = boxProfile(spec, context, options, guarded);
+      checkBoxProfile(settings, options, spec);
+      if (options.probe !== false) await probed(context);
+      for (const harness of context.harnesses) {
+        for (const shared of harness.sharedWrites ?? []) await sharedDirectory(shared);
       }
+      // In the box's folder, which the box writes: srt reads it once, as it starts.
+      const profile = join(context.directory, `box-${randomUUID()}.json`);
+      await writeFile(profile, JSON.stringify(settings, null, 2), { mode: 0o600 });
+      return [...options.command, "-s", profile, "--"];
+    },
+    async open(spec, context) {
+      checkNesting(spec);
       const temp = join(context.directory, "tmp");
       const base = baseProfile(spec, context, options, temp, await protectedPaths(spec));
       checkProfile(base, options, context, spec);
@@ -100,6 +113,27 @@ export function createSrtProvider(options: SrtOptions): SandboxProvider<SrtEnvir
       return openSandbox(spec, context, options, base, temp);
     },
   };
+}
+
+/** Each of `paths` that is a folder holding nothing. */
+async function emptyOf(paths: readonly string[]): Promise<string[]> {
+  const empty = await Promise.all(
+    paths.map(async (path) => (await readdir(path).catch(() => [undefined])).length === 0),
+  );
+  return paths.filter((_, index) => empty[index]);
+}
+
+/**
+ * srt applies every allow, then every deny: a `write` inside a `read` inside a `write` would be
+ * denied, narrower than the spec says.
+ */
+function checkNesting(spec: ResolvedSandbox<unknown>): void {
+  for (const path of spec.write) {
+    const read = spec.read.find((root) => root !== path && contains(root, path));
+    if (read && spec.write.some((root) => root !== read && contains(root, read))) {
+      throw new Error(`srt cannot make ${path} writable inside ${read}, read-only inside a write`);
+    }
+  }
 }
 
 function openSandbox(

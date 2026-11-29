@@ -4,7 +4,14 @@ import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isRecord } from "@agentswf/contract";
-import { DOORS_PREFIX, isDomain, repositoryOf, resolveSandbox, withinReach } from "./resolve";
+import {
+  DOORS_PREFIX,
+  isDomain,
+  repositoryOf,
+  resolveRunBox,
+  resolveSandbox,
+  withinReach,
+} from "./resolve";
 import type { SandboxProvider, SandboxProviders } from "./seam";
 
 // Made before the tests are declared, which `test.each` does with these paths.
@@ -381,4 +388,69 @@ test("isDomain", () => {
   ]) {
     expect(isDomain(bad)).toBe(false);
   }
+});
+
+describe("a whole run's box spec", () => {
+  const box = (spec: unknown, cwd = repo) =>
+    resolveRunBox(spec, {
+      cwd,
+      runRoot,
+      machineRoot,
+      machineOwn: [join(machineRoot, "sandboxes"), join(machineRoot, "boxes")],
+      home,
+      providers,
+      harnessState,
+    });
+
+  test("resolves as a sandbox's spec, with hide's paths where they will be, missing or not", async () => {
+    const { provider, sandbox } = await box({
+      srt: {},
+      write: ["."],
+      read: ["~/notes"],
+      hide: ["src", "not-yet/key.md", "~/notes"],
+    });
+    expect(provider).toBe("srt");
+    expect(sandbox.write).toEqual([repo]);
+    expect(sandbox.read).toEqual([join(home, "notes")]);
+    expect(sandbox.hidden).toEqual([
+      join(repo, "src"),
+      join(repo, "not-yet/key.md"),
+      join(home, "notes"),
+    ]);
+  });
+
+  test("never hides the run root, though its working directory holds it", async () => {
+    const inside = join(repo, ".awf", "runs");
+    await mkdir(inside, { recursive: true });
+    const { sandbox } = await resolveRunBox(
+      { srt: {} },
+      { cwd: repo, runRoot: inside, machineRoot, home, providers, harnessState },
+    );
+    expect(sandbox.hidden).toEqual([]);
+    await expect(
+      resolveRunBox(
+        { srt: {}, hide: [".awf"] },
+        { cwd: repo, runRoot: inside, machineRoot, home, providers, harnessState },
+      ),
+    ).rejects.toThrow("box hide .awf holds the run root");
+  });
+
+  test("reaches into ~/.awf only outside awf's own folders", async () => {
+    await mkdir(join(machineRoot, "lab", "store"), { recursive: true });
+    const { sandbox } = await box({ srt: {}, read: ["~/.awf/lab/store"] });
+    expect(sandbox.read).toEqual([join(machineRoot, "lab", "store")]);
+    await expect(box({ srt: {}, read: ["~/.awf/sandboxes"] })).rejects.toThrow("would expose");
+    await expect(box({ srt: {}, read: ["~/.awf"] })).rejects.toThrow("would expose");
+  });
+
+  test("refused: no cwd, key or provider field, a hide holding the working directory, keys", async () => {
+    await expect(box({ srt: {}, cwd: "." })).rejects.toThrow("a box names no cwd");
+    await expect(box({ srt: {}, key: "b" })).rejects.toThrow("a box names no key");
+    await expect(box({ srt: {}, hide: ["."] })).rejects.toThrow(
+      "holds the run's working directory",
+    );
+    await expect(box({ srt: {}, hide: "src" })).rejects.toThrow("sandbox hide must be a list");
+    await expect(box({ srt: {}, read: ["~/.ssh"] })).rejects.toThrow("keys");
+    await expect(box({ write: ["."] })).rejects.toThrow("names its provider");
+  });
 });

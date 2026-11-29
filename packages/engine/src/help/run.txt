@@ -2,7 +2,8 @@ usage: awf run [options] <workflow-file> [options] [-- workflow arguments...]
        awf run [options] <workflow-file> --id <id> --continue
 run options: --id <id>, --continue, --from-stage <stage>, --values <file>,
              --timeout <duration>, --run-root <directory>, --cwd <directory>, --sandbox <file>,
-             --workspace <run|origin|name>, --keep-panes <never|on-failure|always>,
+             --in <srt|file>, --workspace <run|origin|name>,
+             --keep-panes <never|on-failure|always>,
              --json, --quiet, --no-watch, --here
 
 Each awf run is an attempt of a run: a new run, with --id's id or a generated one, or, with
@@ -35,6 +36,16 @@ a person's question still print. Everything left out is kept for awf logs.
 --sandbox puts every agent of the run in one sandbox, working in --cwd; the file is a JSON spec
 such as {"read": ["/data/request.md"], "srt": {}}, naming srt or docker, whose relative paths are
 from --cwd. A workflow that opens a sandbox of its own is refused.
+--in runs the whole run in a box: the engine, the workflow's code and every agent. --in srt
+reads --cwd and nothing of your home; --in {file} takes a JSON spec naming its provider, as
+--sandbox's does, with read, write, network and webSearch, and hide: paths inside them nothing in
+the box reads or writes, such as {"srt": {}, "write": ["."], "hide": [".git", ".env"]}. awf adds
+what the run needs: the run root, awf and bun, and each harness you are logged in to, with its
+login copied in as a sandboxed agent's is and a refreshed token written back after. The
+workflow's sandboxes are set aside, its agents run headless in the box with their web tools off
+unless webSearch says otherwise, and run.json and the run's record say it was boxed. Its runs go
+in --run-root, else --cwd's .awf/runs, whatever the workflow's file. A boxed run continues only
+with --in again. --in never goes with --sandbox or --here, nor runs a workflow with events.
 A sandbox with its own Herdr, as a docker box has, gets a tab in the run's workspace showing its
 panes; --no-watch leaves it out, and awf still prints the command that shows them.
 --workspace says where each TUI agent's tab opens: run, the run's own Herdr workspace (the
@@ -63,5 +74,6 @@ Examples:
   awf run examples/minimum-review/review-loop.ts -- packages/engine/src
   awf run examples/minimum-review/review-loop.ts --cwd ../other-repo
   awf run examples/pane-layout/workflow.ts --workspace origin --keep-panes on-failure
+  awf run --in srt examples/minimum-review/review-loop.ts
 
 Workflow files are trusted code and run with your filesystem and process authority.

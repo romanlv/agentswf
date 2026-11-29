@@ -182,17 +182,18 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   that reads nothing new, the result or a refusal from a published code set, the word
   `agentswf/client` throws where it meets the same failure; a test across every command keeps it
   so.
-- [[044-cases-for-a-workflow|044 — Try a workflow on cases you wrote, and see what it does]] —
-  `draft` — a person writes a case, an input and what a good result looks like; `awf-lab` runs
-  the workflow as it is now on every case and shows, case by case, what passed, how long it took
-  and what it cost; a run can be set beside an earlier one.
+- [[044-cases-for-a-workflow|044 — Run a workflow on cases you wrote, with its services faked, and get a score]] —
+  `awaiting-human-review` — a person writes cases; `awf-lab` runs the workflow with its services
+  faked, grades each result and exits non-zero on a regression; the same cases on other code or
+  parameters side by side, the person's labels keeping the graders honest, and a loop that changes
+  a workflow and keeps what is better.
 - [[045-http-api|045 — Drive awf from a web page: every command as an HTTP endpoint]] —
   `ready` — `awf serve` answers on the loopback with each command's `--json` document, streams
   logs and the inbox, and starts runs detached; one table gives a new command its route.
 - [[046-workflow-in-a-box|046 — Run a whole workflow in a box]] —
   `awaiting-human-review` — `awf run --in srt` runs the engine, the workflow's code and every
   agent in one box awf makes, carrying each harness login in as a sandboxed agent's; awf-lab's
-  box runs on it. On branch `workflow-cases` until it merges.
+  box runs on it.
 
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted

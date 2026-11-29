@@ -33,6 +33,16 @@ for each agent, no model: the conformance suite, then what the provider allows a
 part of `bun test` and free, and skipped where its provider is not installed; docker's also where
 the daemon does not answer within 5 s or the default image is not built.
 
+A whole run's box (`awf run --in`) has its own, `packages/sandbox/src/srt/box.local.test.ts`: a
+real srt box from a spec, checking what it reads and writes and that a harness runs by its name.
+The lab's box has one too, in `packages/lab/src/lab/box.test.ts`: this checkout's
+`awf run --in` with a trial's spec and a loop proposer's, checking what each reads and writes, a
+workspace's key among them; and `e2e.test.ts` runs a dataset under `"sandbox": { "lab": "srt" }`
+end to end, its code reached through links that lie elsewhere. They are skipped where `srt` is not
+on `PATH`; when mise selects a Node without srt, put the Node that has it first on `PATH`. Run them
+after changing `run-in.ts`, the srt box, `box.ts`, `trial.ts`'s box or `loop-command.ts`'s
+proposer.
+
 The harness CLIs have one too, `tests/harness-cli.local.test.ts`: a real `awf run` of one headless
 agent on pi, codex and claude, each CLI pointed at a scripted model in place of its provider, which
 `packages/harness/src/testing/scripted-model.ts` serves over Chat Completions, Responses and
@@ -180,24 +190,25 @@ What they cover between them:
   `tests/skills-eval.test.ts` checks these checks for free. 6 agents, ~40 s, ~$0.08, on
   subscriptions; srt must be installed, and the sandboxed cursor needs `CURSOR_API_KEY`, from the
   environment or `.env`.
-- `review-judge` — the panel judge (story 008; since story 011 match first with nothing settled, which
-  `match-first` scorers can also run as `--sure 1`) through `awf run`, on a synthetic fixture: a
-  two-file change with two planted issues, a hand-written key, and six findings with known labels.
-  The judgement must pass `checkScorerResult` and hit both planted issues; how many of the six labels
-  match, the panel's κ and the tiebreak are printed, since they are what it measures. codex luna
-  and claude sonnet judge, luna breaks ties. 3 agents, ~1–1½ min, ~$0.09 at list prices, and
-  $0.07–0.14 of claude's own reported cost, which claude prints on a plan too. Three runs,
-  2026-09-27: 5/6 labels, κ 0.80.
-- `run-sandbox` and `run-sandbox-docker` — `awf run --sandbox` (story 010). awf-lab runs a probe
-  variant on a synthetic case, in the workspace's sandbox: two codex agents that name no sandbox,
-  a prober on gpt-5.6-sol running fixed commands and a reader on luna. Both must be in the run's one
-  sandbox. Read from codex's transcripts, not the agents' reports: the request and `git diff
-  origin/main...HEAD` must be readable, and the case's key, the clone, `~`, GitLab and writing the
-  checkout refused, the key's text in no transcript. Then under
+- `run-sandbox` and `run-sandbox-docker` — `awf run --sandbox` (story 010). A probe on a synthetic
+  change, a checkout on its branch with its request beside it, under a run sandbox that reads the
+  request: two codex agents that name no sandbox, a prober on gpt-5.6-sol running fixed commands
+  and a reader on luna. Both must be in the run's one sandbox. Read from codex's transcripts, not
+  the agents' reports: the request and `git diff origin/main...HEAD` must be readable, and the
+  change's key, the clone, `~`, GitLab and writing the checkout refused, the key's text in no
+  transcript. Then under
   a run sandbox: quick-check must run unchanged, the `sandboxes` example must be refused for opening
   its own, and a spec that can't open must end the run before it starts, leaving no record.
   `tests/run-sandbox.test.ts` checks these checks for free. 3 agents; srt ~1 min, ~$0.05–0.17;
   docker ~1½ min, ~$0.12–0.16.
+- `lab-cases` — awf-lab's cases for a workflow (story 044): one case of a throwaway project whose
+  agent calls a workflow tool; its handler calls a module `env.ts` mocks, whose real export throws,
+  and must answer with the fake. Checks the trial passed `expect`, the fake was called once and no
+  call was refused. `tests/lab-cases.test.ts` checks these checks for free. 1 claude haiku agent
+  in srt, from `CLAUDE_CODE_OAUTH_TOKEN`; srt must be installed. ~10 s, ~$0.002.
+- `lab-box` — the same case with its whole trial in awf-lab's box, `awf run --in srt` (story 046),
+  on one codex `gpt-6-luna` agent, whose `auth.json` only awf carries in: the same checks, and the
+  trial recorded in the lab's box. srt must be installed and codex logged in. ~10 s, <$0.01.
 - `sandbox-panes-docker` — the same, with the panes in the box's own Herdr, typed in behind a
   prelude that sets their environment and loads their secret. 3 agents, ~50 s, ~$0.16. Fails,
   saying why, where docker cannot run.
@@ -248,7 +259,9 @@ as story 002 did to check accounting against the session files.
   harness's sandbox needs, or the engine's sandboxes; `skills` for `engine/src/skills`,
   `harness/src/capabilities` or a harness's launch arguments; `sandbox-panes-srt` and
   `sandbox-panes-docker` for a sandboxed pane, the Herdr host's typed start or a box's Herdr;
-  `run-sandbox` for `awf run --sandbox` or how awf-lab runs a trial; `effort` for effort, `agent.set`
+  `run-sandbox` for `awf run --sandbox`; `lab-cases` for
+  `packages/lab/src/env` or how a case's trial is started; `lab-box` for `awf run --in`,
+  `run-in.ts`, the srt box or `boxNeeds`; `effort` for effort, `agent.set`
   or a harness's settings flags; `tools` for workflow tools, the
   lesson, flags on `wfa tool` or `wfa result`, or a harness's shell limits; `calling-session` for
   `awf run --here`, `agents.caller` or the caller's Herdr backend. `awf runs`, `awf logs` and the

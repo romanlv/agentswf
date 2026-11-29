@@ -51,6 +51,13 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
     ],
   },
   {
+    text: "Learn: evals",
+    items: [
+      ["/guide/evals", "Evals"],
+      ["/guide/autoresearch", "Autoresearch"],
+    ],
+  },
+  {
     text: "In depth",
     items: [
       ["/guide/events", "Events"],
@@ -85,6 +92,7 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
       ["/reference/client-api", "Client API"],
       ["/reference/awf", "awf"],
       ["/reference/wfa", "wfa"],
+      ["/reference/awf-lab", "awf-lab"],
       ["/reference/data", "Data"],
       ["/reference/configuration", "Configuration"],
     ],

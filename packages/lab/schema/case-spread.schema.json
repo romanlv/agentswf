@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "awf-lab loop's spread.json",
+  "anyOf": [
+    {
+      "type": "object",
+      "required": ["kind", "at", "skipped"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "awf.case-spread/1"
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "skipped": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["kind", "at", "runId", "trials", "cases", "verdict", "unsteady", "spend"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "awf.case-spread/1"
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trials": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "primary": {
+          "type": "object",
+          "required": ["name", "difference"],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "difference": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "unsteady": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["case", "a", "b"],
+            "properties": {
+              "case": {
+                "type": "string",
+                "minLength": 1
+              },
+              "a": {
+                "type": "string",
+                "minLength": 1
+              },
+              "b": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "spend": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

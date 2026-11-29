@@ -83,8 +83,8 @@ Each of these is a live probe, recorded under `experiments/` and cited where it 
   `effort.eval.ts`, `calling-session.eval.ts`, `skills.eval.ts` and the `sandbox-*` evals, with
   `examples/quick-check`, `examples/compaction`, `examples/effort` and `examples/fork`. Each lists
   its harnesses.
-- `packages/lab/src/review/format/runtime.ts` repeats every harness's effort levels, as it may
-  not import the harness package.
+- `packages/lab/src/loop/propose.workflow.ts` repeats every harness's effort levels, as it
+  may not import the harness package; `tests/effort-levels.test.ts` holds the copy to the harnesses'.
 - Docs: `status.md`, `site/reference/workflow-api.md` (placements, compaction, effort), `foundation.md` §8 (usage),
   `design/permissions.md` (its permission column), `testing.md`, and a finding for each
   measurement.

@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { hostHome, sandboxedArgs, sandboxNeeds } from "./sandbox-needs";
+import { boxNeeds, hostHome, launchArgs, sandboxedArgs, sandboxNeeds } from "./sandbox-needs";
 import { HARNESSES } from "./spec";
 
 // A host laid out as this one is: claude a single binary, codex a release tree inside its state,
@@ -317,5 +317,99 @@ describe("the sessions in a sandboxed agent's home", () => {
       join(linkedFile, "projects", "p", "x.jsonl"),
     );
     expect(await HARNESSES.claude.homeSessions!(linkedFile)).toEqual(["own"]);
+  });
+});
+
+describe("boxNeeds: a harness in a whole run's box", () => {
+  const boxHome = join(root, "box", "home");
+
+  test("codex: its auth.json copied into the box's own state, written back on a refresh", async () => {
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await writeFile(join(home, ".codex", "auth.json"), "{}");
+    const needs = await boxNeeds("codex", boxHome, environment);
+    if ("absent" in needs) throw new Error(needs.absent);
+    expect(needs.env).toEqual({ CODEX_HOME: join(boxHome, ".codex") });
+    expect(needs.seed).toEqual([
+      {
+        from: join(home, ".codex", "auth.json"),
+        to: join(boxHome, ".codex", "auth.json"),
+        refreshes: expect.arrayContaining(["tokens.refresh_token"]),
+      },
+    ]);
+    expect(needs.executable).toBe(join(codexRelease, "bin", "codex"));
+    await rm(join(home, ".codex", "auth.json"));
+    expect(await boxNeeds("codex", boxHome, environment)).toEqual({
+      absent: `${join(home, ".codex", "auth.json")} is missing`,
+    });
+  });
+
+  test("a harness whose install holds its state: absent, since reading it would bare the login", async () => {
+    const piHome = join(root, "pi-home");
+    const piBin = join(piHome, ".pi", "agent", "bin");
+    await mkdir(piBin, { recursive: true });
+    await writeFile(join(piHome, ".pi", "agent", "auth.json"), "{}");
+    await writeFile(join(piBin, "pi"), "#!/bin/sh\n");
+    await chmod(join(piBin, "pi"), 0o755);
+    expect(await boxNeeds("pi", boxHome, { ...environment, HOME: piHome, PATH: piBin })).toEqual({
+      absent: `its install, ${join(piHome, ".pi", "agent")}, holds its state, which a box does not read`,
+    });
+  });
+
+  test("pi from its own installer: the box reads its bin and install, not the logins beside them", async () => {
+    const agent = join(root, "pi-managed", ".pi", "agent");
+    await mkdir(join(agent, "bin"), { recursive: true });
+    await mkdir(join(agent, "install", "releases"), { recursive: true });
+    await writeFile(join(agent, "auth.json"), "{}");
+    await writeFile(join(agent, "bin", "pi"), "#!/bin/sh\n");
+    await chmod(join(agent, "bin", "pi"), 0o755);
+    const needs = await boxNeeds("pi", boxHome, {
+      ...environment,
+      HOME: join(root, "pi-managed"),
+      PATH: join(agent, "bin"),
+    });
+    if ("absent" in needs) throw new Error(needs.absent);
+    expect(needs.reads).toEqual([join(agent, "bin"), join(agent, "install")]);
+  });
+
+  test("claude and cursor: their token in the environment, absent without it", async () => {
+    const claudeNeeds = await boxNeeds("claude", boxHome, environment);
+    expect(claudeNeeds).toMatchObject({
+      env: { CLAUDE_CONFIG_DIR: join(boxHome, ".claude") },
+      secrets: { CLAUDE_CODE_OAUTH_TOKEN: "setup-token" },
+    });
+    expect(await boxNeeds("cursor", boxHome, environment)).toEqual({
+      absent: "CURSOR_API_KEY is not set",
+    });
+    // cursor moves HOME for a sandboxed agent; in a box, HOME is the box's already.
+    expect(
+      await boxNeeds("cursor", boxHome, { ...environment, CURSOR_API_KEY: "key" }),
+    ).toMatchObject({
+      env: {
+        CURSOR_CONFIG_DIR: join(boxHome, ".cursor"),
+        AGENT_CLI_CREDENTIAL_STORE: "memory",
+      },
+      shortDirectory: "CURSOR_DATA_DIR",
+      secrets: { CURSOR_API_KEY: "key" },
+    });
+  });
+
+  test("pi: every provider's domains, as a box runs any model; absent where it is not installed", async () => {
+    await writeFile(join(home, ".pi", "agent", "auth.json"), "{}");
+    const needs = await boxNeeds("pi", boxHome, environment);
+    if ("absent" in needs) throw new Error(needs.absent);
+    expect(needs.domains).toEqual(
+      expect.arrayContaining(["chatgpt.com", "api.anthropic.com", "api.openai.com"]),
+    );
+    expect(await boxNeeds("pi", boxHome, { ...environment, PATH: "/nowhere" })).toEqual({
+      absent: "pi is not on PATH",
+    });
+  });
+
+  test("an agent in a box is launched as a sandboxed one: its web tools off unless kept", () => {
+    expect(launchArgs("codex", { boxed: true })).toEqual([...sandboxedArgs("codex", false)]);
+    expect(launchArgs("codex", { boxed: true, webSearch: true })).toEqual([
+      ...sandboxedArgs("codex", true),
+    ]);
+    expect(launchArgs("codex", {})).toEqual([]);
   });
 });

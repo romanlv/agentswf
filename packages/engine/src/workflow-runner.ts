@@ -1925,6 +1925,13 @@ class WorkflowOwner {
     }
   }
 
+  /** What an agent's activation says of the run's box, where the run runs in one. */
+  private boxed(): { boxed?: true; webSearch?: true } {
+    const sandboxes = this.options.sandboxes;
+    if (!sandboxes.setAside) return {};
+    return { boxed: true, ...(sandboxes.boxWebSearch ? { webSearch: true } : {}) };
+  }
+
   private openAgent(spec: AgentOpenSpec): Promise<AgentRef> {
     if (this.#closed || this.#cleanupFailures.length) throw new Error("workflow context is closed");
     scopes.getStore()?.assertAccepting();
@@ -1934,7 +1941,10 @@ class WorkflowOwner {
     }
     this.options.ops.claim(spec.key, "agent");
     const inRunSandbox = this.options.sandboxes.hasRunSandbox;
-    if (inRunSandbox && spec.sandbox !== undefined)
+    // Under `awf run --in` the agent's own sandbox is set aside: it runs in the run's box.
+    if (this.options.sandboxes.setAside) this.options.sandboxes.checkSetAside(spec.sandbox);
+    const ownSandbox = this.options.sandboxes.setAside ? undefined : spec.sandbox;
+    if (inRunSandbox && ownSandbox !== undefined)
       throw new Error(`agent ${spec.key}: ${RUN_SANDBOX_ONLY}`);
     const existing = this.#agents.get(spec.key);
     if (existing?.stopped !== undefined) throw stoppedError(spec.key, existing.stopped);
@@ -1950,7 +1960,7 @@ class WorkflowOwner {
     const paneless = {
       headless: placementOf(execution) === "headless",
       sandboxed:
-        spec.sandbox !== undefined || existing?.identity.sandbox !== undefined || inRunSandbox,
+        ownSandbox !== undefined || existing?.identity.sandbox !== undefined || inRunSandbox,
     };
     checkPaneOptions(spec.key, spec, paneless);
     const pane = spec.pane === undefined ? undefined : storedPane(spec.pane);
@@ -1958,7 +1968,7 @@ class WorkflowOwner {
       execution,
       cwd: spec.cwd ?? this.options.cwd,
       ...(spec.instructions === undefined ? {} : { instructions: spec.instructions }),
-      ...(spec.sandbox === undefined ? {} : { sandbox: spec.sandbox }),
+      ...(ownSandbox === undefined ? {} : { sandbox: ownSandbox }),
       ...(spec.skills === undefined ? {} : { skills: readSkillSources(spec.skills) }),
       ...(pane === undefined ? {} : { pane }),
       asked: paneAsked(pane, this.options.panes, !paneless.headless && !paneless.sandboxed),
@@ -1972,9 +1982,9 @@ class WorkflowOwner {
       this.#tools.reopen(spec.key, spec.tools);
       if (keepAlive) existing.keepAlive = keepAlive;
       const seated =
-        spec.sandbox === undefined
+        ownSandbox === undefined
           ? existing.state
-          : this.assertSameSandbox(spec.key, existing.identity, spec.sandbox).then(
+          : this.assertSameSandbox(spec.key, existing.identity, ownSandbox).then(
               () => existing.state,
             );
       const attached = this.track(waitForDeadline(seated, effectiveDeadline));
@@ -1988,7 +1998,7 @@ class WorkflowOwner {
     // Reopened only where it can be: a key the code now opens on another harness starts afresh, and
     // so does an agent with a home of its own, skills or a sandbox, made anew at every open, which
     // its kept session isn't in. Either is given its instructions again.
-    const homeOfItsOwn = spec.skills !== undefined || spec.sandbox !== undefined || inRunSandbox;
+    const homeOfItsOwn = spec.skills !== undefined || ownSandbox !== undefined || inRunSandbox;
     const kept = found?.harness === execution.harness && !homeOfItsOwn ? found : undefined;
     if (found && !kept)
       this.options.onLog?.(
@@ -2023,6 +2033,7 @@ class WorkflowOwner {
         ...(this.options.eventWaits ? { paneAtFirstTurn: true as const } : {}),
         ...(seated ? { occupant: seated.occupant } : {}),
         ...(seated?.webSearch ? { webSearch: true } : {}),
+        ...this.boxed(),
         ...(skills ? { skills } : {}),
         ...(home ? { home } : {}),
         ...identity.asked,
@@ -2031,7 +2042,7 @@ class WorkflowOwner {
     };
     let skills: Promise<PlacedSkills | undefined> = Promise.resolve(undefined);
     let opened: { state: Promise<LogicalAgent>; channel: Promise<ResultChannel> };
-    if (spec.sandbox === undefined && !inRunSandbox) {
+    if (ownSandbox === undefined && !inRunSandbox) {
       skills = this.placeHostSkills(spec.key, execution, identity.cwd, identity.skills);
       skills.catch(() => undefined);
       opened = this.openHostAgent(opening, identity.cwd, accounted, skills);
@@ -2673,6 +2684,7 @@ class WorkflowOwner {
         ...(forkSpec.instructions === undefined ? {} : { instructions: forkSpec.instructions }),
         ...(seated ? { occupant: seated.occupant } : {}),
         ...(seated?.webSearch ? { webSearch: true } : {}),
+        ...this.boxed(),
         ...(given ? { skills: given } : {}),
         ...(home ? { home } : {}),
         ...(continues ? { continues } : {}),

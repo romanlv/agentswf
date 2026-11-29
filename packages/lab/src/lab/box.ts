@@ -1,0 +1,171 @@
+import { existsSync, lstatSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { AgentReach } from "../format/settings";
+import { type CaseWorkspace, inside } from "./workspace";
+
+// The "lab" box: a whole trial, `awf run --in` with env.ts, the workflow's code and its agents
+// inside, so code an agent wrote reads no key. awf makes the box and carries the logins in; the
+// lab decides only what it reaches: these paths, and the hosts the case's code reaches.
+
+/** `awf run --in`'s spec, as much of it as the lab uses. */
+export type BoxSpec = {
+  srt: Record<string, never>;
+  /** Read, beside the run's working directory. A read path inside a written one stays read-only. */
+  read: string[];
+  /** Written: `.` is the run's working directory. */
+  write: string[];
+  /** Inside the paths above, what nothing in the box reads or writes. */
+  hide: string[];
+  network: string[];
+  webSearch: boolean;
+};
+
+const unique = (xs: readonly string[]) => [...new Set(xs)];
+
+/** The box's spec: the reach the trial needs, and nothing of keys, the store or `hide`'s paths. */
+export function boxSpec(reach: {
+  read: readonly string[];
+  write: readonly string[];
+  hide: readonly string[];
+  network: readonly string[];
+  webSearch?: boolean;
+}): BoxSpec {
+  return {
+    srt: {},
+    read: unique(reach.read),
+    write: unique(reach.write),
+    hide: unique(reach.hide),
+    network: unique(reach.network),
+    webSearch: reach.webSearch === true,
+  };
+}
+
+/** Writes the spec where `awf run --in` reads it, and returns that path. */
+export function writeBoxSpec(spec: BoxSpec, file: string): string {
+  writeFileSync(file, JSON.stringify(spec, null, 2), { mode: 0o600 });
+  return file;
+}
+
+/** The box's network: agents' reach and the hosts the case's code reaches; awf adds the models'. */
+export function boxNetwork(reach: AgentReach, realHosts: readonly string[]): string[] {
+  return unique([
+    ...reach.network,
+    ...realHosts.filter((h) => h !== "localhost" && h !== "127.0.0.1"),
+  ]);
+}
+
+/**
+ * What the box hides inside the code folder it lets the trial read: `.git` (a committed key is in
+ * its history), every dataset's keys, the records folder, `hide`'s paths, and the store and the
+ * lab's home but `keep`, the box's own folder there, such as a loop's copy of the code. The home
+ * folder is denied whole by the box.
+ */
+export function hiddenOf(
+  root: string,
+  workspace: CaseWorkspace,
+  keep: readonly string[] = [root],
+): string[] {
+  // By real paths, as srt denies them: a store, or the lab's home, may be a link to another disk.
+  const kept = keep.map(realOf);
+  const hidden = [
+    ...hiddenAround(realOf(workspace.labHome), kept),
+    ...hiddenAround(realOf(workspace.store), kept),
+  ];
+  if (workspace.records) hidden.push(workspace.records);
+  // The code folder's, and the workspace's checkout's wherever it is: another folder of code, such
+  // as a loop's copy, may reach the checkout through a read the box was given.
+  const roots = [...new Set([root, workspace.root])];
+  // The records folder as each root holds it: an `--against` worktree commits its own.
+  const records =
+    workspace.records && inside(workspace.root, workspace.records)
+      ? relative(workspace.root, workspace.records)
+      : undefined;
+  for (const at of roots) {
+    hidden.push(join(at, ".git"), ...ignoredOf(at));
+    for (const path of [...(workspace.hide ?? []), ...(workspace.reuseIgnore ?? [])]) {
+      hidden.push(join(at, path));
+    }
+    if (records) hidden.push(join(at, records));
+  }
+  const ownEvals = (at: string) => join(at, workspace.evals.slice(workspace.root.length));
+  for (const evals of new Set(roots.map(ownEvals))) {
+    if (!existsSync(evals)) continue;
+    for (const dataset of readdirSync(evals)) {
+      const cases = join(evals, dataset, "cases");
+      if (!existsSync(cases)) continue;
+      for (const name of readdirSync(cases)) {
+        hidden.push(join(cases, name, "key.md"), join(cases, name, "key"));
+      }
+    }
+  }
+  return hidden;
+}
+
+/**
+ * What git ignores in the code folder, such as a `.env`, but `node_modules`: the box shows the
+ * code as git would hold it, and an install. A folder outside git hides nothing this way.
+ */
+function ignoredOf(root: string): string[] {
+  const listed = Bun.spawnSync(
+    [
+      "git",
+      "-C",
+      root,
+      "ls-files",
+      "-z",
+      "--others",
+      "--ignored",
+      "--exclude-standard",
+      "--directory",
+    ],
+    { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
+  );
+  if (listed.exitCode !== 0) return [];
+  return listed.stdout
+    .toString()
+    .split("\0")
+    .filter(Boolean)
+    .map((path) => path.replace(/\/$/, ""))
+    .filter((path) => !path.split("/").includes("node_modules"))
+    .map((path) => join(root, path));
+}
+
+/**
+ * Everything under `dir` but the paths to `keep`: each folder on the way to one, its other
+ * entries. srt lets a denied folder win over a path allowed inside it, so a folder the box must
+ * reach inside a hidden one is kept by hiding around it. `dir` and `keep` are real paths. A link
+ * is never hidden: srt denies what it leads to, such as the checkout's install a loop's copy links;
+ * what it leads to is hidden where it lies, when that is the store or the lab's home.
+ */
+export function hiddenAround(dir: string, keep: readonly string[]): string[] {
+  if (keep.includes(dir) || !existsSync(dir)) return [];
+  const toward = keep.filter((path) => path.startsWith(`${dir}/`));
+  if (toward.length === 0) return [dir];
+  return readdirSync(dir).flatMap((entry) => {
+    const path = join(dir, entry);
+    if (toward.some((k) => k === path || k.startsWith(`${path}/`))) {
+      return hiddenAround(path, toward);
+    }
+    return lstatSync(path).isSymbolicLink() ? [] : [path];
+  });
+}
+
+const realOf = (path: string) => (existsSync(path) ? realpathSync(path) : path);
+
+/** The trial's reach under the box: the box itself, which every agent ran in. */
+export function boxReach(spec: BoxSpec, agents: readonly string[]) {
+  return {
+    ok: true,
+    problems: [],
+    sockets: [],
+    sandboxes: [
+      {
+        key: "lab",
+        provider: "srt",
+        network: spec.network,
+        webSearch: spec.webSearch,
+        agents: [...agents],
+      },
+    ],
+  };
+}

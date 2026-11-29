@@ -37,12 +37,14 @@ goes for what it hands them:
   fetched from a repository is whatever that repository holds at the run's start, so pin its `ref`.
 
 To hold every agent of a workflow you didn't write to one reach, start it with
-`awf run --sandbox {file}` ([Sandboxes](/guide/sandboxes)). Its code still runs on the host.
+`awf run --sandbox {file}` ([Sandboxes](/guide/sandboxes)). Its code still runs on the host. To
+hold the code too, run it whole in a box with
+[`awf run --in`](/guide/sandboxes#run-the-workflow-itself-in-a-box-awf-run-in).
 
 ## Your environment and `.env`
 
-`awf` reads the project's `.env`: the nearest one from the folder you run it in, up to the
-repository's root. A name your shell already exports wins. Its keys and tokens reach the
+`awf` and `awf-lab` read the project's `.env`: the nearest one from the folder you run them in, up
+to the repository's root. A name your shell already exports wins. Its keys and tokens reach the
 run as if you had exported them, so a `CLAUDE_CODE_OAUTH_TOKEN` there is how every claude agent of
 the project logs in, and a sandboxed claude or cursor finds its token there.
 

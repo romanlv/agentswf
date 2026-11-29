@@ -284,7 +284,12 @@ export interface HarnessActivation {
    * adapter that cannot launch through one refuses the agent.
    */
   occupant?: Occupant;
-  /** Inside an occupant, its harness keeps its model-side web tools: its sandbox's spec says so. */
+  /**
+   * It runs in its run's box (`awf run --in`), as every agent of the run does: launched as a
+   * sandboxed agent's harness is, though no occupant launches it.
+   */
+  boxed?: true;
+  /** Inside an occupant or a box, its harness keeps its model-side web tools: its spec says so. */
   webSearch?: true;
   /**
    * The skills the workflow named, copied where this harness reads them. Absent, the harness finds

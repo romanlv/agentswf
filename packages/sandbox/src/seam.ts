@@ -26,7 +26,31 @@ export interface SandboxProvider<E> {
    * every release.
    */
   open(spec: ResolvedSandbox<E>, context: SandboxContext): Promise<OpenedSandbox>;
+  /**
+   * Present where the provider can hold a whole run (`awf run --in`): the command, to put before a
+   * process's argv, that runs it inside `box` with the engine's and the harnesses' needs added.
+   * Holds the whole spec, or rejects naming what it cannot hold.
+   */
+  box?(box: ResolvedSandbox<E>, context: RunBoxContext): Promise<readonly string[]>;
 }
+
+/** What a whole run's box holds beyond its spec: what the engine and its agents need. */
+export type RunBoxContext = {
+  /** The box's own folder, its home and temp inside: read and written. */
+  directory: string;
+  /** Where the run's records go: read and written. */
+  runRoot: string;
+  /** The engine's sockets, `AWF_CONTROL_ROOT`: written, its sockets bound and reached. */
+  controlRoot: string;
+  /** What the engine runs on, read: bun, awf's install, a preload, the workflow's packages. */
+  toolchain: readonly string[];
+  /** The harnesses whose logins the box carries. */
+  harnesses: readonly Pick<
+    HarnessSandboxNeeds,
+    "domains" | "executable" | "reads" | "sharedWrites"
+  >[];
+  deadline: AbsoluteDeadline;
+};
 
 /** The providers an operator installed, keyed by the environment name a spec uses for each. */
 export type SandboxProviders = {

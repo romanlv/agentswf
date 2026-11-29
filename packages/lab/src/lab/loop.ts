@@ -1,0 +1,823 @@
+import { createHash } from "node:crypto";
+import {
+  appendFileSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join, relative } from "node:path";
+import type { Room } from "../env/compare";
+import {
+  FINAL_KIND,
+  type Final,
+  FinalSchema,
+  type Hypothesis,
+  LOOP_KIND,
+  type Loop,
+  LoopSchema,
+  PROPOSAL_KIND,
+  type Proposal,
+  ProposalSchema,
+  SPREAD_KIND,
+  type Spread,
+  SpreadSchema,
+  TRY_KIND,
+  type Try,
+  TrySchema,
+} from "../format/loop";
+import type { ComparedMetric } from "../shared/compare";
+import { checkSchema, describeProblems } from "../shared/validate";
+import { readParams } from "./columns";
+import type { CaseInfo } from "./dataset";
+import {
+  branchCode,
+  changedFiles,
+  changeOf,
+  commitTry,
+  copyStart,
+  outOfScope,
+  outsideGit,
+} from "./loop-code";
+import { PRECONDITION_STOP } from "./outcome";
+import { Refusal } from "./refusal";
+import { usd } from "./text";
+import type { CaseWorkspace } from "./workspace";
+
+// The loop: a proposer changes a copy of the incumbent's code, the copy runs against the incumbent
+// on the tuning cases until the dataset's `compare` stops it, and it becomes the incumbent only on
+// `better`. Its code and records live in the store, `loops/{name}/`.
+
+/** A try's own change against its parent's code, beside its records. */
+export const CHANGE_FILE = "change.patch";
+
+/** The trials not the workflow's a try lists for a person, at most; the report has the rest. */
+const OTHERS_SHOWN = 10;
+
+/** The start run twice before the first try, beside `loop.json`. */
+export const SPREAD_FILE = "spread.json";
+
+/** How many tries in a row that kept nothing stop a loop's command: the stall a person should look at. */
+export const STALL = 3;
+
+export function loopDirOf(store: string, name: string): string {
+  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) {
+    throw new Refusal(`a loop is named with letters, digits, - and _, not ${name}`);
+  }
+  return join(store, "loops", name);
+}
+
+/** The tuning cases in the loop's seeded order: by a digest of the loop's name and each case's. */
+function seededOrder(name: string, cases: readonly string[]): string[] {
+  const rank = (c: string) => createHash("sha256").update(`${name}\0${c}`).digest("hex");
+  return [...cases].sort((a, b) => (rank(a) < rank(b) ? -1 : 1));
+}
+
+const writeJson = (file: string, value: unknown, flag = "w") =>
+  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { flag });
+
+function readChecked<T>(file: string, schema: Parameters<typeof checkSchema>[0]): T {
+  const value = JSON.parse(readFileSync(file, "utf8"));
+  const checked = checkSchema(schema, value);
+  if (!checked.ok) throw new Error(describeProblems(file, checked.problems));
+  return checked.value as T;
+}
+
+export function readLoop(dir: string): Loop | undefined {
+  const file = join(dir, "loop.json");
+  return existsSync(file) ? readChecked<Loop>(file, LoopSchema) : undefined;
+}
+
+export function readTries(dir: string): Try[] {
+  const root = join(dir, "tries");
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .filter((entry) => existsSync(join(root, entry, "try.json")))
+    .map((entry) => readChecked<Try>(join(root, entry, "try.json"), TrySchema))
+    .sort((a, b) => a.n - b.n);
+}
+
+function readFinals(dir: string): Final[] {
+  const root = join(dir, "finals");
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => readChecked<Final>(join(root, f), FinalSchema))
+    .sort((a, b) => a.k - b.k);
+}
+
+/** The code of try `n`, or the start's for 0. */
+export const codeOf = (dir: string, n: number) =>
+  n === 0 ? join(dir, "start") : join(dir, "tries", String(n), "code");
+
+/** The incumbent: the last kept try, or the start. */
+export const incumbentOf = (tries: readonly Try[]) =>
+  tries.filter((t) => t.decision === "kept").at(-1)?.n ?? 0;
+
+/** What a try's run gave the loop: its run, how it ended, the verdict on the second column. */
+export type TryRun = {
+  runId: string;
+  /** `budget`, the cap stopped it; `compare`, the comparison did; `precondition`, the environment. */
+  stopped?: "budget" | "compare" | "precondition";
+  /** Under a precondition stop, the last trial's: `"{what}" failed: {message}`. */
+  precondition?: string;
+  verdict?:
+    | {
+        verdict: string;
+        stop: boolean;
+        reason: string;
+        /** The comparison's metrics, the second column's minus the first's. */
+        metrics?: readonly ComparedMetric[];
+      }
+    | { error: string };
+  /** The estimates of its own trials and grades, not those it reused. */
+  spend: number;
+};
+
+/** A case that came out differently between a run's two columns, each one's passes. */
+export type Differed = { case: string; a: string; b: string };
+
+/** What the loop is given to run trials and its proposer: `loop-command.ts` binds these to `run`. */
+export type LoopDeps = {
+  /** The cases in `order` on these folders, the reference first, under a cap; `stop` per case. */
+  runFolders(args: {
+    folders: readonly string[];
+    order: readonly string[];
+    budget: number;
+    stopOnVerdict: boolean;
+    holdout?: boolean;
+    /** Called with the run's id as it starts, before any trial. */
+    started?: (runId: string) => void;
+  }): Promise<TryRun>;
+  /** What these runs' own trials and their grades are estimated at, from the store's records. */
+  estimatedIn(runIds: readonly string[]): number;
+  /**
+   * The known answers of these cases, those that have one: the cases that failed or errored on
+   * theirs, and a line each. Undefined when none has one; throws when the lab broke.
+   */
+  checkAnswers(args: {
+    cases: readonly string[];
+  }): Promise<{ runId: string; failing: string[]; lines: string[] } | undefined>;
+  /** The cases of a two-column run that came out differently between its columns. */
+  differed(runId: string): Differed[];
+  /**
+   * What the dataset's comparison says of a run of the start, every column of it the start's: how
+   * many cases a try could still win, and how many it must. Undefined when it can't tell.
+   */
+  room(runId: string): Promise<Room | undefined>;
+  /**
+   * The feedback of a run's column, for the proposer's bundle: the trials whose outcome is the
+   * workflow's. `others` are the rest, a line each, for a person.
+   */
+  feedback(runId: string, column: number): { trials: unknown[]; others: string[] };
+  /** The proposer, in the box: its answer and its estimate. */
+  propose(args: {
+    tryDir: string;
+    code: string;
+    bundle: string;
+    proposer: string;
+  }): Promise<{ hypothesis?: Hypothesis; why?: string; spend: number; runId?: string }>;
+  /** Waits while a plan window the loop draws on is nearly used. */
+  waitForAllowance(): Promise<void>;
+  /** The comparison's version, from `graders.ts`, as a loop records it. */
+  comparison: string;
+  log(line: string): void;
+  now(): Date;
+};
+
+export type LoopRequest = {
+  name: string;
+  dataset: string;
+  dir: string;
+  top: string;
+  workspace: CaseWorkspace;
+  /** The tuning cases, every one the dataset doesn't hold out. */
+  tuning: readonly CaseInfo[];
+  holdout: readonly string[];
+  trials: number;
+  /** `--param`s, as `name=value`. */
+  params: readonly string[];
+  rounds: number;
+  /** Needed to start; a resume without it keeps the current cap. */
+  budget?: number;
+  program?: string;
+  proposer: string;
+  from: { path: string; commit: string | null; dirty: boolean };
+  /** Off under `--no-spread`: the start is not run twice before the first try. */
+  spread: boolean;
+  /** A resume, its flags `loop.json`'s. */
+  resumed?: boolean;
+};
+
+/** The flags a loop is started with, which a resume takes from `loop.json` when they are absent. */
+export type LoopFlags = {
+  dataset?: string;
+  cases?: readonly string[];
+  trials?: number;
+  params: readonly string[];
+  proposer?: string;
+};
+
+/**
+ * A resumed loop's flags: each one absent is the record's, and one given that differs is refused,
+ * naming both. `--param` is refused a name given twice, as a start is.
+ */
+export function resumedFlags(
+  loop: Loop,
+  given: LoopFlags,
+): {
+  dataset: string;
+  cases: string[];
+  trials: number;
+  params: string[];
+  proposer: string;
+} {
+  readParams(given.params, []);
+  const sorted = (values: readonly string[]) => [...new Set(values)].sort();
+  // Each flag's values as they are said: --param once per value, the others' joined.
+  const flags = [
+    {
+      flag: "--dataset",
+      recorded: [loop.dataset],
+      now: given.dataset === undefined ? undefined : [given.dataset],
+    },
+    {
+      flag: "--cases",
+      recorded: [sorted(loop.tuning).join(",")],
+      now: given.cases === undefined ? undefined : [sorted(given.cases).join(",")],
+    },
+    {
+      flag: "--trials",
+      recorded: [String(loop.trials)],
+      now: given.trials === undefined ? undefined : [String(given.trials)],
+    },
+    {
+      flag: "--param",
+      recorded: sorted(loop.params),
+      now: given.params.length > 0 ? sorted(given.params) : undefined,
+    },
+    {
+      flag: "--proposer",
+      recorded: [loop.proposer],
+      now: given.proposer === undefined ? undefined : [given.proposer],
+    },
+  ];
+  const differ = flags.filter(
+    (f) => f.now !== undefined && f.now.join(" ") !== f.recorded.join(" "),
+  );
+  if (differ.length > 0) {
+    const said = (f: (typeof flags)[number], values: readonly string[]) =>
+      values.length === 0 ? `no ${f.flag}` : values.map((v) => `${f.flag} ${v}`).join(" ");
+    throw new Refusal(
+      `loop ${loop.name} was started with ${differ.map((f) => `${said(f, f.recorded)}, not ${said(f, f.now!)}`).join("; ")}: leave ${differ.length === 1 ? "it" : "them"} out and it resumes with its own, or start another loop`,
+    );
+  }
+  return {
+    dataset: loop.dataset,
+    cases: [...loop.tuning],
+    trials: loop.trials,
+    params: [...loop.params],
+    proposer: loop.proposer,
+  };
+}
+
+export type LoopOutcome = { exit: 0 | 1 | 3; why: string };
+
+/** What starting a loop needs, refused before anything is written or run. */
+function startable(request: LoopRequest): void {
+  if (!request.program) {
+    throw new Refusal(`no loop ${request.name}: start one with --program {file}`);
+  }
+  if (request.budget === undefined) {
+    throw new Refusal("a loop runs until its estimates reach a cap: --budget {usd} is required");
+  }
+}
+
+/**
+ * The tuning cases' known answers: one that fails is the case's to fix, and a loop's tuning set is
+ * fixed, so the loop is refused. Free: no agent runs, so nothing counts toward the cap.
+ */
+async function checkAnswers(deps: LoopDeps, cases: readonly string[]): Promise<void> {
+  const checked = await deps.checkAnswers({ cases });
+  if (!checked) return;
+  if (checked.failing.length > 0) {
+    for (const line of checked.lines) deps.log(`  ${line}`);
+    throw new Refusal(
+      `the known answer of tuning case ${checked.failing.join(", ")} fails or errors (run ${checked.runId}): the case's to fix, and a loop's tuning cases are fixed; awf-lab run --answer --cases ${checked.failing.join(",")} checks it again`,
+    );
+  }
+  deps.log(`the known answers, run ${checked.runId}: ${checked.lines.join("; ")}`);
+}
+
+/** The loop as it stands, made or resumed; a resumed loop is refused what would judge tries apart. */
+function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
+  const { dir } = request;
+  const loop = readLoop(dir);
+  const tuning = seededOrder(
+    request.name,
+    request.tuning.map((c) => c.name),
+  );
+  if (loop) {
+    const now = {
+      holdout: JSON.stringify([...request.holdout].sort()),
+      comparison: deps.comparison,
+    };
+    const then = {
+      holdout: JSON.stringify(loop.holdout),
+      comparison: loop.comparison,
+    };
+    const moved = (Object.keys(now) as (keyof typeof now)[]).filter((k) => now[k] !== then[k]);
+    if (moved.length > 0) {
+      throw new Refusal(
+        `loop ${loop.name} was started with another ${moved.join(", ")}: a loop's tries are judged alike; start another loop`,
+      );
+    }
+    const present = new Set(tuning);
+    const gone = loop.tuning.filter((name) => !present.has(name));
+    if (gone.length > 0) {
+      throw new Refusal(
+        `loop ${loop.name}'s tuning case${gone.length === 1 ? "" : "s"} ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer in ${loop.dataset}: a loop's tuning cases are fixed; restore ${gone.length === 1 ? "it" : "them"}, or start another loop`,
+      );
+    }
+    resumedFlags(loop, {
+      dataset: request.dataset,
+      cases: tuning,
+      trials: request.trials,
+      params: request.params,
+      proposer: request.proposer,
+    });
+    if (request.program) {
+      const digest = digestOf(readFileSync(request.program));
+      if (digest !== loop.program) {
+        throw new Refusal(`loop ${loop.name} was started with another program`);
+      }
+    }
+    return loop;
+  }
+  startable(request);
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(request.program!, join(dir, "program.md"));
+  copyStart(request.top, codeOf(dir, 0), request.workspace);
+  const made: Loop = {
+    kind: LOOP_KIND,
+    name: request.name,
+    dataset: request.dataset,
+    started: deps.now().toISOString(),
+    from: request.from,
+    program: digestOf(readFileSync(request.program!)),
+    proposer: request.proposer,
+    trials: request.trials,
+    params: [...request.params].sort(),
+    cap: { usd: request.budget! },
+    tuning,
+    holdout: [...request.holdout].sort(),
+    comparison: deps.comparison,
+  };
+  writeJson(join(dir, "loop.json"), made, "wx");
+  return made;
+}
+
+/**
+ * The loop's cap: `loop.json`'s, or the last a resume set. A resume's `--budget` that differs sets
+ * it again, kept in `cap.jsonl` beside the loop, so a capped loop goes on.
+ */
+function capOf(dir: string, loop: Loop, budget: number | undefined, deps: LoopDeps): number {
+  const file = join(dir, "cap.jsonl");
+  const set = existsSync(file)
+    ? readFileSync(file, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => (JSON.parse(line) as { usd: number }).usd)
+    : [];
+  const current = set.at(-1) ?? loop.cap.usd;
+  if (budget === undefined || !Number.isFinite(budget) || budget === current) return current;
+  appendFileSync(file, `${JSON.stringify({ usd: budget, at: deps.now().toISOString() })}\n`);
+  deps.log(`loop ${loop.name}: the cap is now ${usd(budget)}, was ${usd(current)}`);
+  return budget;
+}
+
+/**
+ * What a try is estimated at, kept as it goes so a cut loses none of it: the runs it started, in
+ * `runs.json`, whose trials and grades the store's records price; and each proposer run's
+ * estimate, in `proposer.jsonl`. Both sit outside what the proposer's box may write.
+ */
+function tryLedger(tryDir: string, deps: LoopDeps) {
+  const runsFile = join(tryDir, "runs.json");
+  const proposerFile = join(tryDir, "proposer.jsonl");
+  const runs = (): string[] =>
+    existsSync(runsFile) ? (JSON.parse(readFileSync(runsFile, "utf8")) as string[]) : [];
+  const proposer = () =>
+    existsSync(proposerFile)
+      ? readFileSync(proposerFile, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .reduce((sum, line) => sum + (JSON.parse(line) as { usd: number }).usd, 0)
+      : 0;
+  const spend = () => ({ proposer: proposer(), trials: deps.estimatedIn(runs()) });
+  return {
+    started(runId: string) {
+      mkdirSync(tryDir, { recursive: true });
+      writeJson(runsFile, [...new Set([...runs(), runId])]);
+    },
+    proposed(usd: number, runId?: string) {
+      appendFileSync(proposerFile, `${JSON.stringify({ usd, ...(runId ? { runId } : {}) })}\n`);
+    },
+    spend,
+    total: () => {
+      const { proposer, trials } = spend();
+      return proposer + trials;
+    },
+  };
+}
+
+const digestOf = (bytes: Uint8Array) =>
+  `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+
+/**
+ * Tries until the rounds, the cap or a stall. Each try: the incumbent runs on the tuning cases (its
+ * trials reused where nothing changed), the proposer changes a copy of it from that feedback, the
+ * change's scope is checked, and the copy runs against the incumbent case by case until `compare`
+ * stops it. Every try is written once, so a loop resumes where it stopped, its estimates summed
+ * from its own records.
+ */
+export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<LoopOutcome> {
+  // A new loop's tuning cases are checked on their known answers before anything is written, so a
+  // refused start leaves nothing behind; a resumed loop's, before its next step.
+  const fresh = !readLoop(request.dir);
+  if (fresh) {
+    startable(request);
+    await checkAnswers(
+      deps,
+      request.tuning.map((c) => c.name),
+    );
+  }
+  const loop = startOrResume(request, deps);
+  if (!fresh) await checkAnswers(deps, loop.tuning);
+  const { dir } = request;
+  const byName = new Map(request.tuning.map((c) => [c.name, c]));
+  // Every one is there: startOrResume refuses a loop whose tuning case is gone.
+  const tuning = loop.tuning.map((name) => byName.get(name)!);
+  const evals = relative(request.top, request.workspace.evals);
+  const tries = readTries(dir);
+  const cap = capOf(dir, loop, request.budget, deps);
+  if (request.resumed) {
+    deps.log(
+      `loop ${loop.name} resumes as loop.json has it${request.budget === undefined ? `, its cap ${usd(cap)}` : ""}`,
+    );
+  }
+  let estimated = tries.reduce((sum, t) => sum + t.spend.proposer + t.spend.trials, 0);
+  const capped = (what: string): LoopOutcome => ({
+    exit: 3,
+    why: `the estimates reach the cap of ${usd(cap)}${what}: a larger --budget resumes it`,
+  });
+  const unready = (ran: TryRun, what: string): LoopOutcome => ({
+    exit: 3,
+    why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop ${loop.name} again once it holds`,
+  });
+  const spreadFile = join(dir, SPREAD_FILE);
+  const spreadLedger = tryLedger(join(dir, "spread"), deps);
+  let spread = existsSync(spreadFile) ? readChecked<Spread>(spreadFile, SpreadSchema) : undefined;
+  if (!spread && tries.length === 0) {
+    if (!request.spread) {
+      spread = { kind: SPREAD_KIND, at: deps.now().toISOString(), skipped: true };
+      writeJson(spreadFile, spread, "wx");
+    } else {
+      const left = () => cap - estimated - spreadLedger.total();
+      if (left() <= 0) return capped(" by the start's spread");
+      await deps.waitForAllowance();
+      deps.log(`the start twice, on ${tuning.length} tuning cases`);
+      // Two columns of the same code: reuse gives each its own trials, and try 1's incumbent
+      // reuses them, so the spread costs one more run of the start, once.
+      const ran = await deps.runFolders({
+        folders: [codeOf(dir, 0), codeOf(dir, 0)],
+        order: loop.tuning,
+        budget: left(),
+        stopOnVerdict: false,
+        started: spreadLedger.started,
+      });
+      if (ran.stopped === "budget" || left() <= 0) {
+        return capped(` by the start's spread, run ${ran.runId}`);
+      }
+      if (ran.stopped === "precondition") return unready(ran, "the start's spread: its run");
+      // A column with no trial of the workflow's measures nothing; unrecorded, a resume measures again.
+      if ([0, 1].some((column) => deps.feedback(ran.runId, column).trials.length === 0)) {
+        return {
+          exit: 3,
+          why: `the start's spread: every trial of a column of run ${ran.runId} was errored or leaked, so it measures nothing; nothing decided: awf-lab report ${ran.runId}`,
+        };
+      }
+      const measured = spreadOf(ran, deps.differed(ran.runId), {
+        at: deps.now().toISOString(),
+        trials: loop.trials,
+        cases: tuning.length,
+        spend: spreadLedger.total(),
+      });
+      writeJson(spreadFile, measured, "wx");
+      deps.log(spreadLine(measured));
+      const warning = spreadWarning(measured);
+      if (warning) deps.log(warning);
+      spread = measured;
+    }
+  }
+  // Before the first try: a try is kept only once it wins enough cases, and it can win only one the
+  // start doesn't always pass. Too few such, and no try could be kept, however good.
+  if (tries.length === 0 && spread && "runId" in spread) {
+    const room = await deps.room(spread.runId);
+    if (room && room.canWin < room.needed) {
+      return {
+        exit: 3,
+        why: `no try could be kept on these cases: ${room.what}; nothing decided: add cases the workflow fails, or lower minWon, then start another loop`,
+      };
+    }
+  }
+  estimated += spread && "spend" in spread ? spread.spend : spreadLedger.total();
+  const unsteady = spread && "unsteady" in spread ? spread.unsteady : undefined;
+  /** What a try's why says of the start's spread: the cases it moved on that also moved alone. */
+  const againstSpread = (runId: string) => {
+    if (!unsteady) return " (the start's spread not measured)";
+    const moved = new Set(unsteady.map((d) => d.case));
+    const k = deps.differed(runId).filter((d) => moved.has(d.case)).length;
+    return k > 0
+      ? ` (${k} of the cases it won or lost also differed between two runs of the start)`
+      : " (none of them differed between two runs of the start)";
+  };
+
+  /** One try, decided; or why the loop stops before it is. */
+  const oneTry = async (): Promise<LoopOutcome | undefined> => {
+    const n = tries.length + 1;
+    const parent = incumbentOf(tries);
+    const tryDir = join(dir, "tries", String(n));
+    const code = codeOf(dir, n);
+    // What this try is estimated at, from records it keeps across a cut: the runs it started, read from
+    // the store, and what each proposer run was estimated at.
+    const ledger = tryLedger(tryDir, deps);
+    const left = () => cap - estimated - ledger.total();
+    if (left() <= 0) return capped("");
+    const decide = (fields: Omit<Try, "kind" | "n" | "at" | "parent" | "spend">) => {
+      const record: Try = {
+        kind: TRY_KIND,
+        n,
+        at: deps.now().toISOString(),
+        parent,
+        ...fields,
+        spend: ledger.spend(),
+      };
+      writeJson(join(tryDir, "try.json"), record, "wx");
+      tries.push(record);
+      estimated += record.spend.proposer + record.spend.trials;
+      deps.log(`try ${n}: ${record.decision}: ${record.why}`);
+      return record;
+    };
+
+    // A try cut short after its proposal resumes with it; before, it is proposed again.
+    const proposalFile = join(tryDir, "proposal.json");
+    let proposal: Proposal | undefined =
+      existsSync(proposalFile) && existsSync(code)
+        ? readChecked<Proposal>(proposalFile, ProposalSchema)
+        : undefined;
+    if (proposal) deps.log(`try ${n}: resumed against try ${parent}, ${usd(left())} left`);
+    else {
+      for (const part of ["code", "bundle"]) {
+        rmSync(join(tryDir, part), { recursive: true, force: true });
+      }
+      mkdirSync(tryDir, { recursive: true });
+      await deps.waitForAllowance();
+      deps.log(`try ${n}: the incumbent, try ${parent}, on ${tuning.length} tuning cases`);
+      const fed = await deps.runFolders({
+        folders: [codeOf(dir, parent)],
+        order: loop.tuning,
+        budget: left(),
+        stopOnVerdict: false,
+        started: ledger.started,
+      });
+      if (fed.stopped === "budget" || left() <= 0)
+        return capped(` by the incumbent's run ${fed.runId}`);
+      if (fed.stopped === "precondition") return unready(fed, `try ${n}: the incumbent's run`);
+      const feedback = deps.feedback(fed.runId, 0);
+      const others = feedback.others;
+      if (others.length > 0) {
+        const shown = others.slice(0, OTHERS_SHOWN);
+        const more = others.length - shown.length;
+        deps.log(
+          `try ${n}: ${others.length} trial${others.length === 1 ? "" : "s"} not the workflow's, left out of the proposer's feedback:`,
+        );
+        for (const line of shown) deps.log(`  ${line}`);
+        if (more > 0) deps.log(`  and ${more} more: awf-lab report ${fed.runId}`);
+      }
+      // Nothing of the workflow's to learn from: a proposal would be a guess, at the proposer's cost.
+      if (feedback.trials.length === 0) {
+        return {
+          exit: 3,
+          why: `try ${n}: every trial of the incumbent's run ${fed.runId} was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report ${fed.runId}`,
+        };
+      }
+      branchCode(codeOf(dir, parent), code, request.top);
+      const bundle = join(tryDir, "bundle");
+      mkdirSync(bundle, { recursive: true });
+      copyFileSync(join(dir, "program.md"), join(bundle, "program.md"));
+      writeJson(join(bundle, "feedback.json"), feedback.trials);
+      writeJson(
+        join(bundle, "history.json"),
+        tries.map(({ n, parent, decision, why, hypothesis, changed }) => ({
+          n,
+          parent,
+          decision,
+          why,
+          ...(hypothesis ? { hypothesis } : {}),
+          changed,
+        })),
+      );
+      writeJson(join(bundle, "rules.json"), {
+        comparison: loop.comparison,
+        cases: tuning.length,
+        trials: loop.trials,
+        spendLeft: Number(left().toFixed(2)),
+        // The cases that came out differently between two runs of the start: noise, not signal.
+        ...(unsteady ? { unsteady } : {}),
+      });
+      await deps.waitForAllowance();
+      deps.log(`try ${n}: proposing against try ${parent}`);
+      const answer = await deps.propose({ tryDir, code, bundle, proposer: loop.proposer });
+      ledger.proposed(answer.spend, answer.runId);
+      if (!answer.hypothesis) {
+        decide({
+          decision: "failed",
+          why: answer.why ?? "the proposer gave no hypothesis",
+          changed: [],
+        });
+        return undefined;
+      }
+      commitTry(code, n);
+      writeFileSync(join(tryDir, CHANGE_FILE), changeOf(code));
+      proposal = {
+        kind: PROPOSAL_KIND,
+        hypothesis: answer.hypothesis,
+        spend: answer.spend,
+        feedback: fed.spend,
+        ...(answer.runId ? { runId: answer.runId } : {}),
+      };
+      writeJson(proposalFile, proposal, "wx");
+    }
+    const { hypothesis } = proposal;
+    const changed = changedFiles(code);
+    const problems = [
+      ...outOfScope(code, changed, evals, tuning),
+      ...outsideGit(code, request.top),
+    ];
+    if (problems.length > 0) {
+      decide({ decision: "refused", why: problems.join("; "), hypothesis, changed });
+      return undefined;
+    }
+    if (left() <= 0) return capped(` by try ${n}'s proposer`);
+    await deps.waitForAllowance();
+    const ran = await deps.runFolders({
+      folders: [codeOf(dir, parent), code],
+      order: loop.tuning,
+      budget: left(),
+      stopOnVerdict: true,
+      started: ledger.started,
+    });
+    if (ran.stopped === "budget") return capped(` during try ${n}'s run ${ran.runId}`);
+    if (ran.stopped === "precondition") return unready(ran, `try ${n}: its run`);
+    const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
+    decide({
+      decision: !verdict ? "failed" : verdict.verdict === "better" ? "kept" : "discarded",
+      why: verdict
+        ? `${verdict.verdict}${verdict.stop ? "" : ", not stopped"}: ${verdict.reason}${againstSpread(ran.runId)}`
+        : ran.verdict && "error" in ran.verdict
+          ? `the comparison failed: ${ran.verdict.error}`
+          : "no comparison: the dataset has no compare",
+      hypothesis,
+      changed,
+      runId: ran.runId,
+      verdict: verdict?.verdict ?? null,
+    });
+    return undefined;
+  };
+  // A stall stops this command, not the loop: run it again, after a look, and it goes on.
+  const before = tries.length;
+  for (let round = 0; round < request.rounds; round++) {
+    const stopped = await oneTry();
+    if (stopped) return stopped;
+    const recent = tries.slice(before).slice(-STALL);
+    if (recent.length === STALL && recent.every((t) => t.decision !== "kept")) {
+      return {
+        exit: 0,
+        why: `${STALL} tries in a row kept nothing: look at them before running more; run the loop again to go on`,
+      };
+    }
+  }
+  return { exit: 0, why: `${request.rounds} round${request.rounds === 1 ? "" : "s"} run` };
+}
+
+/**
+ * The final check: the kept code against the start, on the held-out cases no try saw. Each check
+ * is recorded; a second one says it was asked again.
+ */
+export async function runFinal(
+  request: { dir: string; budget: number },
+  deps: LoopDeps,
+): Promise<LoopOutcome> {
+  const loop = readLoop(request.dir);
+  if (!loop) throw new Refusal(`no loop at ${request.dir}`);
+  if (loop.holdout.length === 0) {
+    throw new Refusal(`${loop.dataset} holds out no case: nothing for a final check`);
+  }
+  const kept = incumbentOf(readTries(request.dir));
+  if (kept === 0)
+    return { exit: 1, why: `loop ${loop.name} kept nothing: there is nothing to check` };
+  const ran = await deps.runFolders({
+    folders: [codeOf(request.dir, 0), codeOf(request.dir, kept)],
+    order: loop.holdout,
+    budget: request.budget,
+    stopOnVerdict: false,
+    holdout: true,
+  });
+  // Not a check: nothing recorded, so the next is not counted as asked again.
+  if (ran.stopped === "precondition") {
+    return {
+      exit: 3,
+      why: `the final check's run ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; run it again once it holds`,
+    };
+  }
+  const finals = join(request.dir, "finals");
+  mkdirSync(finals, { recursive: true });
+  const k = readFinals(request.dir).length + 1;
+  const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
+  const why = verdict
+    ? `${verdict.verdict}: ${verdict.reason}`
+    : ran.verdict && "error" in ran.verdict
+      ? `the comparison failed: ${ran.verdict.error}`
+      : "no comparison";
+  const record: Final = {
+    kind: FINAL_KIND,
+    k,
+    at: deps.now().toISOString(),
+    incumbent: kept,
+    runId: ran.runId,
+    verdict: verdict?.verdict ?? null,
+    why,
+    spend: ran.spend,
+  };
+  writeJson(join(finals, `${k}.json`), record, "wx");
+  const again = k > 1 ? ` (checked ${k - 1} time${k > 2 ? "s" : ""} before)` : "";
+  return {
+    exit: ran.stopped === "budget" ? 3 : 0,
+    why: `final check ${k}${again}: try ${kept} against the start on ${loop.holdout.length} held-out cases: ${why}`,
+  };
+}
+
+type MeasuredSpread = Extract<Spread, { runId: string }>;
+
+/** The spread's record, from its run: the comparison of the start with itself. */
+function spreadOf(
+  ran: TryRun,
+  unsteady: Differed[],
+  at: { at: string; trials: number; cases: number; spend: number },
+): MeasuredSpread {
+  const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
+  const primary = verdict?.metrics?.find((m) => m.role === "primary");
+  return {
+    kind: SPREAD_KIND,
+    at: at.at,
+    runId: ran.runId,
+    trials: at.trials,
+    cases: at.cases,
+    verdict: verdict?.verdict ?? null,
+    ...(primary ? { primary: { name: primary.name, difference: primary.difference } } : {}),
+    unsteady,
+    spend: at.spend,
+  };
+}
+
+/** What the loop says of its spread, measured. */
+function spreadLine(spread: MeasuredSpread): string {
+  const { primary, unsteady } = spread;
+  const by = primary
+    ? `${primary.name} ${primary.difference === null ? "no difference" : `${primary.difference >= 0 ? "+" : ""}${primary.difference.toFixed(2)}`}`
+    : (spread.verdict ?? "no comparison");
+  const names = unsteady.length > 0 ? ` (${unsteady.map((d) => d.case).join(", ")})` : "";
+  return `the start twice: ${by}, ${unsteady.length} of ${spread.cases} cases differed${names}`;
+}
+
+/** The spread's warning, from the loop's record, for the command's closing block. */
+export function spreadWarningOf(dir: string): string | undefined {
+  const file = join(dir, SPREAD_FILE);
+  return existsSync(file) ? spreadWarning(readChecked<Spread>(file, SpreadSchema)) : undefined;
+}
+
+/** The warning when the comparison told the start from itself; a resume can't change trials. */
+function spreadWarning(spread: Spread | undefined): string | undefined {
+  if (!spread || !("runId" in spread)) return undefined;
+  if (spread.verdict !== "better" && spread.verdict !== "worse") return undefined;
+  return `the comparison told the start from itself (${spread.verdict}): its verdicts are noise-prone at ${spread.trials} trial${spread.trials === 1 ? "" : "s"}; start another loop with a higher --trials`;
+}
+
+/** Copies a boxed run's records into the store's, where `awf logs` finds them. */
+export function keepRuns(from: string, storeRuns: string): void {
+  if (existsSync(from)) cpSync(from, storeRuns, { recursive: true });
+}

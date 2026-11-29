@@ -21,6 +21,7 @@ export { launchSettings } from "./harnesses/shared";
 export { createPlacementHostFactory } from "./placement-host";
 export { effortRefusal, headlessRefusal, settingsRefusal } from "./refusals";
 export {
+  boxNeeds,
   type HarnessHomes,
   OPERATOR_HOMES,
   sandboxedArgs,
@@ -28,7 +29,7 @@ export {
 } from "./sandbox-needs";
 export { createSingleSessionHostFactory } from "./single-session-host";
 export * from "./spec";
-export { harnessState } from "./state";
+export { HOME_ENV, harnessState } from "./state";
 export * from "./types";
 export { createSessionAccounting, type SessionAccounting } from "./usage/accounting";
 export { readClaudeBilling, readCodexBilling, readCursorLogin } from "./usage/billing";

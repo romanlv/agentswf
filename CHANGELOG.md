@@ -11,12 +11,23 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Breaking
 
+- In `env.ts`, `setup` and `workflow` get a `Trial` (was `Case`), named `trial` in the docs and
+  examples, and three of its members are renamed: `http` is `mockFetch`, `json` is `readJson`,
+  `text` is `readText`. Rename them in each `env.ts`; the parameter's own name is yours.
+- `awf-lab` has one kind: cases for any workflow. The review kind is retired with its commands
+  and flags (`show` is `report --case`, `list` is `runs`, `--scorer` is `score --grader`,
+  `--baseline` is the reference column, `--comparison` is `compare` in `graders.ts`),
+  `@agentswf/lab/review` is gone, and `@agentswf/lab/cases` is `@agentswf/lab`. `awf-lab.json` is
+  `"kind": "awf.lab-workspace/1"`, and the lab's records are `/1`: a `/0` one fails its schema and
+  is left out, never converted, so earlier runs drop out of history and are not reused.
 - Headless claude runs on your Claude plan, as its TUI does, and its record reads `billing` from
   the login. `metered: true` is gone: delete it from every runtime. A workflow that still passes it
   fails to type-check, and a fork's runtime with `metered` is refused at run time.
 
 ### Changed
 
+- `awf-lab` locks a project's store, not the machine: a `run`, `score` or `capture` in one project
+  no longer waits for another project's run to end. Two runs of one project still take turns.
 - `awf` reads the project's `.env`, the nearest from the folder you run it in up to the
   repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
   `CURSOR_API_KEY` there now reaches every run of the project. Before, only `OPENROUTER_API_KEY`
@@ -48,11 +59,79 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Added
 
+- `awf-lab` runs a workflow on cases you wrote in a project's `evals/`, each built by its
+  `env.ts` with services faked, graded against its key by `expect`, a criteria judge or your own
+  graders; compares columns (`--against`, `--param`, `--vary`) by the dataset's `compare`; runs a
+  whole trial in srt (`"sandbox": { "lab": "srt" }`); runs several trials at once
+  (`"concurrency"`); and loops (`awf-lab loop`), keeping a
+  proposer's change only when better. The site's Evals and Autoresearch guides teach it, and its
+  awf-lab reference has every rule. Each
+  command takes only its own flags, and `awf-lab {command} --help` prints its own.
+- `awf-lab`: a trial is errored by the harness (exit 5), not failed, when its workflow erred or
+  stopped itself right after a turn that ended `blocked` or `failed`. A login lost on that turn is
+  the provider's, and tried again. `await c.require(what, check)` in `setup` names a
+  precondition. A failed one errors the trial before the workflow runs. Trials of two cases in a
+  row that fail one stop the run (`stopped: "precondition"`, exit 3). A loop stopped so resumes
+  once it holds. Every errored or leaked trial, the dataset's too, is left out of the proposer's
+  feedback, and the loop lists them.
+- `awf-lab`: a key's `expect` checks the run's own path through run facts the lab reads from the
+  run's record: `_turns`, `_turns_blocked`, `_turns_timed_out` and each other outcome's count,
+  and `_turns_by_{agent}`, the turns the workflow started for an agent (0 for one opened that took
+  none); a `_` name the lab doesn't derive is refused when the key is read, and `observe` may not
+  return one. A number fact may be given a bound, `{ max: 3 }`, `{ min: 1 }` or both; a string is
+  always an exact value. `report --case` and the loop's proposer show them beside the facts.
+- `awf-lab run --answer` checks each case on its known answer, `key/answer/`: `setup`'s
+  `answer` applies it in place of the workflow, which never loads, and `observe`, `expect` and the
+  code graders read the result, one trial each, with no agent. A failing one is the case's to fix;
+  it exits as `run` does. `loop` checks its tuning cases so before it starts, and refuses one that
+  fails (exit 2). The answer is never built into a case, given to a grader, or searched for as a
+  leak. `key/answer/` is now reserved: a file a grader read there before is no longer given to it.
+- `awf-lab loop` runs the start twice on the tuning cases before its first try (`spread.json`):
+  the cases that came out differently go to the proposer as `unsteady`, and each try's reason
+  says how many of the cases it moved on also moved then. `--no-spread` skips it.
+- `awf-lab loop {name}` resumes with the flags it was started with: one left out (`--dataset`,
+  `--cases`, `--trials`, `--param`, `--proposer`, and `--budget`, which keeps the cap) is taken
+  from `loop.json`, said in one line, `loop {name} resumes as loop.json has it`. A flag given
+  that differs is refused, naming both values, as is a loop whose tuning case is gone.
+  `loop {name} --final` runs under the loop's `--trials` as well as its `--param`.
+- `awf-lab`'s report names, for columns that ran different cases (a `--budget` stopped the run),
+  each one's cases not run; leaves out the pass and fail lines when no trial in any column passed
+  or failed, as when every case is graded by numbers; and no longer repeats the runs whose
+  records don't read, which `awf-lab runs` names.
+- `better.paired`, undecided once its plan has run, says what more cases would do at the spread
+  so far: about how many would pass the bound or show a guard within its margin, or that a
+  guard's mean is past its margin.
+
+- `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
+  `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf
+  carries in each harness login you have, as a sandboxed agent's, and writes a refreshed token
+  back after. The workflow's sandboxes are set aside, and `run.json`, the record (`boxed: true`)
+  and `awf runs` say the run was boxed.
+- `AWF_CONTROL_ROOT` moves the folder the engine's sockets are made in, `/tmp` by default.
 - Gemini 4 Neon is priced, at Google's list rates, under each name cursor runs it by
   (`gemini-4-neon-low` to `-xhigh`).
 - Claude Fable 5.2 is priced at its list rates.
 - GPT-5.6 Sol and Luna are priced under the effort names cursor records them by
   (`gpt-5.6-sol-high`, `gpt-5.6-luna-high` and the like).
+
+### Changed
+
+- `awf` and `awf-lab` read the project's `.env`, the nearest from the folder you run them in up to
+  the repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
+  `CURSOR_API_KEY` there now reaches every run of the project. Before, only `OPENROUTER_API_KEY`
+  was read from it.
+
+### Fixed
+
+- `awf run --in srt` runs pi from its own installer, whose launcher and releases sit in its state
+  folder `~/.pi/agent`: the box reads those two folders, not the logins beside them. Any other
+  harness whose install holds its state is left out of the box, and only its agents fail, instead
+  of every run being refused.
+- A run starts where `ps` is forbidden, as inside srt: the process takes its own start time from
+  its uptime.
+- A cursor agent logged in only by `CURSOR_API_KEY` passes the run's login check, which read
+  `cursor-agent status` alone, and that ignores the key.
+- cursor agents run in `awf-lab`'s box, on `CURSOR_API_KEY`, resumes included.
 
 ## 0.2.0 — 2026-11-23
 
