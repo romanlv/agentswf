@@ -12,8 +12,8 @@ right result you know, and run the workflow on each of them, several times. When
 prompt, a model or the code, you run the cases again and compare.
 
 `awf-lab` runs evals. For each case it sets up the files and fakes the case needs, runs your
-workflow with an ordinary `awf run`, reads off what happened and grades it. Agents run on your
-own harness logins, as they do in any run. To get `awf-lab`, see
+workflow with an ordinary `awf run`, keeps a record of what happened and grades it. Agents run on
+your own harness logins, as they do in any run. To get `awf-lab`, see
 [Install](/reference/awf-lab#install).
 
 ## A first eval
@@ -25,7 +25,7 @@ pays and replies. Its `decide` dataset checks the decision:
 
 ```text
 evals/
-  decide/                         a dataset: a set of cases run the same way
+  decide/                         a dataset: a set of cases run and graded the same way
     trial.ts                      how to run the workflow on a case
     grading.ts                    how a trial is graded
     cases/
@@ -37,10 +37,6 @@ evals/
 
 `bunx awf-lab case new decide/day-30` writes this layout: the case's folder and its key, and, the
 first time, a stub `trial.ts` and `grading.ts` for you to fill in.
-
-In `trial.ts` below, `sandbox: "workflow"` runs the agents in whatever sandbox the workflow gives
-them. `agentReach` lists what the agents may reach besides their model, here nothing; a trial
-whose agents reached further errors.
 
 The case `day-30` is a broken kettle delivered exactly 30 days ago, the last day the policy
 allows. Its key says what a right decision looks like:
@@ -55,14 +51,21 @@ run: if they turn up, the agent could have read the key, and the trial doesn't c
 
 <<< @/../examples/refund-desk/evals/decide/trial.ts
 
+- **`version`** says when the trials the lab keeps go stale; [below](#not-paying-twice).
 - **`workflow`** loads the workflow, as it ships.
-- **`setup(trial)`** runs before the workflow. `trial` is this one run of the case: `trial.readJson(name)` and
-  `trial.readText(name)` read a file from the case's folder, and `readCase` is the example's own helper that loads the ticket
-  and the order. `setup` returns how to run the workflow. Here it gives
-  the `read` stage its value instead of fetching a real ticket, and stops the run once `decide`
-  has returned (`until`). The agent's turn is the only real work left.
-  [All of `trial`](/reference/awf-lab#env-ts).
-- **`observe`** reads the facts off what happened. The key's `expect` checks them.
+- **`sandbox: { by: "workflow" }`** runs the agents in the sandboxes the workflow gives them.
+  Without it, the lab runs the whole trial in its own sandbox, [the box](#keeping-the-answer-hidden).
+- **`setup(trial)`** runs before the workflow. `trial` is this one run of the case:
+  `trial.readJson(name)` and `trial.readText(name)` read a file of the case's `input/`, and
+  `readCase` is the example's own helper that loads the ticket and the order. `setup` returns how
+  to run the workflow. Here it gives the `read` stage its value instead of fetching a real ticket
+  (`stubStages`), and stops the run once `decide` has returned (`stopAfterStage`). The agent's
+  turn is the only real work left. [All of `trial`](/reference/awf-lab#trial).
+
+A trial ends in a **trial record**: what the workflow and each of its stages returned, the calls
+its fakes took and the requests it made. `grading.ts` reads the facts off it:
+
+<<< @/../examples/refund-desk/evals/decide/grading.ts
 
 Run every case twice:
 
@@ -93,14 +96,15 @@ and either would have looked fine. Add more cases the same way, with `case new`.
 
 ```mermaid
 flowchart LR
-  A["a throwaway folder:<br/>the case without its key"] --> B["env.ts setup:<br/>files, fakes, argv"]
+  A["a throwaway folder:<br/>the case's input, no key"] --> B["trial.ts setup:<br/>files, fakes, argv"]
   B --> C["awf run<br/>your workflow"]
-  C --> D["observe:<br/>the facts"]
-  D --> E["graders:<br/>passed or failed"]
+  C --> D["the trial record"]
+  D --> E["grading.ts:<br/>facts, then graders"]
 ```
 
 - **The key stays with the lab.** It is never copied into the trial's folder.
-- **Each trial starts clean**, in folders that are deleted afterwards.
+- **Each trial starts clean**, in folders that are deleted afterwards. The record is kept, so
+  grading can run again on it later without running the trial.
 - **The agent is real, and the world around it is up to you.** The model is what a case
   measures, so it is never faked. Anything else the workflow reaches can be.
 
@@ -112,18 +116,19 @@ no reply is sent:
 
 <<< @/../examples/refund-desk/evals/refunds/trial.ts#fakes
 
-- **`trial.mockFetch`** answers the workflow's `fetch` calls by method and URL, and records them in
-  `trial.mockFetch.requests`.
-- **`trial.mock`** replaces every function a module exports for this trial, as `jest.mock` does, and
-  records each call. Unlike jest, a call to a function you didn't fake errors the trial instead
-  of returning `undefined`, so nothing real slips through and nothing runs on a made-up value.
+- **`trial.mockFetch`** answers the workflow's `fetch` calls by method and URL. The trial record
+  keeps each request.
+- **`trial.mock`** replaces every function a module exports for this trial, as `jest.mock` does,
+  and the trial record keeps each call under the name you give it, here `shop`. Unlike jest, a call
+  to a function you didn't fake errors the trial instead of returning `undefined`, so nothing real
+  slips through and nothing runs on a made-up value.
 
 | The call is made by | Fake it with |
 | --- | --- |
 | the workflow's own code | `trial.mock` or `trial.mockFetch` |
 | a [tool](/guide/tools) the workflow gives an agent | the same: tools run in the workflow's process |
 | a command the workflow starts, such as `git push` | wrap the command in a module of your own, and mock that |
-| an agent's own shell commands | can't be faked: `agentReach` limits where they may go |
+| an agent's own shell commands | can't be faked: `sandbox.network` limits where they may go |
 
 So whatever a case needs to fake has to sit behind `fetch` or in a module of its own. That's why
 refund-desk keeps the helpdesk and the shop in their own files.
@@ -133,21 +138,22 @@ stops after the stage it checks, needs none, so put most cases in a dataset like
 
 ## Grading
 
-A trial is graded in three ways, cheapest first:
+`grading.ts` turns each trial record into facts, then grades them in three ways, cheapest first:
 
 1. **`expect`**: facts with exact values, as above. A number can be given a range instead,
    `{ max: 3 }`.
-2. **Your graders**: a rule that holds for every case, written once. A **code grader** is a
-   function in the dataset's `graders.ts`. refund-desk's checks that a refund's reply names the
-   amount paid. A **grader workflow** is a workflow in `graders/`, for what code can't decide.
-   refund-desk's has three agents vote on whether the reply is polite.
+2. **Your graders**: a rule that holds for every case, written once and listed in `grading.ts`'s
+   `graders`. A **code grader** is a function: refund-desk's checks that a refund's reply names
+   the amount paid. A **grader workflow** is a workflow, for what code can't decide: refund-desk's
+   has three agents vote on whether the reply is polite.
 3. **`must` and `must-not`**: sentences in one case's key, such as `the reply apologises for the
-   chipped lid`. The lab's judge has three agents vote on each sentence, and the majority decides.
-   Name the judge's harness and model as `judgeAgent` in `awf-lab.json`.
+   chipped lid`. The lab's `sentences` grader, listed in `graders` with the harness and model to
+   judge with, has three agents vote on each sentence, and the majority decides.
 
-A trial passes when every grader that applies passes it. Once one fails it, the costlier graders
-after it aren't run. A grader can also report numbers instead of passing or failing, such as how
-many of the expected findings a review found. [How to write each kind](/reference/awf-lab#graders).
+A trial passes when every grader that applies passes it. Graders run in the order listed, and
+once one fails the trial the ones after it aren't run, so list the cheap ones first. A grader can
+also report numbers instead of passing or failing, such as how many of the expected findings a
+review found. [How to write each kind](/reference/awf-lab#graders).
 
 ## Several trials, one verdict
 
@@ -155,12 +161,12 @@ With `--trials {n}`, each case gets a **verdict** from its trials:
 
 | Verdict | When |
 | --- | --- |
-| passed | every trial passed, or as many as `pass` asks, set in `dataset.json` or the case's key, such as `"2/3"` |
+| passed | every trial passed, or as many as `pass` asks, set in `grading.ts` or the case's key, such as `"2/3"` |
 | failed | more than half of the trials failed |
 | flaky | some trials passed and some failed, too few either way for the two above |
 | unclear | anything else, such as a trial that errored |
 
-A trial **errors** when it measures nothing about the workflow: `env.ts` threw, a function with
+A trial **errors** when it measures nothing about the workflow: `setup` threw, a function with
 no fake was called, the agent's login was missing. An errored trial is never counted as a failure
 of your workflow, and the report says whose it was.
 
@@ -172,14 +178,15 @@ or unclear case. [All the codes](/reference/awf-lab#exit-codes).
 Run the same cases on two versions side by side. Each version is a **column** of the report:
 
 ```sh
-git worktree add ../desk-new-prompt                             # bun install there, and change the prompt
+git worktree add ../desk-new-prompt                             # bun install there, change the prompt, bump trial.ts's version
 bunx awf-lab run --dataset tricky --against ../desk-new-prompt  # your checkout, and that one
 bunx awf-lab run --dataset tricky --vary model=claude-haiku-5-5,claude-sonnet-5-5   # a column per value
 ```
 
-`--against` runs another checkout of the project. `--vary` hands each value to `env.ts` as a
-parameter, `trial.params.model`, and `env.ts` decides what it changes. Your checkout, under the first
-value, is the **reference** that every other column is compared with.
+`--against` runs another checkout of the project, whose `trial.ts` must carry a different
+`version`. `--vary` hands each value to `trial.ts` as a parameter, `trial.params.model`, and
+`trial.ts` decides what it changes. Your checkout, under the first value, is the **reference**
+that every other column is compared with.
 
 Agents vary, so a column that passed one more case may not be better. What counts as better is
 yours to say, in the dataset's `grading.ts`. This is the one in `tricky`, refund-desk's dataset of
@@ -187,9 +194,9 @@ twelve hard tickets:
 
 <<< @/../examples/refund-desk/evals/tricky/grading.ts
 
-This one reads: more cases passed, compared case by case, as long as the cost of a trial doesn't
-go up by more than a cent. The report then compares each column with the reference. This is a
-verdict on a column, not on a case:
+Its `compare` reads: more cases passed, compared case by case, as long as the cost of a trial
+doesn't go up by more than a cent. The report then compares each column with the reference. This
+is a verdict on a column, not on a case:
 
 - **better**, once the column has won at least six cases and the difference is large enough to
   show; **worse**, as soon as a loss shows, from five cases on;
@@ -203,22 +210,27 @@ differ. [Every option](/reference/awf-lab#compare).
 
 ## Not paying twice
 
-- **Reuse.** The lab keeps every trial and reuses it until the code, the case, the parameters, or
-  a `dataset.json` setting that shapes a trial (such as its sandbox or timeout) changes. Repeating
-  a command costs nothing; `--fresh` runs every trial again.
-- **Grading again.** Editing a key or a grader changes no trial, so nothing runs again:
-  `bunx awf-lab score` grades the kept trials with whatever changed. A code grader or grader
-  workflow declares a version. When you change what it judges, bump the minor, `1.0.0` to
-  `1.1.0`, so `score` grades with it again.
+- **Reuse.** The lab keeps every trial and reuses it while its `version`, the parameters, the
+  sandbox and limits, and the case's input stay the same. It never looks at your code, so bump
+  `trial.ts`'s `version` when a change should run the trials again: the minor, `1.0.0` to
+  `1.1.0`, or a tag on a branch, `1.1.0-shorter-prompt`. Repeating a command costs nothing;
+  `--fresh` runs every trial again.
+- **Grading again.** Editing a key, `facts` or a grader changes no trial, so nothing runs again:
+  `bunx awf-lab score` grades the kept records with whatever changed. Each grader carries a
+  version too: bump its minor when you change what it judges, so `score` grades with it again.
 - **Asking first.** `run` and `score` print a plan with an estimate from earlier trials, and ask
   before they start. `--budget {usd}` stops starting trials once the estimates reach it.
 
+[What is reused, and when](/reference/awf-lab#versions).
+
 ## Keeping the answer hidden
 
-An agent that can read your repository could read a key. Set `"sandbox": { "lab": "srt" }` in
-`dataset.json`, and the lab runs each whole trial inside one [srt](/guide/sandboxes) sandbox,
-called **the box**, where no key and no git history can be read. Use it whenever the workflow's
-agents work in your repository. [What the box reaches](/reference/awf-lab#the-box).
+An agent that can read your repository could read a key. By default the lab runs each whole
+trial inside one [srt](/guide/sandboxes) sandbox, called **the box**, where no key and no git
+history can be read, and the network is closed but for what `sandbox.network` opens. Keep it for
+any workflow whose agents work in your repository. `sandbox: { by: "workflow" }`, as refund-desk's
+`decide` sets, is for a workflow whose agents touch no repository: the lab then only checks after
+each trial where they went. [What the box reaches](/reference/awf-lab#the-box).
 
 ## Is the grader right?
 
@@ -231,32 +243,35 @@ bunx awf-lab label {trial id} --good
 bunx awf-lab label {trial id} --needs-work "declined a ticket that was in time"
 ```
 
-The report marks the judge "not checked against a person" until you have labelled
+The report marks the `sentences` grader "not checked against a person" until you have labelled
 [enough](/reference/awf-lab#labels) of the trials it graded.
 
 ## More cases
 
-- **From a trial**: `bunx awf-lab capture {trial id} --good` makes a new case from a trial's
+- **From a trial**: `bunx awf-lab case capture {trial id} --good` makes a new case from a trial's
   input, with `expect` drafted from its facts. Check the key, then delete its `draft: true`: a
   draft is never graded.
-- **From a real run**: give `capture` an `awf run` id, and the dataset's `capture.ts` turns that
-  run's input into cases.
-- **Checking a case**: to check the case itself, keep a right answer in a `key/answer/` folder
-  beside `key.md`, and have `setup` return an `answer` function that turns those files into the
-  workflow's result. `bunx awf-lab run --answer` grades that answer with no agents. If it fails,
-  the key or a grader is wrong, not the workflow. [How](/reference/awf-lab#known-answer).
+- **From a real run**: give `case capture` an `awf run` id, and the dataset's `capture.ts` turns
+  that run's input into cases.
+- **Checking a case**: `bunx awf-lab case pin {trial id}` keeps a trial you judged right as the
+  case's **known good record**, `key/good/record.json`. `bunx awf-lab case check` then grades
+  every case's known good record with no agent and no `setup`, in milliseconds. If one fails, the
+  key or a grader is wrong, not the workflow. [How](/reference/awf-lab#known-good).
 
 ## The catches
 
-- **`env.ts` loads the workflow only through `workflow: () => import(…)`.** A module imported
-  at the top of `env.ts` loads before the fakes are in place, and they don't apply to it.
+- **`trial.ts` loads the workflow only through `workflow: () => import(…)`.** A module imported
+  at the top of `trial.ts` loads before the fakes are in place, and they don't apply to it.
 - **An agent's own commands can't be faked.** If a case needs to control a service, give it to
   the agent as a [tool](/guide/tools), not as a CLI.
+- **The lab trusts your version.** A change to the workflow without a bump reuses trials made
+  before it. When in doubt, `--fresh`.
 - **The model behind a name changes.** A provider can update the model a name such as
-  `claude-sonnet-5-5` points to, so a kept trial is reused for 14 days only. `reuseDays` in
-  `dataset.json` changes that.
+  `claude-sonnet-5-5` points to, so a kept trial is reused for 14 days only. `reuse.days` in
+  `evals/awf-lab.config.ts` changes that.
 - **Records hold real inputs and results.** Keep a dataset of private data in a private
-  repository.
+  repository, and name it in `evals/awf-lab.local.json`, which git ignores.
+  [The files](/reference/awf-lab#files).
 
 ## Read more
 

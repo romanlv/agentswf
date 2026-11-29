@@ -1,20 +1,42 @@
 ---
 title: The lab's files and commands
 type: design
-status: draft
+status: built
 ---
 
 # The lab's files and commands
 
 What a person writes to evaluate a workflow with `awf-lab`, and the commands that use it, designed
 as if nothing existed yet.
-**Draft 8, 2026-11-29. Nothing here is built.** It describes the
-target, not a migration. Moving today's datasets to it is a task in
-[[044-cases-for-a-workflow|story 044]].
+**Draft 8, 2026-11-29; built by [[044-cases-for-a-workflow|story 044]]'s tasks 22 to 31.** It
+was written as the target, not a migration, and "today" below means the lab before it. Where the
+build differs, [As built](#as-built) says so; the site's awf-lab reference describes what runs.
 
 It borrows from other eval and test tools: typed config from Vitest, Playwright, Braintrust and
 Inspect AI; how a case runs kept apart from how it's graded, from the OpenAI Evals API; and
 self-describing cases, from Harbor and LangSmith.
+
+## As built
+
+The build follows this document, but for these (each in the story's "Built" notes):
+
+- **The box hides less.** It hides `.git`, every case's `key.md` and `key/`, files git ignores
+  (the local file among them), the records folders, `ignore`'s files and the store. Other cases'
+  `input/`, the eval folders' `grading.ts` and the config stay readable: none holds a key.
+- **Records are copied under `{records}/{first commit}/`**, not `{records}/{project}/`, since a
+  clone's folder name differs. The store is `~/.awf/lab/{main checkout's folder}-{first commit}`.
+- **`sentences` takes no `reads`.** Its voters always read the trial. `reads` is required on
+  `defineGrader` and `workflowGrader`.
+- **Facts are kept on each score record**, the ones grading read, and a kept grade's key holds
+  them. They are still read off the trial record each time grading runs, so they can't go stale.
+- **A stage never entered stops a loop with exit 3**, since the loop's table has no 5.
+- **`limits.after`** also limits `facts`, the code graders, `compare` and `capture.ts`; a grader
+  workflow's default timeout is `limits.run`.
+- **`trial.fake`'s calls are kept** in the record too, under its `name` (`fake`, `fake2` unless
+  given); a name is used once across mocks and fakes.
+- **A loop's id** is `{name}-{yyyymmdd-hhmmss}` of its start, and its folder `loops/{id}`.
+- **`case check`** takes `--dataset` when there is more than one dataset, as every command does.
+- **`case new`** writes the ignore line for the local file in `evals/.gitignore`.
 
 ## What the lab has to be told
 
@@ -332,7 +354,8 @@ Delivered exactly 30 days ago, the last day the policy allows. Day 30 counts.
   the `answer` function that applied it.
 - **With `by: "lab"`, a trial sees only its own case's `input/` and the dataset's
   `shared/`.** The sandbox hides every other data folder and case, every key, the grading files of
-  every eval folder, the config and local files, `ignore`, and every repository's history. The
+  every eval folder, the config and local files, `ignore`, and every repository's history. (As
+  built, it hides less: [As built](#as-built).) The
   marker and copies of `key/` files, other than `key/good/`, are still looked for in each
   trial's folders. With `by: "workflow"` none of this is enforced, and the marker check is all
   that remains.
@@ -781,8 +804,10 @@ what the lab does with them.
 ## Two projects, worked through
 
 **refund-desk** keeps everything in one repository. Three folders under `evals/`, each with its
-`trial.ts`, `grading.ts` and `cases/`, and no config file. Two of them set `by: "workflow"`,
-because the desk's agent works on no repository.
+`trial.ts`, `grading.ts` and `cases/`. Two of them set `by: "workflow"`, because the desk's agent
+works on no repository. Its `evals/awf-lab.config.ts` holds only the `desk` loop, which tunes on
+`tricky`, reads `tricky/brief.md`, and may edit the desk's `*.ts` but the day counter and the two
+modules the cases fake.
 
 **A review workflow with public and private data** keeps one eval folder, `evals/review/`, and no
 cases of its own. The config lists the public `reviewbench` dataset, whose data is a sibling

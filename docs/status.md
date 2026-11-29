@@ -404,25 +404,27 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   docker `exec -t`).
 
 - [044 — run a workflow on cases you wrote, with its services faked, and get a score](stories/044-cases-for-a-workflow.md):
-  in progress: tasks 22 to 31 build the lab's new files and commands
-  ([design](design/lab-config.md)); tasks 0, 2, 4, 5, 7 to 17, 19 and 21 done, 18's resume half done, 20
+  in progress: tasks 22 to 29 and 31 built the lab's new files and commands
+  ([design](design/lab-config.md)), and 30 moves every dataset to them; tasks 0, 2, 4, 5, 7 to 17,
+  19 and 21 done, 18's resume half done, 20
   (installing the lab) open; builds move from workday-web to x-cli, where 6's live check on a
   build runs next; left are the person's: task 1's labels (3's live check follows) and Q16 (18's
   browser half). `awf-lab run` runs a dataset in a project's
-  `evals/`: each trial is the folder's own `awf run` of `env.ts` (`@agentswf/lab`:
-  `defineEnv`, strict `trial.mock`, `trial.fake`, `trial.mockFetch` through the lab's `fetch` preload, given stages
-  and `until`), graded by the key's `expect`, its `must` and `must-not` by the criteria judge, and
-  a dataset's own graders, code or a workflow (`gradeCase()`); a verdict per case and an exit
-  code; `report`, `runs`, `case new`, `--failed`, `score`, `capture` and `label`; columns from
+  `evals/`: each trial is the folder's own `awf run` of `trial.ts` (`@agentswf/lab`:
+  `defineTrial`, strict named `trial.mock`, `trial.fake`, `trial.mockFetch` through the lab's `fetch` preload,
+  `stubStages`, `stopAfterStage` and `evidence`), ending in a trial record that `grading.ts` reads:
+  `facts`, the key's `expect`, and one ordered list of graders, code, a workflow (`gradeCase()`)
+  or `sentences` for a key's `must` and `must-not`; a verdict per case and an exit code;
+  `case new|capture|pin|check`, `report`, `runs`, `config`, `--failed`, `score` and `label`; columns from
   `--against {folder}`, `--param` and `--vary`, compared by the dataset's `compare`; trials
-  reused while nothing that shaped them changed; the lab's box, srt around the whole trial; and
-  `loop`, a proposer whose copies of the code are kept only when better. It is awf-lab's one kind
+  reused by a declared `version`, never a digest of the code; the lab's box, srt around the whole trial; and
+  `loop run|final|patch`, defined by a loop's entry in `evals/awf-lab.config.ts`, a proposer whose copies of the code are kept only when better. It is awf-lab's one kind
   since task 13: the review lab of stories 005, 008, 010, 011 and 013 is retired, its tools moved
-  to the data repository, and its records, `grade.json` and `awf-lab.json` are `/1`. The mail
+  to the data repository, and its records are `/1`. The mail
   triage's seven cases pass live, and air-1's reviews run and loop on it. A case may hold a known
-  answer, which `run --answer` and the loop check it on, and the loop runs the start twice before
-  its first try (task 17). A resumed loop takes the flags it isn't given from `loop.json` (task
-  18's first half). Next: task 18's browser, which waits on the person's Q16; task 1
+  good record, `key/good/record.json`, which `case check` and the loop check it on, and the loop
+  runs the start twice before its first try (task 17). A resumed loop refuses an entry that changed
+  since it started (task 18's first half, then 29). Next: task 18's browser, which waits on the person's Q16; task 1
   (labels on the mail dataset) is the person's, then 3's and 6's live checks.
 - [046 — run a whole workflow in a box](stories/046-workflow-in-a-box.md): awaiting human review.
   `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,

@@ -154,7 +154,7 @@ import { defineGrader } from "@agentswf/lab";
 const replyStatesRefund = defineGrader({
   name: "replyStatesRefund",
   version: "1.0.0",
-  readsFacts: true,
+  reads: "facts",
   grade({ facts }) {
     if (typeof facts.refunded !== "number") throw new Error("facts gave no refunded number");
     const refunded = facts.refunded;
@@ -201,10 +201,11 @@ Every grade records the grader's `version`. When you change what the grader judg
 accepting "24 dollars", bump the minor version (`1.1.0`) so its grades are told apart from the
 old ones. A patch (`1.0.1`) says it judges the same, such as after a refactor.
 
-A trial fails when any grader fails it. A grader runs after `expect`, in a Bun process of its own
-started in your checkout, so it can import your code and read the case's files from `case.dir`.
-It's given the case, the workflow's result and the scratch folder. With `readsFacts`, it also gets
-the facts and the stages' values, so a grader on `decide/` would read the reply from
+A trial fails when any grader fails it. Graders run after `expect`, in the order `grading.ts`
+lists them, each code grader in a Bun process of its own started in your checkout, so it can import
+your code and read the case's files from `case.dir`. With `reads: "facts"` it's given the case,
+the facts and the parameters; `reads: "trial"` also gives it the workflow's result, the stages'
+values and the files `evidence` saved, so a grader on `decide/` could read the reply from
 `stages.decide`. A grader that throws marks the trial as errored by grading, not as the workflow's
 fault.
 
@@ -212,7 +213,9 @@ fault.
 
 Code can't tell whether the reply is courteous. `refunds/graders/tone.ts` is a workflow: three
 Haiku voters each read the reply and say whether it is polite and never blames or lectures the
-customer, and the majority decides. It reads its case with `gradeCase()` and returns its verdict
+customer, and the majority decides. `grading.ts` lists it with
+`workflowGrader(() => import("./graders/tone"), { name: "tone", version: "1.1.0", reads: "facts" })`.
+It reads its case with `gradeCase()` and returns its verdict
 with a part per thing it judged, each part with its votes:
 
 ```ts
@@ -225,13 +228,14 @@ return {
 };
 ```
 
-The lab runs a grader workflow after `expect` and the code graders, in an `awf run` of its own,
-and skips it when a cheaper grader already failed the trial. Its run's cost is grading's, shown
+The lab runs it after `replyStatesRefund`, the grader listed before it, in an `awf run` of its
+own, and skips it when `expect` or that grader already failed the trial. Its run's cost is grading's, shown
 apart in the report (`grading $0.02` for three tickets), and `report --case pushy` shows its votes
 when they split.
 
 Change a grader, or a key, and `awf-lab score` grades the kept trials again without running the
-workflow: only the graders whose key or `{major}.{minor}` changed, or whose last grade errored.
+workflow: only the graders whose version (its major, minor or pre-release tag), settings, facts
+or part of the key changed, or whose last grade errored.
 `awf-lab report` says when grades are out of date, and `score --dry-run` prices the plan from
 earlier grades:
 
@@ -240,13 +244,13 @@ score run 20261117-142233-a3f9: 3 trials · tone ×3
 from earlier grades: est. $0.02
 ```
 
-A grader marked `"onDemand": true` never runs with the trials and never decides a verdict:
+A grader given `manual: true` never runs with the trials and never decides a verdict:
 `awf-lab score --grader {name}` grades with it alone, and the report shows how often it agreed
-with the others. That's how you try a second judge on trials you already have.
+with your labels and with the deciding verdict. That's how you try a second judge on trials you
+already have.
 
 A rule that belongs to one case, not every case, can be a sentence in its key instead:
-`must: [the reply apologises for the chipped lid]`, or `must-not:`. The lab's own grader workflow,
-the criteria judge, judges each sentence with three voters, on the `judgeAgent` you add to
-`awf-lab.json`, such as `{ "harness": "claude", "model": "claude-haiku-5-5" }`; `run` refuses keys
-with criteria until it is set. It costs three agent calls per sentence per trial, so a cheap judge
-model is worth trying first.
+`must: [the reply apologises for the chipped lid]`, or `must-not:`. The lab's own grader,
+`sentences({ agent: "claude/claude-haiku-5-5", version: "1.0.0" })` in `grading.ts`'s `graders`,
+judges each sentence with three voters; `run` refuses keys with sentences until one is listed. It
+costs three agent calls per sentence per trial, so a cheap judge model is worth trying first.

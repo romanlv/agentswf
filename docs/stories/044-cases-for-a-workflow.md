@@ -460,7 +460,7 @@ its current scope.
 - [x] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
 - [x] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
 - [ ] 30. Every dataset moved to the new files
-- [ ] 31. The site, the help and the changelog for the new design
+- [x] 31. The site, the help and the changelog for the new design
 
 Order from here: 22 to 31, in order; 6's check on a fresh x-cli build; 18's browser half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
 held-out third).
@@ -723,6 +723,16 @@ tested on scripted agents, and the reference's matching section rewritten in tas
 - **31. The docs.** `site/reference/awf-lab.md`, `site/guide/evals.md` and
   `site/guide/autoresearch.md` rewritten for the new files and commands; the help text; a
   CHANGELOG line under Unreleased; the design doc's status set to built.
+
+  Built: the reference follows the files (`trial.ts`, the trial record, `grading.ts`, a case,
+  the config and local files), then resolving a setting, versions and reuse, the two exit tables,
+  the box and the loop's entry, and includes every command's help, `awf-lab.txt` among them. The
+  guides include refund-desk's `trial.ts`, `grading.ts`, `key.md`, `brief.md` and its config. The
+  help needed no change. CHANGELOG: one Breaking entry lists what replaces what, folding in the
+  `Trial` rename, and the lab's Added entries are reworded to the new names. The design gains an
+  "As built" list. refund-desk's README had `readsFacts`, `onDemand` and `judgeAgent` left, now
+  `reads`, `manual` and `sentences`; `graders/tone.ts`'s comment still says it runs "after the
+  code graders".
 
 ### 1. Whether a judge agrees with the person
 

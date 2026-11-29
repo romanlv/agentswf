@@ -11,23 +11,49 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Breaking
 
-- In `env.ts`, `setup` and `workflow` get a `Trial` (was `Case`), named `trial` in the docs and
-  examples, and three of its members are renamed: `http` is `mockFetch`, `json` is `readJson`,
-  `text` is `readText`. Rename them in each `env.ts`; the parameter's own name is yours.
+- `awf-lab`'s files and commands are redone, with no converter: move each dataset by hand. The
+  site's awf-lab reference has every field.
+  - `env.ts` is `trial.ts` (`defineTrial`) and `grading.ts` (`defineGrading`); `graders.ts`,
+    `dataset.json` and `awf-lab.json` are gone. `evals/awf-lab.config.ts` (`defineLab`) holds the
+    project's settings, loops and datasets whose data is elsewhere, and the git-ignored
+    `evals/awf-lab.local.json` this machine's, private datasets included. A case's files move to
+    `input/`, the shared ones to `shared/`, and `holdout`, `tags`, `pass` and `draft` to its
+    `key.md`; `kind` goes from every file.
+  - `trial.ts` and every grader declare a semver `version`, and a kept trial is reused by it, the
+    `agentswf` and lab versions, the settings and the case's input, never by a digest of the code:
+    bump it when a change should rerun trials.
+  - `setup`'s `stages`, `until` and `keep` are `stubStages`, `stopAfterStage` and `evidence`'s
+    `files`. A trial ends in a record, which `grading.ts`'s `facts(record)` reads in place of
+    `observe`. A stage named but never entered errors the trial. `trial.mock` takes a name first.
+    `setup` and `workflow` get a `Trial` (was `Case`): `http` is `mockFetch`, `json` is `readJson`,
+    `text` is `readText`.
+  - `sandbox: { by, provider, network }` replaces `sandbox`, `agentReach` and `realHosts`, and the
+    lab's box is the default; `limits: { setup, run, after }` replaces `timeout` and
+    `setupTimeout`.
+  - `graders` is one ordered list of `defineGrader`, `workflowGrader` and `sentences`, each with
+    `reads` where it applies; `sentences` replaces `judgeAgent`, `manual` replaces `onDemand`, and
+    `score --grader` replaces `score --judge` and `--voters`.
+  - `key/good/record.json`, from `case pin`, replaces `key/answer/` and `setup`'s `answer`, and
+    `case check` replaces `run --answer`.
+  - Commands are nouns and verbs: `capture` is `case capture`; `loop {name}`, `--final` and
+    `--patch` are `loop run|final|patch {name}`; `-C {folder}` replaces `--config`. A loop is an
+    entry of `loops`, holding its dataset, `brief` (was `--program`), `edit` (`allow` and `deny`),
+    proposer, trials, params, cases and `spread`; those flags are gone, and `--budget` caps each
+    command, not the loop. `config` and `report --loop` are new.
 - `awf-lab` has one kind: cases for any workflow. The review kind is retired with its commands
   and flags (`show` is `report --case`, `list` is `runs`, `--scorer` is `score --grader`,
-  `--baseline` is the reference column, `--comparison` is `compare` in `graders.ts`),
-  `@agentswf/lab/review` is gone, and `@agentswf/lab/cases` is `@agentswf/lab`. `awf-lab.json` is
-  `"kind": "awf.lab-workspace/1"`, and the lab's records are `/1`: a `/0` one fails its schema and
-  is left out, never converted, so earlier runs drop out of history and are not reused.
+  `--baseline` is the reference column, `--comparison` is `compare` in `grading.ts`),
+  `@agentswf/lab/review` is gone, and `@agentswf/lab/cases` is `@agentswf/lab`. The lab's records
+  are `/1`: an older one fails its schema and is left out, never converted, so earlier runs drop
+  out of history and are not reused.
 - Headless claude runs on your Claude plan, as its TUI does, and its record reads `billing` from
   the login. `metered: true` is gone: delete it from every runtime. A workflow that still passes it
   fails to type-check, and a fork's runtime with `metered` is refused at run time.
 
 ### Changed
 
-- `awf-lab` locks a project's store, not the machine: a `run`, `score` or `capture` in one project
-  no longer waits for another project's run to end. Two runs of one project still take turns.
+- `awf-lab` locks a project's store, not the machine: a `run` or `score` in one project no longer
+  waits for another project's run to end. Two runs of one project still take turns.
 - `awf` reads the project's `.env`, the nearest from the folder you run it in up to the
   repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
   `CURSOR_API_KEY` there now reaches every run of the project. Before, only `OPENROUTER_API_KEY`
@@ -60,16 +86,16 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 ### Added
 
 - `awf-lab` runs a workflow on cases you wrote in a project's `evals/`, each built by its
-  `env.ts` with services faked, graded against its key by `expect`, a criteria judge or your own
-  graders; compares columns (`--against`, `--param`, `--vary`) by the dataset's `compare`; runs a
-  whole trial in srt (`"sandbox": { "lab": "srt" }`); runs several trials at once
-  (`"concurrency"`); and loops (`awf-lab loop`), keeping a
-  proposer's change only when better. The site's Evals and Autoresearch guides teach it, and its
+  `trial.ts` with services faked, graded by `grading.ts` against its key's `expect`, its sentences
+  or your own graders; compares columns (`--against`, `--param`, `--vary`) by the dataset's
+  `compare`; runs a whole trial in srt, the lab's box; runs several trials at once
+  (`concurrency`); and loops (`awf-lab loop run`), keeping a proposer's change only when
+  better. The site's Evals and Autoresearch guides teach it, and its
   awf-lab reference has every rule. Each
   command takes only its own flags, and `awf-lab {command} --help` prints its own.
 - `awf-lab`: a trial is errored by the harness (exit 5), not failed, when its workflow erred or
   stopped itself right after a turn that ended `blocked` or `failed`. A login lost on that turn is
-  the provider's, and tried again. `await c.require(what, check)` in `setup` names a
+  the provider's, and tried again. `await trial.require(what, check)` in `setup` names a
   precondition. A failed one errors the trial before the workflow runs. Trials of two cases in a
   row that fail one stop the run (`stopped: "precondition"`, exit 3). A loop stopped so resumes
   once it holds. Every errored or leaked trial, the dataset's too, is left out of the proposer's
@@ -77,23 +103,19 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `awf-lab`: a key's `expect` checks the run's own path through run facts the lab reads from the
   run's record: `_turns`, `_turns_blocked`, `_turns_timed_out` and each other outcome's count,
   and `_turns_by_{agent}`, the turns the workflow started for an agent (0 for one opened that took
-  none); a `_` name the lab doesn't derive is refused when the key is read, and `observe` may not
+  none); a `_` name the lab doesn't derive is refused when the key is read, and `facts` may not
   return one. A number fact may be given a bound, `{ max: 3 }`, `{ min: 1 }` or both; a string is
   always an exact value. `report --case` and the loop's proposer show them beside the facts.
-- `awf-lab run --answer` checks each case on its known answer, `key/answer/`: `setup`'s
-  `answer` applies it in place of the workflow, which never loads, and `observe`, `expect` and the
-  code graders read the result, one trial each, with no agent. A failing one is the case's to fix;
-  it exits as `run` does. `loop` checks its tuning cases so before it starts, and refuses one that
-  fails (exit 2). The answer is never built into a case, given to a grader, or searched for as a
-  leak. `key/answer/` is now reserved: a file a grader read there before is no longer given to it.
+- `awf-lab case check` grades each case's known good record, `key/good/record.json`, with
+  `facts`, `expect` and the code graders, and no `setup`, workflow or agent: a failing one is the
+  case's to fix (exit 1). `case pin {trial id}` keeps a trial's record there. `loop run` checks its
+  tuning cases so before it starts, and refuses one that fails (exit 2).
 - `awf-lab loop` runs the start twice on the tuning cases before its first try (`spread.json`):
   the cases that came out differently go to the proposer as `unsteady`, and each try's reason
-  says how many of the cases it moved on also moved then. `--no-spread` skips it.
-- `awf-lab loop {name}` resumes with the flags it was started with: one left out (`--dataset`,
-  `--cases`, `--trials`, `--param`, `--proposer`, and `--budget`, which keeps the cap) is taken
-  from `loop.json`, said in one line, `loop {name} resumes as loop.json has it`. A flag given
-  that differs is refused, naming both values, as is a loop whose tuning case is gone.
-  `loop {name} --final` runs under the loop's `--trials` as well as its `--param`.
+  says how many of the cases it moved on also moved then. `spread: false` in its entry skips it.
+- `awf-lab loop run {name}` resumes from what its entry said when it started, kept in
+  `loop.json`, and refuses an entry that changed since, naming each field; `--new` starts a new
+  loop from the entry as it is now. `loop final` runs under the loop's `trials` and `params`.
 - `awf-lab`'s report names, for columns that ran different cases (a `--budget` stopped the run),
   each one's cases not run; leaves out the pass and fail lines when no trial in any column passed
   or failed, as when every case is graded by numbers; and no longer repeats the runs whose
