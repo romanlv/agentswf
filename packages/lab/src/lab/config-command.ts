@@ -244,7 +244,7 @@ function datasetValues(
     ...settingRows(trial, trialFile),
     ["pass", grading.pass ?? "all", grading.pass ? gradingFile : DEFAULT],
     ["graders", graders.join(", ") || "none", gradingFile],
-    ["compare", grading.compare ? grading.compare.version : "none", gradingFile],
+    ["compare", grading.compare ? "set" : "none", gradingFile],
     ["store", shown(workspace.store), shown(workspace.from.store)],
     ["concurrency", String(workspace.concurrency), shown(workspace.from.concurrency)],
     ["allowance", `${workspace.allowance}%`, shown(workspace.from.allowance)],

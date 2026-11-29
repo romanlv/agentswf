@@ -71,7 +71,5 @@ export type ComparisonInput = {
 
 /** A rule over two columns' numbers, which `better.paired` wraps as a comparison export. */
 export type Comparison = {
-  /** In semver: the report names it, so a verdict says which rule gave it. */
-  version: string;
   compare(input: ComparisonInput): Verdict;
 };

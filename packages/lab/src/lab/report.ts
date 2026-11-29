@@ -409,7 +409,7 @@ function columnLines(
     else if (said) {
       const { verdict } = said;
       lines.push(
-        `compare ${said.version}, ${label}: ${verdict.verdict}${verdict.stop ? "" : ", more trials may tell"} · ${verdict.reason}`,
+        `compare, ${label}: ${verdict.verdict}${verdict.stop ? "" : ", more trials may tell"} · ${verdict.reason}`,
       );
     }
   });

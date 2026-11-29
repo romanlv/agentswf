@@ -9,7 +9,7 @@ import type { CaseBar } from "./runs";
 import type { StoredTrial } from "./store";
 
 /** What `compare` said of one column against the reference, or why it couldn't say. */
-export type ColumnVerdict = { verdict: Verdict; version: string } | { error: string };
+export type ColumnVerdict = { verdict: Verdict } | { error: string };
 
 /** A stored trial as a comparison sees it; an errored or leaked one is left out, as missing. */
 export function comparedTrial(
@@ -81,7 +81,7 @@ export async function compareColumns(args: {
       }
       if (answer.none) return undefined;
       if (typeof answer.error === "string") verdicts.push({ error: answer.error });
-      else verdicts.push({ verdict: answer.verdict as Verdict, version: String(answer.version) });
+      else verdicts.push({ verdict: answer.verdict as Verdict });
     }
     return verdicts;
   } finally {

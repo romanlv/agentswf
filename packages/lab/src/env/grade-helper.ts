@@ -33,7 +33,7 @@ import { type CodeGrader, GRADER_KIND } from "./grader";
  * - `grade`: runs one code grader of `grading.ts`; answers `{ grade, version }` or
  *   `{ error, version? }`.
  * - `capture`: runs the dataset's `capture.ts` on a real run; answers `{ cases }` or `{ error }`.
- * - `compare`: runs `grading.ts`'s `compare` on two columns' trials; answers `{ verdict, version }`,
+ * - `compare`: runs `grading.ts`'s `compare` on two columns' trials; answers `{ verdict }`,
  *   `{ none: true }` when it has none, or `{ error }`.
  * - `room`: runs its `room` on the start's trials; answers `{ room }`, `{ none: true }` when it has
  *   none or can't tell, or `{ error }`.
@@ -216,7 +216,7 @@ async function describeGrading(file: string): Promise<unknown> {
         `${file}: compare is not a comparison: compare: better.paired({ primary: "passed" })`,
       );
     }
-    described.compare = { version: comparison.version };
+    described.compare = {};
   }
   return described;
 }
@@ -286,7 +286,7 @@ if (request.mode === "describe") {
         error: `${request.file}'s compare is not a comparison: compare: better.paired({ primary: "passed" })`,
       });
     } else {
-      answer({ verdict: comparison.compare(request.input), version: comparison.version });
+      answer({ verdict: comparison.compare(request.input) });
     }
   } catch (error) {
     answer({ error: error instanceof Error ? error.message : String(error) });

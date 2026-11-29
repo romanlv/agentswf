@@ -27,6 +27,8 @@ The build follows this document, but for these (each in the story's "Built" note
 - **Facts are kept on each score record**, the ones grading read, and a kept grade's key holds
   them. They are still read off the trial record each time grading runs, so they can't go stale.
 - **A stage never entered stops a loop with exit 3**, since the loop's table has no 5.
+- **`compare` has no version.** Nothing it decides is kept, so a version could only label its
+  verdicts, and one left unbumped would label them wrong. The report says `compare, {column}:`.
 - **`limits.after`** also limits `facts`, the code graders, `compare` and `capture.ts`; a grader
   workflow's default timeout is `limits.run`.
 - **`trial.fake`'s calls are kept** in the record too, under its `name` (`fake`, `fake2` unless
@@ -528,8 +530,7 @@ was given, and the parts of the key it reads, such as a `sentences` grader's sen
 agent grader whose facts changed because `facts` did. Editing `expect` pays no voter again.
 
 **Facts are never kept.** They're read off the trial record each time grading runs, so they can't
-go stale and need no version. `compare` is in neither: a new `compare` only decides again. `compare` keeps the version it has today, which is shown beside every verdict, so two
-verdicts can be told apart.
+go stale and need no version. `compare` is in neither: a new `compare` only decides again, so it has no version.
 
 **Columns.** Two columns in one command with the same version and the same resolved settings are
 refused, since they would share each other's kept trials: "both columns are version 3.2: bump it

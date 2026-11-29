@@ -485,12 +485,8 @@
             "anyOf": [
               {
                 "type": "object",
-                "required": ["version", "verdict"],
+                "required": ["verdict"],
                 "properties": {
-                  "version": {
-                    "type": "string",
-                    "minLength": 1
-                  },
                   "verdict": {
                     "type": "object",
                     "required": ["verdict", "stop", "reason", "metrics"],

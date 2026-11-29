@@ -3741,7 +3741,6 @@ describe("compare: a verdict per column, from grading.ts", () => {
       where.ds,
       `export const compare = {
   kind: "awf.case-comparison/0",
-  version: "1.2.0",
   compare: ({ reference, column, planned }) => ({
     verdict: column.filter((t) => t.passed).length > reference.filter((t) => t.passed).length ? "better" : "worse",
     stop: true,
@@ -3756,13 +3755,10 @@ describe("compare: a verdict per column, from grading.ts", () => {
       runner: fake.runner,
     });
     expect(fake.calls).toHaveLength(8);
-    expect(out).toContain("compare 1.2.0, model=b: better · 4 and 4 trials of 2 cases");
+    expect(out).toContain("compare, model=b: better · 4 and 4 trials of 2 cases");
     expect(out).not.toContain("No compare in grading.ts");
     const json = JSON.parse((await lab(where, ["report", "--json"])).out);
-    expect(json.columns[0].compare).toMatchObject({
-      version: "1.2.0",
-      verdict: { verdict: "better" },
-    });
+    expect(json.columns[0].compare).toMatchObject({ verdict: { verdict: "better" } });
   });
 
   test("a compare that is not a comparison is refused before any trial", async () => {

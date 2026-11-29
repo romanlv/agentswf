@@ -10,7 +10,6 @@ export default defineGrading<typeof trial>({
     return { action: decision.action, amount: decision.amount };
   },
   compare: better.paired({
-    version: "1.0.0",
     primary: "passed",
     guards: [{ metric: "cost", margin: 0.01 }],
   }),

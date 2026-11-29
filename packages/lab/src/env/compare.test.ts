@@ -67,7 +67,7 @@ describe("what better means for a dataset", () => {
     expect(missing.verdict).not.toBe("worse");
   });
 
-  test("better.mean on a number of your own, and defineComparison checks its version", () => {
+  test("better.mean on a number of your own", () => {
     const compare = better.mean((t) => (t.passed ? 1 : 0) - t.seconds / 100);
     const verdict = compare.compare({
       reference: cases.map((c) => trial(c, true, { seconds: 50 })),
@@ -75,10 +75,6 @@ describe("what better means for a dataset", () => {
       planned: cases.length,
     });
     expect(verdict.verdict).toBe("better");
-    expect(compare.version).toBe("1.0.0");
-    expect(() => defineComparison({ version: "1.0", compare: () => ({}) as never })).toThrow(
-      "defineComparison",
-    );
   });
 });
 

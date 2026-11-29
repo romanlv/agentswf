@@ -228,9 +228,7 @@ export const GradingFileSchema = Type.Object(
     facts: Type.Optional(FunctionSchema),
     graders: Type.Optional(Type.Array(GraderEntrySchema)),
     pass: Type.Optional(PassSchema),
-    compare: Type.Optional(
-      Type.Object({ version: Type.String() }, { additionalProperties: false }),
-    ),
+    compare: Type.Optional(Type.Object({}, { additionalProperties: false })),
   },
   { additionalProperties: false },
 );

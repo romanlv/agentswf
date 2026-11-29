@@ -8,8 +8,6 @@ import type {
   Verdict,
 } from "./types";
 
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-
 /** Below this many paired cases no interval is given, only cases won, tied and lost. */
 const FEWEST = 5;
 /** A per-case difference this small is rounding, not a difference: trials summed in another order. */
@@ -115,8 +113,6 @@ export type PairedOptions = {
   confidence?: number;
   /** Cases the column must win on the primary before "better": a floor under the interval. */
   minWon?: number;
-  /** In semver; bump it whenever the settings change, as the report names it beside each verdict. */
-  version: string;
 };
 
 /** A number as a person reads it: two significant figures below 1, and no sign on 0. */
@@ -166,9 +162,6 @@ export function pairedComparison(options: PairedOptions): Comparison {
     throw new Error("tie-breakers need an equivalence: how close to 0 the primary must be shown");
   }
   const equivalence = options.equivalence;
-  if (!SEMVER.test(options.version)) {
-    throw new Error(`version ${options.version} is not {major}.{minor}.{patch}`);
-  }
   const whole = (x: number | undefined, least: number) =>
     x === undefined || (Number.isInteger(x) && x >= least);
   if (!(options.looks ?? []).every((l) => whole(l, 1))) {
@@ -186,7 +179,6 @@ export function pairedComparison(options: PairedOptions): Comparison {
     if (!(margin >= 0)) throw new Error(`${metric}'s margin is ${margin}; a margin is 0 or more`);
   }
   return {
-    version: options.version,
     compare(input): Verdict {
       if (!(Number.isInteger(input.planned) && input.planned >= 1)) {
         throw new Error(`planned is a count of cases, from 1: ${input.planned}`);

@@ -5,7 +5,6 @@ import {
   pairedComparison,
   type Verdict,
 } from "../shared/compare";
-import { checkRelease, DEFAULT_VERSION } from "../shared/version";
 
 // What "better" means for a dataset: `export const compare = …` in its graders.ts. The lab gives
 // it every trial of the reference column and of one other, and it says whether the other is
@@ -52,7 +51,6 @@ export type Room = { canWin: number; needed: number; what: string };
 
 export type CaseComparison = {
   readonly kind: typeof COMPARISON_KIND;
-  readonly version: string;
   compare(call: ComparisonCall): Verdict;
   /** Optional: undefined, or no `room`, when the rule can't tell from the start alone. */
   room?(call: RoomCall): Room | undefined;
@@ -62,18 +60,12 @@ export type { Verdict };
 
 /** A comparison of your own: `compare` gets both columns' trials and returns the verdict. */
 export function defineComparison(options: {
-  /** Semver; bump it whenever the rule changes, as the report names it beside each verdict. */
-  version?: string;
   compare(call: ComparisonCall): Verdict;
   /** How many cases a column could still win against the start, and how many it must. */
   room?(call: RoomCall): Room | undefined;
 }): CaseComparison {
-  const version = options.version ?? DEFAULT_VERSION;
-  const bad = checkRelease(version);
-  if (bad) throw new Error(`defineComparison: ${bad}`);
   return {
     kind: COMPARISON_KIND,
-    version,
     compare: options.compare,
     ...(options.room ? { room: options.room } : {}),
   };
@@ -119,7 +111,7 @@ function specOf(name: MetricName, options: MetricOptions | undefined): MetricSpe
   };
 }
 
-type Paired = Omit<PairedOptions, "primary" | "guards" | "tiebreak" | "version"> & {
+type Paired = Omit<PairedOptions, "primary" | "guards" | "tiebreak"> & {
   /** The metric that decides. */
   primary: MetricName;
   /** Metrics that may not get worse by more than `margin`. */
@@ -128,7 +120,6 @@ type Paired = Omit<PairedOptions, "primary" | "guards" | "tiebreak" | "version">
   tiebreak?: readonly { metric: MetricName; margin: number }[];
   /** How each metric named is read, by name. */
   metrics?: Readonly<Record<MetricName, MetricOptions>>;
-  version?: string;
 };
 
 export const better = {
@@ -138,7 +129,7 @@ export const better = {
    * can tell; guards that may not get worse; tie-breakers.
    */
   paired(options: Paired): CaseComparison {
-    const { metrics, version, ...rule } = options;
+    const { metrics, ...rule } = options;
     const names = [
       ...new Set([
         rule.primary,
@@ -147,10 +138,9 @@ export const better = {
       ]),
     ];
     const specs = names.map((name) => specOf(name, metrics?.[name]));
-    const comparison = pairedComparison({ ...rule, version: version ?? DEFAULT_VERSION });
+    const comparison = pairedComparison(rule);
     const needed = rule.minWon ?? 6;
     return defineComparison({
-      ...(version ? { version } : {}),
       // Only on `passed` can the start alone say a case can't be won: one it passed in every trial.
       // A number's best is the grader's to know, so another primary says nothing.
       room:
@@ -183,17 +173,14 @@ export const better = {
    */
   mean(
     value: (trial: ComparedTrial) => number | null,
-    options: MetricOptions & { version?: string } = {},
+    options: MetricOptions = {},
   ): CaseComparison {
     const spec: MetricSpec = {
       name: "value",
       direction: options.direction ?? "higher",
       onFailure: options.onFailure ?? "missing",
     };
-    const comparison = pairedComparison({
-      primary: "value",
-      version: options.version ?? DEFAULT_VERSION,
-    });
+    const comparison = pairedComparison({ primary: "value" });
     const scores = (trials: readonly ComparedTrial[]): CaseScore[] =>
       trials.map((t) => ({
         case: t.case,
@@ -202,7 +189,6 @@ export const better = {
         metrics: { value: t.workflowFailed ? null : value(t) },
       }));
     return defineComparison({
-      ...(options.version ? { version: options.version } : {}),
       compare: ({ reference, column, planned }) =>
         comparison.compare({
           reference: scores(reference),

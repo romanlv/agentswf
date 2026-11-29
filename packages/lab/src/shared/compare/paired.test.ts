@@ -29,7 +29,6 @@ function scores(values: readonly (readonly number[])[], extra: Extra = {}): Case
 }
 
 const standard = pairedComparison({
-  version: "1.0.0",
   primary: "score",
   guards: [{ metric: "errors", margin: 0.05 }],
   equivalence: 0.1,
@@ -185,7 +184,6 @@ describe("pairedComparison", () => {
 
   test("a primary slightly better, and within the equivalence, still goes to the tie-breakers", () => {
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       looks: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
       equivalence: 0.3,
@@ -213,7 +211,6 @@ describe("pairedComparison", () => {
 
   test("the first tie-breaker past its margin decides, either way", () => {
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       guards: [{ metric: "errors", margin: 0.05 }],
       equivalence: 0.1,
@@ -243,7 +240,6 @@ describe("pairedComparison", () => {
     const base = around(20, 0.5, 0.02);
     const noise = base.map((_, i) => ((i * 7) % 5) * 0.01 - 0.02);
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       looks: [8, 16],
       equivalence: 0.05,
@@ -267,7 +263,6 @@ describe("pairedComparison", () => {
 
   test("a tie-breaker that may differ either way beyond its margin stops the chain, and says so", () => {
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       equivalence: 0.1,
       tiebreak: [
@@ -297,7 +292,6 @@ describe("pairedComparison", () => {
       { name: "time", direction: "lower", onFailure: "missing" },
     ];
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       equivalence: 0.05,
       tiebreak: [
@@ -324,7 +318,7 @@ describe("pairedComparison", () => {
   });
 
   test("the floor counts cases won, so a column that improves never falls below it", () => {
-    const rule = pairedComparison({ version: "1.0.0", primary: "score" });
+    const rule = pairedComparison({ primary: "score" });
     // Five clear wins and five ties on a coarse score, then the same a little lower everywhere.
     const base = Array.from({ length: 10 }, () => [0.5]);
     const ours = base.map((_, i) => [i < 5 ? 0.5 + 0.2 + (i % 2) * 0.05 : 0.5]);
@@ -351,7 +345,6 @@ describe("pairedComparison", () => {
 
   test("a primary shown within the equivalence is a tie, even a little better", () => {
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       looks: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
       equivalence: 0.3,
@@ -370,7 +363,7 @@ describe("pairedComparison", () => {
   });
 
   test("minGain stops at a look before the last once a gain worth having is out of reach", () => {
-    const rule = pairedComparison({ version: "1.0.0", primary: "score", looks: [8], minGain: 0.1 });
+    const rule = pairedComparison({ primary: "score", looks: [8], minGain: 0.1 });
     const base = around(16, 0.5);
     const at = (n: number, step: number) =>
       rule.compare({
@@ -396,7 +389,6 @@ describe("pairedComparison", () => {
     expect(small).toMatchObject({ verdict: "better", stop: true });
     // Past the bound but short of minWon: it carries on, whatever minGain says.
     const blocked = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       looks: [8],
       minGain: 0.5,
@@ -412,7 +404,7 @@ describe("pairedComparison", () => {
   });
 
   test("minGain reads a lower-is-better primary the right way round", () => {
-    const rule = pairedComparison({ version: "1.0.0", primary: "cost", looks: [8], minGain: 0.1 });
+    const rule = pairedComparison({ primary: "cost", looks: [8], minGain: 0.1 });
     const base = around(8, 0.5);
     const at = (step: number) =>
       rule.compare({
@@ -433,29 +425,25 @@ describe("pairedComparison", () => {
   });
 
   test("options that can't mean anything are refused when the rule is made", () => {
-    expect(() => pairedComparison({ version: "1", primary: "score" })).toThrow("version 1 is not");
     expect(() =>
       pairedComparison({
-        version: "1.0.0",
         primary: "score",
         guards: [{ metric: "errors", margin: -1 }],
       }),
     ).toThrow("errors's margin is -1");
-    expect(() =>
-      pairedComparison({ version: "1.0.0", primary: "score", equivalence: -0.1 }),
-    ).toThrow("equivalence's margin is -0.1");
-    expect(() => pairedComparison({ version: "1.0.0", primary: "score", looks: [0] })).toThrow(
+    expect(() => pairedComparison({ primary: "score", equivalence: -0.1 })).toThrow(
+      "equivalence's margin is -0.1",
+    );
+    expect(() => pairedComparison({ primary: "score", looks: [0] })).toThrow(
       "looks are case counts",
     );
-    expect(() => pairedComparison({ version: "1.0.0", primary: "score", looks: [6.5] })).toThrow(
+    expect(() => pairedComparison({ primary: "score", looks: [6.5] })).toThrow(
       "looks are case counts",
     );
-    expect(() => pairedComparison({ version: "1.0.0", primary: "score", minGain: -1 })).toThrow(
+    expect(() => pairedComparison({ primary: "score", minGain: -1 })).toThrow(
       "minGain's margin is -1",
     );
-    expect(() => pairedComparison({ version: "1.0.0", primary: "score", minWon: -1 })).toThrow(
-      "minWon is a count",
-    );
+    expect(() => pairedComparison({ primary: "score", minWon: -1 })).toThrow("minWon is a count");
     expect(() =>
       standard.compare({ reference: [], column: [], metrics: METRICS, planned: 0 }),
     ).toThrow("planned is a count of cases");
@@ -463,7 +451,6 @@ describe("pairedComparison", () => {
 
   test("a gain short of the bound at the last look is undecided, not no difference", () => {
     const loose = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       looks: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
       minWon: 0,
@@ -519,7 +506,7 @@ describe("pairedComparison", () => {
   });
 
   test("naming a metric no grader gives is an error that lists the ones there are", () => {
-    const wrong = pairedComparison({ version: "1.0.0", primary: "recall" });
+    const wrong = pairedComparison({ primary: "recall" });
     expect(() =>
       wrong.compare({ reference: [], column: [], metrics: METRICS, planned: 8 }),
     ).toThrow(
@@ -527,7 +514,6 @@ describe("pairedComparison", () => {
     );
     expect(() =>
       pairedComparison({
-        version: "1.0.0",
         primary: "score",
         tiebreak: [{ metric: "cost", margin: 1 }],
       }),
@@ -558,7 +544,6 @@ describe("pairedComparison", () => {
     const tally = { better: 0, worse: 0 };
     const runs = 4000;
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       guards: [{ metric: "errors", margin: 0.05 }],
       looks: [8],
@@ -596,7 +581,6 @@ describe("pairedComparison", () => {
     const runs = 4000;
     let futile = 0;
     const rule = pairedComparison({
-      version: "1.0.0",
       primary: "score",
       looks: [8, 16],
       minGain: 0.05,

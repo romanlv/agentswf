@@ -22,6 +22,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   - `trial.ts` and every grader declare a semver `version`, and a kept trial is reused by it, the
     `agentswf` and lab versions, the settings and the case's input, never by a digest of the code:
     bump it when a change should rerun trials.
+  - `compare` takes no `version`: `better.paired`, `better.mean` and `defineComparison` drop it,
+    and the report says `compare, {column}:`.
   - `setup`'s `stages`, `until` and `keep` are `stubStages`, `stopAfterStage` and `evidence`'s
     `files`. A trial ends in a record, which `grading.ts`'s `facts(record)` reads in place of
     `observe`. A stage named but never entered errors the trial. `trial.mock` takes a name first.

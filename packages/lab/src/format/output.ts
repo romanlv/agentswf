@@ -165,7 +165,6 @@ export const CaseReportSchema = Type.Object(
               Type.Union([
                 Type.Object(
                   {
-                    version: Text,
                     verdict: Type.Object(
                       {
                         verdict: Type.Enum(["better", "worse", "tie", "undecided"] as const),

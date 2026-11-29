@@ -154,7 +154,7 @@ dataset tricky
   sandbox.network.agents     none                                    default
   limits.run                 5m                                      evals/tricky/trial.ts
   pass                       all                                     default
-  compare                    1.0.0                                   evals/tricky/grading.ts
+  compare                    set                                     evals/tricky/grading.ts
   concurrency                1                                       default
 ```
 
@@ -344,7 +344,7 @@ export default defineGrading<typeof trial>({
     sentences({ agent: "claude/claude-sonnet-5-5", voters: 3, version: "1.0.0" }),
   ],
   pass: "2/3",
-  compare: better.paired({ version: "1.0.0", primary: "passed", guards: [{ metric: "cost", margin: 0.01 }] }),
+  compare: better.paired({ primary: "passed", guards: [{ metric: "cost", margin: 0.01 }] }),
 });
 ```
 
@@ -410,7 +410,7 @@ A grader that throws errors the trial as grading's.
 ### `compare` {#compare}
 
 ```ts
-compare: better.paired({ version: "1.0.0", primary: "passed", guards: [{ metric: "cost", margin: 0.01 }] }),
+compare: better.paired({ primary: "passed", guards: [{ metric: "cost", margin: 0.01 }] }),
 ```
 
 A **metric** is `passed` (1 or 0), `cost` (the trial's estimate in dollars), `seconds`, or a
@@ -424,7 +424,6 @@ first. It is built for 5 to 40 cases with a few trials each.
 | --- | --- |
 | `primary` | the metric that decides |
 | `guards` | `[{ metric, margin }]`: metrics that may not get worse by more than `margin` |
-| `version` | semver, shown beside every verdict |
 | `metrics` | `{ name: { direction?, onFailure? } }`: which way is better, and what a trial whose workflow failed scores: a number, or `"missing"` to leave it out, the default. `passed` always scores 0 |
 | `minWon` | cases the column must win on the primary before it can be better; 6 |
 | `looks` | case counts at which "better" may be claimed early, such as `[8, 16]`; the planned count is always the last |
@@ -441,7 +440,7 @@ first. It is built for 5 to 40 cases with a few trials each.
 - **Undecided**: the reason says roughly how many more cases would settle it.
 
 **`better.mean(fn, { direction?, onFailure? })`** compares the mean of your own number per trial,
-paired by case. **`defineComparison({ version, compare })`** is a rule of your own: `compare`
+paired by case. **`defineComparison({ compare })`** is a rule of your own: `compare`
 gets `{ reference, column, planned }`, each trial with its `passed`, `numbers`, `cost` and
 `seconds`, and returns `{ verdict, stop, reason, metrics }`. `stop` matters only to the loop:
 `run` runs every trial it planned. Its optional `room({ reference, planned })` says, from the
