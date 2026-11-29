@@ -6012,6 +6012,27 @@ describe("known good records: case check, case pin and case capture --good", () 
       said: "a-2: the known good record passes",
     });
   });
+
+  test("refund-desk's keys read and its known good records pass its own grading, in every dataset", async () => {
+    const desk = join(import.meta.dir, "../../../../examples/refund-desk");
+    const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-desk-")));
+    roots.push(top);
+    const where = { root: desk, home: top, tmp: top, evals: join(desk, "evals") };
+    const checked = await lab(where, ["case", "check", "--json"], { runner: nothingRuns });
+    expect(checked.code).toBe(0);
+    const datasets = JSON.parse(checked.out).datasets as {
+      dataset: string;
+      checked: number;
+      good: number;
+      failing: string[];
+    }[];
+    expect(datasets.map((d) => d.dataset)).toEqual(["decide", "refunds", "tricky"]);
+    expect(datasets.flatMap((d) => d.failing)).toEqual([]);
+    // A loop checks its cases' known good records before a try: every case of its dataset has one.
+    const tricky = datasets.find((d) => d.dataset === "tricky")!;
+    expect(tricky.checked).toBeGreaterThan(0);
+    expect(tricky.good).toBe(tricky.checked);
+  });
 });
 
 describe("datasets named in the config and the local file, and awf-lab config", () => {
@@ -6156,6 +6177,18 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     const { code, err } = await lab(where, ["config"]);
     expect(code).toBe(2);
     expect(err).toContain("evals/spare/trial.ts is not valid");
+  });
+
+  test("a sentences grader with an even count of voters is refused when grading.ts loads, not once its judge runs", async () => {
+    const where = project(
+      { a: {} },
+      { judge: { harness: "claude", model: "claude-sonnet-5-5", voters: 4 } },
+    );
+    const { code, err } = await lab(where, ["config"]);
+    expect(code).toBe(2);
+    expect(err).toContain(
+      "grading.ts: graders: sentences's voters is odd, from 1 to 9, so a majority decides: got 4",
+    );
   });
 });
 

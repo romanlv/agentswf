@@ -145,6 +145,12 @@ export function checkGradingFile(file: string, raw: unknown): GradingFile {
       );
     }
     seen.add(grader.name);
+    // The judge refuses an even count only once it runs, after the trials are paid for.
+    if (grader.grader === "sentences" && grader.voters !== undefined && grader.voters % 2 === 0) {
+      throw new Refusal(
+        `${file}: graders: ${grader.name}'s voters is odd, from 1 to 9, so a majority decides: got ${grader.voters}`,
+      );
+    }
   }
   return grading;
 }

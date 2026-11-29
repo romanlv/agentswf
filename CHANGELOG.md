@@ -63,6 +63,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
+- `awf-lab -C {folder}` reads that folder's `.env`, as the command runs there; it read the
+  shell's folder's.
+- A `sentences` grader with an even `voters` is refused when `grading.ts` loads, exit 2; it used
+  to error each trial's grade once the judge ran, after the trials.
 - A project linked to an awf clone with `bun link agentswf` type-checks against its own
   `@types/bun`, at any version; it used to load the clone's too, and `tsc` failed on the
   duplicates. The README's Contributing section says how to link a clone.

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 /**
  * The project's `.env`, the nearest from `cwd` up to its repository's root, into `environment`
@@ -19,6 +19,13 @@ export function loadProjectEnv(
     }
     if (existsSync(join(dir, ".git")) || dirname(dir) === dir) return undefined;
   }
+}
+
+/** The folder whose `.env` a command reads: `-C {folder}`'s when given, as the command runs there. */
+export function envFolder(cwd: string, argv: readonly string[]): string {
+  const at = argv.indexOf("-C");
+  const given = at < 0 ? undefined : argv[at + 1];
+  return given === undefined ? cwd : resolve(cwd, given);
 }
 
 /** `NAME=value` lines; `export ` and one pair of matching quotes dropped, `#` lines skipped. */
