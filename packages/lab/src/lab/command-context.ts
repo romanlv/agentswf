@@ -106,8 +106,8 @@ export type Options = {
   allowance?: number | "off";
   final: boolean;
   patch: boolean;
-  /** `run --answer`: each case's known answer, in place of the workflow. */
-  answer: boolean;
+  /** `case pin --replace`: a known good record replaced. */
+  replace: boolean;
   /** `loop --no-spread`: no run of the start twice before the first try. */
   noSpread: boolean;
 };
@@ -291,11 +291,9 @@ export function chooseRun(
   const given = names[0];
   if (given === undefined) {
     // The store is the project's: another worktree's newest run is not the one you mean.
-    // A bare `score` grades a run of the workflow; an answer run is graded only when named.
     const yours = ids.filter((id) => {
       try {
         const run = readRunRecord(workspace.store, id);
-        if (command === "score" && run?.answer) return false;
         return run?.folders[0]?.path === workspace.root;
       } catch (error) {
         if (error instanceof UnreadableRecord) return false;

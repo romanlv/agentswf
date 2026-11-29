@@ -184,18 +184,19 @@ export function previousFrom(
 }
 
 /**
- * The `key/` a grader is given: the case's own, or with a known answer a copy in `work` without
- * `key/answer/`, which no grader reads, so adding one grades nothing again.
+ * The `key/` a grader is given: the case's own, or with a known good record a copy in `work`
+ * without `key/good/`, which no grader reads, so adding one grades nothing again.
  */
-function gradersKeyDir(info: Pick<CaseInfo, "dir" | "answer">, work: string): string | undefined {
+function gradersKeyDir(info: Pick<CaseInfo, "dir" | "good">, work: string): string | undefined {
   const keyDir = join(info.dir, "key");
   if (!existsSync(keyDir)) return undefined;
-  if (!info.answer) return keyDir;
+  if (!info.good) return keyDir;
+  const good = info.good.dir;
   const copy = join(work, "key");
   rmSync(copy, { recursive: true, force: true });
   cpSync(keyDir, copy, {
     recursive: true,
-    filter: (from) => from !== info.answer!.dir && !from.startsWith(`${info.answer!.dir}/`),
+    filter: (from) => from !== good && !from.startsWith(`${good}/`),
   });
   return readdirSync(copy).length > 0 ? copy : undefined;
 }
@@ -215,8 +216,8 @@ export type GradeTrial = {
   params: Record<string, string>;
   /** Grade `expect` too. */
   expect: boolean;
-  /** A known answer's trial: `expect` leaves out the key's run facts, as no workflow's run took a path. */
-  answer?: boolean;
+  /** A known good record: `expect` leaves out the key's run facts, which only a trial's run has. */
+  good?: boolean;
   /** The graders to run, cheap ones first; costly ones after. */
   graders: readonly LabGrader[];
   /** Whose grades decide this case's verdict. */
@@ -242,13 +243,13 @@ export type TrialGrades =
 export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
   const { info } = trial;
   const entries: GraderEntry[] = [];
-  const expected = trial.answer
+  const expected = trial.good
     ? Object.fromEntries(
         Object.entries(info.key.expect ?? {}).filter(([name]) => !name.startsWith("_")),
       )
     : (info.key.expect ?? {});
-  // An answer's `expect` naming only run facts checks nothing of it: no entry, rather than a pass.
-  if (trial.expect && (!trial.answer || Object.keys(expected).length > 0)) {
+  // A good record's `expect` naming only run facts checks nothing of it: no entry, not a pass.
+  if (trial.expect && (!trial.good || Object.keys(expected).length > 0)) {
     const started = Date.now();
     const result = gradeExpect(expected, trial.facts, trial.runFacts);
     if ("errored" in result) return { errored: { code: result.errored, reason: result.reason } };

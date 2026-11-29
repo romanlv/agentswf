@@ -20,9 +20,9 @@ folders and marker search, the reach check, `expect`, blame, the run's turns and
 the grade helper, grader workflows through `workflow-graders.ts` and a grade folder that
 `gradeCase()` reads, and `score.ts`, which plans and grades kept trials again; the command line in
 `cli.ts`, which parses and dispatches, its help, each command's flags and the exit codes' meanings
-in `help/` (each command's text, which `usage.ts` reads the flags a command takes from, and the site includes) and `verdict.ts`, `run` in `run-command.ts`, `run --answer` (each case's known answer)
-in `answer-command.ts`, `report` in
-`report-command.ts`, `score` in `score-command.ts`, `capture` and `label` in
+in `help/` (each command's text, which `usage.ts` reads the flags a command takes from, and the site includes) and `verdict.ts`, `run` in `run-command.ts`, `case check` in
+`check-command.ts` and the known good records it grades in `good.ts`, `report` in
+`report-command.ts`, `score` in `score-command.ts`, `case capture`, `case pin` and `label` in
 `capture-command.ts`, `runs` in `runs-command.ts`, `config` in `config-command.ts`, what the commands share in
 `command-context.ts`, the report a run ends with in `run-report.ts`, and how they write counts, money and time in `text.ts`; the loop in
 `loop.ts` and `loop-command.ts`, its code copies in `loop-code.ts`, its records in
@@ -30,7 +30,7 @@ in `answer-command.ts`, `report` in
 checker holds it. `lab/` is pure but for `box.ts`, `capture.ts`, `capture-command.ts`, `cli.ts`,
 `code-graders.ts`, `command-context.ts`, `compare.ts`, `config-command.ts`, `criteria.ts`,
 `dataset.ts`, `eval-files.ts`, `facts.ts`, `folders.ts`,
-`git.ts`, `grading.ts`, `inspect.ts`, `labels.ts`, `loop.ts`, `loop-code.ts`, `loop-command.ts`,
+`git.ts`, `good.ts`, `grading.ts`, `inspect.ts`, `labels.ts`, `loop.ts`, `loop-code.ts`, `loop-command.ts`,
 `loop-records.ts`, `record-copies.ts`, `report-command.ts`, `reuse.ts`, `run-command.ts`, `runs.ts`,
 `runs-command.ts`, `scaffold.ts`, `score.ts`, `score-command.ts`, `store.ts`, `trial.ts`,
 `workflow-graders.ts` and `workspace.ts`.

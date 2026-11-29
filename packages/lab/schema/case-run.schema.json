@@ -132,10 +132,6 @@
           "const": "stage"
         }
       ]
-    },
-    "answer": {
-      "type": "boolean",
-      "const": true
     }
   },
   "additionalProperties": false

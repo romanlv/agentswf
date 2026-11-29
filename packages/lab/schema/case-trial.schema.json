@@ -307,7 +307,7 @@
             ]
           },
           "phase": {
-            "enum": ["setup", "body", "answer", "evidence", "teardown"]
+            "enum": ["setup", "body", "evidence", "teardown"]
           },
           "message": {
             "type": "string"
@@ -418,10 +418,6 @@
             },
             {
               "type": "string",
-              "const": "answer"
-            },
-            {
-              "type": "string",
               "const": "evidence"
             },
             {
@@ -453,8 +449,6 @@
             "evidence",
             "stage-not-entered",
             "precondition",
-            "answer-missing",
-            "answer-agents",
             "reach",
             "login"
           ]
@@ -467,10 +461,6 @@
     },
     "retried": {
       "type": "boolean"
-    },
-    "answer": {
-      "type": "boolean",
-      "const": true
     }
   },
   "additionalProperties": false

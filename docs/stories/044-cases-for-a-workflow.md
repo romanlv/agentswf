@@ -454,7 +454,7 @@ its current scope.
 - [x] 22. Eval folders and data folders: `trial.ts`, `grading.ts`, `evals/awf-lab.config.ts`, `evals/awf-lab.local.json`, and `awf-lab config`
 - [x] 23. Explicit versions on the trial and every grader, and reuse by version
 - [x] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
-- [ ] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
+- [x] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
 - [ ] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
 - [ ] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
 - [ ] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
@@ -591,6 +591,25 @@ tested on scripted agents, and the reference's matching section rewritten in tas
   `case pin {trial id}` keeps a trial's record there and labels it good; `case capture --good`
   does the same for a new case; `case check` and the loop's check grade them with `facts`,
   `expect` and the code graders, running no `setup`.
+
+  Built: `key/good/record.json` is checked against `schema/case-good-record.schema.json`, the
+  trial record's parts each optional, and graded as a trial's record is: `facts` in one helper for
+  every case, then `expect` without the key's run facts, then the graders that are neither grader
+  workflows nor `manual`. A grader not given the facts (`readsFacts: false`, task 26's `reads:
+  "trial"`) is left out, and said so, when no file is saved beside the record; the files beside it
+  are the grader's `kept`, the case built from its `input/` its `case.dir`. A record that fails,
+  errors or is undecided fails its case. `case check` takes `--dataset`, `--cases` and `--tags`,
+  prints a line per case that failed or has a record and one closing line, and exits 1 or 0; a key
+  that doesn't read fails its own case, never the command. `capture` is `case capture` now: `case`
+  dispatches its verbs, and its help's synopses are picked by verb. `case pin` refuses a trial
+  that errored, leaked, threw, stopped itself or kept no record, and a saved file named
+  `record.json`; `case capture --good` refuses the same, since its record becomes the new case's.
+  The loop checks the tuning cases' records on every start and resume, and `loop --final` the
+  held-out cases' once a try is kept, refused (2) while one fails. `run --answer`, `setup`'s
+  `answer`, the answer runs and trials in the store, and the `answer` phase and its error codes are
+  gone; a case with `key/answer/` is refused by every command that reads it, saying what replaced
+  it, and `setup` returning `answer` errors the trial the same way. refund-desk's `tricky` keeps
+  its twelve known answers as hand-written records, `{ stoppedAfter, stages: { decide } }`.
 - **26. Graders.** `graders` is one list, run in order after `expect`, stopping at the first that
   fails. `sentences` is the judge as a grader with a version; a key's `must` needs one. `manual`
   graders run only under `score --grader`, and replace `score --judge` and `--voters`.

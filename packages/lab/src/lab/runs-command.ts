@@ -27,7 +27,7 @@ export function runs(context: Context): number {
       if (!run) return [];
       const trials = run.asked.reduce((sum, a) => sum + a.trials, 0);
       return [
-        `${n}  ${run.dataset}  ${run.answer ? "answers, " : ""}${plural(run.asked.length, "case")}, ${plural(trials, "trial")}  ${state}`,
+        `${n}  ${run.dataset}  ${plural(run.asked.length, "case")}, ${plural(trials, "trial")}  ${state}`,
       ];
     });
   context.stdout(lines.length > 0 ? lines.join("\n") : "no runs yet: awf-lab run makes one");

@@ -95,11 +95,6 @@ export const RunRecordSchema = Type.Object(
         Type.Literal("stage"),
       ]),
     ),
-    /**
-     * `run --answer`'s: each case's known answer, applied by `setup`'s `answer` with no workflow.
-     * History, `--failed`, reuse and the judge's labeled count leave it out.
-     */
-    answer: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
@@ -129,7 +124,6 @@ export const ErroredSchema = Type.Object(
     phase: Type.Union([
       Type.Literal("setup"),
       Type.Literal("body"),
-      Type.Literal("answer"),
       Type.Literal("evidence"),
       Type.Literal("teardown"),
       Type.Literal("after"),
@@ -255,12 +249,21 @@ export const TrialRecordSchema = Type.Object(
     errored: Type.Optional(ErroredSchema),
     /** Tried again at the end of its round after the provider's error. */
     retried: Type.Optional(Type.Boolean()),
-    /** An answer trial: the case's known answer, not the workflow, gave its result. */
-    answer: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
 export type TrialRecord = Type.Static<typeof TrialRecordSchema>;
+
+/**
+ * A case's known good record, `key/good/record.json`: a trial record a person vouches for, in the
+ * trial record's shape. Only the parts `facts` and the code graders read need be there, so one can
+ * be written by hand before any trial ran; `case pin` writes a trial's whole. No format marker: a
+ * person may write it.
+ */
+export const GoodRecordSchema = Type.Object(partial(GatheredSchema), {
+  additionalProperties: false,
+});
+export type GoodRecord = Type.Static<typeof GoodRecordSchema>;
 
 /** An object schema's properties, each optional. */
 function partial<P extends Type.TProperties>(

@@ -19,8 +19,6 @@ export const TRIAL_ENV = {
   params: "AWF_LAB_PARAMS",
   /** A grader workflow's grade folder, which `gradeCase()` reads. */
   grade: "AWF_LAB_GRADE",
-  /** An answer trial's copy of the case's `key/answer/`: `setup`'s `answer` runs, the workflow never. */
-  answer: "AWF_LAB_ANSWER",
 } as const;
 
 /** The files of a grade folder, as the lab writes them and `gradeCase()` reads them. */
@@ -57,7 +55,7 @@ export type TrialSettings = {
 
 /** The run's value: `awf run --json`'s `value` for a trial that completed. */
 export type EnvValue = Gathered & {
-  /** Absent on an answer trial, which loads no workflow. */
+  /** Absent when the workflow never loaded. */
   workflow?: { name: string; version?: string };
   unused: string[];
   refused: Refused[];

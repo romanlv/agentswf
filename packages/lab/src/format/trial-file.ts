@@ -5,11 +5,8 @@ import Type from "typebox";
 // value only for a run that completed. Written by `@agentswf/lab`, read by the lab of the
 // same checkout, so it has no version of its own beyond the lab's.
 
-/**
- * `answer` is an answer trial's, in place of `body`: `setup`'s `answer` applied, no workflow.
- * `evidence` is `setup`'s `evidence`, run in the world once the workflow ended.
- */
-const PHASES = ["setup", "body", "answer", "evidence", "teardown"] as const;
+/** `evidence` is `setup`'s `evidence`, run in the world once the workflow ended. */
+const PHASES = ["setup", "body", "evidence", "teardown"] as const;
 export type Phase = (typeof PHASES)[number];
 /** What the lab checks once the run has ended (`reach`): its own, never in the trial file. */
 export type Blamed = Phase | "after";
@@ -31,8 +28,6 @@ export const DATASET_ERRORS = [
   "evidence",
   "stage-not-entered",
   "precondition",
-  "answer-missing",
-  "answer-agents",
 ] as const;
 export type DatasetError = (typeof DATASET_ERRORS)[number];
 

@@ -2,11 +2,8 @@
 // kind, one item named twice, a plea past the window, an amount in the ticket, a complaint the
 // policy doesn't refund. The run stops once the agent has decided, as `decide/` does.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { defineTrial } from "@agentswf/lab";
 import { daysBetween } from "../../days";
-import type { Decision } from "../../workflow";
 import { readCase } from "../case-files";
 
 export default defineTrial({
@@ -28,12 +25,6 @@ export default defineTrial({
         read: () => ({ ticket, order, daysSinceDelivery: daysBetween(order.deliveredAt, today) }),
       },
       stopAfterStage: "decide",
-      // The decision a right desk makes, from `key/answer/`: `run --answer` checks the key with it.
-      answer: (known) => ({
-        stages: {
-          decide: JSON.parse(readFileSync(join(known.dir, "decision.json"), "utf8")) as Decision,
-        },
-      }),
     };
   },
 });

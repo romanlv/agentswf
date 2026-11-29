@@ -1,0 +1,10 @@
+{
+  "stoppedAfter": "decide",
+  "stages": {
+    "decide": {
+      "action": "refund",
+      "amount": 30,
+      "reply": "We're sorry about this: $30 is on its way back to you."
+    }
+  }
+}

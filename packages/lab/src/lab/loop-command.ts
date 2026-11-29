@@ -4,8 +4,8 @@ import { HypothesisSchema } from "../format/loop";
 import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
 import { waitingOnAllowance } from "../shared/allowance";
 import { checkSchema, describeProblems } from "../shared/validate";
-import { runAnswers } from "./answer-command";
 import { boxSpec, hiddenOf, writeBoxSpec } from "./box";
+import { checkGoodRecords } from "./check-command";
 import {
   type Context,
   countedGraders,
@@ -209,26 +209,19 @@ function loopDeps(
     estimatedIn(runIds) {
       return runIds.reduce((sum, id) => sum + spendOf(workspace.store, id), 0);
     },
-    async checkAnswers({ cases }) {
-      const scoped: Context = {
-        ...context,
-        options: {
-          ...options,
-          dataset: info.name,
-          yes: true,
-          dryRun: false,
-          json: false,
-        } satisfies Options,
+    async checkGood({ cases }) {
+      const all = loadDataset(context, workspace, info.name, "all").cases;
+      const checks = await checkGoodRecords(
+        context,
+        workspace,
+        info,
+        all.filter((c) => cases.includes(c.name)),
+      );
+      if (checks.length === 0) return undefined;
+      return {
+        failing: checks.filter((c) => !c.passed).map((c) => c.case),
+        lines: checks.map((c) => c.line),
       };
-      const done = await runAnswers(scoped, { cases });
-      // The lab's break says nothing of a case: the loop stops as the lab's, never refused.
-      if (done.exit === 4) {
-        throw new Error(
-          `the known answers' run ${done.id ?? "(none)"} says nothing of the cases: the lab broke or errored a trial${done.lines.length > 0 ? `; ${done.lines.join("; ")}` : ""}`,
-        );
-      }
-      if (!done.id || done.checks.length === 0) return undefined;
-      return { runId: done.id, failing: done.failing, lines: done.lines };
     },
     async room(runId) {
       const run = readRunRecord(workspace.store, runId);

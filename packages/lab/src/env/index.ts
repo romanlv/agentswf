@@ -91,25 +91,7 @@ export type Setup<R, V = unknown> = {
    * only the world can tell. It gathers and never grades.
    */
   evidence?: (ended: Ended<R>) => Evidence<V> | Promise<Evidence<V>>;
-  /**
-   * Applies the case's known answer, `key/answer/`, to the case's world, as the workflow would have
-   * (a built file copied into `trial.scratch`, the fakes called), and returns the workflow's result.
-   * Only `awf-lab run --answer` calls it, in place of the workflow, which is never loaded then.
-   */
-  answer?: (known: KnownAnswer) => AppliedAnswer<R> | Promise<AppliedAnswer<R>>;
 };
-
-/** A case's known answer: its `key/answer/`, copied for the answer trial. */
-export type KnownAnswer = {
-  /** The copy's folder. */
-  readonly dir: string;
-};
-
-/**
- * What the workflow would have returned had it built the known answer, and its stages' values: the
- * trial record's `result` and `stages`. Under `stopAfterStage` the record keeps no result.
- */
-export type AppliedAnswer<R> = { result?: R | null; stages?: Record<string, unknown> };
 
 /**
  * The trial record, as `grading.ts`'s `facts` reads it. `import type trial from "./trial"` and
@@ -526,47 +508,6 @@ async function runInTrial<M extends WorkflowModule>(
     };
   };
 
-  // An answer trial: the case's known answer applied in place of the workflow, never loaded.
-  const answerDir = process.env[TRIAL_ENV.answer];
-  if (answerDir !== undefined) {
-    const apply = setup.answer;
-    if (typeof apply !== "function") {
-      return run.fail(
-        new DatasetFailure(
-          "answer-missing",
-          "the case has a known answer, key/answer/, and setup returned no answer: return { answer } to apply it",
-        ),
-        "dataset",
-      );
-    }
-    run.enter("answer");
-    const answerTimer = run.timer("answer", settings.timeoutMs);
-    let applied: unknown;
-    try {
-      applied = await answerTimer.race(Promise.resolve().then(() => apply({ dir: answerDir })));
-    } catch (error) {
-      return run.fail(unmet() ?? error, "dataset", "threw");
-    } finally {
-      answerTimer.clear();
-    }
-    if (typeof applied !== "object" || applied === null) {
-      return run.fail(
-        new DatasetFailure("threw", "answer returned no { result }: return { result, stages? }"),
-        "dataset",
-      );
-    }
-    const unmetInAnswer = unmet();
-    if (unmetInAnswer) return run.fail(unmetInAnswer, "dataset");
-    writeRefused();
-    const { result, stages } = applied as AppliedAnswer<unknown>;
-    return gatherAndEnd({
-      ...(stopAfter === undefined ? { returned: { value: result ?? null } } : {}),
-      stages: stages ?? {},
-      stubbed: {},
-      ...(stopAfter !== undefined ? { stoppedAfter: stopAfter } : {}),
-    });
-  }
-
   run.enter("body");
   const body = run.timer("body", settings.timeoutMs);
   let module: unknown;
@@ -722,8 +663,10 @@ async function runInTrial<M extends WorkflowModule>(
   });
 }
 
-const SETUP_FIELDS = ["argv", "stubStages", "stopAfterStage", "evidence", "answer"];
+const SETUP_FIELDS = ["argv", "stubStages", "stopAfterStage", "evidence"];
 const GONE: Record<string, string> = {
+  answer:
+    "a case's known good record is its key/good/record.json, which case check grades with no setup",
   observe: "facts are read off the trial record by grading.ts's facts",
   stages: "it is stubStages",
   until: "it is stopAfterStage",

@@ -421,6 +421,7 @@ const LAB_RULES: Rule[] = [
       "facts.ts",
       "folders.ts",
       "git.ts",
+      "good.ts",
       "grading.ts",
       "inspect.ts",
       "labels.ts",

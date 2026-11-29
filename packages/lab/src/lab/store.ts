@@ -116,7 +116,7 @@ function lockHolder(file: string): number | undefined {
 }
 
 /**
- * One `run`, `score`, `capture` or answer check at a time on a store, under a lockfile in it, freed
+ * One `run`, `score`, `case capture` or `case pin` at a time on a store, under a lockfile in it, freed
  * when its process is gone. It keeps a dataset's grade folders, which hold keys, from agents of its
  * other runs; another project's labs keep their own store and run meanwhile. The lock is made whole, a file with this pid linked into
  * place, so no lab ever reads it half written; a stale one is moved aside before it is removed,
@@ -218,8 +218,6 @@ export function* readableRuns(
     dataset?: string;
     newest?: boolean;
     before?: string;
-    /** Answer runs too, which history, reuse, estimates and labeled counts leave out. */
-    answers?: boolean;
   } = {},
 ): Generator<{ run: RunRecord; trials: StoredTrial[] }> {
   const { before } = options;
@@ -229,7 +227,6 @@ export function* readableRuns(
     try {
       const run = readRunRecord(store, id);
       if (!run || (options.dataset !== undefined && run.dataset !== options.dataset)) continue;
-      if (run.answer && !options.answers) continue;
       read = { run, trials: readTrials(store, id) };
     } catch (error) {
       if (error instanceof UnreadableRecord) continue;

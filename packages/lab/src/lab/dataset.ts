@@ -44,18 +44,20 @@ export type DatasetInfo = {
 /** A file of a case's `key/`: what the marker search looks for, by digest and blob id. */
 export type KeyFile = { path: string; size: number; digest: string; bytes: Uint8Array };
 
-/** A case's known answer, `key/answer/`: what `run --answer` checks the case on. */
-const ANSWER_DIR = "answer";
+/** A case's known good record and the files saved beside it: what `case check` grades. */
+export const GOOD_DIR = "good";
+/** The known good record itself, in `key/good/`. */
+export const GOOD_RECORD = "record.json";
 
 export type CaseInfo = {
   name: string;
   dir: string;
   key: Key;
   note: string;
-  /** The files of `key/` but `key/answer/`, which graders and the marker search read. */
+  /** The files of `key/` but `key/good/`, which graders and the marker search read. */
   keyFiles: KeyFile[];
-  /** `key/answer/`, when the case has one: never read here, never graded or searched for. */
-  answer?: { dir: string };
+  /** `key/good/`, when the case has one: never given to a grader as `key/`, nor searched for. */
+  good?: { dir: string };
 };
 
 export const sha256 = (bytes: Uint8Array | string) =>
@@ -214,6 +216,21 @@ export function readCases(dataset: DatasetInfo): CaseInfo[] {
   return folders(root).map((name) => readCase(name, join(root, name)));
 }
 
+/** Every case of a dataset, each read or the reason it doesn't: `case check` names them all. */
+export function readEachCase(
+  dataset: DatasetInfo,
+): ({ name: string; info: CaseInfo } | { name: string; problem: string })[] {
+  const root = join(dataset.dataDir, "cases");
+  return folders(root).map((name) => {
+    try {
+      return { name, info: readCase(name, join(root, name)) };
+    } catch (error) {
+      if (error instanceof Refusal) return { name, problem: error.message };
+      throw error;
+    }
+  });
+}
+
 function readCase(name: string, dir: string): CaseInfo {
   const keyFile = join(dir, KEY_FILE);
   refuseLinks(join(dir, INPUT_DIR));
@@ -224,10 +241,15 @@ function readCase(name: string, dir: string): CaseInfo {
   if (!read.ok) throw new Refusal(describeProblems(keyFile, read.problems));
   const keyFiles: KeyFile[] = [];
   const keyDir = join(dir, "key");
-  const answerDir = join(keyDir, ANSWER_DIR);
+  const goodDir = join(keyDir, GOOD_DIR);
+  if (existsSync(join(keyDir, "answer"))) {
+    throw new Refusal(
+      `${join(keyDir, "answer")}: a known answer is now a known good record, key/good/record.json, in a trial record's shape; case pin {trial id} keeps one`,
+    );
+  }
   if (existsSync(keyDir)) {
-    // A correct build may write a file byte for byte the answer's: no leak, so no needle.
-    for (const path of filesUnder(keyDir).filter((f) => !f.startsWith(`${answerDir}/`))) {
+    // A right result may hold a file byte for byte the good record's: no leak, so no needle.
+    for (const path of filesUnder(keyDir).filter((f) => !f.startsWith(`${goodDir}/`))) {
       const bytes = new Uint8Array(readFileSync(path));
       if (bytes.byteLength === 0) {
         throw new Refusal(
@@ -237,15 +259,15 @@ function readCase(name: string, dir: string): CaseInfo {
       keyFiles.push({ path, size: bytes.byteLength, digest: sha256(bytes), bytes });
     }
   }
-  const answer =
-    existsSync(answerDir) && statSync(answerDir).isDirectory() ? { dir: answerDir } : undefined;
+  const good =
+    existsSync(goodDir) && statSync(goodDir).isDirectory() ? { dir: goodDir } : undefined;
   return {
     name,
     dir,
     key: read.value.key,
     note: read.value.note,
     keyFiles,
-    ...(answer ? { answer } : {}),
+    ...(good ? { good } : {}),
   };
 }
 

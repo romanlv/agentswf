@@ -176,12 +176,12 @@ export type LoopDeps = {
   /** What these runs' own trials and their grades are estimated at, from the store's records. */
   estimatedIn(runIds: readonly string[]): number;
   /**
-   * The known answers of these cases, those that have one: the cases that failed or errored on
-   * theirs, and a line each. Undefined when none has one; throws when the lab broke.
+   * The known good records of these cases, those that have one, graded with no trial: the cases
+   * whose record failed, and a line each. Undefined when none has one.
    */
-  checkAnswers(args: {
+  checkGood(args: {
     cases: readonly string[];
-  }): Promise<{ runId: string; failing: string[]; lines: string[] } | undefined>;
+  }): Promise<{ failing: string[]; lines: string[] } | undefined>;
   /** The cases of a two-column run that came out differently between its columns. */
   differed(runId: string): Differed[];
   /**
@@ -318,19 +318,19 @@ function startable(request: LoopRequest): void {
 }
 
 /**
- * The tuning cases' known answers: one that fails is the case's to fix, and a loop's tuning set is
- * fixed, so the loop is refused. Free: no agent runs, so nothing counts toward the cap.
+ * These cases' known good records: one that fails is the case's to fix, and a loop's cases are
+ * fixed, so the loop is refused. Free: no trial or agent runs, so nothing counts toward the cap.
  */
-async function checkAnswers(deps: LoopDeps, cases: readonly string[]): Promise<void> {
-  const checked = await deps.checkAnswers({ cases });
+async function checkGood(deps: LoopDeps, cases: readonly string[], which: string): Promise<void> {
+  const checked = await deps.checkGood({ cases });
   if (!checked) return;
   if (checked.failing.length > 0) {
     for (const line of checked.lines) deps.log(`  ${line}`);
     throw new Refusal(
-      `the known answer of tuning case ${checked.failing.join(", ")} fails or errors (run ${checked.runId}): the case's to fix, and a loop's tuning cases are fixed; awf-lab run --answer --cases ${checked.failing.join(",")} checks it again`,
+      `the known good record of ${which} case ${checked.failing.join(", ")} fails: the case's to fix, and a loop's cases are fixed; awf-lab case check --cases ${checked.failing.join(",")} checks it again`,
     );
   }
-  deps.log(`the known answers, run ${checked.runId}: ${checked.lines.join("; ")}`);
+  deps.log(`the known good records: ${checked.lines.join("; ")}`);
 }
 
 /** The loop as it stands, made or resumed; a resumed loop is refused what would judge tries apart. */
@@ -465,18 +465,19 @@ const digestOf = (bytes: Uint8Array) =>
  * from its own records.
  */
 export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<LoopOutcome> {
-  // A new loop's tuning cases are checked on their known answers before anything is written, so a
-  // refused start leaves nothing behind; a resumed loop's, before its next step.
+  // A new loop's tuning cases are checked on their known good records before anything is written,
+  // so a refused start leaves nothing behind; a resumed loop's, before its next step.
   const fresh = !readLoop(request.dir);
   if (fresh) {
     startable(request);
-    await checkAnswers(
+    await checkGood(
       deps,
       request.tuning.map((c) => c.name),
+      "tuning",
     );
   }
   const loop = startOrResume(request, deps);
-  if (!fresh) await checkAnswers(deps, loop.tuning);
+  if (!fresh) await checkGood(deps, loop.tuning, "tuning");
   const { dir } = request;
   const byName = new Map(request.tuning.map((c) => [c.name, c]));
   // Every one is there: startOrResume refuses a loop whose tuning case is gone.
@@ -758,6 +759,7 @@ export async function runFinal(
   const kept = incumbentOf(readTries(request.dir));
   if (kept === 0)
     return { exit: 1, why: `loop ${loop.name} kept nothing: there is nothing to check` };
+  await checkGood(deps, loop.holdout, "held-out");
   const ran = await deps.runFolders({
     folders: [columnOf(loop, request.dir, 0), columnOf(loop, request.dir, kept)],
     order: loop.holdout,

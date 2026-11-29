@@ -73,10 +73,6 @@
             },
             {
               "type": "string",
-              "const": "answer"
-            },
-            {
-              "type": "string",
               "const": "evidence"
             },
             {
@@ -108,8 +104,6 @@
             "evidence",
             "stage-not-entered",
             "precondition",
-            "answer-missing",
-            "answer-agents",
             "reach",
             "login"
           ]

@@ -1,5 +1,4 @@
 import top from "../help/awf-lab.txt" with { type: "text" };
-import capture from "../help/capture.txt" with { type: "text" };
 import caseHelp from "../help/case.txt" with { type: "text" };
 import configHelp from "../help/config.txt" with { type: "text" };
 import label from "../help/label.txt" with { type: "text" };
@@ -18,7 +17,6 @@ export type CommandName =
   | "run"
   | "report"
   | "score"
-  | "capture"
   | "label"
   | "loop"
   | "runs"
@@ -29,6 +27,8 @@ type Synopsis = {
   line: string;
   /** The flag that picks this synopsis over the command's others: its first one not in brackets. */
   mode?: string;
+  /** The word after the command that picks this synopsis, as `case pin`'s `pin`. */
+  verb?: string;
 };
 
 type Command = { name: CommandName; help: string; synopses: Synopsis[] };
@@ -38,7 +38,6 @@ const HELP: Record<CommandName, string> = {
   run,
   report,
   score,
-  capture,
   label,
   loop,
   runs,
@@ -56,8 +55,10 @@ export function synopsesOf(help: string): Synopsis[] {
     else lines[lines.length - 1] += ` ${raw.trim()}`;
   }
   return lines.map((line) => {
-    const mode = synopsisWords(line).find((word) => word.startsWith("--"));
-    return mode ? { line, mode } : { line };
+    const words = synopsisWords(line);
+    const mode = words.find((word) => word.startsWith("--"));
+    const verb = /^[a-z]+$/.test(words[1] ?? "") ? words[1] : undefined;
+    return { line, ...(mode ? { mode } : {}), ...(verb ? { verb } : {}) };
   });
 }
 
@@ -113,7 +114,11 @@ export const commandUsage = (name: string): string | undefined =>
 
 /** The commands that take a flag, as `run's`, `run's and score's`. */
 function owners(flag: string): string | undefined {
-  const names = COMMANDS.filter((c) => flagsIn(c).has(flag)).map((c) => `${c.name}'s`);
+  const names = COMMANDS.flatMap((c) => {
+    const verbs = c.synopses.filter((s) => s.verb && flagsOf(s.line).includes(flag));
+    if (verbs.length > 0) return verbs.map((s) => `${c.name} ${s.verb}'s`);
+    return flagsIn(c).has(flag) ? [`${c.name}'s`] : [];
+  });
   if (names.length === 0) return undefined;
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
@@ -131,18 +136,30 @@ const written = (flag: string) => {
  * Refuses a flag the command doesn't take where it is given, saying whose it is and, for a near
  * miss, the other. A command of several synopses takes the flags of the one its mode picks.
  */
-export function refuseForeignFlags(name: string, given: readonly string[]): void {
+export function refuseForeignFlags(name: string, given: readonly string[], verb?: string): void {
   const command = COMMANDS.find((c) => c.name === name);
   if (!command) return;
-  const modes = command.synopses.filter((s) => s.mode !== undefined && given.includes(s.mode));
+  // A command of verbs takes the flags of its verb's synopsis; an unknown verb is its to refuse.
+  const verbed = command.synopses.some((s) => s.verb !== undefined);
+  const pool = verbed ? command.synopses.filter((s) => s.verb === verb) : command.synopses;
+  if (pool.length === 0) return;
+  const modes = pool.filter((s) => s.mode !== undefined && given.includes(s.mode));
   if (modes.length > 1) {
     throw new Refusal(`${modes.map((s) => s.mode).join(" and ")} do not go together`);
   }
-  const synopsis = modes[0] ?? command.synopses.find((s) => s.mode === undefined)!;
+  const synopsis = modes[0] ?? pool.find((s) => s.mode === undefined)!;
   const own = new Set(flagsOf(synopsis.line));
-  const where = synopsis.mode ? `${name} ${synopsis.mode}` : name;
+  const where = verbed ? `${name} ${verb}` : synopsis.mode ? `${name} ${synopsis.mode}` : name;
   for (const flag of given) {
     if (EVERYWHERE.has(flag) || own.has(flag)) continue;
+    const otherVerb = verbed
+      ? command.synopses.find((s) => flagsOf(s.line).includes(flag))?.verb
+      : undefined;
+    if (otherVerb) {
+      throw new Refusal(
+        `${flag} is not an option of ${where}: it is ${name} ${otherVerb}'s; ${where} is ${synopsis.line}`,
+      );
+    }
     if (flagsIn(command).has(flag)) {
       const other = command.synopses.find((s) => flagsOf(s.line).includes(flag))!;
       throw new Refusal(

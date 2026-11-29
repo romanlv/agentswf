@@ -189,6 +189,7 @@ const runs = {
   },
   evidenceBad: { input: { scenario: "plain", argv: ["plain"], evidence: "bad" } },
   evidenceOutside: { input: { scenario: "plain", argv: ["plain"], evidence: "outside" } },
+  setupAnswer: { input: { scenario: "plain", argv: ["plain"], answer: true } },
   mockTwice: { input: { scenario: "mock-twice", argv: ["plain"] } },
   setupThrows: { input: { scenario: "setup-throws", argv: ["plain"] } },
   setupSlow: {
@@ -517,6 +518,13 @@ describe("evidence", () => {
 });
 
 describe("whose error", () => {
+  test("setup returning answer is the dataset's, naming the known good record that replaced it", () => {
+    expect(errorOf(results.setupAnswer)).toMatchObject({ by: "dataset", phase: "setup" });
+    expect(errorOf(results.setupAnswer)?.reason).toContain(
+      "setup returned answer, which it doesn't take: a case's known good record is its key/good/record.json",
+    );
+  });
+
   test("setup throwing is the dataset's, and teardown still runs", () => {
     const t = results.setupThrows;
     expect(t.exitCode).toBe(1);

@@ -13,6 +13,8 @@ type Input = {
   stubValues?: Record<string, unknown>;
   allow?: string[];
   evidence?: "throws" | "slow" | "bad" | "outside" | "none";
+  /** Returns `answer` from setup, as a trial.ts written before known good records did. */
+  answer?: true;
 };
 
 export default defineTrial({
@@ -81,6 +83,7 @@ export default defineTrial({
 
     const stubs = input.stubs;
     return {
+      ...(input.answer ? ({ answer: () => ({}) } as never) : {}),
       argv: input.argv,
       stopAfterStage: input.stopAfter,
       // `stubs` as functions returning the value, `stubValues` as the values themselves.

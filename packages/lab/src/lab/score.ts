@@ -326,7 +326,6 @@ export async function runScore(args: {
         env: args.env,
         params: trial.record.params,
         expect: item.expect,
-        ...(trial.record.answer ? { answer: true } : {}),
         graders,
         deciders: item.deciders,
         standing,

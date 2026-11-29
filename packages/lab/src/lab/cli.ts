@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { basename, join, relative } from "node:path";
-import { answerCommand } from "./answer-command";
-import { captureCommand, label } from "./capture-command";
+import { captureCommand, casePin, label } from "./capture-command";
+import { caseCheck } from "./check-command";
 import {
   type CasesEnvironment,
   type Context,
@@ -55,7 +55,7 @@ function parse(argv: readonly string[]): {
     good: false,
     final: false,
     patch: false,
-    answer: false,
+    replace: false,
     noSpread: false,
   };
   const positional: string[] = [];
@@ -184,8 +184,8 @@ function parse(argv: readonly string[]): {
       case "--patch":
         options.patch = true;
         break;
-      case "--answer":
-        options.answer = true;
+      case "--replace":
+        options.replace = true;
         break;
       case "--no-spread":
         options.noSpread = true;
@@ -230,7 +230,7 @@ export async function runCases(
       stdout(commandUsage(command)!);
       return 0;
     }
-    refuseForeignFlags(command, flags);
+    refuseForeignFlags(command, flags, command === "case" ? names[0] : undefined);
     const context: Context = {
       cwd: environment.cwd ?? process.cwd(),
       home: environment.home ?? homedir(),
@@ -241,20 +241,18 @@ export async function runCases(
     };
     switch (command) {
       case "case":
-        return caseCommand(context, names);
+        return await caseCommand(context, names);
       case "run":
         if (names.length > 0) {
           throw new Refusal(
             `run takes no words, only flags; got ${names.join(" ")}: --cases {a,b} picks cases, --dataset {name} a dataset`,
           );
         }
-        return options.answer ? await answerCommand(context) : (await run(context)).exit;
+        return (await run(context)).exit;
       case "report":
         return await report(context, names);
       case "score":
         return await score(context, names);
-      case "capture":
-        return await captureCommand(context, names);
       case "runs":
         if (names.length > 0) throw new Refusal(`runs takes nothing; got ${names.join(" ")}`);
         return runs(context);
@@ -276,11 +274,19 @@ export async function runCases(
   }
 }
 
-function caseCommand(context: Context, names: readonly string[]): number {
-  const [verb, address, ...extra] = names;
+const CASE_VERBS = ["new", "capture", "pin", "check"];
+
+async function caseCommand(context: Context, names: readonly string[]): Promise<number> {
+  const [verb, ...rest] = names;
+  if (verb === "capture") return await captureCommand(context, rest);
+  if (verb === "pin") return await casePin(context, rest);
+  if (verb === "check") return await caseCheck(context, rest);
   if (verb !== "new") {
-    throw new Refusal(`case takes new${verb ? `, not ${verb}` : ""}: case new {dataset}/{case}`);
+    throw new Refusal(
+      `case takes ${CASE_VERBS.join(", ")}${verb ? `, not ${verb}` : ""}: awf-lab case --help lists them`,
+    );
   }
+  const [address, ...extra] = rest;
   if (!address) throw new Refusal("case new needs a {dataset}/{case}");
   if (extra.length > 0) {
     throw new Refusal(

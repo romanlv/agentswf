@@ -142,7 +142,7 @@ export async function score(context: Context, names: readonly string[]): Promise
           progress: stderr,
         });
       } finally {
-        if (info.records && !run.answer) writeRecords(workspace.store, info.records, run.id);
+        if (info.records) writeRecords(workspace.store, info.records, run.id);
       }
     });
   } else stderr(described);

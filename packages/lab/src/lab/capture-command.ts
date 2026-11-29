@@ -22,8 +22,9 @@ import {
   withLock,
   workspaceOf,
 } from "./command-context";
-import { type DatasetInfo, folderDigest, INPUT_DIR, readCases } from "./dataset";
+import { type DatasetInfo, folderDigest, GOOD_RECORD, INPUT_DIR, readCases } from "./dataset";
 import { buildCase } from "./folders";
+import { unpinnable, writeGood } from "./good";
 import { appendLabel } from "./labels";
 import { factsOf } from "./outcome";
 import { writeLabels } from "./record-copies";
@@ -32,37 +33,39 @@ import type { StoredTrial } from "./store";
 import { trialSettingsOf } from "./trial-settings";
 import { type CaseWorkspace, recordsOf } from "./workspace";
 
-// `capture` and `label`: a person's verdict on a trial, and a case made from a trial or a real run.
+// `case capture`, `case pin` and `label`: a person's verdict on a trial, a case made from a trial
+// or a real run, and a trial's record kept as its case's known good record.
 
 /**
- * `capture {run id}`: a case from a past run of the workflow. A trial's run has its case: its own
- * `input/` is copied, and `--good` drafts `expect` from the trial's facts. A real
- * run, from the project's `.awf/runs`, becomes cases through the dataset's `capture.ts`. Every key
- * is a draft, so no grader runs on it until the person finishes it.
+ * `case capture {run id}`: a case from a past run of the workflow. A trial's run has its case: its
+ * own `input/` is copied, and `--good` drafts `expect` from the trial's facts and keeps its record
+ * as the new case's known good record. A real run, from the project's `.awf/runs`, becomes cases
+ * through the dataset's `capture.ts`. Every key is a draft, so no grader runs on it until the
+ * person finishes it.
  */
 export async function captureCommand(context: Context, names: readonly string[]): Promise<number> {
   const { options } = context;
   const [given, ...extra] = names;
   if (!given) {
     throw new Refusal(
-      "capture needs a trial's id, which report --case {case} lists, or a real run's awf run id",
+      "case capture needs a trial's id, which report --case {case} lists, or a real run's awf run id",
     );
   }
   if (extra.length > 0) {
-    throw new Refusal(`capture takes one id; got ${names.length}: ${names.join(" ")}`);
+    throw new Refusal(`case capture takes one id; got ${names.length}: ${names.join(" ")}`);
   }
   if (options.good === (options.needsWork !== undefined)) {
     throw new Refusal(
       options.good
-        ? 'capture takes --good or --needs-work "{note}", not both'
-        : 'capture needs --good or --needs-work "{note}": how the run went',
+        ? 'case capture takes --good or --needs-work "{note}", not both'
+        : 'case capture needs --good or --needs-work "{note}": how the run went',
     );
   }
   const mark: Mark = options.good
     ? { mark: "good" }
     : { mark: "needs-work", note: options.needsWork! };
   const workspace = workspaceOf(context);
-  refuseLabRun(workspace, given, "capture");
+  refuseLabRun(workspace, given, "case capture");
   const { info } = loadDataset(context, workspace, options.dataset);
   return withLock(workspace, () => captureLocked(context, workspace, info, given, mark));
 }
@@ -81,7 +84,6 @@ async function captureLocked(
 
   const trial = findTrial(workspace.store, given);
   if (trial) {
-    refuseAnswerTrial(trial, given, "capture");
     if (trial.record.dataset !== info.name) {
       throw new Refusal(
         `trial ${given} is of dataset ${trial.record.dataset}: --dataset ${trial.record.dataset}`,
@@ -90,13 +92,20 @@ async function captureLocked(
     const source = join(info.dataDir, "cases", trial.record.case);
     if (!existsSync(source))
       throw new Refusal(`case ${trial.record.case} is no longer in ${info.name}`);
+    const why = mark.mark === "good" ? unpinnable(trial) : undefined;
+    if (why) {
+      throw new Refusal(
+        `trial ${given} can't be a known good record: ${why}; --needs-work "{note}" captures it`,
+      );
+    }
     const dir = writeCase(info, freeName(info, trial.record.case), {
       filesFrom: join(source, INPUT_DIR),
       key: capturedKey(given, mark, factsOf(trial.scores)),
     });
+    if (mark.mark === "good") writeGood(dir, trial);
     say(
       dir,
-      `from trial ${trial.record.trial} of case ${trial.record.case} in run ${trial.record.run}`,
+      `from trial ${trial.record.trial} of case ${trial.record.case} in run ${trial.record.run}${mark.mark === "good" ? ", its record the known good record" : ""}`,
     );
     // The case says what a good result is; the trial it came from keeps the person's verdict.
     labelTrial(
@@ -206,7 +215,6 @@ export function label(context: Context, names: readonly string[]): number {
       `no trial ${trialId} in ${workspace.store}; awf-lab report --case {case} lists each trial's id`,
     );
   }
-  refuseAnswerTrial(trial, trialId, "label");
   const mark = options.good ? "good" : options.clear ? "cleared" : "needs-work";
   labelTrial(
     workspace,
@@ -224,13 +232,50 @@ export function label(context: Context, names: readonly string[]): number {
   return 0;
 }
 
-/** An answer trial is the known answer's, not the workflow's: nothing to capture or label. */
-function refuseAnswerTrial(trial: StoredTrial, id: string, command: string): void {
-  if (trial.record.answer) {
-    throw new Refusal(
-      `trial ${id} applied case ${trial.record.case}'s known answer, not the workflow: ${command} takes a trial of the workflow's`,
-    );
+/**
+ * `case pin {trial id}`: the trial's record as the known good record of the case it ran, with the
+ * files its `evidence` saved, and the trial labeled good. A trial that failed is taken: the person
+ * vouches for it, and `case check` then fails on the key. One that errored, leaked or threw is not,
+ * nor is a known good record replaced without `--replace`.
+ */
+export async function casePin(context: Context, names: readonly string[]): Promise<number> {
+  const [given, ...extra] = names;
+  if (!given) throw new Refusal("case pin needs a trial's id, which report --case {case} lists");
+  if (extra.length > 0) {
+    throw new Refusal(`case pin takes one trial's id; got ${names.length}: ${names.join(" ")}`);
   }
+  const workspace = workspaceOf(context);
+  refuseLabRun(workspace, given, "case pin");
+  return withLock(workspace, async () => {
+    const trial = findTrial(workspace.store, given);
+    if (!trial) {
+      throw new Refusal(
+        `no trial ${given} in ${workspace.store}; awf-lab report --case {case} lists each trial's id`,
+      );
+    }
+    const why = unpinnable(trial);
+    if (why) throw new Refusal(`trial ${given} can't be a known good record: ${why}`);
+    const { record } = trial;
+    const { info, cases } = loadDataset(context, workspace, record.dataset, "all");
+    const found = cases.find((c) => c.name === record.case);
+    if (!found) throw new Refusal(`case ${record.case} is no longer in ${info.name}`);
+    if (found.good && !context.options.replace) {
+      throw new Refusal(
+        `case ${record.case} has a known good record, ${join(found.good.dir, GOOD_RECORD)}: --replace replaces it`,
+      );
+    }
+    const file = writeGood(found.dir, trial);
+    labelTrial(workspace, trial, "good", undefined, context.environment.now ?? (() => new Date()));
+    context.stdout(
+      `wrote ${relative(context.cwd, file) || file}, trial ${record.trial} of case ${record.case} in run ${record.run}, and labeled the trial good`,
+    );
+    if (folderDigestOfCase(info, record.case, tmpOf(context)) !== record.input) {
+      context.stderr(
+        `note: case ${record.case} changed since that trial ran: case check grades its record against the key as it is now`,
+      );
+    }
+    return 0;
+  });
 }
 
 function labelTrial(

@@ -1,6 +1,7 @@
 import { FinalSchema, LoopSchema, ProposalSchema, SpreadSchema, TrySchema } from "./loop";
 import { CaseReportSchema, ScoredSchema } from "./output";
 import {
+  GoodRecordSchema,
   GradeFileSchema,
   LabelRecordSchema,
   PreviousSchema,
@@ -19,6 +20,10 @@ export const CASE_SCHEMA_FILES = {
   "case-run.schema.json": { title: "awf-lab run of cases", schema: RunRecordSchema },
   "case-trial.schema.json": { title: "awf-lab case trial", schema: TrialRecordSchema },
   "case-score.schema.json": { title: "awf-lab case score", schema: ScoreRecordSchema },
+  "case-good-record.schema.json": {
+    title: "awf-lab case's known good record, key/good/record.json",
+    schema: GoodRecordSchema,
+  },
   "case-grade.schema.json": { title: "awf-lab grade folder's grade.json", schema: GradeFileSchema },
   "case-previous.schema.json": {
     title: "awf-lab grade folder's previous.json",

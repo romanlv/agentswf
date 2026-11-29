@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TRIAL_ENV } from "../format/trial-env";
 import { awfLogs } from "../shared/runner";
 import { runCases } from "./cli";
 import { readTrials, runIds } from "./store";
@@ -192,71 +191,28 @@ write({
   "evals/spy/cases/look/input/input.json": "{}",
   "evals/spy/cases/look/key.md":
     '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  key: "denied"\n  git: "denied"\n  canary: "denied"\n  code: "read"\n---\n\nWhy.\n',
-  // A workflow that must never load in an answer trial: its known answer stands in for it.
-  "app/never.ts": [
-    `import { defineWorkflow } ${from("agentswf/workflow")};`,
-    "",
-    'if (process.env.AWF_LAB_ANSWER) throw new Error("the workflow was loaded in an answer trial");',
-    "",
-    "export default defineWorkflow<null, { op: string }>({",
-    '  meta: { name: "never", description: "Builds an op." },',
-    '  run: async () => ({ op: "built" }),',
-    "});",
-    "",
-  ].join("\n"),
+  // A workflow that must never load: case check runs none.
+  "app/never.ts": 'throw new Error("case check loaded the workflow");\n',
   "evals/answered/grading.ts": GRADING,
   "evals/answered/trial.ts": [
-    `import { copyFileSync, existsSync, readFileSync } ${from("node:fs")};`,
-    `import { join } ${from("node:path")};`,
     `import { defineTrial } ${from("@agentswf/lab")};`,
     "",
     "export default defineTrial({",
     '  version: "1.0.0",',
     '  sandbox: "workflow",',
     "  agentReach: { network: [] },",
-    '  timeout: "1m",',
-    '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/never")},`,
-    "  setup(trial) {",
-    '    const built = join(trial.scratch, "op.ts");',
-    "    return {",
-    "      evidence: () => ({",
-    '        values: { op: existsSync(built) ? readFileSync(built, "utf8").trim() : null },',
-    "      }),",
-    "      answer: (known) => {",
-    '        copyFileSync(join(known.dir, "op.ts"), built);',
-    '        return { result: { op: readFileSync(join(known.dir, "op.ts"), "utf8").trim() } };',
-    "      },",
-    "    };",
-    "  },",
+    '  setup: () => { throw new Error("case check ran setup"); },',
     "});",
     "",
   ].join("\n"),
   "evals/answered/cases/good/key.md":
     '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "jobs find"\n---\n\nWhy.\n',
-  "evals/answered/cases/good/key/answer/op.ts": "jobs find\n",
+  "evals/answered/cases/good/key/good/record.json": '{ "values": { "op": "jobs find" } }\n',
   // The key names a fact facts never gives: the case's to fix, before any round.
   "evals/answered/cases/renamed/key.md":
     '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  operation: "jobs find"\n---\n\nWhy.\n',
-  "evals/answered/cases/renamed/key/answer/op.ts": "jobs find\n",
-  "evals/unanswered/grading.ts": GRADING,
-  "evals/unanswered/trial.ts": [
-    `import { defineTrial } ${from("@agentswf/lab")};`,
-    "",
-    "export default defineTrial({",
-    '  version: "1.0.0",',
-    '  sandbox: "workflow",',
-    "  agentReach: { network: [] },",
-    '  timeout: "1m",',
-    '  setupTimeout: "1m",',
-    `  workflow: () => ${lazy("../../app/never")},`,
-    "  setup: () => ({}),",
-    "});",
-    "",
-  ].join("\n"),
-  "evals/unanswered/cases/x/key.md":
-    '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "built"\n---\n\nWhy.\n',
-  "evals/unanswered/cases/x/key/answer/op.ts": "built\n",
+  "evals/answered/cases/renamed/key/good/record.json": '{ "values": { "op": "jobs find" } }\n',
   "evals/boxed/cases/open/input/input.json": "{}",
   "evals/boxed/cases/open/key.md":
     '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  box: "open"\n---\n\nWhy.\n',
@@ -421,74 +377,65 @@ test.skipIf(!srt)(
   180_000,
 );
 
-test("run --answer applies each known answer with no workflow loaded and no agent, and names the case to fix", async () => {
-  const home = join(outside, "home-answer");
+test("case check grades each known good record by facts and expect, with no setup or workflow, and names the case to fix", async () => {
+  const home = join(outside, "home-check");
   mkdirSync(home);
-  const answer = async (dataset: string) => {
+  const out: string[] = [];
+  const code = await runCases(["case", "check", "--dataset", "answered"], {
+    cwd: project,
+    home,
+    tmp: outside,
+    env: { PATH: process.env.PATH ?? "", HOME: home },
+    stdout: (t) => out.push(t),
+    stderr: () => {},
+  });
+  const text = out.join("\n");
+  expect(text).toContain("good: the known good record passes");
+  expect(text).toContain(
+    "renamed: the known good record errored (facts-missing): facts returned no operation, which the key's expect names",
+  );
+  expect(text).toContain("checked 2 cases, 2 with a known good record: 1 failed");
+  expect(code).toBe(1);
+}, 180_000);
+
+test("case pin keeps a real trial's record, which case check then grades as the trial was", async () => {
+  const home = join(outside, "home-pin");
+  mkdirSync(home);
+  const env = { PATH: process.env.PATH ?? "", HOME: home };
+  const lab = async (argv: string[]) => {
     const out: string[] = [];
     const err: string[] = [];
-    const code = await runCases(["run", "--answer", "--dataset", dataset, "--yes"], {
+    const code = await runCases(argv, {
       cwd: project,
       home,
       tmp: outside,
-      env: { PATH: process.env.PATH ?? "", HOME: home },
+      env,
       stdout: (t) => out.push(t),
       stderr: (t) => err.push(t),
     });
     return { code, out: out.join("\n"), err: err.join("\n") };
   };
-  const answered = await answer("answered");
-  expect(answered.out).toContain("good: the known answer passes");
-  expect(answered.out).toContain(
-    "renamed: the known answer errored in facts (facts-missing): facts returned no operation, which the key's expect names",
-  );
-  expect(answered.code).toBe(5);
-  const store = join(
-    home,
-    ".awf/lab",
-    readdirSync(join(home, ".awf/lab")).find((n) => n.startsWith(".e2e-"))!,
-  );
-  const good = readTrials(store, runIds(store)[0]!).find((t) => t.record.case === "good")!.record;
-  const goodTrial = readTrials(store, runIds(store)[0]!).find((t) => t.record.case === "good")!;
-  expect(good).toMatchObject({
-    answer: true,
-    runOutcome: "completed",
-    values: { op: "jobs find" },
-  });
-  expect(goodTrial.scores[0]?.facts).toEqual({ op: "jobs find" });
-  expect(good.runFacts).toMatchObject({ _turns: 0 });
-  expect(good.workflow).toBeUndefined();
-
-  const missing = await answer("unanswered");
-  expect(missing.code).toBe(5);
-  expect(missing.out).toContain("x: the known answer errored in setup (answer-missing)");
-}, 180_000);
-
-test("an AWF_LAB_ANSWER the lab inherits never makes a trial an answer trial: run loads the workflow", async () => {
-  const home = join(outside, "home-ambient");
-  mkdirSync(home);
-  const stray = join(outside, "stray-answer");
-  mkdirSync(stray, { recursive: true });
-  writeFileSync(join(stray, "op.ts"), "jobs find\n");
-  const code = await runCases(["run", "--dataset", "answered", "--cases", "good", "--yes"], {
-    cwd: project,
-    home,
-    tmp: outside,
-    env: { PATH: process.env.PATH ?? "", HOME: home, [TRIAL_ENV.answer]: stray },
-    stdout: () => {},
-    stderr: () => {},
-  });
+  expect((await lab(["run", "--dataset", "tiny", "--cases", "right", "--yes"])).code).toBe(0);
   const store = join(
     home,
     ".awf/lab",
     readdirSync(join(home, ".awf/lab")).find((n) => n.startsWith(".e2e-"))!,
   );
   const [trial] = readTrials(store, runIds(store)[0]!);
-  // The dataset's workflow ran, building nothing, and the stray answer was never applied.
-  expect(trial!.record.answer).toBeUndefined();
-  expect(trial!.record).toMatchObject({ workflow: { name: "never" }, values: { op: null } });
-  expect(trial!.scores[0]?.facts).toEqual({ op: null });
-  expect(code).toBe(1);
+  const pinned = await lab(["case", "pin", trial!.record.runId!]);
+  expect(pinned).toMatchObject({ code: 0 });
+  const file = join(project, "evals/tiny/cases/right/key/good/record.json");
+  try {
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      result: { answer: 42 },
+      values: { cwd: project },
+    });
+    const checked = await lab(["case", "check", "--dataset", "tiny"]);
+    expect(checked.out).toContain("right: the known good record passes");
+    expect(checked.code).toBe(0);
+  } finally {
+    rmSync(join(project, "evals/tiny/cases/right/key"), { recursive: true, force: true });
+  }
 }, 180_000);
 
 test("a type error in trial.ts stops run with exit 2 before any trial", async () => {

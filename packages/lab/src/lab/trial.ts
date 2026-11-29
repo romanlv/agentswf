@@ -68,11 +68,6 @@ export type TrialLab = {
   /** `grading.ts`'s `facts`, run on the trial record once it ends. */
   facts: FactsReader;
   now: () => Date;
-  /**
-   * An answer run's: each trial applies its case's known answer, copied beside the trial's folders,
-   * through `setup`'s `answer`; one whose run took an agent turn errors as the dataset's.
-   */
-  answers?: true;
 };
 
 export type TrialDone = { record: TrialRecord; score?: ScoreRecord; dir: string };
@@ -109,10 +104,8 @@ export async function runTrial(
   const trialFile = boxed
     ? join(folders.parent, "trial", "trial.jsonl")
     : trialFileOf(workspace.labHome);
-  const answer = lab.answers && info.answer ? join(folders.parent, "answer") : undefined;
   try {
     buildCase(dataset.dataDir, info, folders.dir);
-    if (answer && info.answer) cpSync(info.answer.dir, answer, { recursive: true });
     const input = folderDigest(folders.dir);
     keepInput(workspace.store, input, folders.dir);
     const reuse = reuseOf(input);
@@ -127,7 +120,6 @@ export async function runTrial(
       params,
       version,
       ...(reuse ? { reuse } : {}),
-      ...(answer ? { answer: true as const } : {}),
       awf: { bin: folder.awf.bin, version: folder.version },
       input,
       sandbox: boxed ? "lab" : "workflow",
@@ -156,14 +148,13 @@ export async function runTrial(
     const runRoot = boxed ? join(folders.parent, "runs") : storeRuns;
     const box: BoxSpec | undefined = boxed
       ? boxSpec({
-          read: [folder.root, folders.dir, ...(answer ? [answer] : [])],
+          read: [folder.root, folders.dir],
           write: [".", dirname(trialFile)],
           hide: hiddenOf(folder.root, workspace),
           network: boxNetwork(dataset.trial.agentReach, settings.realHosts),
           webSearch: dataset.trial.agentReach.webSearch === true,
         })
       : undefined;
-    // Unset unless this is an answer trial: one inherited never makes a trial apply an answer.
     const env: Record<string, string | undefined> = {
       ...definedOf(withoutCallingSession(lab.env)),
       PATH: path,
@@ -173,7 +164,6 @@ export async function runTrial(
       [TRIAL_ENV.root]: folder.root,
       [TRIAL_ENV.settings]: JSON.stringify(settings),
       [TRIAL_ENV.params]: JSON.stringify(params),
-      [TRIAL_ENV.answer]: answer,
     };
     const result = await lab.runner({
       workflow: trialScript,
@@ -239,7 +229,7 @@ export async function runTrial(
       ...(runDir ? searchFolder(runDir, needle, "the run's records") : []),
     ];
 
-    let errored: Errored | undefined =
+    const errored: Errored | undefined =
       (unread.length > 0
         ? { by: "lab" as const, phase: "after" as const, reason: unread.join("; ") }
         : undefined) ??
@@ -254,7 +244,6 @@ export async function runTrial(
         : undefined) ??
       harnessStop(blamed, turns ?? []);
     const accounting = run?.accounting;
-    if (answer) errored ??= answerAgents(turns ?? [], accounting);
     // A run cut short prints no record, though its agents ran: its folder still says what it is
     // estimated at.
     const lost =
@@ -329,7 +318,6 @@ export async function runTrial(
             env: definedOf(withoutCallingSession(lab.env)),
             params,
             expect: Object.keys(info.key.expect ?? {}).length > 0,
-            ...(answer ? { answer: true } : {}),
             graders: lab.graders.filter((g) => !g.onDemand),
             deciders: decidersOf(info.key, lab.graders),
           });
@@ -358,33 +346,6 @@ export async function runTrial(
     rmSync(folders.parent, { recursive: true, force: true });
     rmSync(trialFile, { force: true });
   }
-}
-
-/**
- * An answer trial whose run had an agent: its `answer` ran what it was to stand in for. Turns in
- * the logs, or agents and models in the run's accounting; the record can't tell `setup`'s from
- * `answer`'s, so it says both.
- */
-function answerAgents(
-  turns: readonly { kind: string }[],
-  accounting: { totals: { agents: number }; byModel: readonly { model: string }[] } | undefined,
-): Errored | undefined {
-  const n = turns.filter((t) => t.kind === "turn").length;
-  const agents = accounting?.totals.agents ?? 0;
-  const models = accounting?.byModel.map((m) => m.model) ?? [];
-  if (n === 0 && agents === 0 && models.length === 0) return undefined;
-  const took =
-    n > 0
-      ? `took ${n} agent turn${n === 1 ? "" : "s"}`
-      : agents > 0
-        ? `opened ${agents} agent${agents === 1 ? "" : "s"}`
-        : `used ${models.join(", ")}`;
-  return {
-    by: "dataset",
-    phase: "answer",
-    code: "answer-agents",
-    reason: `the known answer ${took}, in setup or answer: setup's answer applies the answer to the case's world, with no agent`,
-  };
 }
 
 /** How long each stage the run ran took; a stage stubbed or reused ran no work of its own. */

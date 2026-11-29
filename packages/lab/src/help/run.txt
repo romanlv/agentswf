@@ -2,14 +2,9 @@ usage: awf-lab [--config {file}] run [--dataset {name}] [--cases {a,b}] [--tags 
                                      [--holdout] [--trials {n}] [--against {folder}]
                                      [--param {name}={value}] [--vary {name}={a,b}] [--fresh]
                                      [--dry-run] [--budget {usd}] [--yes] [--json]
-       awf-lab [--config {file}] run --answer [--dataset {name}] [--cases {a,b}] [--tags {a,b}]
-                                     [--dry-run] [--yes] [--json]
 
-run: the workflow, as it is in your checkout, on each case, each trial in a throwaway folder, graded
-  against its key
-run --answer: each case's known answer, its key/answer/, applied by trial.ts's setup answer in place
-  of the workflow, read by facts and graded by expect and the code graders, one trial each: one that
-  fails is the case's to fix; it exits as run does, 3 when none has an answer
+the workflow, as it is in your checkout, on each case, each trial in a throwaway folder, graded
+against its key
 
   --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
                     above
@@ -46,8 +41,6 @@ run --answer: each case's known answer, its key/answer/, applied by trial.ts's s
   --budget {usd}    stop starting trials once their estimates reach it: exit 3; the trials already
                     running finish
   --yes             no question before the run; there is none when the input isn't a terminal
-  --answer          each case's known answer, key/answer/, in place of the workflow: one trial each,
-                    no agents
   --json            the report as JSON, awf.case-report/0
 
 exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any

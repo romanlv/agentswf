@@ -260,6 +260,8 @@ type Behaviour =
   | { login: true }
   | { breaks: true }
   | { scratch: Record<string, string>; facts: Record<string, unknown> }
+  /** Files written in the scratch folder that `evidence` names, so the lab keeps them. */
+  | { kept: Record<string, string>; facts: Record<string, unknown> }
   | { log: object[]; sandboxes?: object[]; facts: Record<string, unknown> }
   /** The trial file's lines as written, and the run's ending. */
   | { lines: (TrialLine | string)[]; outcome: string; reason: string }
@@ -463,6 +465,13 @@ function scripted(
         mkdirSync(dirname(join(request.cwd, path)), { recursive: true });
         writeFileSync(join(request.cwd, path), text);
       }
+    }
+    if ("kept" in play) {
+      for (const [path, text] of Object.entries(play.kept)) {
+        mkdirSync(dirname(join(request.cwd, path)), { recursive: true });
+        writeFileSync(join(request.cwd, path), text);
+      }
+      return done(play.facts, { files: Object.keys(play.kept) });
     }
     if ("log" in play) {
       writeFileSync(join(runDir, "log.jsonl"), play.log.map((l) => JSON.stringify(l)).join("\n"));
@@ -1259,7 +1268,7 @@ describe("preconditions", () => {
       good: false,
       final: false,
       patch: false,
-      answer: false,
+      replace: false,
       noSpread: false,
     };
     await runCommand(
@@ -2759,7 +2768,7 @@ describe("capture: a past run becomes a case", () => {
     const fake = scripted({ a: [{ facts: { ok: true, error: null, words: 12, reply: prose } }] });
     await lab(where, ["run", "--yes"], { runner: fake.runner });
     const runId = fake.calls[0]!.id;
-    const good = await lab(where, ["capture", runId, "--good"]);
+    const good = await lab(where, ["case", "capture", runId, "--good"]);
     expect(good.code).toBe(0);
     expect(good.out).toMatch(/evals\/ds\/cases\/a-2, from trial 1 of case a in run \S+/);
     const made = join(where.ds, "cases/a-2");
@@ -2773,7 +2782,13 @@ describe("capture: a past run becomes a case", () => {
     // The draft reads as a key, the prose left commented for the person.
     expect(parseKey(key).ok).toBe(true);
     expect(key).not.toContain("error");
-    const again = await lab(where, ["capture", runId, "--needs-work", "the reply was rude"]);
+    const again = await lab(where, [
+      "case",
+      "capture",
+      runId,
+      "--needs-work",
+      "the reply was rude",
+    ]);
     expect(again.out).toContain("cases/a-3");
     const rude = readFileSync(join(where.ds, "cases/a-3/key.md"), "utf8");
     expect(rude).toContain('note: "the reply was rude"');
@@ -2819,7 +2834,7 @@ describe("capture: a past run becomes a case", () => {
       `export default { kind: "awf.case-capture/0", capture: ({ run }) =>
         run.result.read.map((m) => ({ name: m.id === "m1" ? "a" : m.id, input: { id: m.id }, files: { "email.md": "mail " + m.id }, facts: { short: m.short } })) };`,
     );
-    const { code, out } = await lab(where, ["capture", "R-7", "--good"]);
+    const { code, out } = await lab(where, ["case", "capture", "R-7", "--good"]);
     expect(code).toBe(0);
     expect(out).toContain("cases/a-2, from mail-triage's run R-7");
     expect(out).toContain("cases/m2, from mail-triage's run R-7");
@@ -2831,18 +2846,20 @@ describe("capture: a past run becomes a case", () => {
 
   test("refusals: no such run, a real run without capture.ts, neither mark or both", async () => {
     const where = project({ a: {} });
-    expect((await lab(where, ["capture", "R-1", "--good"])).err).toContain(
+    expect((await lab(where, ["case", "capture", "R-1", "--good"])).err).toContain(
       "no trial or run R-1: neither a trial in",
     );
-    expect((await lab(where, ["capture", "R-1"])).err).toContain("--good or --needs-work");
-    expect((await lab(where, ["capture", "R-1", "--good", "--needs-work", "x"])).code).toBe(2);
+    expect((await lab(where, ["case", "capture", "R-1"])).err).toContain("--good or --needs-work");
+    expect((await lab(where, ["case", "capture", "R-1", "--good", "--needs-work", "x"])).code).toBe(
+      2,
+    );
     const runDir = join(where.root, ".awf/runs/w/R-2");
     mkdirSync(runDir, { recursive: true });
     writeFileSync(
       join(runDir, "run.json"),
       JSON.stringify({ format: 1, id: "R-2", workflow: "w", argv: [] }),
     );
-    const none = await lab(where, ["capture", "R-2", "--good"]);
+    const none = await lab(where, ["case", "capture", "R-2", "--good"]);
     expect(none.code).toBe(2);
     expect(none.err).toContain("is a real run");
   });
@@ -2854,7 +2871,7 @@ describe("capture, what it refuses and keeps whole", () => {
     const prose = "A long reply the agent wrote, which no later run would give back word for word.";
     const fake = scripted({ a: [{ facts: { summary: prose } }] });
     await lab(where, ["run", "--yes"], { runner: fake.runner });
-    await lab(where, ["capture", fake.calls[0]!.id, "--good"]);
+    await lab(where, ["case", "capture", fake.calls[0]!.id, "--good"]);
     const key = readFileSync(join(where.ds, "cases/a-2/key.md"), "utf8");
     expect(key).toContain("# expect:\n  # summary: ");
     expect(parseKey(key).ok).toBe(true);
@@ -2882,10 +2899,10 @@ describe("capture, what it refuses and keeps whole", () => {
       outcome: "completed",
       value: {},
     });
-    const going = await lab(where, ["capture", "R-1", "--good"]);
+    const going = await lab(where, ["case", "capture", "R-1", "--good"]);
     expect(going.code).toBe(2);
     expect(going.err).toContain("has not ended");
-    expect((await lab(where, ["capture", "R-1", "--needs-work", "slow"])).code).toBe(0);
+    expect((await lab(where, ["case", "capture", "R-1", "--needs-work", "slow"])).code).toBe(0);
     realRun("w", "R-2", [{ outcome: "completed" }], {
       attempt: 1,
       outcome: "completed",
@@ -2896,7 +2913,7 @@ describe("capture, what it refuses and keeps whole", () => {
       outcome: "completed",
       value: {},
     });
-    expect((await lab(where, ["capture", "R-2", "--good"])).err).toContain(
+    expect((await lab(where, ["case", "capture", "R-2", "--good"])).err).toContain(
       "in more than one workflow's runs",
     );
     const dir = join(where.root, ".awf/runs/w/R-3");
@@ -2909,7 +2926,7 @@ describe("capture, what it refuses and keeps whole", () => {
       join(dir, "run.json"),
       JSON.stringify({ format: 1, id: "R-3", workflow: "w", argv: ["dot"] }),
     );
-    const dot = await lab(where, ["capture", "R-3", "--good"]);
+    const dot = await lab(where, ["case", "capture", "R-3", "--good"]);
     expect(dot.code).toBe(2);
     expect(dot.err).toContain("is no file inside its input/");
     // Nothing half-made is left among the cases.
@@ -3433,7 +3450,7 @@ describe("the person's labels", () => {
     writeConfig(where.evals, { datasets: { ds: { records: "records" } } });
     await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     const id = runIdOf(where, 1, "a");
-    await lab(where, ["capture", id, "--needs-work", "too long"]);
+    await lab(where, ["case", "capture", id, "--needs-work", "too long"]);
     // Each label is a file of its own in the records: two branches that label never conflict.
     const dir = join(recordsIn(join(where.evals, "records"), where.root), "labels/ds");
     const files = readdirSync(dir);
@@ -3468,8 +3485,8 @@ describe("the person's labels", () => {
     expect(lab4.err).toBe(
       `awf-lab: ${run.slice(-4)} is a run's id: label takes a trial's id, which report --case {case} lists`,
     );
-    expect((await lab(where, ["capture", run, "--good"])).err).toContain(
-      `${run} is a run's id: capture takes a trial's id`,
+    expect((await lab(where, ["case", "capture", run, "--good"])).err).toContain(
+      `${run} is a run's id: case capture takes a trial's id`,
     );
     const trialAsRun = await lab(where, ["report", id]);
     expect(trialAsRun.code).toBe(2);
@@ -4560,7 +4577,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     );
     expect(
       (await loop(where, ["l", "--budget", "1", "--tags", "x", "--fresh"], fake.runner)).err,
-    ).toContain("--tags is not an option of loop: it is run's and score's");
+    ).toContain("--tags is not an option of loop: it is case check's, run's and score's");
     expect((await loop(where, ["l", "--program", program], fake.runner)).err).toContain(
       "--budget {usd} is required",
     );
@@ -4574,15 +4591,20 @@ describe("the loop: a proposer's copy kept only when better", () => {
     ).toContain('sandbox: { lab: "srt" }');
   });
 
-  test("a tuning case whose known answer fails refuses the loop, 2, before any proposer", async () => {
+  test("a tuning case whose known good record fails refuses the loop, 2, running nothing; a held-out one refuses --final", async () => {
     const { where, program } = loopProject(1);
-    // The answer trial runs your checkout, whose quality passes a and fails b.
-    for (const name of ["a", "b"]) {
-      mkdirSync(join(where.ds, "cases", name, "key/answer"), { recursive: true });
-      writeFileSync(join(where.ds, "cases", name, "key/answer/op.txt"), "built\n");
-    }
+    const goodRecord = (name: string, ok: boolean) => {
+      mkdirSync(join(where.ds, "cases", name, "key/good"), { recursive: true });
+      writeFileSync(
+        join(where.ds, "cases", name, "key/good/record.json"),
+        JSON.stringify({ values: { ok } }),
+      );
+    };
+    goodRecord("a", true);
+    goodRecord("b", false);
+    goodRecord("h", false);
     git(where.root, "add", "-A");
-    git(where.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "answers");
+    git(where.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "good records");
     const fake = loopRunner([2]);
     const { code, err } = await loop(
       where,
@@ -4590,15 +4612,17 @@ describe("the loop: a proposer's copy kept only when better", () => {
       fake.runner,
     );
     expect(code).toBe(2);
-    expect(err).toContain("  b: the known answer fails: expect: ok is false, the key wants true");
-    expect(err).toContain("the known answer of tuning case b fails or errors");
+    expect(err).toContain(
+      "  b: the known good record fails: expect: ok is false, the key wants true",
+    );
+    expect(err).toContain("the known good record of tuning case b fails");
+    expect(err).toContain("awf-lab case check --cases b checks it again");
+    // Graded with no trial: nothing ran, not even the spread.
+    expect(fake.ran).toHaveLength(0);
     expect(fake.shown).toHaveLength(0);
-    // Only the answers ran: one trial each of the cases that have one, never the spread.
-    expect(fake.ran.map((r) => r.name).sort()).toEqual(["a", "b"]);
-    // Checked before the loop is made: nothing of it is left, and a fixed checkout starts afresh.
-    const dir = join(storeOf(where), "loops", "l");
-    expect(existsSync(dir)).toBe(false);
-    rmSync(join(where.ds, "cases", "b", "key/answer"), { recursive: true });
+    // Checked before the loop is made: nothing of it is left, and a fixed case starts afresh.
+    expect(existsSync(join(where.home, ".awf/lab"))).toBe(false);
+    goodRecord("b", true);
     git(where.root, "add", "-A");
     git(where.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "b fixed");
     const fixed = await loop(
@@ -4607,30 +4631,22 @@ describe("the loop: a proposer's copy kept only when better", () => {
       loopRunner([2]).runner,
     );
     expect(fixed.code).toBe(0);
-    expect(fixed.err).toMatch(/the known answers, run \S+: a: the known answer passes/);
-    expect(existsSync(join(dir, "loop.json"))).toBe(true);
-    // No ledger of the answer runs: they run no agent, and count nothing toward the cap.
-    expect(existsSync(join(dir, "answers"))).toBe(false);
-  });
-
-  test("the lab breaking on a known answer stops the loop as the lab's, 4, never refused as the case's", async () => {
-    const { where, program } = loopProject(1);
-    mkdirSync(join(where.ds, "cases", "a", "key/answer"), { recursive: true });
-    writeFileSync(join(where.ds, "cases", "a", "key/answer/op.txt"), "built\n");
-    git(where.root, "add", "-A");
-    git(where.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "answer");
-    const fake = loopRunner([2]);
-    const runner: Runner = async (request) => {
-      if (request.env?.[TRIAL_ENV.answer]) throw new Error("the disk is full");
-      return fake.runner(request);
-    };
-    const { code, err } = await loop(where, ["l", "--budget", "5", "--program", program], runner);
-    expect(code).toBe(4);
-    expect(err).toContain("the lab broke during run");
-    expect(err).toContain("the disk is full");
-    expect(err).toContain("says nothing of the cases");
-    expect(err).not.toContain("the case's to fix");
-    expect(existsSync(join(storeOf(where), "loops", "l"))).toBe(false);
+    expect(fixed.err).toContain(
+      "the known good records: a: the known good record passes; b: the known good record passes",
+    );
+    expect(existsSync(join(storeOf(where), "loops", "l", "loop.json"))).toBe(true);
+    // A resume checks them again: one broken since refuses it.
+    goodRecord("a", false);
+    const resumed = await loop(where, ["l"], loopRunner([2]).runner);
+    expect(resumed.code).toBe(2);
+    expect(resumed.err).toContain("the known good record of tuning case a fails");
+    goodRecord("a", true);
+    // The final check checks the held-out cases' first.
+    const final = loopRunner([]);
+    const refused = await loop(where, ["l", "--final", "--budget", "5"], final.runner);
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("the known good record of held-out case h fails");
+    expect(final.ran).toHaveLength(0);
   });
 
   test("starting a loop, an unknown --cases name is refused before anything is written", async () => {
@@ -4819,7 +4835,7 @@ describe("the command line says what is wrong, and what to do", () => {
       ],
       [
         ["report", "--cases", "a"],
-        "--cases is not an option of report: --cases is run's and loop's; report takes --case {name}",
+        "--cases is not an option of report: --cases is case check's, run's and loop's; report takes --case {name}",
       ],
       [["run", "--md"], "--md is not an option of run: it is report's"],
       [["runs", "--json"], "--json is not an option of runs: it is run's, report's and score's"],
@@ -4829,7 +4845,7 @@ describe("the command line says what is wrong, and what to do", () => {
       ],
       [
         ["label", "x", "--dataset", "ds", "--good"],
-        "--dataset is not an option of label: it is run's, capture's, loop's and config's",
+        "--dataset is not an option of label: it is case capture's, case check's, run's, loop's and config's",
       ],
     ];
     for (const [argv, said] of cases) {
@@ -4926,7 +4942,7 @@ describe("the command line says what is wrong, and what to do", () => {
     expect(loop).not.toContain("flaky");
     for (const argv of [
       ["--help"],
-      ...["case", "run", "report", "score", "capture", "label", "loop", "runs"].map((name) => [
+      ...["case", "run", "report", "score", "label", "loop", "runs"].map((name) => [
         name,
         "--help",
       ]),
@@ -5176,255 +5192,254 @@ describe("trials at once: the local file's concurrency", () => {
   });
 });
 
-describe("a case checked on its known answer: run --answer", () => {
-  const BUILT = "export const op = 'jobs find';\n";
-  /** Case a has a known answer beside a key file; b has none. */
-  const answered = (dataset: object = {}) =>
-    project(
+describe("known good records: case check, case pin and case capture --good", () => {
+  const record = (values: object, more: object = {}) =>
+    JSON.stringify({ stoppedAfter: "decide", stages: { decide: {} }, values, ...more });
+  const good = (values: object, files: Record<string, string> = {}) => ({
+    "good/record.json": record(values),
+    ...Object.fromEntries(Object.entries(files).map(([p, t]) => [`good/${p}`, t])),
+  });
+  /** A runner that fails the test if anything runs: case check runs no trial or grader. */
+  const nothingRuns: Runner = async () => {
+    throw new Error("case check ran something");
+  };
+
+  test("grades every case's known good record by facts and expect, held out and drafts too, running nothing", async () => {
+    const where = project(
       {
-        a: { keyFiles: { "answer/op.ts": BUILT, "notes.txt": "a grader's notes" } },
-        b: {},
+        a: { keyFiles: { ...good({ ok: true }), "notes.txt": "a grader's notes" } },
+        b: { keyFiles: good({ ok: false }) },
+        c: {},
+        held: { keyFiles: good({ ok: true }) },
+        drafted: {
+          key: keyMd("draft: true\nexpect:\n  ok: true\n"),
+          keyFiles: good({ ok: false }),
+        },
       },
-      dataset,
+      { holdout: ["held"], graders: [{ workflow: "graders/judge.ts" }] },
     );
-
-  test("applies each known answer, not the workflow, graded by expect; the answer never in the case or a needle", async () => {
-    const where = answered();
-    const seen: { answer?: string; files?: string[] }[] = [];
-    const fake = scripted({
-      // A correct build writes the answer's file byte for byte: no leak.
-      a: [{ scratch: { "op.ts": BUILT }, facts: { ok: true } }],
+    graderWorkflow(where, "judge");
+    const { code, out } = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(out).toBe(
+      [
+        "a: the known good record passes",
+        "b: the known good record fails: expect: ok is false, the key wants true: the case's to fix",
+        "drafted: the known good record fails: expect: ok is false, the key wants true: the case's to fix",
+        "held: the known good record passes",
+        "checked 5 cases, 4 with a known good record: 2 failed",
+      ].join("\n"),
+    );
+    expect(code).toBe(1);
+    expect(existsSync(join(where.home, ".awf/lab"))).toBe(false);
+    const picked = await lab(where, ["case", "check", "--cases", "a,c"], { runner: nothingRuns });
+    expect(picked).toMatchObject({ code: 0 });
+    expect(picked.out).toBe(
+      "a: the known good record passes\nchecked 2 cases, 1 with a known good record: every one passed",
+    );
+    const none = await lab(where, ["case", "check", "--cases", "c"], { runner: nothingRuns });
+    expect(none).toMatchObject({
+      code: 0,
+      out: "checked 1 case, 0 with a known good record: every one passed",
     });
-    const runner: Runner = async (request) => {
-      const answer = request.env?.[TRIAL_ENV.answer];
-      seen.push({ ...(answer ? { answer, files: readdirSync(answer).sort() } : {}) });
-      return fake.runner(request);
-    };
-    const { code, out } = await lab(where, ["run", "--answer", "--yes"], { runner });
-    expect(out).toBe("a: the known answer passes\n1 case has no known answer");
-    expect(code).toBe(0);
-    expect(seen).toHaveLength(1);
-    expect(seen[0]!.files).toEqual(["op.ts"]);
-    expect(fake.seen[0]!.caseFiles).not.toContain("op.ts");
-    const store = storeOf(where);
-    const id = runIds(store).at(-1)!;
-    expect(JSON.parse(readFileSync(join(store, "runs", id, "run.json"), "utf8")).answer).toBe(true);
-    const [trial] = readTrials(store, id);
-    expect(trial!.record).toMatchObject({ answer: true, leaked: false });
-    expect(trial!.record.reuse).toBeUndefined();
-    const listed = await lab(where, ["runs"]);
-    expect(listed.out).toContain(`${id}  ds  answers, 1 case, 1 trial  finished`);
-    const json = await lab(where, ["run", "--answer", "--yes", "--json"], { runner });
-    expect(JSON.parse(json.out)).toMatchObject({ kind: "awf.case-report/0" });
+    expect((await lab(where, ["case", "check", "--cases", "zz"])).err).toContain(
+      "no case zz in ds",
+    );
+    const flag = await lab(where, ["case", "check", "--yes"]);
+    expect(flag.code).toBe(2);
+    expect(flag.err).toContain("--yes is not an option of case check");
   });
 
-  test("a known answer is graded without the key's run facts, which only a workflow's run has; under score too", async () => {
-    const keyed = (expect: string) =>
-      project({ a: { key: keyMd(expect), keyFiles: { "answer/op.ts": BUILT } } });
-    const where = keyed(
-      "expect:\n  ok: true\n  _turns_by_checker: { max: 2 }\n  _turns_blocked: 0\n",
-    );
-    const passing = await lab(where, ["run", "--answer", "--yes"], {
-      runner: scripted({ a: [{ facts: { ok: true } }] }).runner,
-    });
-    expect(passing.out).toBe("a: the known answer passes");
-    expect(passing.code).toBe(0);
-    const failing = await lab(where, ["run", "--answer", "--yes"], {
-      runner: scripted({ a: [fail] }).runner,
-    });
-    expect(failing.out).toBe(
-      "a: the known answer fails: expect: ok is false, the key wants true: the case's to fix",
-    );
-    // A key changed since: score grades the named answer run again, still without them.
-    const id = runIds(storeOf(where)).at(-2)!;
-    writeFileSync(
-      join(where.ds, "cases/a/key.md"),
-      keyMd("expect:\n  ok: true\n  _turns_by_reviewer: 1\n"),
-    );
-    const scored = await lab(where, ["score", id, "--yes"]);
-    expect(scored.err).not.toContain("facts-missing");
-    expect(scored.code).toBe(0);
-  });
-
-  test("a known answer whose expect names only run facts gets no expect grade: it checks nothing there", async () => {
+  test("a key that doesn't read, sentences with no grader, a key/answer/ and a record that doesn't read each fail their case", async () => {
     const where = project({
-      a: { key: keyMd("expect:\n  _turns_blocked: 0\n"), keyFiles: { "answer/op.ts": BUILT } },
+      bad: { key: "---\nexpect:\n  ok: true\n---\n" },
+      said: { key: keyMd("must:\n  - says sorry\n") },
+      old: { keyFiles: { "answer/op.ts": "built\n" } },
+      broken: { keyFiles: { "good/record.json": "{ not json" } },
+      shaped: { keyFiles: { "good/record.json": JSON.stringify({ stages: {}, given: {} }) } },
     });
-    const { out } = await lab(where, ["run", "--answer", "--yes"], {
-      runner: scripted({ a: [pass] }).runner,
-    });
-    expect(out).toBe("a: the known answer is not graded");
-    const [trial] = readTrials(storeOf(where), runIds(storeOf(where)).at(-1)!);
-    expect(trial!.scores.flatMap((s) => s.entries).map((e) => e.grader)).not.toContain("expect");
-  });
-
-  test("a known answer that fails is the case's to fix, exiting as run does; history, --failed and reuse leave it out", async () => {
-    const where = answered();
-    const failing = await lab(where, ["run", "--answer", "--yes", "--cases", "a"], {
-      runner: scripted({ a: [fail] }).runner,
-    });
-    expect(failing.out).toBe(
-      "a: the known answer fails: expect: ok is false, the key wants true: the case's to fix",
-    );
-    expect(failing.code).toBe(1);
-    const id = runIds(storeOf(where)).at(-1)!;
-    const reported = await lab(where, ["report", id, "--json"]);
-    expect(reported.code).toBe(1);
-    expect(JSON.parse(reported.out).exit).toBe(1);
-    const nothing = await lab(where, ["run", "--yes", "--failed"], {
-      runner: scripted({}).runner,
-    });
-    expect(nothing.out).toContain("nothing to run");
-    // A passing answer trial, the newest of a: still never a trial of the workflow's.
-    const passing = await lab(where, ["run", "--answer", "--yes", "--cases", "a"], {
-      runner: scripted({}).runner,
-    });
-    expect(passing.code).toBe(0);
-    const fake = scripted({});
-    const ran = await lab(where, ["run", "--yes"], { runner: fake.runner });
-    expect(ran.code).toBe(0);
-    // Nothing reused, and no history from the answers' runs.
-    expect(fake.calls).toHaveLength(2);
-    expect(ran.out).not.toContain("reuses");
-    expect(ran.out).not.toContain("✗");
-    const trialId = readTrials(storeOf(where), runIds(storeOf(where))[0]!)[0]!.record.runId!;
-    const labeled = await lab(where, ["label", trialId, "--good"]);
-    expect(labeled.code).toBe(2);
-    expect(labeled.err).toContain("applied case a's known answer, not the workflow");
-    const captured = await lab(where, ["capture", trialId, "--good"]);
-    expect(captured.code).toBe(2);
-    expect(captured.err).toContain("applied case a's known answer");
-  });
-
-  test("an answer that errors, takes an agent's turn, or has no setup answer is the dataset's, 5", async () => {
-    const where = answered();
-    const missing = await lab(where, ["run", "--answer", "--yes"], {
-      runner: scripted({
-        a: [
-          {
-            lines: [
-              { phase: "setup" },
-              {
-                error: {
-                  by: "dataset",
-                  phase: "setup",
-                  code: "answer-missing",
-                  reason: "the case has a known answer, key/answer/, and setup returned no answer",
-                },
-              },
-            ],
-            outcome: "failed",
-            reason: "no answer",
-          },
-        ],
-      }).runner,
-    });
-    expect(missing.code).toBe(5);
-    expect(missing.out).toContain(
-      "a: the known answer errored in setup (answer-missing): the case has a known answer",
-    );
-    const turned = await lab(where, ["run", "--answer", "--yes"], {
-      runner: scripted({}).runner,
-      logs: logsByCase({ a: logsPage("builder:answered") }),
-    });
-    expect(turned.code).toBe(5);
-    expect(turned.out).toContain(
-      "a: the known answer errored in answer (answer-agents): the known answer took 1 agent turn",
-    );
-  });
-
-  test("an answer run whose agents ran, though it took no turn the logs show, is the dataset's", async () => {
-    const where = answered();
-    const runner: Runner = async (request) => {
-      const done = await scripted({}).runner(request);
-      const record = done.record as unknown as {
-        accounting: { totals: { agents: number }; byModel: { model: string }[] };
-      };
-      record.accounting.totals.agents = 1;
-      record.accounting.byModel = [{ model: "claude-haiku-5-5" }];
-      return done;
-    };
-    const { code, out } = await lab(where, ["run", "--answer", "--yes"], { runner });
-    expect(code).toBe(5);
+    const { code, out } = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(code).toBe(1);
+    expect(out).toContain("bad: ");
+    expect(out).toContain("marker");
     expect(out).toContain(
-      "a: the known answer errored in answer (answer-agents): the known answer opened 1 agent, in setup or answer",
+      "broken: the known good record doesn't read: key/good/record.json is no JSON",
     );
+    expect(out).toContain("old: ");
+    expect(out).toContain("a known answer is now a known good record, key/good/record.json");
+    expect(out).toContain(
+      "said: its key has must or must-not, and ds's grading.ts lists no sentences grader to judge them",
+    );
+    expect(out).toContain(
+      "shaped: the known good record doesn't read: key/good/record.json is not valid",
+    );
+    expect(out).toContain("checked 5 cases, 2 with a known good record: 5 failed");
+    // Any other command refuses the key/answer/ as it reads the cases.
+    const ran = await lab(where, ["run", "--yes"], { runner: nothingRuns });
+    expect(ran.code).toBe(2);
   });
 
-  test("an answer run stays in the store: never mirrored into the records", async () => {
-    const where = answered();
-    writeConfig(where.evals, { datasets: { ds: { records: "records" } } });
-    const { code } = await lab(where, ["run", "--answer", "--yes"], {
-      runner: scripted({}).runner,
+  test("the code graders run on it; one that reads the trial's files only when files are saved beside it", async () => {
+    const code = [
+      `const facts = defineGrader({ name: "facts", version: "1.0.0", readsFacts: true,
+        grade: (t) => ({ verdict: t.facts.ok === true ? "passed" : "failed", reasons: [{ about: "ok", text: "not ok" }] }) });`,
+      `const files = defineGrader({ name: "files", version: "1.0.0",
+        grade: (t) => { const { readFileSync } = require("node:fs"); const text = readFileSync(t.kept + "/out/report.txt", "utf8");
+          return { verdict: text === "fine\\n" ? "passed" : "failed", reasons: [{ about: "report", text }] }; } });`,
+    ].join("\n");
+    const where = project(
+      {
+        bare: { key: keyMd(""), keyFiles: good({ ok: true }) },
+        saved: { key: keyMd(""), keyFiles: good({ ok: true }, { "out/report.txt": "fine\n" }) },
+        wrong: { key: keyMd(""), keyFiles: good({ ok: true }, { "out/report.txt": "broken\n" }) },
+      },
+      { graders: ["facts", "files"], code },
+    );
+    const { code: exit, out } = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(out).toBe(
+      [
+        "bare: the known good record passes; not graded by files, which reads the trial's files, and none is saved beside it",
+        "saved: the known good record passes",
+        "wrong: the known good record fails: files: broken\n: the case's to fix",
+        "checked 3 cases, 3 with a known good record: 1 failed",
+      ].join("\n"),
+    );
+    expect(exit).toBe(1);
+  });
+
+  test("its expect leaves out the key's run facts, which only a trial's run has", async () => {
+    const where = project({
+      a: {
+        key: keyMd("expect:\n  ok: true\n  _turns_blocked: 0\n"),
+        keyFiles: good({ ok: true }),
+      },
+      runs: { key: keyMd("expect:\n  _turns_blocked: 0\n"), keyFiles: good({ ok: true }) },
     });
+    const { code, out } = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(out).toContain("a: the known good record passes");
+    expect(out).toContain("runs: the known good record is graded by nothing");
     expect(code).toBe(0);
-    const id = runIds(storeOf(where)).at(-1)!;
-    expect(existsSync(join(where.evals, "records", "runs", id))).toBe(false);
-    const reported = await lab(where, ["report", id]);
-    expect(reported.code).toBe(0);
   });
 
-  test("none with a known answer exits 3; run's other flags are refused", async () => {
-    const where = project({ a: {}, b: {} });
-    const none = await lab(where, ["run", "--answer", "--yes"], { runner: scripted({}).runner });
-    expect(none.code).toBe(3);
-    expect(none.out).toBe("2 cases have no known answer");
-    const values: Record<string, string> = { "--trials": "2", "--against": "x", "--vary": "m=a,b" };
-    for (const flag of ["--trials", "--against", "--vary", "--failed", "--fresh", "--holdout"]) {
-      const args = values[flag] ? [flag, values[flag]] : [flag];
-      const refused = await lab(where, ["run", "--answer", ...args]);
-      expect(refused.code).toBe(2);
-      expect(refused.err).toContain(`${flag} is not an option of run --answer`);
+  test("key/good/ reaches neither a grader's folder, its key digest, nor the marker search", async () => {
+    const where = project(
+      { a: { keyFiles: { ...good({ ok: true }, { "op.ts": "built\n" }), "notes.txt": "notes" } } },
+      { sandbox: { lab: "srt" }, graders: [{ workflow: "graders/judge.ts" }] },
+    );
+    graderWorkflow(where, "judge");
+    const fake = scripted(
+      // A right result may hold the good record's saved file byte for byte: no leak.
+      { a: [{ scratch: { "op.ts": "built\n" }, facts: { ok: true } }] },
+      judged("passed", 0),
+    );
+    const { code } = await lab(where, ["run", "--yes"], { runner: fake.runner });
+    expect(code).toBe(0);
+    expect(fake.graded[0]!.files).toContain("key/notes.txt");
+    expect(fake.graded[0]!.files.some((f) => f.includes("good"))).toBe(false);
+    // A good record added or changed grades nothing again.
+    writeFileSync(join(where.ds, "cases/a/key/good/record.json"), record({ ok: false }));
+    const scored = await lab(where, ["score", "--dry-run"], { runner: fake.runner });
+    expect(scored.out).toContain("nothing in run");
+  });
+
+  test("case pin keeps a trial's record and saved files as its case's known good record, and labels it good", async () => {
+    const where = project({ a: {}, b: { key: keyMd("expect:\n  ok: false\n") } });
+    const fake = scripted({ a: [{ kept: { "out/report.txt": "fine\n" }, facts: { ok: true } }] });
+    expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(1);
+    const trials = readTrials(storeOf(where), runIds(storeOf(where))[0]!);
+    const idOf = (name: string) => trials.find((t) => t.record.case === name)!.record.runId!;
+    const pinned = await lab(where, ["case", "pin", idOf("a")]);
+    expect(pinned.code).toBe(0);
+    expect(pinned.out).toContain("wrote evals/ds/cases/a/key/good/record.json");
+    expect(pinned.out).toContain("and labeled the trial good");
+    const dir = join(where.ds, "cases/a/key/good");
+    expect(JSON.parse(readFileSync(join(dir, "record.json"), "utf8"))).toMatchObject({
+      result: { done: true },
+      values: { ok: true },
+      files: ["out/report.txt"],
+    });
+    expect(readFileSync(join(dir, "out/report.txt"), "utf8")).toBe("fine\n");
+    const labels = readFileSync(join(storeOf(where), "labels", "ds.jsonl"), "utf8");
+    expect(labels).toContain(`"runId":"${idOf("a")}"`);
+    expect(labels).toContain('"mark":"good"');
+    // A second pin replaces only with --replace.
+    const again = await lab(where, ["case", "pin", idOf("a")]);
+    expect(again.code).toBe(2);
+    expect(again.err).toContain("case a has a known good record");
+    expect(again.err).toContain("--replace replaces it");
+    expect((await lab(where, ["case", "pin", idOf("a"), "--replace"])).code).toBe(0);
+    // A trial that failed is taken: the person vouches for it, and case check fails on the key.
+    expect((await lab(where, ["case", "pin", idOf("b")])).code).toBe(0);
+    const checked = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(checked.out).toContain("a: the known good record passes");
+    expect(checked.out).toContain(
+      "b: the known good record fails: expect: ok is true, the key wants false",
+    );
+    expect(checked.code).toBe(1);
+    expect((await lab(where, ["case", "pin"])).err).toContain("case pin needs a trial's id");
+    const run = runIds(storeOf(where))[0]!;
+    expect((await lab(where, ["case", "pin", run])).err).toContain(`${run} is a run's id`);
+  });
+
+  test("case pin refuses a trial that errored, leaked or whose workflow threw", async () => {
+    const where = project({ e: {}, t: {}, l: {} });
+    const fake = scripted({
+      e: [{ setupError: "the site is down" }],
+      t: [{ workflowError: "boom" }],
+      l: [{ scratch: { "x.txt": MARKER }, facts: { ok: true } }],
+    });
+    await lab(where, ["run", "--yes"], { runner: fake.runner });
+    const trials = readTrials(storeOf(where), runIds(storeOf(where))[0]!);
+    const pin = (name: string) =>
+      lab(where, ["case", "pin", trials.find((t) => t.record.case === name)!.record.runId!]);
+    const errored = await pin("e");
+    expect(errored.code).toBe(2);
+    expect(errored.err).toContain("can't be a known good record: it errored by dataset");
+    expect((await pin("t")).err).toContain("its workflow threw: boom");
+    expect((await pin("l")).err).toContain("it leaked");
+    for (const name of ["e", "t", "l"]) {
+      expect(existsSync(join(where.ds, "cases", name, "key/good"))).toBe(false);
     }
   });
 
-  test("the answer reaches neither a grader's folder, its key digest, nor a trial's box", async () => {
-    const where = answered({
-      sandbox: { lab: "srt" },
-      graders: [{ workflow: "graders/judge.ts" }],
-    });
-    graderWorkflow(where, "judge");
-    const boxes: { read: string[]; hide: string[] }[] = [];
-    const fake = scripted({}, judged("passed", 0));
-    const runner: Runner = async (request) => {
-      if (request.in) boxes.push(JSON.parse(readFileSync(request.in, "utf8")));
-      return fake.runner(request);
-    };
-    const { code } = await lab(where, ["run", "--yes", "--cases", "a"], { runner });
-    expect(code).toBe(0);
-    expect(fake.graded[0]!.files).toContain("key/notes.txt");
-    expect(fake.graded[0]!.files.some((f) => f.includes("answer"))).toBe(false);
-    const caseDir = join(where.ds, "cases", "a");
-    expect(boxes[0]!.hide).toContain(join(caseDir, "key"));
-    expect(boxes[0]!.read.some((p) => p.endsWith("/answer"))).toBe(false);
-    // The answer trial's box reads its copy of the answer, and nothing else of the key.
-    const checked = await lab(where, ["run", "--answer", "--yes"], { runner });
-    expect(checked.code).toBe(0);
-    expect(boxes[1]!.read.filter((p) => p.endsWith("/answer"))).toHaveLength(1);
-    // Graded by the free graders only: no grader workflow ran on the answer.
-    expect(fake.graded).toHaveLength(1);
-    // A bare score grades the workflow's run; the answer's only when named.
-    const answers = runIds(storeOf(where)).at(-1)!;
-    const bare = await lab(where, ["score", "--dry-run"], { runner });
-    expect(bare.out).not.toContain(answers);
-    const scored = await lab(where, ["score", answers, "--yes"], { runner });
-    expect(scored.code).toBe(0);
-    expect(fake.graded).toHaveLength(2);
+  test("case takes its verbs, each with its own flags; capture and run --answer are gone", async () => {
+    const where = project({ a: {} });
+    const verb = await lab(where, ["case", "frob"]);
+    expect(verb.code).toBe(2);
+    expect(verb.err).toContain("case takes new, capture, pin, check, not frob");
+    const pin = await lab(where, ["case", "pin", "x", "--dataset", "ds"]);
+    expect(pin.err).toContain("--dataset is not an option of case pin: it is case capture's");
+    const check = await lab(where, ["case", "check", "--replace"]);
+    expect(check.err).toContain("--replace is not an option of case check: it is case pin's");
+    expect((await lab(where, ["capture", "x", "--good"])).err).toContain("unknown command capture");
+    expect((await lab(where, ["run", "--answer"])).err).toContain("unknown option --answer");
+    const help = (await lab(where, ["case", "--help"])).out;
+    expect(help).toContain("awf-lab [--config {file}] case pin {trial id} [--replace]");
   });
 
-  test("an answer added to a key grades nothing again", async () => {
-    const where = project(
-      { a: { keyFiles: { "notes.txt": "a grader's notes" } } },
-      { graders: [{ workflow: "graders/judge.ts" }] },
-    );
-    graderWorkflow(where, "judge");
-    const fake = scripted({}, judged("passed", 0));
+  test("case capture --good keeps the trial's record as the new case's known good record", async () => {
+    const where = project({ a: {} });
+    const fake = scripted({ a: [{ kept: { "out/report.txt": "fine\n" }, facts: { ok: true } }] });
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(0);
-    mkdirSync(join(where.ds, "cases/a/key/answer"), { recursive: true });
-    writeFileSync(join(where.ds, "cases/a/key/answer/op.ts"), "built\n");
-    const scored = await lab(where, ["score", "--dry-run"], { runner: fake.runner });
-    expect(scored.out).toContain("to grade again");
-    expect(scored.out).toContain("nothing in run");
+    const [trial] = readTrials(storeOf(where), runIds(storeOf(where))[0]!);
+    const captured = await lab(where, ["case", "capture", trial!.record.runId!, "--good"]);
+    expect(captured.code).toBe(0);
+    expect(captured.out).toContain("its record the known good record");
+    const dir = join(where.ds, "cases/a-2/key/good");
+    expect(JSON.parse(readFileSync(join(dir, "record.json"), "utf8"))).toMatchObject({
+      values: { ok: true },
+    });
+    expect(readFileSync(join(dir, "out/report.txt"), "utf8")).toBe("fine\n");
+    const noted = await lab(where, [
+      "case",
+      "capture",
+      trial!.record.runId!,
+      "--needs-work",
+      "too slow",
+    ]);
+    expect(noted.code).toBe(0);
+    expect(existsSync(join(where.ds, "cases/a-3/key/good"))).toBe(false);
+    const checked = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(checked.out).toContain("a-2: the known good record passes");
   });
 });
 
