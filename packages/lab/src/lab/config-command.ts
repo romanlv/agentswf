@@ -45,7 +45,7 @@ export function config(context: Context): number {
     throw new Refusal("config --loop {name} shows one loop: it takes no --dataset or --case");
   }
   const listing = {
-    project: shown(workspace.root),
+    project: shown(workspace.project),
     config: workspace.configFile ? shown(workspace.configFile) : null,
     local: workspace.localFile ? shown(workspace.localFile) : null,
     datasets: workspace.datasets.map((d) => ({
@@ -118,7 +118,7 @@ export function config(context: Context): number {
     return 0;
   }
   const lines = [
-    `project ${shown(workspace.root)}`,
+    `project ${shown(workspace.project)}`,
     ...table([
       ["config", workspace.configFile ? shown(workspace.configFile) : "none", ""],
       ["local", workspace.localFile ? shown(workspace.localFile) : "none", ""],

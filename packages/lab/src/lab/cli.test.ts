@@ -2609,8 +2609,9 @@ test("a run whose records don't read is left out of history and named by runs al
   const again = await lab(where, ["run", "--yes"], { runner: fake.runner });
   expect(again.code).toBe(0);
   const listed = await lab(where, ["runs"]);
-  expect(listed.out).toContain("records don't read (scores.jsonl");
-  expect(listed.out).toContain("left out of history");
+  expect(listed.out).toContain("1 run or loop whose records don't read, left out");
+  const json = JSON.parse((await lab(where, ["runs", "--json"])).out);
+  expect(json.unread[0].why).toContain("scores.jsonl");
   expect(again.out).not.toContain("records don't read");
 });
 
@@ -2630,7 +2631,10 @@ test("a store kept before versions: its runs are left out, never reused, and run
   expect(again.calls).toHaveLength(1);
   const listed = await lab(where, ["runs"]);
   expect(listed.code).toBe(0);
-  expect(listed.out).toContain(`${id}  records don't read: run.json: /folders/0`);
+  expect(listed.out).toContain("1 run or loop whose records don't read, left out");
+  const json = JSON.parse((await lab(where, ["runs", "--json"])).out);
+  expect(json.unread).toEqual([expect.objectContaining({ id })]);
+  expect(json.unread[0].why).toContain("run.json: /folders/0");
   expect((await lab(where, ["report"])).code).toBe(0);
 });
 
@@ -4529,7 +4533,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     );
     const listed = await lab(where, ["runs"]);
     expect(listed.code).toBe(0);
-    expect(listed.out).toContain("l  records don't read: loop.json: ");
+    expect(listed.out).toContain("1 run or loop whose records don't read, left out");
     expect(listed.out).toContain("ds  loop, 1 try, keeps try 1");
     expect((await lab(where, ["report", "--loop", "l"])).out).toContain("keeps try 1");
     const again = await loop(where, ["run", "l", "--budget", "5"], loopRunner([3]).runner);

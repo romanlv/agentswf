@@ -82,12 +82,9 @@ export function runs(context: Context): number {
     context.stdout(JSON.stringify(json, null, 2));
     return 0;
   }
-  const lines = listed.map((l) => {
-    if ("unread" in l) {
-      return l.dataset === undefined
-        ? `${l.unread.id}  records don't read: ${l.unread.why}`
-        : `${l.unread.id}  ${l.dataset}  records don't read (${l.unread.why}), left out of history`;
-    }
+  const unread = listed.flatMap((l) => ("unread" in l ? [l.unread.id] : []));
+  const lines = listed.flatMap((l) => {
+    if ("unread" in l) return [];
     if ("loop" in l) {
       const { id, dataset, tries, kept } = l.loop;
       return `${id}  ${dataset}  loop, ${tries} ${tries === 1 ? "try" : "tries"}, ${kept === 0 ? "keeps the start" : `keeps try ${kept}`}`;
@@ -102,6 +99,12 @@ export function runs(context: Context): number {
       ...(counted.length > 0 ? [counted.join(" · ")] : []),
     ].join("  ");
   });
+  // Nearly always an older lab's records: the count is enough here, --json names each and why.
+  if (unread.length > 0) {
+    lines.push(
+      `${unread.length === 1 ? "1 run or loop" : `${unread.length} runs or loops`} whose records don't read, left out (--json names them)`,
+    );
+  }
   context.stdout(
     lines.length > 0
       ? lines.join("\n")
