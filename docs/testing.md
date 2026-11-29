@@ -37,8 +37,9 @@ A whole run's box (`awf run --in`) has its own, `packages/sandbox/src/srt/box.lo
 real srt box from a spec, checking what it reads and writes and that a harness runs by its name.
 The lab's box has one too, in `packages/lab/src/lab/box.test.ts`: this checkout's
 `awf run --in` with a trial's spec and a loop proposer's, checking what each reads and writes, a
-workspace's key among them; and `e2e.test.ts` runs a dataset under `"sandbox": { "lab": "srt" }`
-end to end, its code reached through links that lie elsewhere. They are skipped where `srt` is not
+workspace's key, its other cases, its grading files and a loop's held-out cases among them; and
+`e2e.test.ts` runs a dataset under `sandbox: { by: "lab" }` end to end, its code reached through
+links that lie elsewhere. They are skipped where `srt` is not
 on `PATH`; when mise selects a Node without srt, put the Node that has it first on `PATH`. Run them
 after changing `run-in.ts`, the srt box, `box.ts`, `trial.ts`'s box or `loop-command.ts`'s
 proposer.
@@ -202,13 +203,18 @@ What they cover between them:
   `tests/run-sandbox.test.ts` checks these checks for free. 3 agents; srt ~1 min, ~$0.05–0.17;
   docker ~1½ min, ~$0.12–0.16.
 - `lab-cases` — awf-lab's cases for a workflow (story 044): one case of a throwaway project whose
-  agent calls a workflow tool; its handler calls a module `env.ts` mocks, whose real export throws,
-  and must answer with the fake. Checks the trial passed `expect`, the fake was called once and no
-  call was refused. `tests/lab-cases.test.ts` checks these checks for free. 1 claude haiku agent
+  agent calls a workflow tool; its handler calls a module `trial.ts` mocks by name, whose real
+  export throws, and must answer with the fake. `grading.ts`'s `facts` reads the room and the
+  fake's calls off the trial record. Checks the trial passed `expect`, the fake was called once and
+  no call was refused. `tests/lab-cases.test.ts` checks these checks for free. 1 claude haiku agent
   in srt, from `CLAUDE_CODE_OAUTH_TOKEN`; srt must be installed. ~10 s, ~$0.002.
 - `lab-box` — the same case with its whole trial in awf-lab's box, `awf run --in srt` (story 046),
   on one codex `gpt-6-luna` agent, whose `auth.json` only awf carries in: the same checks, and the
   trial recorded in the lab's box. srt must be installed and codex logged in. ~10 s, <$0.01.
+
+  Neither starts a `sentences` grader, a grader workflow, `--against` or a loop: those are tested
+  on scripted agents in `packages/lab/src/lab/cli.test.ts`, and live only by hand, on
+  `examples/refund-desk` ([before a release](#when-to-run-what)).
 - `sandbox-panes-docker` — the same, with the panes in the box's own Herdr, typed in behind a
   prelude that sets their environment and loads their secret. 3 agents, ~50 s, ~$0.16. Fails,
   saying why, where docker cannot run.
@@ -260,7 +266,7 @@ as story 002 did to check accounting against the session files.
   `harness/src/capabilities` or a harness's launch arguments; `sandbox-panes-srt` and
   `sandbox-panes-docker` for a sandboxed pane, the Herdr host's typed start or a box's Herdr;
   `run-sandbox` for `awf run --sandbox`; `lab-cases` for
-  `packages/lab/src/env` or how a case's trial is started; `lab-box` for `awf run --in`,
+  `packages/lab/src/env`, how a case's trial is started or how its record is read; `lab-box` for `awf run --in`,
   `run-in.ts`, the srt box or `boxNeeds`; `effort` for effort, `agent.set`
   or a harness's settings flags; `tools` for workflow tools, the
   lesson, flags on `wfa tool` or `wfa result`, or a harness's shell limits; `calling-session` for
@@ -271,6 +277,18 @@ as story 002 did to check accounting against the session files.
   `--keep-panes` and the marks that sweep a dead run's panes have no eval, as their result is what a
   person sees: run `awf run examples/pane-layout/workflow.ts --workspace origin --keep-panes always`
   from a Herdr pane and look (three codex luna agents, a few cents).
+- **Before a release:** level 1, then `bun run eval`, then `bun run release --dry-run`, which packs
+  every package and checks what it holds. For the lab, from `examples/refund-desk`, with `awf-lab`
+  as `bun ../../packages/lab/src/cli.ts`:
+  - free: `awf-lab config` loads every `trial.ts`, `grading.ts` and the config, and
+    `awf-lab case check` reads every key and grades each known good record; `bun test` runs both;
+  - live, a few cents on Haiku: `awf-lab run --dataset decide --cases day-30`, a stubbed stage and
+    `stopAfterStage`; `awf-lab run --dataset refunds --cases damaged-mug`, the fakes, a code grader
+    and the tone grader workflow; `awf-lab run --dataset tricky --cases two-mugs`, the lab's box
+    and run facts. Each must pass, exit 0; the same command again must reuse its trial;
+  - only when `loop.ts`, `loop-command.ts`, `loop-code.ts` or the proposer's box changed:
+    `awf-lab loop run desk --budget 3`, about $2 by the story's runs, checking the try ran and was
+    decided, not that it was kept.
 - **Level 4:** only when a story names it.
 
 ## Adding an eval
