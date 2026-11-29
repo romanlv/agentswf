@@ -26,7 +26,7 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 | | |
 | --- | --- |
 | **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 19, 21). Live on the mail triage, refund-desk, air-1 and workday-web's builds |
-| **Next** | the person's review (R8 to R10 under "Human review" to talk through); task 18's browser half once Q16 is decided; 6's live check on a build |
+| **Next** | the person's review (R8 to R10 under "Human review" to talk through); builds move to x-cli (Decisions): its core brought up to web-to-cli's, an `evals/builds` from its own past requests, 6's live check on one of its real builds; then task 18's browser half once Q16 is decided |
 | **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser; task 20, how the lab is installed |
 
 The point of tasks 12 and 14 to 19 is the hill-climb itself, for any workflow: the datasets are
@@ -58,7 +58,8 @@ them, so a judge that drifts shows.
 It is built against two workflows that pull in opposite directions: a mail triage
 (`school-mail` in `mini-workflows`: seconds and cents a trial, nothing real touched) and
 web-to-cli's build (half an hour and dollars a trial, a live site), then autoresearch's review
-datasets.
+datasets. The build was first tried on workday-web (task 5); from here it is x-cli's, the CLI
+closest to the template (Decisions).
 
 ## How it works
 
@@ -132,7 +133,8 @@ In scope: everything under Design, and what is built (the reference). Out of sco
   proposer), `shared/` (the process seam, `awf-lab.json`, `compare/`), `help/`.
   `packages/lab/AGENTS.md` lists the files allowed I/O.
 - Datasets outside the lab: `examples/refund-desk/evals/`; the mail project's `evals/`
-  (`mini-workflows`, branch `evals`); autoresearch's `evals/air-1/`; workday-web's `evals/builds`.
+  (`mini-workflows`, branch `evals`); autoresearch's `evals/air-1/`; workday-web's `evals/builds`,
+  now in airkit's `web-cli/workday` (task 5's evidence); x-cli's `evals/builds`, to be written.
 
 ## Design
 
@@ -419,6 +421,13 @@ a capture of a workday build for hours, though the two share nothing. The lock k
 grade folders, which hold keys, from agents of its other runs, and those share its store; another
 project's agents gain nothing from them.
 
+**Builds move to x-cli** (2026-11-28). workday-web, now airkit's `web-cli/workday`, is customized
+past the template: it builds in a worktree of a larger repository and commits only its folder,
+and its tenant's quirks fill its ops. A dataset there tests that port as much as web-to-cli's
+build. x-cli is the template at its repository's top, with fourteen real builds and seventeen
+requests in its ledger, so its cases can come from `capture` rather than a replay. Task 5's
+rounds, workday-web's dataset and its findings stay as the evidence they are.
+
 **History is by case name** (2026-11-28): editing a case's files doesn't clear its history, renaming
 it does. Counting only trials of the case as it is now needs the case's digest in the trial record,
 which keeps only the reuse key; a stale `✗` after a fix is rare and reads as what it is.
@@ -431,7 +440,7 @@ which keeps only the reuse key; a stale `✗` after a fix is rare and reads as w
 - [ ] 3. Criteria are judged: built; its check against the person waits on task 1
 - [x] 4. The same cases on code in another folder
 - [x] 5. web-to-cli's build runs on cases: workday-web's `evals/builds`, ten replayed requests, three rounds
-- [ ] 6. A past run becomes a case: built; live on the mail triage (2026-11-28), open on a build
+- [ ] 6. A past run becomes a case: built; live on the mail triage (2026-11-28), open on a build (x-cli's)
 - [x] 7. What reviews and the loop need, set against the design
 - [x] 8. Grader workflows and `score`
 - [x] 9. Parameters, reuse, labels, rates and `compare` (the live labels are the person's)
@@ -443,13 +452,14 @@ which keeps only the reuse key; a stale `✗` after a fix is rare and reads as w
 - [x] 15. Facts from the run's own record: turns, their outcomes, rounds
 - [x] 16. Trials at once
 - [x] 17. A case checked on a known answer, and the start's own spread, before a round
-- [ ] 18. The loop on a workflow that drives a signed-in browser: a resume taking its flags from `loop.json` is done; the browser waits on Q16
+- [ ] 18. The loop on a workflow that drives a signed-in browser (x-cli's build): a resume taking its flags from `loop.json` is done; the browser waits on Q16
 - [x] 19. The loop says before its first try when no try could be kept
 - [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
 
-Order from here: 18's browser half once Q16 is decided; task 1 waits on the person; 3's
-last check follows 1 (the judge on its held-out third), and 6's needs a real build captured.
+Order from here: x-cli's builds dataset, and 6's check on one of its real builds; 18's browser
+half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
+held-out third).
 
 ## Open questions
 
@@ -481,7 +491,11 @@ last check follows 1 (the judge on its held-out third), and 6's needs a real bui
   between columns, but a start and a sign-in each. Per run: cheaper, but state carries over from
   trial to trial, and one browser serves both columns.
   Also: trials in the box run agents headless, with no panes, unlike production; and a whole build
-  still costs more than most caps without `until` or given stages. 
+  still costs more than most caps without `until` or given stages.
+  With builds on x-cli (Decisions), (b) is sharper: x-cli has no test tenant. It signs in as the
+  person, from their own saved session (`.state/contexts/me/auth.json`), so what is given into the
+  box is their X account, and its ops are reads. x-cli has the same browser server as workday-web
+  (`core/browser-server.ts`, `XCLI_BROWSER`).
 
 %% maybe it should use docker sandbox if srt cannot be used here %% 
 
@@ -550,6 +564,17 @@ says "met" is caught.
   sandbox is checked to keep agents out of the home folder, the store, `evals/` and the records.
 - **6.** A real run of each workflow becomes a case with one command, and that case runs. The
   build's half needs task 5's dataset.
+
+  **A build, first tried on workday 2026-11-28, then moved to x-cli.** The workday dataset gained
+  a `capture.ts`: the request from the workflow's ledger (`.state/requests/{id}.json`, not the
+  run), and the site's ops, knowledge and helpers read from git at the commit the build started
+  from, carried in the case under `site/` where a replayed case names a state tar. `capture R-0026
+  --good` gave `candidate-find`, 56 site files, its key then finished by hand (a `check` of three
+  flag spellings, since the build names them). Its live trial was stopped on the move to x-cli.
+  What it showed: `capture` found no run where the workflow keeps its own awf home (`.state`), so
+  the run was copied into `.awf/runs`; the dataset still imported `@agentswf/lab/cases`; and the
+  project needed the lab linked by hand (task 20). A machine-wide lock held the capture up behind
+  another project's run (fixed; Decisions).
 
   **The mail triage, live 2026-11-28.** Four past runs, from the machine the triage runs on, were
   copied into the project's `.awf/runs`. The mail dataset gained a `capture.ts`, and one `capture
@@ -695,7 +720,7 @@ ML engineer showed these.
 
 Live, still open: the judge on task 1's held-out part (task 3); a real build captured (task 6;
 the mail triage's was checked 2026-11-28). Tasks 14 to 18 ran live on refund-desk's `tricky` (2026-11-28, under "Live
-checks"); on a build, once Q16 lets workday-web's builds loop.
+checks"); on a build, x-cli's, once Q16 lets a build loop.
 
 
 ## Readiness
