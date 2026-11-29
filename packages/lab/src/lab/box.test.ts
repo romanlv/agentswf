@@ -38,6 +38,24 @@ function project() {
   writeFileSync(join(evals, "ds/trial.ts"), "export default {};\n");
   writeFileSync(join(caseDir, "key.md"), "the key\n");
   writeFileSync(join(caseDir, "key/answer.txt"), "the answer\n");
+  mkdirSync(join(caseDir, "input"), { recursive: true });
+  writeFileSync(join(caseDir, "input/email.json"), "{}\n");
+  mkdirSync(join(evals, "ds/cases/b/input"), { recursive: true });
+  writeFileSync(join(evals, "ds/cases/b/input/email.json"), "{}\n");
+  mkdirSync(join(evals, "ds/shared"), { recursive: true });
+  writeFileSync(join(evals, "ds/shared/policy.md"), "the policy\n");
+  mkdirSync(join(evals, "ds/graders"), { recursive: true });
+  writeFileSync(join(evals, "ds/grading.ts"), "export default {};\n");
+  writeFileSync(join(evals, "ds/graders/tone.ts"), "export default {};\n");
+  // Another dataset, its eval folder its data folder; a helper beside the eval folders; the config.
+  mkdirSync(join(evals, "other/cases/c/input"), { recursive: true });
+  mkdirSync(join(evals, "other/shared"), { recursive: true });
+  writeFileSync(join(evals, "other/trial.ts"), "export default {};\n");
+  writeFileSync(join(evals, "other/brief.md"), "the brief\n");
+  writeFileSync(join(evals, "other/cases/c/input/email.json"), "{}\n");
+  writeFileSync(join(evals, "other/shared/policy.md"), "the other policy\n");
+  writeFileSync(join(evals, "case-files.ts"), "export const read = true;\n");
+  writeFileSync(join(evals, "awf-lab.config.ts"), "export default {};\n");
   // An older lab's fixtures, tracked, holding a key: hidden only by `ignore`.
   mkdirSync(join(root, "datasets/old"), { recursive: true });
   writeFileSync(join(root, "datasets/old/key.json"), "the old key\n");
@@ -54,6 +72,7 @@ function project() {
     root,
     store,
     labHome: join(top, "lab-home"),
+    configFile: join(evals, "awf-lab.config.ts"),
     ignore: ["datasets", "docs/**"],
     reuseDays: 14,
     concurrency: 1,
@@ -76,7 +95,8 @@ function project() {
       },
     ],
   };
-  return { top, root, evals, caseDir, store, workspace };
+  const trial = { data: ds, dir: caseDir };
+  return { top, root, evals, caseDir, store, workspace, trial };
 }
 
 describe("the lab's box", () => {
@@ -95,6 +115,53 @@ describe("the lab's box", () => {
       expect(hidden).toContain(path);
     }
     expect(hidden).not.toContain(join(root, "node_modules"));
+  });
+
+  test("a trial's box hides every case but its own input, other data folders, grading files and the config", () => {
+    const { root, evals, caseDir, workspace, trial } = project();
+    const hidden = hiddenOf(root, workspace, { trial });
+    for (const path of [
+      join(caseDir, "key.md"),
+      join(caseDir, "key"),
+      join(evals, "ds/cases/b"),
+      join(evals, "ds/grading.ts"),
+      join(evals, "ds/graders"),
+      join(evals, "other/cases"),
+      join(evals, "other/shared"),
+      join(evals, "other/brief.md"),
+      join(evals, "awf-lab.config.ts"),
+    ]) {
+      expect(hidden).toContain(path);
+    }
+    // srt denies a folder over a path allowed inside it.
+    for (const path of [
+      join(evals, "ds/cases"),
+      caseDir,
+      join(caseDir, "input"),
+      join(evals, "ds/shared"),
+      join(evals, "ds/trial.ts"),
+      join(evals, "other/trial.ts"),
+      join(evals, "case-files.ts"),
+      evals,
+    ]) {
+      expect(hidden).not.toContain(path);
+    }
+    // The same in another code folder, such as a loop's copy or an `--against` worktree.
+    const { top } = project();
+    const worktree = join(top, "worktree");
+    mkdirSync(join(worktree, "evals/ds/cases/b"), { recursive: true });
+    writeFileSync(join(worktree, "evals/ds/grading.ts"), "export default {};\n");
+    writeFileSync(join(worktree, "evals/awf-lab.config.ts"), "export default {};\n");
+    const other = hiddenOf(worktree, workspace, { trial });
+    for (const path of ["ds/cases/b", "ds/grading.ts", "awf-lab.config.ts"]) {
+      expect(other).toContain(join(worktree, "evals", path));
+      expect(other).toContain(join(evals, path));
+    }
+    // Without a trial, as the proposer's box: only the keys of the cases.
+    const proposer = hiddenOf(root, workspace);
+    expect(proposer).toContain(join(evals, "other/cases/c/key.md"));
+    expect(proposer).not.toContain(join(evals, "ds/cases/b"));
+    expect(proposer).not.toContain(join(evals, "ds/grading.ts"));
   });
 
   test("a folder `ignore` names whole is hidden as one path, not file by file", () => {
@@ -126,7 +193,7 @@ describe("the lab's box", () => {
     expect(trial).toContain(labHome);
     expect(trial.some((path) => copy.startsWith(path))).toBe(false);
     // The proposer: around its try.
-    const proposer = hiddenOf(join(tryDir, "code"), linked, [tryDir]);
+    const proposer = hiddenOf(join(tryDir, "code"), linked, { keep: [tryDir] });
     expect(proposer).toContain(join(real, "runs"));
     expect(proposer).toContain(join(real, "loops/l/start"));
     expect(proposer.some((path) => tryDir.startsWith(path))).toBe(false);
@@ -254,8 +321,8 @@ async function inBox(
 }
 
 describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
-  test("a trial reads its code and case, writes its own; no key, history, ignored file or store", async () => {
-    const { top, root, caseDir, store, workspace } = project();
+  test("a trial reads its code and case, writes its own; no key, other case, grading file, config, history, ignored file or store", async () => {
+    const { top, root, evals, caseDir, store, workspace, trial: boxed } = project();
     const trial = join(top, "trial");
     for (const dir of ["case", "scratch", "trial"]) {
       mkdirSync(join(trial, dir), { recursive: true });
@@ -264,11 +331,22 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
     const spec = boxSpec({
       read: [root, join(trial, "case")],
       write: [".", join(trial, "trial")],
-      hide: hiddenOf(root, workspace),
+      hide: hiddenOf(root, workspace, { trial: boxed }),
       network: [],
     });
     const cases: [string, boolean][] = [
       [`r:${join(root, "workflow.ts")}`, true],
+      [`r:${join(evals, "ds/trial.ts")}`, true],
+      [`r:${join(evals, "case-files.ts")}`, true],
+      [`r:${join(caseDir, "input/email.json")}`, true],
+      [`r:${join(evals, "ds/shared/policy.md")}`, true],
+      [`r:${join(evals, "ds/cases/b/input/email.json")}`, false],
+      [`r:${join(evals, "other/cases/c/input/email.json")}`, false],
+      [`r:${join(evals, "other/shared/policy.md")}`, false],
+      [`r:${join(evals, "other/brief.md")}`, false],
+      [`r:${join(evals, "ds/grading.ts")}`, false],
+      [`r:${join(evals, "ds/graders/tone.ts")}`, false],
+      [`r:${join(evals, "awf-lab.config.ts")}`, false],
       [`r:${join(root, "node_modules/dep/index.js")}`, true],
       [`r:${join(trial, "case", "email.json")}`, true],
       [`r:${join(caseDir, "key.md")}`, false],
@@ -348,7 +426,7 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
     const spec = boxSpec({
       read: [root, bundle, join(code, "evals")],
       write: [code, own],
-      hide: hiddenOf(code, { ...workspace, store, labHome }, [tryDir]),
+      hide: hiddenOf(code, { ...workspace, store, labHome }, { keep: [tryDir] }),
       network: [],
     });
     const cases: [string, boolean][] = [

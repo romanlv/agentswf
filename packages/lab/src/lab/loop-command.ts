@@ -695,7 +695,7 @@ function loopDeps(
         read: [lab, bundle, join(code, relative(at.top, workspace.evals))],
         write: [code, own],
         // The store and the lab's home whole but this try's folder, where the proposer works.
-        hide: hiddenOf(code, workspace, [tryDir]),
+        hide: hiddenOf(code, workspace, { keep: [tryDir] }),
         network: [],
       });
       const result = await runner({

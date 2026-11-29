@@ -756,9 +756,12 @@ agents, runs as `awf run --in` in one [srt](/guide/sandboxes) sandbox. It is bui
 
 - **It reads** your code's folder and the built case folder, plus what awf adds: the system, Bun,
   awf, each harness you're logged in to, and what `node_modules` links lead to.
-- **It doesn't see** `.git` (a committed key is in its history), any case's `key.md` or `key/`,
-  files git ignores but `node_modules` (such as `.env` and the local file), the records folders,
-  `ignore`'s files, the lab's store or your home folder.
+- **It doesn't see** any case but its own, of which it sees only `input/`, nor any other
+  dataset's data: only its own dataset's `shared/`. Nor any eval folder's `grading.ts`,
+  `graders/`, `capture.ts` and `brief.md`, a loop's brief, the config, `.git` (a committed key is
+  in its history), files git ignores but `node_modules` (such as `.env` and the local file), the
+  records folders, `ignore`'s files, the lab's store or your home folder. `trial.ts` and what it
+  imports, such as a helper beside the eval folders, stay readable.
 - **It writes** only the trial's own folders.
 - **It reaches** `network.agents`, `network.code` and each logged-in harness's model domains, and
   the sockets `network.sockets` lists. `network.webSearch` keeps the agents' web search.

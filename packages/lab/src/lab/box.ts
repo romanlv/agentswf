@@ -58,17 +58,26 @@ export function boxNetwork(network: ResolvedNetwork, codeHosts: readonly string[
   ]);
 }
 
+/** The trial a box is made for: its dataset's data folder and its case's folder there. */
+export type BoxedCase = { data: string; dir: string };
+
+/** What an eval folder holds that grades a trial, which no trial reads. */
+const GRADING_FILES = ["grading.ts", "graders", "capture.ts", "brief.md"];
+
 /**
  * What the box hides inside the code folder it lets the trial read: `.git` (a committed key is in
  * its history), every dataset's keys, the records folders, `ignore`'s files, and the store and the
  * lab's home but `keep`, the box's own folder there, such as a loop's copy of the code. The home
- * folder is denied whole by the box.
+ * folder is denied whole by the box. A trial's box, given its `trial`, hides every case and data
+ * folder but its own case's `input/` and its dataset's `shared/`, every eval folder's grading
+ * files, the loops' briefs, the config and the local file too.
  */
 export function hiddenOf(
   root: string,
   workspace: CaseWorkspace,
-  keep: readonly string[] = [root],
+  options: { keep?: readonly string[]; trial?: BoxedCase } = {},
 ): string[] {
+  const { keep = [root], trial } = options;
   // By real paths, as srt denies them: a store, or the lab's home, may be a link to another disk.
   const kept = keep.map(realOf);
   const hidden = [
@@ -90,21 +99,46 @@ export function hiddenOf(
     hidden.push(join(at, ".git"), ...ignoredOf(at), ...ignoredFiles(project, workspace.ignore));
   }
   for (const folder of records) hidden.push(...inEach(folder));
-  const data = new Set(workspace.datasets.flatMap((d) => inEach(d.data.value)));
+  const evalDirs = new Set(workspace.datasets.flatMap((d) => inEach(d.eval.value)));
   // Every eval folder in evals/ too, whose cases no dataset of this checkout may name.
   for (const at of roots) {
     const evals = join(at, relative(workspace.root, workspace.evals));
     if (!existsSync(evals)) continue;
-    for (const name of readdirSync(evals)) data.add(join(evals, name));
-  }
-  for (const dir of data) {
-    const cases = join(dir, "cases");
-    if (!existsSync(cases)) continue;
-    for (const name of readdirSync(cases)) {
-      hidden.push(join(cases, name, "key.md"), join(cases, name, "key"));
+    for (const name of readdirSync(evals)) {
+      if (lstatSync(join(evals, name)).isDirectory()) evalDirs.add(join(evals, name));
     }
   }
-  return hidden;
+  const data = new Set([...workspace.datasets.flatMap((d) => inEach(d.data.value)), ...evalDirs]);
+  if (!trial) {
+    for (const dir of data) {
+      const cases = join(dir, "cases");
+      if (!existsSync(cases)) continue;
+      for (const name of readdirSync(cases)) {
+        hidden.push(join(cases, name, "key.md"), join(cases, name, "key"));
+      }
+    }
+    return hidden;
+  }
+  const own = new Set(inEach(trial.data));
+  const input = relative(trial.data, join(trial.dir, "input"));
+  for (const dir of data) {
+    const cases = join(dir, "cases");
+    if (own.has(dir)) {
+      // srt denies a folder over a path allowed inside it: the other cases, one by one.
+      if (existsSync(cases))
+        hidden.push(...hiddenAround(realOf(cases), [realOf(join(dir, input))]));
+    } else {
+      hidden.push(...[cases, join(dir, "shared")].filter((path) => existsSync(path)));
+    }
+  }
+  for (const dir of evalDirs) {
+    hidden.push(...GRADING_FILES.map((name) => join(dir, name)).filter((path) => existsSync(path)));
+  }
+  for (const loop of workspace.loops) hidden.push(...inEach(loop.brief.value));
+  for (const file of [workspace.configFile, workspace.localFile]) {
+    if (file) hidden.push(...inEach(file));
+  }
+  return [...new Set(hidden)];
 }
 
 /** The files of a project folder `ignore` names, and each folder it names whole. */

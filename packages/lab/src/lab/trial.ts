@@ -157,7 +157,9 @@ export async function runTrial(
       ? boxSpec({
           read: [folder.root, folders.dir],
           write: [".", dirname(trialFile)],
-          hide: hiddenOf(folder.root, workspace),
+          hide: hiddenOf(folder.root, workspace, {
+            trial: { data: dataset.dataDir, dir: info.dir },
+          }),
           network: boxNetwork(sandbox.network, settings.codeHosts),
           webSearch: sandbox.network.webSearch,
           sockets: sandbox.network.sockets,

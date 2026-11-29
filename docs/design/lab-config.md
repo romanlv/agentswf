@@ -20,9 +20,6 @@ self-describing cases, from Harbor and LangSmith.
 
 The build follows this document, but for these (each in the story's "Built" notes):
 
-- **The box hides less.** It hides `.git`, every case's `key.md` and `key/`, files git ignores
-  (the local file among them), the records folders, `ignore`'s files and the store. Other cases'
-  `input/`, the eval folders' `grading.ts` and the config stay readable: none holds a key.
 - **Records are copied under `{records}/{first commit}/`**, not `{records}/{project}/`, since a
   clone's folder name differs. The store is `~/.awf/lab/{main checkout's folder}-{first commit}`.
 - **`sentences` takes no `reads`.** Its voters always read the trial. `reads` is required on
@@ -354,8 +351,7 @@ Delivered exactly 30 days ago, the last day the policy allows. Day 30 counts.
   the `answer` function that applied it.
 - **With `by: "lab"`, a trial sees only its own case's `input/` and the dataset's
   `shared/`.** The sandbox hides every other data folder and case, every key, the grading files of
-  every eval folder, the config and local files, `ignore`, and every repository's history. (As
-  built, it hides less: [As built](#as-built).) The
+  every eval folder, the config and local files, `ignore`, and every repository's history. The
   marker and copies of `key/` files, other than `key/good/`, are still looked for in each
   trial's folders. With `by: "workflow"` none of this is enforced, and the marker check is all
   that remains.
