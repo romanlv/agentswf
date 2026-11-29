@@ -32,7 +32,7 @@ export const GRADE_FILES = {
   /** The case's `key/` folder, when it has one. */
   keyDir: "key",
   result: "result.json",
-  /** `{ facts, stages }`, only for a grader that reads facts. */
+  /** `{ facts }`, and `stages` for a grader that reads the trial, which alone gets `result` and `kept`. */
   facts: "facts.json",
   /** The files `evidence` named, saved from the trial's scratch folder. */
   kept: "kept",

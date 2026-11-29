@@ -17,42 +17,51 @@ const kind = "awf.case-grader/0";
 const sees = {
   kind,
   name: "sees",
-  readsFacts: false,
+  reads: "trial",
   grade: (input) => ({
     verdict: "passed",
     reasons: [{ about: "input", text: JSON.stringify(Object.keys(input).sort()) + " " + input.case.name + " " + process.cwd() }],
   }),
 };
+const seesFacts = {
+  kind,
+  name: "seesFacts",
+  reads: "facts",
+  grade: (input) => ({
+    verdict: "passed",
+    reasons: [{ about: "input", text: JSON.stringify(Object.keys(input).sort()) }],
+  }),
+};
 const facts = {
   kind,
   name: "facts",
-  readsFacts: true,
+  reads: "trial",
   grade: ({ facts, stages }) => ({
     verdict: facts.n === 2 ? "passed" : "failed",
     numbers: { hits: { count: facts.n, of: 3 } },
     reasons: [{ about: "stages", text: JSON.stringify(stages) }],
   }),
 };
-const skips = { kind, name: "skips", readsFacts: false, grade: () => ({ notApplies: "no refund" }) };
-const throws = { kind, name: "throws", readsFacts: false, grade: () => { throw new Error("no order.json"); } };
-const wrong = { kind, name: "wrong", readsFacts: false, grade: () => ({ verdict: "maybe" }) };
-const slow = { kind, name: "slow", readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };
+const skips = { kind, name: "skips", reads: "trial", grade: () => ({ notApplies: "no refund" }) };
+const throws = { kind, name: "throws", reads: "trial", grade: () => { throw new Error("no order.json"); } };
+const wrong = { kind, name: "wrong", reads: "trial", grade: () => ({ verdict: "maybe" }) };
+const slow = { kind, name: "slow", reads: "trial", grade: () => new Promise(() => setInterval(() => {}, 1000)) };
 const plain = () => ({ verdict: "passed" });
-const versioned = { kind, name: "versioned", version: "1.2.0", readsFacts: false, grade: () => ({ verdict: "passed" }) };
-const throwsVersioned = { kind, name: "throwsVersioned", version: "2.0.1", readsFacts: false, grade: () => { throw new Error("broke"); } };
-const badVersion = { kind, name: "badVersion", version: "1.2", readsFacts: false, grade: () => ({ verdict: "passed" }) };
-const forgot = { kind, name: "forgot", readsFacts: false, grade: () => {} };
-const both = { kind, name: "both", readsFacts: false, grade: () => ({ verdict: "failed", notApplies: "n/a" }) };
+const versioned = { kind, name: "versioned", version: "1.2.0", reads: "trial", grade: () => ({ verdict: "passed" }) };
+const throwsVersioned = { kind, name: "throwsVersioned", version: "2.0.1", reads: "trial", grade: () => { throw new Error("broke"); } };
+const badVersion = { kind, name: "badVersion", version: "1.2", reads: "trial", grade: () => ({ verdict: "passed" }) };
+const forgot = { kind, name: "forgot", reads: "trial", grade: () => {} };
+const both = { kind, name: "both", reads: "trial", grade: () => ({ verdict: "failed", notApplies: "n/a" }) };
 const lingers = {
   kind,
   name: "lingers",
-  readsFacts: false,
+  reads: "trial",
   grade: () => {
     Bun.spawn(["sleep", "20"], { stderr: "inherit", stdout: "inherit" });
     return new Promise(() => setInterval(() => {}, 1000));
   },
 };
-export default { kind: "awf.case-grading/0", graders: [sees, facts, skips, throws, wrong, slow, plain, versioned, throwsVersioned, badVersion, forgot, both, lingers] };
+export default { kind: "awf.case-grading/0", graders: [sees, seesFacts, facts, skips, throws, wrong, slow, plain, versioned, throwsVersioned, badVersion, forgot, both, lingers] };
 `;
 
 function setup(names: string[]) {
@@ -72,7 +81,7 @@ function setup(names: string[]) {
         grader: "code",
         name,
         version: "1.0.0",
-        readsFacts: false,
+        reads: name === "seesFacts" ? "facts" : "trial",
         manual: false,
       })),
     },
@@ -98,15 +107,23 @@ const input = (trial: string) => ({
 });
 
 describe("a dataset's own graders, run in a process of their own", () => {
-  test("a grader is given the case, the result and the scratch folder, in the checkout", async () => {
+  test("a grader that reads the trial is given the case, the facts, the record's values and the saved files, in the checkout", async () => {
     const { root, dataset, trial } = setup(["sees"]);
     const [grader] = codeGraders(dataset, root, 30_000);
     const out = await grader!.grade(input(trial));
     expect(out.verdict).toBe("passed");
-    expect(out.reasons[0]!.text).toBe(`["case","kept","params","result","scratch"] one ${root}`);
+    expect(out.reasons[0]!.text).toBe(
+      `["case","facts","kept","params","result","scratch","stages"] one ${root}`,
+    );
   });
 
-  test("readsFacts gives the facts and the stages; numbers come back", async () => {
+  test("a grader that reads the facts is given the case, the facts and the params alone", async () => {
+    const { root, dataset, trial } = setup(["seesFacts"]);
+    const out = await codeGraders(dataset, root, 30_000)[0]!.grade(input(trial));
+    expect(out.reasons[0]!.text).toBe('["case","facts","params"]');
+  });
+
+  test("it is given the facts and the stages; numbers come back", async () => {
     const { root, dataset, trial } = setup(["facts"]);
     const out = await codeGraders(dataset, root, 30_000)[0]!.grade(input(trial));
     expect(out).toEqual({

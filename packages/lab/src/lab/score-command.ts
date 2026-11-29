@@ -1,5 +1,4 @@
 import { SCORED_KIND, type Scored, ScoredSchema } from "../format/output";
-import { JUDGE_VERSION } from "../judge/version";
 import { checkSchema, describeProblems } from "../shared/validate";
 import {
   budgetExit,
@@ -10,15 +9,12 @@ import {
   datasetFacts,
   datasetGraders,
   envOf,
-  externalsOf,
   loadDataset,
   tagged,
   tmpOf,
   withLock,
   workspaceOf,
 } from "./command-context";
-import { criteriaJudge } from "./criteria";
-import { judgeOf } from "./dataset";
 import { clearStale } from "./folders";
 import type { LabGrader } from "./grading";
 import { checkTrialScript } from "./inspect";
@@ -27,13 +23,14 @@ import { Refusal } from "./refusal";
 import { runReport } from "./run-report";
 import { barsOf, criteriaCount } from "./runs";
 import { describePlan, regradePlan, runScore, type ScoreDone } from "./score";
-import { awfRunsOf, readTrials } from "./store";
+import { readTrials } from "./store";
 import { usd } from "./text";
 
 /**
  * Grades a kept run again, without running a trial: never `trial.ts` or the workflow. `facts`
  * reads each trial record again.
- * Cheap graders first; a grader workflow is skipped again when the trial still fails a cheap one.
+ * Graders in `grading.ts`'s order, each skipped again while one before it still fails the trial.
+ * `--grader` names one alone, a `manual` one included.
  */
 export async function score(context: Context, names: readonly string[]): Promise<number> {
   const { options, environment, stderr } = context;
@@ -49,29 +46,7 @@ export async function score(context: Context, names: readonly string[]): Promise
     now,
   );
   let chosen: LabGrader[];
-  if (options.judges.length > 0) {
-    if (options.grader) throw new Refusal("score takes --grader or --judge, not both");
-    // Judges graded beside the one that decides: kept to compare, never in the verdict.
-    chosen = options.judges.map((given) => {
-      const [harness, ...model] = given.split("/");
-      if (!harness || model.length === 0) {
-        throw new Refusal(
-          `--judge ${given}: give {harness}/{model}, such as claude/claude-sonnet-5-5`,
-        );
-      }
-      const agent = {
-        harness,
-        model: model.join("/"),
-        ...(options.voters ? { voters: options.voters } : {}),
-      };
-      return criteriaJudge(
-        { runner: externalsOf(environment).runner, runRoot: awfRunsOf(workspace.store), now },
-        agent,
-        judgeOf(info)?.version ?? JUDGE_VERSION,
-        true,
-      );
-    });
-  } else if (options.grader) {
+  if (options.grader) {
     const one = graders.find((g) => g.name === options.grader);
     if (!one) {
       throw new Refusal(
@@ -79,7 +54,7 @@ export async function score(context: Context, names: readonly string[]): Promise
       );
     }
     chosen = [one];
-  } else chosen = graders.filter((g) => !g.onDemand);
+  } else chosen = graders.filter((g) => !g.manual);
   const tmp = tmpOf(context);
   const trials = readTrials(workspace.store, run.id);
   const byCase = new Map(cases.map((c) => [c.name, c]));
@@ -98,7 +73,7 @@ export async function score(context: Context, names: readonly string[]): Promise
     tmp,
     only: {
       graders: chosen,
-      expect: options.grader === undefined && options.judges.length === 0,
+      expect: options.grader === undefined,
     },
   });
   const described = describePlan(plan, run.id);

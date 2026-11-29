@@ -59,7 +59,7 @@ function gradeFolder(previous?: object): void {
       params: {},
       ...(previous ? { previous: previous as never } : {}),
     },
-    true,
+    "trial",
   );
   process.env[TRIAL_ENV.grade] = join(root, "grade");
 }

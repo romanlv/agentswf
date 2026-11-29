@@ -70,8 +70,8 @@ export type GoodCheck = {
 
 /**
  * Grades the known good records of these cases, those that have one: `facts` in one helper, then
- * `expect` and the code graders. A grader that reads the trial's files is skipped when no file is
- * saved beside the record, and said so. Costly and on-demand graders never run here.
+ * `expect` and the code graders, in `grading.ts`'s order. A grader that reads the trial is skipped
+ * when no file is saved beside the record, and said so. Agent and manual graders never run here.
  */
 export async function checkGood(args: {
   info: DatasetInfo;
@@ -82,7 +82,7 @@ export async function checkGood(args: {
   env: Record<string, string>;
   params: Record<string, string>;
 }): Promise<GoodCheck[]> {
-  const graders = args.graders.filter((g) => !g.costly && !g.onDemand);
+  const graders = args.graders.filter((g) => !g.costly && !g.manual);
   const read = args.cases.flatMap((info) => {
     const good = readGood(info);
     return good ? [{ info, good }] : [];
@@ -112,8 +112,8 @@ export async function checkGood(args: {
         continue;
       }
       const noFiles = good.files.length === 0;
-      // A grader not given the facts reads the trial's files, and none were saved.
-      const skipped = noFiles ? graders.filter((g) => !g.readsFacts) : [];
+      // A grader that reads the trial reads its saved files, and none were saved.
+      const skipped = noFiles ? graders.filter((g) => g.reads === "trial") : [];
       const caseDir = join(folders.parent, `case-${checks.length}`);
       mkdirSync(caseDir);
       buildCase(args.info.dataDir, info, caseDir);

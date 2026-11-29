@@ -5,7 +5,6 @@ import { familyOf } from "./families";
 import { type Agreement, JUDGE_CHECK, type PersonAgreement } from "./labels";
 import type { CaseRow, StoredTrialView } from "./outcome";
 import {
-  entryName,
   factsOf,
   newestEntries,
   PRECONDITION_STOP,
@@ -39,6 +38,10 @@ export type RunReport = {
   tagsOf?: (caseName: string) => readonly string[];
   /** The labeled trials the current judge graded, across the dataset's runs. */
   judgeLabeled?: { labeled: number; needsWork: number };
+  /** The `manual` graders `grading.ts` lists. */
+  manual?: ReadonlySet<string>;
+  /** The `sentences` graders that decide; absent, a grade with an agent is one. */
+  judges?: ReadonlySet<string>;
   /** Whose grades decide each case, from the current dataset and keys; all when unread. */
   decidersOf?: (caseName: string) => ReadonlySet<string> | undefined;
   /** Why no grader grades a case, from its key as it is now. */
@@ -57,17 +60,23 @@ function describePooled(pooled: Pooled): string {
 }
 
 /**
- * What the criteria judge did, your checkout's column: splits, criteria judged from saved files,
- * trials not judged because a cheaper grader failed them, and the marks on the judge itself.
+ * What the deciding `sentences` graders did, your checkout's column: splits, criteria judged from
+ * saved files, trials not judged because a grader before them failed them, and the marks on the
+ * judge itself.
  */
 function judgeLines(
   trials: readonly StoredTrialView[],
   criteria: number,
   labeled: { labeled: number; needsWork: number } | undefined,
+  manual: ReadonlySet<string>,
+  judges: ReadonlySet<string> | undefined,
 ): string[] {
   const own = trials.filter((t) => t.record.column === 0);
+  // Unlisted, a `sentences` grade is the one that carries the agent it judged with.
   const judged = own.flatMap((t) =>
-    newestEntries(t.scores).filter((e) => e.grader === "criteria" && !e.beside),
+    newestEntries(t.scores).filter((e) =>
+      judges ? judges.has(e.grader) : e.agent && !manual.has(e.grader),
+    ),
   );
   if (judged.length === 0) {
     return criteria > 0
@@ -88,7 +97,9 @@ function judgeLines(
       ...(split > 0 ? [`split 2–1 ${split}`] : []),
       ...(unsettled > 0 ? [`unsettled ${unsettled}`] : []),
       ...(read.length > 0 ? [`read, not run ${read.length}`] : []),
-      ...(skipped > 0 ? [`not judged on ${plural(skipped, "trial")} a cheaper grader failed`] : []),
+      ...(skipped > 0
+        ? [`not judged on ${plural(skipped, "trial")} a grader before it failed`]
+        : []),
     ].join(" · "),
   );
   const agent = judged.find((e) => e.agent)?.agent;
@@ -114,31 +125,40 @@ function judgeLines(
       ].join(" · "),
     );
   }
-  lines.push(...besideLines(own));
   return lines;
 }
 
 /**
- * Each judge graded beside the deciding one by `score --judge`: on how many trials, at what
- * grading cost, and on how many its verdict differs from the deciding judge's. Which is right is
+ * Each `manual` grader of your checkout's column, graded by `score --grader`: on how many trials,
+ * at what grading cost, and on how many its verdict differs from the trial's. A manual
+ * `sentences` is set against the deciding one's verdict, judge against judge. Which is right is
  * for the person's labels to say.
  */
-function besideLines(trials: readonly StoredTrialView[]): string[] {
-  const judges = new Map<string, { trials: number; cost: number; differ: number }>();
-  for (const t of trials) {
+function manualLines(
+  trials: readonly StoredTrialView[],
+  manual: ReadonlySet<string>,
+  decidersOf: RunReport["decidersOf"],
+): string[] {
+  const graders = new Map<string, { trials: number; cost: number; differ: number }>();
+  for (const t of trials.filter((t) => t.record.column === 0)) {
     const newest = newestEntries(t.scores);
-    const deciding = newest.find((e) => e.grader === "criteria" && !e.beside);
-    for (const e of newest.filter((e) => e.beside && !e.errored && !e.skipped)) {
-      const into = judges.get(entryName(e)) ?? { trials: 0, cost: 0, differ: 0 };
-      judges.set(entryName(e), into);
+    const deciders = decidersOf?.(t.record.case);
+    const judge = newest.find((e) => e.agent && !manual.has(e.grader));
+    const { outcome } = trialOutcome(t.record, t.scores, deciders);
+    for (const e of newest.filter((e) => manual.has(e.grader) && !e.errored && !e.skipped)) {
+      const into = graders.get(e.grader) ?? { trials: 0, cost: 0, differ: 0 };
+      graders.set(e.grader, into);
       into.trials++;
       into.cost += e.estimate ?? 0;
-      if (deciding?.verdict && e.verdict && deciding.verdict !== e.verdict) into.differ++;
+      const against = e.agent && judge ? judge.verdict : outcome;
+      if (e.verdict && (against === "passed" || against === "failed") && against !== e.verdict) {
+        into.differ++;
+      }
     }
   }
-  return [...judges].map(
-    ([name, j]) =>
-      `beside: ${name} on ${plural(j.trials, "trial")} · grading ${usd(j.cost)} · differs from the deciding judge on ${j.differ}`,
+  return [...graders].map(
+    ([name, g]) =>
+      `manual: ${name} on ${plural(g.trials, "trial")}${g.cost > 0 ? ` · grading ${usd(g.cost)}` : ""} · differs from the deciding verdict on ${g.differ}`,
   );
 }
 
@@ -199,11 +219,10 @@ function personLines(run: RunRecord, person: PersonAgreement): string[] {
   const lines = [
     `labels: ${plural(labeled, "trial")} · ${agreed(person) || "none compared"}${person.notCompared > 0 ? ` · ${person.notCompared} neither passed nor failed` : ""}`,
   ];
-  const judges = person.graders.filter((g) => g.cost > 0).length;
   for (const grader of person.graders) {
     const cost = grader.cost > 0 ? ` · grading ${usd(grader.cost)}` : "";
-    const deciding = judges > 1 && grader.deciding && grader.cost > 0 ? ", deciding" : "";
-    lines.push(`  ${grader.grader}${deciding}: ${agreed(grader)}${cost}`);
+    const manual = grader.deciding ? "" : ", manual";
+    lines.push(`  ${grader.grader}${manual}: ${agreed(grader)}${cost}`);
   }
   for (const d of person.disagreements) {
     const where = d.column > 0 ? ` (${columnLabel(run, d.column)})` : "";
@@ -456,6 +475,8 @@ export function renderRun({
   others = [],
   person,
   judgeLabeled,
+  manual = new Set(),
+  judges,
   tagsOf = () => [],
   ungradedOf = () => undefined,
   followsPlan = false,
@@ -668,7 +689,8 @@ export function renderRun({
   } else if (typeof stale === "object") {
     lines.push(`grades: couldn't check whether any is out of date: ${stale.unread}`);
   }
-  lines.push(...judgeLines(trials, criteria, judgeLabeled));
+  lines.push(...judgeLines(trials, criteria, judgeLabeled, manual, judges));
+  lines.push(...manualLines(trials, manual, decidersOf));
   if (person) lines.push(...personLines(run, person));
   lines.push(
     trials.some((t) => t.record.sandbox === "lab")
@@ -755,19 +777,17 @@ export function renderCase({
       const verdict = entry.errored
         ? `errored: ${entry.errored.reason}`
         : entry.skipped
-          ? "not judged: a cheaper grader failed the trial"
+          ? "not graded: a grader before it failed the trial"
           : (entry.verdict ??
             (entry.notApplies ? `does not apply: ${entry.notApplies}` : "numbers only"));
       const about = [
         ...(entry.version ? [entry.version] : []),
-        ...(entry.beside || (deciders && !deciders.has(entry.grader))
-          ? ["not in the verdict"]
-          : []),
+        ...(deciders && !deciders.has(entry.grader) ? ["not in the verdict"] : []),
         ...(entry.estimate !== undefined ? [`est. ${usd(entry.estimate)}`] : []),
         ...(entry.runId ? [`run ${entry.runId}`] : []),
       ];
       lines.push(
-        `  ${entryName(entry)}: ${verdict}${about.length > 0 ? ` (${about.join(", ")})` : ""}`,
+        `  ${entry.grader}: ${verdict}${about.length > 0 ? ` (${about.join(", ")})` : ""}`,
       );
       for (const [name, number] of Object.entries(entry.numbers ?? {})) {
         lines.push(

@@ -111,12 +111,13 @@ export function checkGradingFile(file: string, raw: unknown): GradingFile {
   const seen = new Set<string>();
   for (const grader of grading.graders ?? []) {
     if (seen.has(grader.name)) {
-      throw new Refusal(`${file}: graders: ${grader.name} is named twice; give each its own name`);
+      throw new Refusal(
+        grader.grader === "sentences" && grader.name === "sentences"
+          ? `${file}: graders: a second sentences needs its own name: sentences({ name: "…", … })`
+          : `${file}: graders: ${grader.name} is named twice; give each its own name`,
+      );
     }
     seen.add(grader.name);
-  }
-  if ((grading.graders ?? []).filter((g) => g.grader === "sentences").length > 1) {
-    throw new Refusal(`${file}: graders: one sentences grader decides a key's must and must-not`);
   }
   return grading;
 }

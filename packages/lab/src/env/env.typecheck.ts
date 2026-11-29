@@ -153,29 +153,46 @@ export const undeclared = defineTrial({
 
 export const grading = defineGrading({
   graders: [
-    defineGrader({ name: "short", version: "1.0.0", grade: () => ({ verdict: "passed" }) }),
+    defineGrader({
+      name: "short",
+      version: "1.0.0",
+      reads: "trial",
+      grade: ({ result, kept }) => ({ verdict: result && kept ? "passed" : "failed" }),
+    }),
     defineGrader({
       name: "counts",
       version: "1.1.0-tag",
-      readsFacts: true,
+      reads: "facts",
       grade: ({ facts }) => ({ numbers: { n: { value: Object.keys(facts).length } } }),
+    }),
+    defineGrader({
+      name: "factsAlone",
+      version: "1.0.0",
+      reads: "facts",
+      // @ts-expect-error A grader of the facts alone is given no result.
+      grade: ({ result }) => ({ verdict: result ? "passed" : "failed" }),
     }),
     workflowGrader(() => import("./fixtures/app/workflow"), {
       name: "tone",
       version: "2.0.0",
+      reads: "trial",
       manual: true,
     }),
     sentences({ agent: "claude/claude-sonnet-5-5", voters: 3, version: "1.0.0" }),
+    sentences({ name: "other", agent: "codex/gpt-5.5", version: "1.0.0", manual: true }),
   ],
   pass: "2/3",
   compare: better.paired({ primary: "passed" }),
 });
 
 // @ts-expect-error A code grader is named.
-defineGrader({ version: "1.0.0", grade: () => ({}) });
+defineGrader({ version: "1.0.0", reads: "facts", grade: () => ({}) });
 
 // @ts-expect-error A grader is versioned.
-defineGrader({ name: "unversioned", grade: () => ({}) });
+defineGrader({ name: "unversioned", reads: "facts", grade: () => ({}) });
+
+// @ts-expect-error A grader says what it reads.
+defineGrader({ name: "unread", version: "1.0.0", grade: () => ({}) });
 
 // @ts-expect-error A trial is versioned.
 defineTrial({

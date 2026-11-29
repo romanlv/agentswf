@@ -1,5 +1,4 @@
-usage: awf-lab [--config {file}] score [{run}]
-                                       [--grader {name} | --judge {harness}/{model} [--voters {n}]]
+usage: awf-lab [--config {file}] score [{run}] [--grader {name}]
                                        [--tags {a,b}] [--dry-run] [--budget {usd}] [--yes] [--json]
 
 grade the last run, or the one named, again without running a trial: each grader whose key or
@@ -8,14 +7,11 @@ version changed, or that errored
   --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
                     above
   --tags {a,b}      grade only the trials of cases whose key lists one of these tags
-  --grader {name}   grade with this grader alone, one marked onDemand included
-  --judge {harness}/{model}
-                    grade the criteria again with another judge, repeatable, beside the one that
-                    decides: the report gives each judge's agreement with your labels and its cost,
-                    and only judgeAgent's grades are in the verdict
-  --voters {n}      the --judge's voters per criterion, odd; 3 by default
+  --grader {name}   grade with this grader alone, a manual one included: a manual grader never
+                    decides a verdict, and the report gives its agreement with your labels and its
+                    cost
   --dry-run         print the plan, and grade nothing
-  --budget {usd}    stop before a grader workflow once the grades' estimates reach it: exit 3
+  --budget {usd}    stop before an agent grader once the grades' estimates reach it: exit 3
   --yes             no question before grading
   --json            the plan and the report as JSON
 

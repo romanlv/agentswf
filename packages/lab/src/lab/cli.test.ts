@@ -90,8 +90,8 @@ type DatasetSpec = {
     | {
         workflow: string;
         version?: string;
-        readsFacts?: boolean;
-        onDemand?: boolean;
+        reads?: "facts" | "trial";
+        manual?: boolean;
         timeout?: string;
       }
   )[];
@@ -102,7 +102,7 @@ type DatasetSpec = {
   /** `grading.ts`'s facts, as TypeScript; the evidence's values unless given. */
   facts?: string;
   /** The `sentences` grader's agent. */
-  judgeAgent?: { harness: string; model: string; voters?: number; version?: string };
+  judge?: { harness: string; model: string; voters?: number; version?: string };
   /** Cases whose keys say `holdout: true`. */
   holdout?: string[];
   /** The local file's. */
@@ -125,17 +125,17 @@ function gradingTs(spec: DatasetSpec = {}) {
         : `workflowGrader(() => ${lazy(`./${g.workflow}`)}, ${JSON.stringify({
             name: g.workflow.replace(/^graders\//, "").replace(/\.ts$/, ""),
             version: g.version ?? "1.0.0",
-            ...(g.readsFacts ? { readsFacts: true } : {}),
-            ...(g.onDemand ? { manual: true } : {}),
+            reads: g.reads ?? "trial",
+            ...(g.manual ? { manual: true } : {}),
             ...(g.timeout ? { timeout: g.timeout } : {}),
           })})`,
     ),
-    ...(spec.judgeAgent
+    ...(spec.judge
       ? [
           `sentences(${JSON.stringify({
-            agent: `${spec.judgeAgent.harness}/${spec.judgeAgent.model}`,
-            version: spec.judgeAgent.version ?? "1.0.0",
-            ...(spec.judgeAgent.voters ? { voters: spec.judgeAgent.voters } : {}),
+            agent: `${spec.judge.harness}/${spec.judge.model}`,
+            version: spec.judge.version ?? "1.0.0",
+            ...(spec.judge.voters ? { voters: spec.judge.voters } : {}),
           })})`,
         ]
       : []),
@@ -177,8 +177,8 @@ function writeCode(ds: string, code: string) {
 }
 
 /** Gives a dataset's `grading.ts` a `sentences` grader of this agent. */
-function writeJudge(ds: string, judgeAgent: NonNullable<DatasetSpec["judgeAgent"]>) {
-  writeDataset(ds, { ...specs.get(ds), judgeAgent });
+function writeJudge(ds: string, judge: NonNullable<DatasetSpec["judge"]>) {
+  writeDataset(ds, { ...specs.get(ds), judge });
 }
 
 /** Writes `evals/awf-lab.config.ts`. */
@@ -674,7 +674,7 @@ describe("a case's verdict and the exit code, through the command line", () => {
     const where = project({ a: {} }, { graders: ["strict"] });
     writeCode(
       where.ds,
-      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", readsFacts: true,
+      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", reads: "trial",
         grade: ({ facts }) => ({ verdict: "failed", reasons: [{ about: "ok", text: "ok is " + facts.ok + ", and strict wants more" }] }) };`,
     );
     const fake = scripted({});
@@ -683,23 +683,23 @@ describe("a case's verdict and the exit code, through the command line", () => {
     expect(out).toContain("strict: ok is true, and strict wants more");
   });
 
-  test("a dataset's grader runs after expect failed, and is given setupTimeout", async () => {
+  test("a dataset's graders run after expect, in grading.ts's order, and are given setupTimeout", async () => {
     const where = project(
-      { a: { key: keyMd("expect:\n  ok: false\n") } },
+      { a: { key: keyMd("expect:\n  ok: true\n") } },
       { graders: ["counts", "slow"], setupTimeout: "1s" },
     );
     writeCode(
       where.ds,
       `const kind = "awf.case-grader/0";
-      export const counts = { kind, name: "counts", version: "1.0.0", readsFacts: false, grade: () => ({ numbers: { hits: { count: 1, of: 2 } } }) };
-      export const slow = { kind, name: "slow", version: "1.0.0", readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };`,
+      export const counts = { kind, name: "counts", version: "1.0.0", reads: "trial", grade: () => ({ numbers: { hits: { count: 1, of: 2 } } }) };
+      export const slow = { kind, name: "slow", version: "1.0.0", reads: "trial", grade: () => new Promise(() => setInterval(() => {}, 1000)) };`,
     );
     const { code } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(5);
     const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     const entries = trial!.scores.at(-1)!.entries;
     expect(entries.map((e) => [e.grader, e.verdict ?? e.errored?.reason ?? e.numbers])).toEqual([
-      ["expect", "failed"],
+      ["expect", "passed"],
       ["counts", { hits: { count: 1, of: 2 } }],
       ["slow", "grader slow took longer than 1s"],
     ]);
@@ -1121,12 +1121,12 @@ describe("run facts: what the run's own record says of its path", () => {
     }
   });
 
-  test("a grader given the facts is kept while they're the same, and grades again once they change", async () => {
+  test("every grader is given the facts: its grade is kept while they're the same, and graded again once they change", async () => {
     const where = project(
       { a: keyWith("expect:\n  ok: true\n") },
       {
         graders: [
-          { workflow: "graders/judge.ts", readsFacts: true },
+          { workflow: "graders/judge.ts", reads: "facts" },
           { workflow: "graders/plain.ts" },
         ],
       },
@@ -1143,10 +1143,12 @@ describe("run facts: what the run's own record says of its path", () => {
       facts: "(record) => ({ ...(record.values as object), n: 2 }) as never",
     });
     const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
-    // `expect` and the grader that reads the facts; the other was given none.
-    expect(scored.out).toContain("graded again: expect ×1, judge ×1");
-    expect(fake.graded).toHaveLength(3);
+    expect(scored.out).toContain("graded again: expect ×1, judge ×1, plain ×1");
+    expect(fake.graded).toHaveLength(4);
     expect(fake.graded[2]!.input.facts).toEqual({ ok: true, n: 2 });
+    // A grader of the facts alone is given nothing else of the trial; one of the trial is.
+    expect(fake.graded[2]!.input.result).toBeUndefined();
+    expect(fake.graded[3]!.input.result).toBeDefined();
   });
 
   test("score grades a key's new run fact on a kept trial, running nothing", async () => {
@@ -1264,7 +1266,6 @@ describe("preconditions", () => {
       holdout: false,
       clear: false,
       md: false,
-      judges: [],
       good: false,
       final: false,
       patch: false,
@@ -1527,27 +1528,42 @@ describe("refusals before any trial: exit 2", () => {
 
   test("graders a dataset can't have: one not defined, a missing or outside workflow, the lab's own names", async () => {
     const grader = (name: string) =>
-      `const ${name.replace(/\W/g, "_")} = defineGrader({ name: ${JSON.stringify(name)}, version: "1.0.0", grade: () => ({}) });\n`;
+      `const ${name.replace(/\W/g, "_")} = defineGrader({ name: ${JSON.stringify(name)}, version: "1.0.0", reads: "facts", grade: () => ({}) });\n`;
     const cases: [DatasetSpec, string][] = [
       [{ graders: ["missing"] }, "missing is not defined"],
       [{ graders: [{ workflow: "graders/judge.ts" }] }, "does not resolve"],
       [
         {
           graders: [
-            `workflowGrader(() => ${lazy("../outside.ts")}, { name: "outside", version: "1.0.0" })`,
+            `workflowGrader(() => ${lazy("../outside.ts")}, { name: "outside", version: "1.0.0", reads: "trial" })`,
           ],
         },
         "is outside the eval folder",
       ],
       [{ graders: ["expect"], code: grader("expect") }, "expect is the lab's own"],
-      [{ graders: ["criteria"], code: grader("criteria") }, "criteria is the lab's own"],
+      [
+        {
+          graders: [
+            'sentences({ agent: "claude/m", version: "1.0.0" })',
+            'sentences({ agent: "codex/m", version: "1.0.0", manual: true })',
+          ],
+        },
+        "a second sentences needs its own name",
+      ],
+      [
+        {
+          graders: ["x"],
+          code: 'const x = defineGrader({ name: "x", version: "1.0.0", grade: () => ({}) } as never);\n',
+        },
+        'reads is "facts"',
+      ],
       [{ graders: ["a_b"], code: grader("a.b") }, 'name "a.b" is letters'],
       [{ graders: ["x", "x"], code: grader("x") }, "x is named twice"],
       [{ graders: ["{}"] }, "graders[0] is no grader"],
       [
         {
           graders: [
-            `workflowGrader((at = "./graders/x") => ${"import"}(at), { name: "x", version: "1.0.0" })`,
+            `workflowGrader((at = "./graders/x") => ${"import"}(at), { name: "x", version: "1.0.0", reads: "trial" })`,
           ],
         },
         "a literal path",
@@ -1946,10 +1962,61 @@ const judged =
 const keyWith = (front: string) => ({ key: keyMd(front), keyFiles: { "answer.json": '{"n":1}' } });
 
 describe("grader workflows and score", () => {
+  test("graders run in grading.ts's order, stopping at the first that fails; a manual one stops nothing", async () => {
+    const verdict = (name: string, v: string) =>
+      `const ${name} = defineGrader({ name: "${name}", version: "1.0.0", reads: "facts",
+        grade: () => ({ verdict: "${v}", reasons: [{ about: "x", text: "${name} says ${v}" }] }) });\n`;
+    const where = project(
+      { a: keyWith("expect:\n  ok: true\n") },
+      {
+        graders: [{ workflow: "graders/judge.ts" }, "aside", "strict", "after"],
+        code: [
+          verdict("strict", "failed"),
+          verdict("after", "passed"),
+          verdict("aside", "failed").replace('reads: "facts",', 'reads: "facts", manual: true,'),
+        ].join(""),
+      },
+    );
+    graderWorkflow(where, "judge");
+    const fake = scripted({}, judged("passed"));
+    const ran = await lab(where, ["run", "--yes"], { runner: fake.runner });
+    expect(ran.code).toBe(1);
+    expect(ran.out).toContain("strict: strict says failed");
+    // The grader workflow listed first runs first; the manual one isn't run; after the failure, none.
+    const entries = readTrials(storeOf(where), nthRun(storeOf(where), 1))[0]!.scores.at(
+      -1,
+    )!.entries;
+    expect(entries.map((e) => [e.grader, e.skipped ? "skipped" : e.verdict])).toEqual([
+      ["expect", "passed"],
+      ["judge", "passed"],
+      ["strict", "failed"],
+      ["after", "skipped"],
+    ]);
+    // Once the failing grader passes, score grades the one after it, and nothing before it.
+    writeCode(
+      where.ds,
+      [
+        verdict("strict", "passed").replace('version: "1.0.0"', 'version: "1.1.0"'),
+        verdict("after", "passed"),
+        verdict("aside", "failed").replace('reads: "facts",', 'reads: "facts", manual: true,'),
+      ].join(""),
+    );
+    const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    expect(scored.code).toBe(0);
+    expect(scored.out).toContain("graded again: strict ×1, after ×1");
+    expect(fake.graded).toHaveLength(1);
+    // A manual grader that fails decides nothing.
+    const aside = await lab(where, ["score", "--yes", "--grader", "aside"], {
+      runner: fake.runner,
+    });
+    expect(aside.code).toBe(0);
+    expect(aside.out).toContain("graded again: aside ×1");
+  });
+
   test("a grader workflow is given its grade folder; its parts, numbers and cost reach the score entry", async () => {
     const where = project(
       { a: keyWith("expect:\n  ok: true\n") },
-      { graders: [{ workflow: "graders/judge.ts", readsFacts: true }] },
+      { graders: [{ workflow: "graders/judge.ts", reads: "trial" }] },
     );
     graderWorkflow(where, "judge", "1.2.0");
     let answer = "";
@@ -2023,7 +2090,7 @@ describe("grader workflows and score", () => {
     const where = project({ a: {} }, { graders: ["strict", { workflow: "graders/judge.ts" }] });
     writeCode(
       where.ds,
-      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", readsFacts: false,
+      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", reads: "trial",
         grade: () => ({ verdict: "failed", reasons: [{ about: "ok", text: "strict wants more" }] }) };`,
     );
     graderWorkflow(where, "judge");
@@ -2101,15 +2168,15 @@ describe("grader workflows and score", () => {
     );
   });
 
-  test("an onDemand grader runs only with score --grader, and never decides a verdict", async () => {
+  test("a manual grader runs only with score --grader, and never decides a verdict", async () => {
     const where = project(
       { a: keyWith("expect:\n  ok: true\n") },
-      { graders: ["first", { workflow: "graders/second.ts", onDemand: true }] },
+      { graders: ["first", { workflow: "graders/second.ts", manual: true }] },
     );
     graderWorkflow(where, "second");
     writeCode(
       where.ds,
-      `export const first = { kind: "awf.case-grader/0", name: "first", version: "1.0.0", readsFacts: false, grade: () => ({ verdict: "passed" }) };`,
+      `export const first = { kind: "awf.case-grader/0", name: "first", version: "1.0.0", reads: "trial", grade: () => ({ verdict: "passed" }) };`,
     );
     const fake = scripted({}, judged("failed"));
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(0);
@@ -2136,7 +2203,7 @@ describe("grader workflows and score", () => {
     writeCode(
       where.ds,
       `import { existsSync } from "node:fs";
-      export const flaky = { kind: "awf.case-grader/0", name: "flaky", version: "1.0.0", readsFacts: false,
+      export const flaky = { kind: "awf.case-grader/0", name: "flaky", version: "1.0.0", reads: "trial",
         grade: () => { if (existsSync(${JSON.stringify(join(where.ds, "broken"))})) throw new Error("no order.json"); return { verdict: "passed" }; } };`,
     );
     writeFileSync(join(where.ds, "broken"), "");
@@ -2155,7 +2222,7 @@ describe("grader workflows and score", () => {
     const where = project({ a: {} }, { graders: ["counts"] });
     writeCode(
       where.ds,
-      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", readsFacts: false,
+      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", reads: "trial",
         grade: () => ({ numbers: { hits: { count: 1, of: 2 }, words: { value: 40 } } }) };`,
     );
     const { out } = await run({ a: {} }, {}, 1, {}, {});
@@ -2201,10 +2268,10 @@ describe("grader workflows and score", () => {
 
   test("only the graders grading.ts and the key name now decide: one removed, made manual, or an expect taken out", async () => {
     const g = (manual: boolean) =>
-      `const g = defineGrader({ name: "g", version: "1.0.0", manual: ${manual},
+      `const g = defineGrader({ name: "g", version: "1.0.0", reads: "facts", manual: ${manual},
         grade: () => ({ verdict: "failed", reasons: [{ about: "x", text: "no" }] }) });`;
     const where = project(
-      { a: { key: keyMd("expect:\n  ok: false\n") } },
+      { a: { key: keyMd("expect:\n  ok: true\n") } },
       { graders: ["g"], code: g(false) },
     );
     const fake = scripted({});
@@ -2240,7 +2307,7 @@ describe("grader workflows and score", () => {
     expect(capped.out).toContain("graded again: j1 ×1");
   });
 
-  test("a skipped grader workflow is planned only if the cheap graders regraded now pass, and priced as up to", async () => {
+  test("a skipped grader workflow is planned only if the graders before it, graded again, now pass, and priced as up to", async () => {
     const where = project(
       { a: keyWith("expect:\n  ok: false\n") },
       { graders: [{ workflow: "graders/judge.ts" }] },
@@ -2251,7 +2318,7 @@ describe("grader workflows and score", () => {
     // A key change that keeps expect failing: the judge is a maybe, and stays skipped.
     writeFileSync(join(where.ds, "cases/a/key.md"), keyMd("expect:\n  ok: 3\n"));
     const dry = await lab(where, ["score", "--dry-run"], { runner: fake.runner });
-    expect(dry.out).toContain("judge ×1 if the cheaper graders now pass");
+    expect(dry.out).toContain("judge ×1 if the graders before it now pass");
     writeFileSync(join(where.ds, "cases/a/key.md"), keyMd("expect:\n  ok: false\n"));
     await lab(where, ["score", "--yes"], { runner: fake.runner });
     expect(fake.graded).toHaveLength(0);
@@ -2331,8 +2398,15 @@ describe("the criteria judge, through the command line", () => {
     expect(ten).toContain("labels: 10 trials · good 7, passed 7 · needs-work 3, failed 0");
   });
 
-  test("score --judge grades beside the judge that decides; the report compares them on labels and cost", async () => {
+  test("a manual sentences grades only under score --grader, never in the verdict; the report compares each judge on labels and cost", async () => {
     const where = judged();
+    // Another judge to try, listed before the one that decides: manual, so it stops nothing.
+    writeDataset(where.ds, {
+      ...specs.get(where.ds),
+      graders: [
+        'sentences({ name: "sonnet", agent: "claude/claude-sonnet-5-5", voters: 5, version: "1.0.0", manual: true })',
+      ],
+    });
     await lab(where, ["run", "--yes", "--trials", "4"], { runner: scripted({}, judge).runner });
     const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     // The person says two of the four need work: the configured judge passed them all.
@@ -2369,37 +2443,39 @@ describe("the criteria judge, through the command line", () => {
         estimate: 0.05,
       };
     };
-    const scored = await lab(
-      where,
-      ["score", "--yes", "--judge", "claude/claude-sonnet-5-5", "--voters", "5"],
-      { runner: scripted({}, sonnet).runner },
+    // Adding a manual grader makes no grade stale.
+    expect((await lab(where, ["score", "--dry-run"])).out).toMatch(
+      /nothing in run \S+ to grade again/,
     );
+    const scored = await lab(where, ["score", "--yes", "--grader", "sonnet"], {
+      runner: scripted({}, sonnet).runner,
+    });
     expect(scored.code).toBe(0);
     // trials run in order of their trial number: the first two judged are trials 1 and 2.
     expect(scored.out).toContain(
-      "  criteria (claude/claude-haiku-5-5 ×3 1.0), deciding: good 2, passed 2 · needs-work 2, failed 0 · grading $0.04",
+      "  sentences (claude/claude-haiku-5-5 ×3 1.0): good 2, passed 2 · needs-work 2, failed 0 · grading $0.04",
     );
     expect(scored.out).toContain(
-      "  criteria (claude/claude-sonnet-5-5 ×5 1.0): good 2, passed 2 · needs-work 2, failed 2 · grading $0.20",
+      "  sonnet (claude/claude-sonnet-5-5 ×5 1.0), manual: good 2, passed 2 · needs-work 2, failed 2 · grading $0.20",
+    );
+    expect(scored.out).toContain(
+      "manual: sonnet on 4 trials · grading $0.20 · differs from the deciding verdict on 2",
     );
     // The verdict is still the configured judge's: every case passed.
     expect(scored.out).toContain("\npassed 1\n");
     const entry = readTrials(storeOf(where), nthRun(storeOf(where), 1))[0]!.scores.at(-1)!
       .entries[0]!;
     expect(entry).toMatchObject({
-      grader: "criteria",
-      beside: true,
+      grader: "sonnet",
       agent: { model: "claude-sonnet-5-5", voters: 5 },
     });
-    // Asked again, the beside judge has nothing new to grade.
-    const again = await lab(
-      where,
-      ["score", "--yes", "--judge", "claude/claude-sonnet-5-5", "--voters", "5"],
-      {
-        runner: scripted({}, sonnet).runner,
-      },
-    );
+    // Asked again, the manual judge has nothing new to grade, and a plain score never runs it.
+    const again = await lab(where, ["score", "--yes", "--grader", "sonnet"], {
+      runner: scripted({}, sonnet).runner,
+    });
     expect(again.err).toMatch(/nothing in run \S+ to grade again/);
+    // score --judge and --voters are gone.
+    expect((await lab(where, ["score", "--judge", "claude/m"])).code).toBe(2);
   });
 
   test("criteria are judged after expect, on the lab's own awf, recording the judge's agent", async () => {
@@ -2413,7 +2489,7 @@ describe("the criteria judge, through the command line", () => {
     expect(request.awf).toBeUndefined();
     expect(input.facts).toEqual({ ok: true });
     const entry = readTrials(storeOf(where), nthRun(storeOf(where), 1))[0]!.scores[0]!.entries.find(
-      (e) => e.grader === "criteria",
+      (e) => e.grader === "sentences",
     )!;
     expect(entry).toMatchObject({ version: "1.0.0", agent: JUDGE, verdict: "passed" });
     expect(out).toContain("criteria judged 1\n");
@@ -2429,7 +2505,7 @@ describe("the criteria judge, through the command line", () => {
     const ran = await lab(where, ["run", "--yes"], { runner: fake.runner });
     expect(ran.code).toBe(1);
     expect(fake.graded).toHaveLength(0);
-    expect(ran.out).toContain("not judged on 1 trial a cheaper grader failed");
+    expect(ran.out).toContain("not judged on 1 trial a grader before it failed");
     // While expect still fails, a key edit leaves the criteria not judged.
     writeFileSync(
       join(where.ds, "cases/a/key.md"),
@@ -2443,7 +2519,7 @@ describe("the criteria judge, through the command line", () => {
     );
     const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
     expect(scored.code).toBe(0);
-    expect(scored.out).toContain("graded again: expect ×1, criteria ×1");
+    expect(scored.out).toContain("graded again: expect ×1, sentences ×1");
   });
 
   test("an edited criterion is judged again with the earlier parts; an expect edit leaves the judge alone", async () => {
@@ -2457,7 +2533,7 @@ describe("the criteria judge, through the command line", () => {
     );
     const dry = await lab(where, ["score", "--dry-run"], { runner: fake.runner });
     expect(dry.out).toMatch(/score run \S+: 1 trial · expect ×1/);
-    expect(dry.out).not.toContain("criteria");
+    expect(dry.out).not.toContain("sentences");
     writeFileSync(
       join(where.ds, "cases/a/key.md"),
       keyMd("expect:\n  ok: true\nmust:\n  - the reply is short\n  - the reply is kind\n"),
@@ -2470,7 +2546,7 @@ describe("the criteria judge, through the command line", () => {
     ]);
   });
 
-  test("after judgeAgent changes, score judges every criterion again, with no earlier parts", async () => {
+  test("after the sentences agent changes, score judges every criterion again, with no earlier parts", async () => {
     const where = judged();
     const fake = scripted({}, judge);
     await lab(where, ["run", "--yes"], { runner: fake.runner });
@@ -2683,7 +2759,7 @@ describe("--against, its report and refusals", () => {
     const { where, other } = twoFolders({ x: {}, y: {} }, { graders: ["counts"] });
     writeCode(
       where.ds,
-      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", readsFacts: true,
+      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", reads: "trial",
         grade: ({ facts }) => ({ numbers: { hits: { count: facts.ok ? 1 : 0, of: 1 } } }) };`,
     );
     const fake = scripted({}, undefined, {
@@ -2697,7 +2773,7 @@ describe("--against, its report and refusals", () => {
     const differ = ran.out.split("came out differently in against 1")[1]!.split("\n");
     expect(differ[1]).toMatch(/^ {2}x\s+this checkout 3\/3 passed · against 1 0\/3 failed/);
     expect(differ[2]).toMatch(/^ {2}y\s+this checkout 3\/3 passed · against 1 2\/3 flaky/);
-    expect(ran.out).toContain("numbers, against 1: counts hits 2/6 (33%)");
+    expect(ran.out).toContain("numbers, against 1: counts hits 2/2 (100%)");
     expect(ran.out).toContain("numbers: counts hits 6/6 (100%)");
     expect(ran.out).toContain("time, median");
     expect(ran.out).toContain("No compare in grading.ts says which is better. Read the cases.");
@@ -2705,7 +2781,7 @@ describe("--against, its report and refusals", () => {
     expect(one.out).toMatch(/x · run \S+ · passed 3\/3\nagainst 1: failed 0\/3/);
     expect(one.out).toContain("trial 1 (against 1): failed");
     const json = JSON.parse((await lab(where, ["report", "--json"])).out);
-    expect(json.columns[0].numbers).toEqual({ counts: { hits: { count: 2, of: 6 } } });
+    expect(json.columns[0].numbers).toEqual({ counts: { hits: { count: 2, of: 2 } } });
     const scored = await lab(where, ["score", "--yes"], { runner: fake.runner, inspect });
     expect(scored.code).toBe(0);
     expect(scored.out).toContain("columns");
@@ -2977,7 +3053,8 @@ describe("--param and --vary: a column per combination of parameters", () => {
         JSON.stringify({ tz: "utc", model: "b", effort: "high" }),
       ]),
     );
-    expect(given).toHaveLength(8);
+    // The two trials expect failed are graded by nothing after it.
+    expect(given).toHaveLength(6);
     expect(given.every((p) => p.tz === "utc")).toBe(true);
     const record = JSON.parse(
       readFileSync(join(storeOf(where), "runs", nthRun(storeOf(where), 1), "run.json"), "utf8"),
@@ -5094,7 +5171,7 @@ describe("the command line says what is wrong, and what to do", () => {
       code: 'const g = defineGrader({ name: "g", version: "next", grade: () => ({}) });',
     });
     expect(await refused()).toContain("defineGrader g: version next is not semver");
-    writeDataset(where.ds, { judgeAgent: { harness: "claude", model: "m", version: "1" } });
+    writeDataset(where.ds, { judge: { harness: "claude", model: "m", version: "1" } });
     expect(await refused()).toContain("sentences: version 1 is not semver");
     expect(fake.calls).toHaveLength(0);
   });
@@ -5278,11 +5355,26 @@ describe("known good records: case check, case pin and case capture --good", () 
     expect(ran.code).toBe(2);
   });
 
+  test("a key's sentences need a sentences grader that isn't manual, in case check and run", async () => {
+    const where = project({ said: { key: keyMd("must:\n  - says sorry\n") } });
+    writeDataset(where.ds, {
+      graders: ['sentences({ agent: "claude/m", version: "1.0.0", manual: true })'],
+    });
+    const checked = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(checked.code).toBe(1);
+    expect(checked.out).toContain(
+      "said: its key has must or must-not, and ds's grading.ts lists no sentences grader to judge them, other than a manual one",
+    );
+    const ran = await lab(where, ["run", "--yes"], { runner: nothingRuns });
+    expect(ran.code).toBe(2);
+    expect(ran.err).toContain("one not manual");
+  });
+
   test("the code graders run on it; one that reads the trial's files only when files are saved beside it", async () => {
     const code = [
-      `const facts = defineGrader({ name: "facts", version: "1.0.0", readsFacts: true,
+      `const facts = defineGrader({ name: "facts", version: "1.0.0", reads: "facts",
         grade: (t) => ({ verdict: t.facts.ok === true ? "passed" : "failed", reasons: [{ about: "ok", text: "not ok" }] }) });`,
-      `const files = defineGrader({ name: "files", version: "1.0.0",
+      `const files = defineGrader({ name: "files", version: "1.0.0", reads: "trial",
         grade: (t) => { const { readFileSync } = require("node:fs"); const text = readFileSync(t.kept + "/out/report.txt", "utf8");
           return { verdict: text === "fine\\n" ? "passed" : "failed", reasons: [{ about: "report", text }] }; } });`,
     ].join("\n");

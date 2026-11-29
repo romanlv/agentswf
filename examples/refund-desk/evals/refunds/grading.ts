@@ -17,7 +17,7 @@ function dollars(text: string): number[] {
 const replyStatesRefund = defineGrader({
   name: "replyStatesRefund",
   version: "1.0.0",
-  readsFacts: true,
+  reads: "facts",
   grade({ facts }) {
     if (typeof facts.refunded !== "number") throw new Error("facts gave no refunded number");
     const refunded = facts.refunded;
@@ -60,7 +60,7 @@ export default defineGrading<typeof trial>({
     workflowGrader(() => import("./graders/tone"), {
       name: "tone",
       version: "1.1.0",
-      readsFacts: true,
+      reads: "facts",
     }),
   ],
 });

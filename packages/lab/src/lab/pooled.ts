@@ -1,5 +1,5 @@
 import type { GraderEntry } from "../format/records";
-import { entryName, newestEntries, type StoredTrialView } from "./outcome";
+import { newestEntries, type StoredTrialView } from "./outcome";
 
 /** One number pooled over a column's trials: counts summed, or values, shown as a median. */
 export type Pooled = { count: number; of: number } | { values: number[] };
@@ -28,8 +28,8 @@ export function poolNumbers(trials: readonly StoredTrialView[]): PooledNumbers {
     }
     for (const entry of newestEntries(trial.scores).filter(usable)) {
       for (const [name, number] of Object.entries(entry.numbers ?? {})) {
-        const byName = graders.get(entryName(entry)) ?? new Map<string, Pooled>();
-        graders.set(entryName(entry), byName);
+        const byName = graders.get(entry.grader) ?? new Map<string, Pooled>();
+        graders.set(entry.grader, byName);
         const was = byName.get(name);
         if ("count" in number) {
           const sum = was && "count" in was ? was : { count: 0, of: 0 };
@@ -70,13 +70,11 @@ export function agreements(
     const entries = newestEntries(trial.scores).filter(usable);
     for (let i = 0; i < entries.length; i++) {
       for (let j = i + 1; j < entries.length; j++) {
-        const [a, b] = [entries[i]!, entries[j]!].sort((x, y) =>
-          entryName(x).localeCompare(entryName(y)),
-        );
-        const id = `${entryName(a!)}\0${entryName(b!)}`;
+        const [a, b] = [entries[i]!, entries[j]!].sort((x, y) => x.grader.localeCompare(y.grader));
+        const id = `${a!.grader}\0${b!.grader}`;
         const pair = pairs.get(id) ?? {
-          a: entryName(a!),
-          b: entryName(b!),
+          a: a!.grader,
+          b: b!.grader,
           verdicts: { alike: 0, of: 0 },
           parts: { alike: 0, of: 0 },
           aside: false,
@@ -85,8 +83,8 @@ export function agreements(
         if (deciders) {
           const decides = (g: string) => deciders.has(g);
           const oneAside =
-            (!decides(entryName(a!)) && decides(entryName(b!)) && entryName(b!) !== "expect") ||
-            (!decides(entryName(b!)) && decides(entryName(a!)) && entryName(a!) !== "expect");
+            (!decides(a!.grader) && decides(b!.grader) && b!.grader !== "expect") ||
+            (!decides(b!.grader) && decides(a!.grader) && a!.grader !== "expect");
           if (oneAside) pair.aside = true;
         }
         if (a!.verdict && b!.verdict) {

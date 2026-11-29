@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "awf-lab grade folder's grade.json",
   "type": "object",
-  "required": ["kind", "case", "scratch", "params", "readsFacts"],
+  "required": ["kind", "case", "scratch", "params", "reads"],
   "properties": {
     "kind": {
       "type": "string",
@@ -32,8 +32,17 @@
         }
       }
     },
-    "readsFacts": {
-      "type": "boolean"
+    "reads": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "facts"
+        },
+        {
+          "type": "string",
+          "const": "trial"
+        }
+      ]
     }
   },
   "additionalProperties": false

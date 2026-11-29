@@ -1,6 +1,5 @@
 import { type CaseReport, CaseReportSchema, REPORT_KIND } from "../format/output";
 import type { RunRecord } from "../format/records";
-import { JUDGE_VERSION } from "../judge/version";
 import { checkSchema, describeProblems } from "../shared/validate";
 import { versionKey } from "../shared/version";
 import { columnLabel } from "./columns";
@@ -66,21 +65,30 @@ function personOf({
   trials: readonly StoredTrial[];
   bars: ReadonlyMap<string, CaseBar>;
   graders: readonly LabGrader[] | undefined;
-}): Pick<RunReport, "person" | "judgeLabeled"> {
+}): Pick<RunReport, "person" | "judgeLabeled" | "manual" | "judges"> {
   const labels = readLabels(workspace.store, dataset);
-  const person = agreementOf(trials, labels, (name) => bars.get(name)?.deciders);
-  const judge = graders?.find((g) => g.name === "criteria");
-  const agent =
-    judge?.agent ??
-    trials.flatMap((t) => newestEntries(t.scores)).find((e) => e.grader === "criteria" && !e.beside)
-      ?.agent;
-  if (!agent) return person ? { person } : {};
+  const manual = new Set((graders ?? []).filter((g) => g.manual).map((g) => g.name));
+  const person = agreementOf(trials, labels, (name) => bars.get(name)?.deciders, manual);
+  const judges = graders
+    ? new Set(graders.filter((g) => g.agent && !g.manual).map((g) => g.name))
+    : undefined;
+  const shown = { ...(manual.size > 0 ? { manual } : {}), ...(judges ? { judges } : {}) };
+  // The judge whose "checked" mark the report gives: the first `sentences` that decides.
+  const listed = graders?.find((g) => g.agent && !g.manual);
+  const graded = listed
+    ? undefined
+    : trials.flatMap((t) => newestEntries(t.scores)).find((e) => e.agent && !manual.has(e.grader));
+  const agent = listed?.agent ?? graded?.agent;
+  const name = listed?.name ?? graded?.grader;
+  if (!agent || !name) return { ...(person ? { person } : {}), ...shown };
   const runs = [...readableRuns(workspace.store, { dataset })].map((r) => r.trials);
   return {
     ...(person ? { person } : {}),
+    ...shown,
     judgeLabeled: judgeLabeled(runs, labels, {
+      grader: name,
       ...agent,
-      minor: versionKey(judge?.version ?? JUDGE_VERSION),
+      minor: versionKey(listed?.version ?? graded?.version) ?? "",
     }),
   };
 }

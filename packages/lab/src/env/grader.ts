@@ -1,14 +1,17 @@
 import type { Part } from "../format/records";
 import type { Key } from "../format/settings";
 import { checkVersion } from "../shared/version";
-import { checkGraderName, refuseUnknown } from "./files";
+import { checkGraderName, readsOf, refuseUnknown } from "./files";
 import type { Fact } from "./index";
 
-/** What a code grader's export carries, checked by the helper that loads `graders.ts`. */
+/** What a code grader's export carries, checked by the helper that loads `grading.ts`. */
 export const GRADER_KIND = "awf.case-grader/0";
 
-/** What every grader is given. */
-export type GradeInput<R = unknown> = {
+/** What a grader reads: `"facts"`, the facts alone; `"trial"`, also the record and saved files. */
+export type Reads = "facts" | "trial";
+
+/** What every grader is given: the case, the facts and the trial's parameters. */
+export type GradeInput = {
   case: {
     name: string;
     /** The built case folder: the dataset's shared files and the case's own, and `input.json`. */
@@ -20,11 +23,21 @@ export type GradeInput<R = unknown> = {
     /** The case's `key/` folder, the files a grader needs, when it has one. */
     keyDir?: string;
   };
+  /** What `grading.ts`'s `facts` read off the trial record. */
+  facts: Record<string, Fact>;
+  /** The trial's parameters. */
+  params: Record<string, string>;
+};
+
+/** What a grader with `reads: "trial"` is given besides: the record's values and the saved files. */
+export type TrialInput<R = unknown> = {
   /**
    * The workflow's whole result. Typed as `R`: a case that stops at `stopAfterStage`
    * gives `null`, and its grader says so itself.
    */
   result: R;
+  /** The stages' values, by name. */
+  stages: Record<string, unknown>;
   /**
    * The trial's working folder, as the workflow left it; null under `score`, which grades a kept
    * trial: a grader that needs one rebuilds it from the case.
@@ -32,16 +45,6 @@ export type GradeInput<R = unknown> = {
   scratch: string | null;
   /** Where the files `evidence` named were saved from the scratch folder. */
   kept: string;
-  /** The trial's parameters. */
-  params: Record<string, string>;
-};
-
-/** What a grader that `readsFacts` is given besides. */
-export type FactsInput = {
-  /** What `grading.ts`'s `facts` read off the trial record. */
-  facts: Record<string, Fact>;
-  /** The stages' values, by name. */
-  stages: Record<string, unknown>;
 };
 
 /** A count out of a total, or a plain value; pooled per column in the report. */
@@ -62,9 +65,9 @@ export type CodeGrader = {
   readonly kind: typeof GRADER_KIND;
   readonly name: string;
   readonly version: string;
-  readonly readsFacts: boolean;
+  readonly reads: Reads;
   readonly manual: boolean;
-  grade(input: GradeInput & Partial<FactsInput>): Grade | Promise<Grade>;
+  grade(input: GradeInput & Partial<TrialInput>): Grade | Promise<Grade>;
 };
 
 type GraderOptions = {
@@ -81,32 +84,33 @@ type GraderOptions = {
 
 /**
  * A code grader, listed in `grading.ts`'s `graders`: a rule that holds for every case. It runs
- * after `expect`, in a process of its own in your checkout. `readsFacts: true` gives it the facts
- * `grading.ts`'s `facts` read and the stages' values.
+ * in the list's order after `expect`, in a process of its own in your checkout. `reads: "facts"`
+ * gives it the facts `grading.ts`'s `facts` read; `reads: "trial"` also the result, the stages'
+ * values and the files `evidence` saved.
  *
  * `version`, semver, is stored on every grade: a grade is kept while its major, minor and
  * pre-release tag stay the same.
  */
-export function defineGrader<R = unknown>(
+export function defineGrader(
   spec: GraderOptions & {
-    readsFacts: true;
-    grade(input: GradeInput<R> & FactsInput): Grade | Promise<Grade>;
+    reads: "facts";
+    grade(input: GradeInput): Grade | Promise<Grade>;
   },
 ): CodeGrader;
 export function defineGrader<R = unknown>(
   spec: GraderOptions & {
-    readsFacts?: false;
-    grade(input: GradeInput<R>): Grade | Promise<Grade>;
+    reads: "trial";
+    grade(input: GradeInput & TrialInput<R>): Grade | Promise<Grade>;
   },
 ): CodeGrader;
 export function defineGrader(
   spec: GraderOptions & {
-    readsFacts?: boolean;
+    reads: Reads;
     // biome-ignore lint/suspicious/noExplicitAny: either overload's input.
     grade(input: any): Grade | Promise<Grade>;
   },
 ): CodeGrader {
-  refuseUnknown("defineGrader", spec, ["name", "version", "readsFacts", "manual", "grade"]);
+  refuseUnknown("defineGrader", spec, ["name", "version", "reads", "manual", "grade"]);
   const name = checkGraderName("defineGrader", spec.name);
   const version = spec.version;
   const bad = checkVersion(version);
@@ -117,7 +121,7 @@ export function defineGrader(
     kind: GRADER_KIND,
     name,
     version,
-    readsFacts: spec.readsFacts === true,
+    reads: readsOf(`defineGrader ${name}`, spec.reads),
     manual: spec.manual === true,
     grade: spec.grade,
   };

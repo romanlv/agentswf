@@ -1,7 +1,7 @@
 import type { DatasetEntry } from "../format/settings";
 import { checkVersion } from "../shared/version";
 import type { CaseComparison } from "./compare";
-import type { CodeGrader } from "./grader";
+import type { CodeGrader, Reads } from "./grader";
 import type { Facts, RecordOf, TrialDefinition } from "./index";
 
 // What `grading.ts` and `evals/awf-lab.config.ts` export, and what marks each value the lab's
@@ -61,10 +61,20 @@ export function checkGraderName(what: string, name: unknown): string {
       `${what}: name ${JSON.stringify(name)} is letters, digits, _ and -, starting with a letter or digit`,
     );
   }
-  if (name === "expect" || name === "criteria") {
+  if (name === "expect") {
     throw new Error(`${what}: ${name} is the lab's own; name your grader otherwise`);
   }
   return name;
+}
+
+/** Checks a grader's `reads`: what it grades from. */
+export function readsOf(what: string, reads: unknown): Reads {
+  if (reads !== "facts" && reads !== "trial") {
+    throw new Error(
+      `${what}: reads is "facts", for a grader of the facts alone, or "trial", for one that also reads the record and the files evidence saved`,
+    );
+  }
+  return reads;
 }
 
 /** A grader workflow: a workflow whose agents decide what code can't. */
@@ -74,7 +84,7 @@ export type WorkflowGrader = {
   readonly version: string;
   /** Loads the workflow; its file is read from the import, so write it as `() => import("./graders/x")`. */
   readonly load: () => Promise<unknown>;
-  readonly readsFacts: boolean;
+  readonly reads: Reads;
   readonly manual: boolean;
   readonly timeout?: string;
 };
@@ -89,21 +99,21 @@ function versionOf(what: string, version: unknown): string {
 /**
  * A grader workflow of the eval folder, run with `awf run`: `load` is `() => import("./graders/x")`,
  * a literal path, which the lab reads to find the file. `version`, semver, is the grader's: its
- * grades are kept while its major, minor and pre-release tag stay the same. `readsFacts` gives it
- * the facts and the stages' values; `manual` runs it only under `score --grader`, and it never
- * decides a verdict.
+ * grades are kept while its major, minor and pre-release tag stay the same. `reads: "facts"` gives
+ * it the facts alone, `"trial"` also the result, the stages' values and the files `evidence` saved;
+ * `manual` runs it only under `score --grader`, and it never decides a verdict.
  */
 export function workflowGrader(
   load: () => Promise<unknown>,
   options: {
     name: string;
     version: string;
-    readsFacts?: boolean;
+    reads: Reads;
     manual?: boolean;
     timeout?: string;
   },
 ): WorkflowGrader {
-  refuseUnknown("workflowGrader", options, ["name", "version", "readsFacts", "manual", "timeout"]);
+  refuseUnknown("workflowGrader", options, ["name", "version", "reads", "manual", "timeout"]);
   if (typeof load !== "function") {
     throw new Error('workflowGrader takes its workflow as () => import("./graders/x")');
   }
@@ -113,7 +123,7 @@ export function workflowGrader(
     name,
     version: versionOf(`workflowGrader ${name}`, options.version),
     load,
-    readsFacts: options.readsFacts === true,
+    reads: readsOf(`workflowGrader ${name}`, options.reads),
     manual: options.manual === true,
     ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
   };
@@ -127,26 +137,31 @@ export type SentencesGrader = {
   /** `{harness}/{model}`. */
   readonly agent: string;
   readonly voters?: number;
+  readonly manual: boolean;
 };
 
 /**
  * The key's `must` and `must-not` sentences, each put to `voters` agents (3 unless set, odd), the
- * majority deciding. A key with sentences needs one. `version`, semver, is the grader's, as on any
- * other; another `agent` or `voters` grades again without a bump.
+ * majority deciding. A key with sentences needs one that isn't `manual`. `version`, semver, is the
+ * grader's, as on any other; another `agent` or `voters` grades again without a bump. Named
+ * `sentences` unless given a `name`; a second one needs its own. Its voters read the trial: the
+ * result, the facts, the stages' values and the files `evidence` saved.
  */
 export function sentences(options: {
   agent: string;
   version: string;
   voters?: number;
   name?: string;
+  manual?: boolean;
 }): SentencesGrader {
-  refuseUnknown("sentences", options, ["agent", "version", "voters", "name"]);
+  refuseUnknown("sentences", options, ["agent", "version", "voters", "name", "manual"]);
   return {
     kind: SENTENCES_KIND,
     name: options.name === undefined ? "sentences" : checkGraderName("sentences", options.name),
     version: versionOf("sentences", options.version),
     agent: options.agent,
     ...(options.voters !== undefined ? { voters: options.voters } : {}),
+    manual: options.manual === true,
   };
 }
 
@@ -160,7 +175,10 @@ export type GradingSpec<T = TrialDefinition> = {
    * `undefined`, or a `facts` that throws, errors the trial as the dataset's (`facts-missing`).
    */
   facts?: (record: RecordOf<T>) => Facts | Promise<Facts>;
-  /** Graders, after the key's `expect`. */
+  /**
+   * Graders, run in this order after the key's `expect`, stopping at the first that fails the
+   * trial: list the cheap ones first.
+   */
   graders?: readonly Grader[];
   /** The bar for every case: `"all"` unless set, or a fraction such as `"2/3"`; a key's wins. */
   pass?: string;

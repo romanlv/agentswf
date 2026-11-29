@@ -318,7 +318,7 @@ export async function runTrial(
             env: definedOf(withoutCallingSession(lab.env)),
             params,
             expect: Object.keys(info.key.expect ?? {}).length > 0,
-            graders: lab.graders.filter((g) => !g.onDemand),
+            graders: lab.graders.filter((g) => !g.manual),
             deciders: decidersOf(info.key, lab.graders),
           });
       score = {

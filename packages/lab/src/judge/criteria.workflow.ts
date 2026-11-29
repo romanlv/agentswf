@@ -1,5 +1,6 @@
 // The criteria judge: the grader workflow that ships with the lab and judges a key's `must` and
-// `must-not` sentences. awf-lab runs it on its own `awf`, after the cheaper graders:
+// `must-not` sentences. awf-lab runs it on its own `awf`, for each `sentences` in `grading.ts`,
+// in its place in the list:
 //
 //   awf run criteria.workflow.ts --cwd {empty folder} -- --harness {h} --model {m}
 //
@@ -140,7 +141,8 @@ export default defineWorkflow<Args, JsonGrade>({
     const criteria = criteriaOf(input.case.key as Parameters<typeof criteriaOf>[0]);
     // The voters' folder: the case's files and the trial's saved ones, never the grade folder.
     cpSync(input.case.dir, join(wf.cwd, "case"), { recursive: true });
-    if (existsSync(input.kept)) cpSync(input.kept, join(wf.cwd, "saved"), { recursive: true });
+    if (input.kept && existsSync(input.kept))
+      cpSync(input.kept, join(wf.cwd, "saved"), { recursive: true });
     else mkdirSync(join(wf.cwd, "saved"));
     const earlier = new Map((input.previous?.parts ?? []).map((p) => [p.about, p]));
     const parts = await wf.parallel(

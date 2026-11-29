@@ -2,13 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GRADE_KIND, type Previous } from "../format/records";
 import { GRADE_FILES, TRIAL_ENV } from "../format/trial-env";
-import type { FactsInput, GradeInput } from "./grader";
+import type { GradeInput, Reads, TrialInput } from "./grader";
+import type { Fact } from "./index";
 
-/** What a grader workflow is given: a code grader's input, the parameters and earlier parts. */
-export type GradeCase<R = unknown> = GradeInput<R> &
-  Partial<FactsInput> & {
-    /** The trial's parameters. */
-    params: Record<string, string>;
+/**
+ * What a grader workflow is given: a code grader's input and its earlier parts. `result`,
+ * `stages`, `scratch` and `kept` are there when it `reads: "trial"`.
+ */
+export type GradeCase<R = unknown> = GradeInput &
+  Partial<TrialInput<R>> & {
     /**
      * This grader's parts from its newest grade of the trial, and the key digest they were graded
      * on, when that grade did not error and has this grader's `{major}.{minor}`: judge only what
@@ -38,7 +40,7 @@ export function gradeCase<R = unknown>(): GradeCase<R> {
     case: string;
     scratch: string | null;
     params: Record<string, string>;
-    readsFacts: boolean;
+    reads: Reads;
   };
   if (grade.kind !== GRADE_KIND) {
     throw new Error(
@@ -49,9 +51,19 @@ export function gradeCase<R = unknown>(): GradeCase<R> {
   const inputFile = join(caseDir, "input.json");
   const keyDir = join(dir, GRADE_FILES.keyDir);
   const previousFile = join(dir, GRADE_FILES.previous);
-  const facts = grade.readsFacts
-    ? (readJson(join(dir, GRADE_FILES.facts)) as FactsInput)
-    : undefined;
+  const { facts, stages } = readJson(join(dir, GRADE_FILES.facts)) as {
+    facts: Record<string, Fact>;
+    stages?: Record<string, unknown>;
+  };
+  const trial =
+    grade.reads === "trial"
+      ? {
+          result: readJson(join(dir, GRADE_FILES.result)) as R,
+          stages: stages ?? {},
+          scratch: grade.scratch,
+          kept: join(dir, GRADE_FILES.kept),
+        }
+      : {};
   return {
     case: {
       name: grade.case,
@@ -60,11 +72,9 @@ export function gradeCase<R = unknown>(): GradeCase<R> {
       key: readJson(join(dir, GRADE_FILES.key)) as GradeInput["case"]["key"],
       ...(existsSync(keyDir) ? { keyDir } : {}),
     },
-    result: readJson(join(dir, GRADE_FILES.result)) as R,
-    scratch: grade.scratch,
-    kept: join(dir, GRADE_FILES.kept),
+    facts,
     params: grade.params,
-    ...(facts ? { facts: facts.facts, stages: facts.stages } : {}),
+    ...trial,
     ...(existsSync(previousFile) ? { previous: readJson(previousFile) as Previous } : {}),
   };
 }

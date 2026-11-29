@@ -19,7 +19,7 @@ import {
   previousFrom,
   staleBecause,
 } from "./grading";
-import { entryName, gradingSpend, newestEntries } from "./outcome";
+import { gradingSpend, newestEntries } from "./outcome";
 import { appendScore, inputDirOf, keepInput, type StoredTrial } from "./store";
 import { median, usd } from "./text";
 
@@ -29,9 +29,9 @@ export type ScoreItem = {
   info: CaseInfo;
   deciders: ReadonlySet<string>;
   expect: boolean;
-  /** Cheap graders, then the costly ones that will run. */
+  /** The graders to grade it with again, in `grading.ts`'s order. */
   graders: LabGrader[];
-  /** Costly graders skipped before, which run only if the cheap ones regraded now pass. */
+  /** Those of `graders` that run agents and follow one graded again: they run only if it passes. */
   maybe: LabGrader[];
   /** The facts `grading.ts`'s `facts` reads off the trial's record now, or why it couldn't. */
   facts: { facts: Record<string, Fact> } | { problem: FactsProblem };
@@ -39,9 +39,11 @@ export type ScoreItem = {
 
 export type ScorePlan = {
   items: ScoreItem[];
+  /** Every grader's name, in `grading.ts`'s order: the order standing grades are read in. */
+  order: string[];
   /** Trials whose case changed since they ran: graded again only by running them again. */
   changed: StoredTrial[];
-  /** Grades per grader that will be made, and those that depend on the cheap graders. */
+  /** Grades per grader that will be made, and those that depend on the graders before them. */
   counts: Map<string, number>;
   maybe: Map<string, number>;
   /** The costly graders' estimate, from their earlier grades; `upTo` with the maybes too. */
@@ -56,10 +58,10 @@ const add = (map: Map<string, number>, name: string) => map.set(name, (map.get(n
 /**
  * What `score` would grade again: on each trial graders run on (not leaked, errored, failed by
  * the workflow, or a draft's), each grader whose grade no longer stands (`staleBecause`); and a
- * costly grader skipped before, once the trial no longer fails a cheap one. A trial whose built
- * case no longer matches its `input` digest is left for a new run. The graders are every one not
- * marked onDemand, and `expect`, as a run's reused trials and a plain `score` grade them, unless
- * `only` names them. Facts are read off each trial's record again first, so a grader given facts
+ * grader skipped before, once no grader before it fails the trial. A trial whose built case no
+ * longer matches its `input` digest is left for a new run. The graders are every one not marked
+ * `manual`, and `expect`, as a run's reused trials and a plain `score` grade them, unless `only`
+ * names them. Facts are read off each trial's record again first, so a grader given facts
  * grades again once they change; a trial whose facts can't be read errors each grader that reads
  * them.
  */
@@ -72,12 +74,14 @@ export async function regradePlan(args: {
   /** The dataset's graders, whose grades decide per case. */
   graders: readonly LabGrader[];
   tmp: string;
-  /** The graders `--grader` or `--judge` names, and whether `expect` is graded again with them. */
+  /** The grader `--grader` names, and whether `expect` is graded again with it. */
   only?: { graders: readonly LabGrader[]; expect: boolean };
   /** `grading.ts`'s `facts`. */
   facts: FactsReader;
 }): Promise<ScorePlan> {
-  const chosen = args.only?.graders ?? args.graders.filter((g) => !g.onDemand);
+  const chosen = args.only?.graders ?? args.graders.filter((g) => !g.manual);
+  const order = args.graders.map((g) => g.name);
+  const before = (a: string, b: string) => a === "expect" || order.indexOf(a) < order.indexOf(b);
   const expectAgain = args.only?.expect ?? true;
   const byName = new Map(args.cases.map((c) => [c.name, c]));
   const items: ScoreItem[] = [];
@@ -125,7 +129,7 @@ export async function regradePlan(args: {
         problem: { code: "facts-missing" as const, reason: "facts gave no answer" },
       };
       const deciders = decidersOf(info.key, args.graders);
-      const newest = new Map(newestEntries(trial.scores).map((e) => [entryName(e), e]));
+      const newest = new Map(newestEntries(trial.scores).map((e) => [e.grader, e]));
       const graders = chosen.filter((g) => g.appliesTo?.(info.key) ?? true);
       if ("problem" in facts) {
         // Grading can't start: `score` keeps why, unless it says so already.
@@ -136,11 +140,11 @@ export async function regradePlan(args: {
         continue;
       }
       // Grading errored before: every grade is made again, on the facts as they are now.
-      const before = trial.record.errored?.phase === "facts";
+      const errorBefore = trial.record.errored?.phase === "facts";
       const expect =
         expectAgain &&
         deciders.has("expect") &&
-        (before ||
+        (errorBefore ||
           staleBecause(
             newest.get("expect"),
             expectDigestOf(info.key),
@@ -149,7 +153,7 @@ export async function regradePlan(args: {
             expectGivenOf(facts.facts, trial.record.runFacts),
           ) !== undefined);
       const stale = (g: LabGrader) =>
-        before ||
+        errorBefore ||
         staleBecause(
           newest.get(g.name),
           keyFor(g, info),
@@ -157,31 +161,23 @@ export async function regradePlan(args: {
           g.agent,
           givenFor(g, facts.facts),
         ) !== undefined;
-      const cheap = graders.filter((g) => !g.costly && stale(g));
-      const regraded = new Set([...(expect ? ["expect"] : []), ...cheap.map((g) => g.name)]);
-      const standing = [...newest.values()].filter((e) => !regraded.has(entryName(e)));
-      const costly: LabGrader[] = [];
+      const again: LabGrader[] = [];
       const maybe: LabGrader[] = [];
-      for (const g of graders.filter((g) => g.costly)) {
+      for (const g of graders) {
         const entry = newest.get(g.name);
-        if (entry?.skipped) {
-          // Skipped again while what stands fails the trial; known only after the cheap regrade.
-          if (failsIn(standing, deciders)) continue;
-          (regraded.size > 0 ? maybe : costly).push(g);
-        } else if (stale(g)) {
-          (regraded.size > 0 ? maybe : costly).push(g);
-        }
+        if (!entry?.skipped && !stale(g)) continue;
+        // Graded again before this one, so whether it runs is known only once they are.
+        const earlier = [...(expect ? ["expect"] : []), ...again.map((a) => a.name)];
+        const standing = [...newest.values()].filter(
+          (e) => !earlier.includes(e.grader) && e.grader !== g.name && before(e.grader, g.name),
+        );
+        // Skipped again while what stands before it fails the trial: nothing new to say.
+        if (entry?.skipped && earlier.length === 0 && failsIn(standing, deciders)) continue;
+        again.push(g);
+        if (g.costly && earlier.length > 0) maybe.push(g);
       }
-      if (expect || cheap.length > 0 || costly.length > 0 || maybe.length > 0) {
-        items.push({
-          trial,
-          info,
-          deciders,
-          expect,
-          graders: [...cheap, ...costly],
-          maybe,
-          facts,
-        });
+      if (expect || again.length > 0) {
+        items.push({ trial, info, deciders, expect, graders: again, maybe, facts });
       }
     }
   } finally {
@@ -193,8 +189,7 @@ export async function regradePlan(args: {
     // A trial whose facts can't be read is graded by nothing: `score` keeps why.
     if ("problem" in item.facts) add(counts, "facts");
     if (item.expect) add(counts, "expect");
-    for (const g of item.graders) add(counts, g.name);
-    for (const g of item.maybe) add(maybeCounts, g.name);
+    for (const g of item.graders) add(item.maybe.includes(g) ? maybeCounts : counts, g.name);
   }
   let estimate: number | undefined;
   let upTo: number | undefined;
@@ -207,9 +202,7 @@ export async function regradePlan(args: {
       args.trials.flatMap((t) =>
         t.scores.flatMap((s) =>
           s.entries.flatMap((e) =>
-            entryName(e) === grader.name && e.estimate !== undefined && !e.skipped
-              ? [e.estimate]
-              : [],
+            e.grader === grader.name && e.estimate !== undefined && !e.skipped ? [e.estimate] : [],
           ),
         ),
       ),
@@ -223,6 +216,7 @@ export async function regradePlan(args: {
   }
   return {
     items,
+    order,
     changed,
     counts,
     maybe: maybeCounts,
@@ -239,7 +233,7 @@ export function describePlan(plan: ScorePlan, run: string): string {
   else {
     const graders = [
       ...[...plan.counts].map(([name, n]) => `${name} ×${n}`),
-      ...[...plan.maybe].map(([name, n]) => `${name} ×${n} if the cheaper graders now pass`),
+      ...[...plan.maybe].map(([name, n]) => `${name} ×${n} if the graders before it now pass`),
     ].join(", ");
     lines.push(
       `score run ${run}: ${plan.items.length} trial${plan.items.length === 1 ? "" : "s"} · ${graders}`,
@@ -293,10 +287,10 @@ export async function runScore(args: {
   const cost = (entries: readonly GraderEntry[]) => gradingSpend([{ entries }]);
   for (const item of args.plan.items) {
     const { trial, info } = item;
-    const newest = new Map(newestEntries(trial.scores).map((e) => [entryName(e), e]));
-    const graders = [...item.graders, ...item.maybe];
+    const newest = new Map(newestEntries(trial.scores).map((e) => [e.grader, e]));
+    const graders = item.graders;
     const regrading = new Set([...(item.expect ? ["expect"] : []), ...graders.map((g) => g.name)]);
-    const standing = [...newest.values()].filter((e) => !regrading.has(entryName(e)));
+    const standing = [...newest.values()].filter((e) => !regrading.has(e.grader));
     const byName = new Map(graders.map((g) => [g.name, g]));
     if ("problem" in item.facts) {
       const { code, reason } = item.facts.problem;
@@ -329,6 +323,7 @@ export async function runScore(args: {
         graders,
         deciders: item.deciders,
         standing,
+        order: args.plan.order,
         previousOf: (name) => {
           const grader = byName.get(name);
           return previousFrom(
@@ -355,21 +350,19 @@ export async function runScore(args: {
         continue;
       }
       // A grader skipped again over a skip says nothing new.
-      const entries = result.entries.filter(
-        (e) => !(e.skipped && newest.get(entryName(e))?.skipped),
-      );
+      const entries = result.entries.filter((e) => !(e.skipped && newest.get(e.grader)?.skipped));
       // Facts read clean after grading errored: the score says so, even with no grade new.
       if (entries.length > 0 || trial.record.errored?.phase === "facts") {
         appendScore(trial.dir, { kind: SCORE_KIND, at: args.now().toISOString(), facts, entries });
       }
       for (const entry of entries) {
         if (entry.skipped) continue;
-        add(entry.errored ? errored : graded, entryName(entry));
+        add(entry.errored ? errored : graded, entry.grader);
       }
       estimated += cost(entries);
       const said = entries.map(
         (e) =>
-          `${entryName(e)} ${e.errored ? `errored: ${e.errored.reason}` : e.skipped ? "skipped" : (e.verdict ?? e.notApplies ?? "graded")}`,
+          `${e.grader} ${e.errored ? `errored: ${e.errored.reason}` : e.skipped ? "skipped" : (e.verdict ?? e.notApplies ?? "graded")}`,
       );
       args.progress?.(
         `  ${trial.record.case} ${trial.record.trial}: ${said.join(", ") || "nothing new"}`,

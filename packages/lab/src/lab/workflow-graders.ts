@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Reads } from "../env/grader";
 import { GRADE_KIND, type GradeFile, GradeFileSchema, PreviousSchema } from "../format/records";
 import { GRADE_FILES, TRIAL_ENV } from "../format/trial-env";
 import type { AwfBin, Runner } from "../shared/runner";
@@ -11,15 +12,18 @@ import { newRunId } from "./store";
 
 type WorkflowSpec = Extract<GraderSpec, { kind: "workflow" }>;
 
-/** Writes a grade folder: what `gradeCase()` reads. The key in it has no marker. */
-export function writeGradeFolder(dir: string, call: GradeCall, readsFacts: boolean): void {
+/**
+ * Writes a grade folder: what `gradeCase()` reads. The key in it has no marker; the record's
+ * values and the saved files are there only for a grader that reads the trial.
+ */
+export function writeGradeFolder(dir: string, call: GradeCall, reads: Reads): void {
   mkdirSync(dir, { recursive: true });
   const file: GradeFile = {
     kind: GRADE_KIND,
     case: call.case.name,
     scratch: call.scratch,
     params: call.params,
-    readsFacts,
+    reads,
   };
   const checked = checkSchema(GradeFileSchema, file);
   if (!checked.ok) throw new Error(describeProblems(GRADE_FILES.grade, checked.problems));
@@ -28,15 +32,15 @@ export function writeGradeFolder(dir: string, call: GradeCall, readsFacts: boole
   writeFileSync(join(dir, GRADE_FILES.key), JSON.stringify(call.case.key, null, 2));
   if (call.case.keyDir)
     cpSync(call.case.keyDir, join(dir, GRADE_FILES.keyDir), { recursive: true });
-  writeFileSync(join(dir, GRADE_FILES.result), JSON.stringify(call.result ?? null));
-  if (readsFacts) {
+  if (reads === "trial") {
+    writeFileSync(join(dir, GRADE_FILES.result), JSON.stringify(call.result ?? null));
     writeFileSync(
       join(dir, GRADE_FILES.facts),
       JSON.stringify({ facts: call.facts, stages: call.stages }),
     );
-  }
-  if (existsSync(call.kept)) cpSync(call.kept, join(dir, GRADE_FILES.kept), { recursive: true });
-  else mkdirSync(join(dir, GRADE_FILES.kept));
+    if (existsSync(call.kept)) cpSync(call.kept, join(dir, GRADE_FILES.kept), { recursive: true });
+    else mkdirSync(join(dir, GRADE_FILES.kept));
+  } else writeFileSync(join(dir, GRADE_FILES.facts), JSON.stringify({ facts: call.facts }));
   if (call.previous) {
     const previous = checkSchema(PreviousSchema, call.previous);
     if (!previous.ok) throw new Error(describeProblems(GRADE_FILES.previous, previous.problems));
@@ -67,7 +71,7 @@ export function workflowGraders(lab: WorkflowGraderLab, specs: readonly GraderSp
 }
 
 /** A grader workflow as the lab runs it: a dataset's, or the lab's own criteria judge. */
-export type GraderRun = Pick<WorkflowSpec, "name" | "file" | "readsFacts" | "onDemand"> & {
+export type GraderRun = Pick<WorkflowSpec, "name" | "file" | "reads" | "manual"> & {
   timeout: string;
   /** The workflow's own arguments. */
   argv?: readonly string[];
@@ -99,8 +103,8 @@ export function graderWorkflow(
   return {
     name: spec.name,
     costly: true,
-    readsFacts: spec.readsFacts,
-    ...(spec.onDemand ? { onDemand: true } : {}),
+    reads: spec.reads,
+    ...(spec.manual ? { manual: true } : {}),
     async grade(call) {
       // Each its own, whatever the grader's name: `a/b` and `a_b` never share one.
       const dir = join(mkdtempSync(join(call.work, "grade-")), "grade");
@@ -108,7 +112,7 @@ export function graderWorkflow(
       mkdirSync(cwd);
       const fail = (reason: string, more: object = {}) => Object.assign(new Error(reason), more);
       try {
-        writeGradeFolder(dir, call, spec.readsFacts);
+        writeGradeFolder(dir, call, spec.reads);
         const folder = await lab.awf();
         const ran = await lab.runner({
           workflow: spec.file,

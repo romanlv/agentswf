@@ -66,8 +66,8 @@ export type PersonAgreement = Agreement & {
   /** Labeled trials the lab neither passed nor failed: errored, undecided, by numbers alone. */
   notCompared: number;
   /**
-   * Each deciding grader's own agreement, the judge by its agent and version, and each judge
-   * graded beside it by `score --judge`; with what grading the run's trials cost them.
+   * Each grader's own agreement, deciding or `manual`, one with an agent by it and its version;
+   * with what grading the run's trials cost them.
    */
   graders: (Agreement & { grader: string; cost: number; deciding: boolean })[];
   disagreements: {
@@ -103,23 +103,26 @@ export function agreementOf(
   trials: readonly StoredTrial[],
   labels: ReadonlyMap<string, LabelRecord>,
   decidersOf: (name: string) => ReadonlySet<string> | undefined,
+  /** The `manual` graders `grading.ts` lists: graded beside the deciding ones, to compare. */
+  manual: ReadonlySet<string> = new Set(),
 ): PersonAgreement | undefined {
   const all = tally();
   const graders = new Map<string, Agreement & { cost: number; deciding: boolean }>();
   const slot = (entry: ReturnType<typeof newestEntries>[number]) => {
     const name = graderName(entry);
-    const into = graders.get(name) ?? { ...tally(), cost: 0, deciding: !entry.beside };
+    const into = graders.get(name) ?? { ...tally(), cost: 0, deciding: !manual.has(entry.grader) };
     graders.set(name, into);
     return into;
   };
+  /** A grade counted: by a grader that decides the case, or a manual one. */
+  const counted = (entry: { grader: string }, deciders: ReadonlySet<string> | undefined) =>
+    manual.has(entry.grader) || !deciders || deciders.has(entry.grader);
   // What each grader cost on the run's trials, labeled or not: the price of what it agrees on.
   for (const { record, scores } of trials) {
     const deciders = decidersOf(record.case);
     for (const entry of newestEntries(scores)) {
-      if (!entry.beside && deciders && !deciders.has(entry.grader)) continue;
-      if (entry.estimate !== undefined && (entry.agent || entry.beside)) {
-        slot(entry).cost += entry.estimate;
-      }
+      if (!counted(entry, deciders)) continue;
+      if (entry.estimate !== undefined) slot(entry).cost += entry.estimate;
     }
   }
   const disagreements: PersonAgreement["disagreements"] = [];
@@ -149,7 +152,7 @@ export function agreementOf(
       });
     }
     for (const entry of newestEntries(scores)) {
-      if (!entry.beside && deciders && !deciders.has(entry.grader)) continue;
+      if (!counted(entry, deciders)) continue;
       if (entry.skipped || entry.errored || !entry.verdict) continue;
       count(slot(entry), label.mark, entry.verdict);
     }
@@ -170,19 +173,20 @@ export const JUDGE_CHECK = { labeled: 10, needsWork: 3 } as const;
 
 /**
  * The labeled trials the current judge graded, across the dataset's runs: one per workflow run,
- * counted when the newest criteria grade has this agent and major, minor and pre-release tag.
+ * counted when its newest grade by this `sentences` grader has this agent and major, minor and
+ * pre-release tag.
  */
 export function judgeLabeled(
   runs: readonly (readonly StoredTrial[])[],
   labels: ReadonlyMap<string, LabelRecord>,
-  judge: { harness: string; model: string; minor: string },
+  judge: { grader: string; harness: string; model: string; minor: string },
 ): { labeled: number; needsWork: number } {
   const seen = new Map<string, LabelRecord>();
   for (const trials of runs) {
     for (const { record, scores } of trials) {
       const label = record.runId ? labels.get(record.runId) : undefined;
       if (!label || seen.has(record.runId!)) continue;
-      const entry = newestEntries(scores).find((e) => e.grader === "criteria" && !e.beside);
+      const entry = newestEntries(scores).find((e) => e.grader === judge.grader);
       if (!entry || entry.skipped || entry.errored || !entry.verdict) continue;
       const minor = versionKey(entry.version);
       if (

@@ -306,10 +306,6 @@
             },
             "additionalProperties": false
           },
-          "beside": {
-            "type": "boolean",
-            "const": true
-          },
           "skipped": {
             "type": "boolean",
             "const": true

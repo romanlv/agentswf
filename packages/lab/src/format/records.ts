@@ -356,12 +356,7 @@ export const GraderEntrySchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
-    /**
-     * Graded beside the judge that decides, by `score --judge`: kept to compare judges on the same
-     * trials, never in the verdict. Read as its own grader, named by its agent.
-     */
-    beside: Type.Optional(Type.Literal(true)),
-    /** Skipped, as a cheaper grader failed the trial: graded by `score` once it passes them. */
+    /** Skipped, as a grader before it failed the trial: graded by `score` once it passes them. */
     skipped: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
@@ -407,7 +402,8 @@ export const GradeFileSchema = Type.Object(
     scratch: Type.Union([Text, Type.Null()]),
     /** The trial's parameters. */
     params: ParamsSchema,
-    readsFacts: Type.Boolean(),
+    /** `"facts"`: the grader is given the facts alone; `"trial"`: the record and saved files too. */
+    reads: Type.Union([Type.Literal("facts"), Type.Literal("trial")]),
   },
   { additionalProperties: false },
 );

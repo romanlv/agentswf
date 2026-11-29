@@ -8,7 +8,13 @@ import {
   tmpOf,
   workspaceOf,
 } from "./command-context";
-import { type CaseInfo, type DatasetInfo, judgeOf, readDataset, readEachCase } from "./dataset";
+import {
+  type CaseInfo,
+  type DatasetInfo,
+  judgesSentences,
+  readDataset,
+  readEachCase,
+} from "./dataset";
 import { checkGood, type GoodCheck } from "./good";
 import { Refusal } from "./refusal";
 import { plural } from "./text";
@@ -80,7 +86,7 @@ export async function checkCases(context: Context): Promise<CasesChecked> {
     lines.push(`${name}: ${line}`);
   };
   const cases: CaseInfo[] = [];
-  const judged = judgeOf(info) !== undefined;
+  const judged = judgesSentences(info);
   for (const each of read) {
     if ("problem" in each) {
       fail(each.name, each.problem);
@@ -90,7 +96,7 @@ export async function checkCases(context: Context): Promise<CasesChecked> {
     if ((key.must || key["must-not"]) && !judged) {
       fail(
         each.name,
-        `its key has must or must-not, and ${info.name}'s grading.ts lists no sentences grader to judge them`,
+        `its key has must or must-not, and ${info.name}'s grading.ts lists no sentences grader to judge them, other than a manual one`,
       );
     }
     cases.push(each.info);

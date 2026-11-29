@@ -119,7 +119,7 @@ export const CaseReportSchema = Type.Object(
                 needsWork: LabelTally,
                 /** What its grades of the run's trials are estimated at. */
                 cost: Type.Number({ minimum: 0 }),
-                /** False for a judge graded beside the deciding one, by `score --judge`. */
+                /** False for a `manual` grader, or one the dataset no longer lists: never in the verdict. */
                 deciding: Type.Boolean(),
               },
               { additionalProperties: false },
@@ -236,7 +236,7 @@ export const ScoredSchema = Type.Object(
         run: RunId,
         trials: Type.Integer({ minimum: 0 }),
         grades: Counts,
-        /** Costly grades that run only if the cheaper graders regraded now pass. */
+        /** Agent grades that run only if the graders before them, graded again, now pass. */
         maybe: Counts,
         estimate: Type.Optional(Type.Number({ minimum: 0 })),
         upTo: Type.Optional(Type.Number({ minimum: 0 })),

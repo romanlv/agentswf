@@ -51,7 +51,6 @@ function parse(argv: readonly string[]): {
     holdout: false,
     clear: false,
     md: false,
-    judges: [],
     good: false,
     final: false,
     patch: false,
@@ -101,15 +100,6 @@ function parse(argv: readonly string[]): {
           .map((t) => t.trim())
           .filter(Boolean);
         break;
-      case "--judge":
-        options.judges.push(value(arg));
-        break;
-      case "--voters": {
-        const text = value(arg);
-        if (!/^[13579]$/.test(text)) throw new Refusal("--voters is odd, from 1 to 9");
-        options.voters = Number(text);
-        break;
-      }
       case "--md":
         options.md = true;
         break;

@@ -120,7 +120,8 @@ export const TrialFileSchema = Type.Object(
 
 export type TrialFile = Type.Static<typeof TrialFileSchema>;
 
-const ReadsFacts = Type.Boolean();
+/** What a grader reads: the facts alone, or the trial's record and saved files too. */
+const Reads = Type.Union([Type.Literal("facts"), Type.Literal("trial")]);
 const GraderName = Type.String({ pattern: GRADER_NAME_PATTERN });
 
 /** A grader of `grading.ts`, as what made it says: `defineGrader`, `workflowGrader` or `sentences`. */
@@ -130,7 +131,7 @@ export const GraderEntrySchema = Type.Union([
       grader: Type.Literal("code"),
       name: GraderName,
       version: VersionSchema,
-      readsFacts: ReadsFacts,
+      reads: Reads,
       manual: Type.Boolean(),
     },
     { additionalProperties: false },
@@ -142,7 +143,7 @@ export const GraderEntrySchema = Type.Union([
       version: VersionSchema,
       /** The workflow's file, as its import resolved. */
       file: Text,
-      readsFacts: ReadsFacts,
+      reads: Reads,
       manual: Type.Boolean(),
       timeout: Type.Optional(DurationSchema),
     },
@@ -156,6 +157,7 @@ export const GraderEntrySchema = Type.Union([
       /** `{harness}/{model}`. */
       agent: Type.String({ pattern: AGENT_PATTERN }),
       voters: Type.Optional(Type.Integer({ minimum: 1, maximum: 9 })),
+      manual: Type.Boolean(),
     },
     { additionalProperties: false },
   ),

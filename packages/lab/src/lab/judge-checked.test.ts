@@ -70,7 +70,7 @@ test("only labeled trials the current judge graded count, each workflow run once
     [trial("r1", graded), trial("r3", { ...graded, agent: { ...agent, model: "other" } })],
     [trial("r4", graded), trial("r2", { ...graded, version: "1.1.0" })],
   ];
-  expect(judgeLabeled(runs, labels, { ...agent, minor: "1.0" })).toEqual({
+  expect(judgeLabeled(runs, labels, { grader: "criteria", ...agent, minor: "1.0" })).toEqual({
     labeled: 2,
     needsWork: 1,
   });

@@ -49,9 +49,8 @@ type Request =
       /** `grading.ts`. */
       file: string;
       name: string;
+      /** The case, facts and params; with `result`, `stages`, `scratch` and `kept`, for a grader that reads the trial. */
       input: Record<string, unknown>;
-      facts: Record<string, unknown>;
-      stages: Record<string, unknown>;
       out: string;
     }
   | {
@@ -177,7 +176,7 @@ async function describeGrading(file: string): Promise<unknown> {
           grader: "code",
           name: grader.name,
           version: grader.version,
-          readsFacts: grader.readsFacts === true,
+          reads: grader.reads,
           manual: grader.manual === true,
         };
       }
@@ -189,7 +188,7 @@ async function describeGrading(file: string): Promise<unknown> {
           name: each.name,
           version: each.version,
           file: workflowFile(each, file),
-          readsFacts: each.readsFacts,
+          reads: each.reads,
           manual: each.manual,
           ...(each.timeout !== undefined ? { timeout: each.timeout } : {}),
         };
@@ -202,6 +201,7 @@ async function describeGrading(file: string): Promise<unknown> {
           version: each.version,
           agent: each.agent,
           ...(each.voters !== undefined ? { voters: each.voters } : {}),
+          manual: each.manual === true,
         };
       }
       throw new Error(
@@ -341,9 +341,9 @@ if (request.mode === "describe") {
   try {
     const grader = await codeGrader(request.file, request.name);
     version = grader.version;
-    const input = grader.readsFacts
-      ? { ...request.input, facts: request.facts, stages: request.stages }
-      : request.input;
+    // A grader of the facts alone is given nothing of the record but them.
+    const { result: _, stages: __, scratch: ___, kept: ____, ...facts } = request.input;
+    const input = grader.reads === "trial" ? request.input : facts;
     answer({ grade: (await grader.grade(input as never)) ?? null, version });
   } catch (error) {
     answer({ error: messageOf(error), version });

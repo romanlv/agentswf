@@ -455,7 +455,7 @@ its current scope.
 - [x] 23. Explicit versions on the trial and every grader, and reuse by version
 - [x] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
 - [x] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
-- [ ] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
+- [x] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
 - [ ] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
 - [ ] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
 - [ ] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
@@ -613,6 +613,30 @@ tested on scripted agents, and the reference's matching section rewritten in tas
 - **26. Graders.** `graders` is one list, run in order after `expect`, stopping at the first that
   fails. `sentences` is the judge as a grader with a version; a key's `must` needs one. `manual`
   graders run only under `score --grader`, and replace `score --judge` and `--voters`.
+
+  Built: after `expect`, the graders run in `grading.ts`'s order, and once `expect` or a deciding
+  grader fails the trial every one after it is kept as skipped, code graders too; `score` grades a
+  skipped one again once nothing before it fails, and prices an agent grader after one it grades
+  again as "if the graders before it now pass". The old split, code graders first and agents
+  after, is gone. `reads` is required on `defineGrader` and `workflowGrader`: `"facts"` is given
+  the case, the facts and the params alone, `"trial"` also the result, the stages' values, the
+  scratch folder and the saved files; every grader is given the facts, so its grade is kept
+  against them whatever it reads. `sentences` always reads the trial, its voters seeing the
+  result and saved files as before, and takes no `reads`; it takes `manual`. Its grades are under
+  its own name (`sentences` unless given one), not `criteria`, which is no longer reserved; a
+  second `sentences` named `sentences` is refused, asking for its own name, and several deciding
+  ones may be listed. A key with `must` or `must-not` needs a `sentences` that isn't manual:
+  `case check` fails its case and `run` refuses (2). A manual grader decides nothing, so it
+  stops none after it, and adding one makes no grade stale; `score --grader {name}` grades any
+  grader alone, a manual one included. `score --judge`, `--voters`, the beside entries (`beside`
+  goes from the score record, changed in place at `/1`) and the `criteria` name go. The report's
+  agreement with the labels is per grader, deciding or manual, each with its grading cost from
+  any grade with an estimate (grader workflows and `sentences`), a manual one marked `, manual`;
+  `manual: {name} on {n} trials · grading … · differs from the deciding verdict on {n}` replaces
+  the beside line, a manual `sentences` set against the deciding judge, another against the
+  trial's verdict. The judge's lines and its "checked" mark follow the first deciding
+  `sentences`. Consequence: numbers from a grader listed after `expect` are no longer pooled on
+  trials `expect` failed.
 - **27. The sandbox.** `sandbox: { by, provider, network }`, `by` defaulting to `"lab"`, replaces
   today's separate fields; `limits: { setup, run, after }` replaces the timeouts. Defaults stay as
   today's values.

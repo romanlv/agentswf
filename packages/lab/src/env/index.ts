@@ -42,10 +42,11 @@ export { type GradeCase, gradeCase } from "./grade-case";
 export {
   type CodeGrader,
   defineGrader,
-  type FactsInput,
   type Grade,
   type GradeInput,
   type GradeNumber,
+  type Reads,
+  type TrialInput,
 } from "./grader";
 export type { RouteHandler } from "./routes";
 export type { HttpRequest } from "./state";

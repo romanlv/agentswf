@@ -39,9 +39,9 @@ test("gradeCase() reads back what the lab wrote, facts only for a grader that re
     };
     mkdirSync(call.case.dir);
     writeFileSync(join(call.case.dir, "input.json"), '{"today":"2026-11-17"}');
-    for (const readsFacts of [true, false]) {
-      const dir = join(root, `grade-${readsFacts}`);
-      writeGradeFolder(dir, call, readsFacts);
+    for (const reads of ["facts", "trial"] as const) {
+      const dir = join(root, `grade-${reads}`);
+      writeGradeFolder(dir, call, reads);
       process.env[TRIAL_ENV.grade] = dir;
       const read = gradeCase();
       expect(read.case).toMatchObject({
@@ -50,11 +50,19 @@ test("gradeCase() reads back what the lab wrote, facts only for a grader that re
         key: call.case.key,
       });
       expect(read.case.keyDir).toBeUndefined();
-      expect(read.result).toEqual({ done: true });
-      expect(read.scratch).toBeNull();
       expect(read.params).toEqual({ model: "haiku" });
       expect(read.previous).toEqual(call.previous);
-      expect(read.facts).toEqual(readsFacts ? { ok: true } : undefined);
+      expect(read.facts).toEqual({ ok: true });
+      // A grader of the facts alone is given nothing else of the trial.
+      if (reads === "trial") {
+        expect(read.result).toEqual({ done: true });
+        expect(read.scratch).toBeNull();
+        expect(read.kept).toBe(join(dir, "kept"));
+      } else {
+        expect(read.result).toBeUndefined();
+        expect(read.stages).toBeUndefined();
+        expect(read.kept).toBeUndefined();
+      }
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

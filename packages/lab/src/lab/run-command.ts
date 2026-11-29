@@ -26,7 +26,7 @@ import {
   withLock,
   workspaceOf,
 } from "./command-context";
-import { type CaseInfo, type DatasetInfo, judgeAgentOf } from "./dataset";
+import { type CaseInfo, type DatasetInfo, judgesSentences } from "./dataset";
 import { checkTrialFile, describeFiles, TRIAL_FILE } from "./eval-files";
 import type { FactsReader } from "./facts";
 import { clearStale } from "./folders";
@@ -124,9 +124,9 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
     selected,
     selected.map((c) => c.name),
   );
-  if (criteria > 0 && !judgeAgentOf(info)) {
+  if (criteria > 0 && !judgesSentences(info)) {
     throw new Refusal(
-      `keys in ${info.name} have must or must-not: list sentences({ agent: "{harness}/{model}" }) in grading.ts's graders`,
+      `keys in ${info.name} have must or must-not: list sentences({ agent: "{harness}/{model}", version: "1.0.0" }) in grading.ts's graders, one not manual`,
     );
   }
   const codeFolders: CodeFolder[] = [];

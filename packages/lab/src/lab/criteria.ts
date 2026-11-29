@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { criteriaOf } from "../format/key";
-import type { Agent, Key } from "../format/settings";
+import type { Key } from "../format/settings";
 import { JUDGE_VERSION } from "../judge/version";
+import type { GraderSpec } from "./dataset";
 import { sha256 } from "./dataset";
 import { canonical, type LabGrader } from "./grading";
-import { besideName } from "./outcome";
 import { graderWorkflow, type WorkflowGraderLab } from "./workflow-graders";
 
 /** The criteria judge's workflow, which this checkout's own `awf` runs. */
@@ -13,26 +13,23 @@ const JUDGE_FILE = join(import.meta.dir, "../judge/criteria.workflow.ts");
 const hasCriteria = (key: Key) => criteriaOf(key).length > 0;
 
 /**
- * The criteria judge, a grader workflow the lab ships, named `criteria`: it applies to a case
- * whose key has `must` or `must-not`, its grades are kept against those sentences alone, and it
- * records the `judgeAgent` it judged with, so a change of agent judges every criterion again.
+ * A `sentences` grader of `grading.ts`: the criteria judge, a grader workflow the lab ships. It
+ * applies to a case whose key has `must` or `must-not`, its grades are kept against those
+ * sentences alone, and it records the agent it judged with, so a change of agent judges every
+ * criterion again. Its voters read the trial: the result, facts, stages and saved files.
  */
-export function criteriaJudge(
+export function sentencesGrader(
   lab: Pick<WorkflowGraderLab, "runner" | "runRoot" | "now">,
-  agent: Agent,
-  /** The `sentences` grader's version, from `grading.ts`. */
-  version: string,
-  /** Graded beside the deciding judge, by `score --judge`: on demand, never in the verdict. */
-  beside = false,
+  spec: Extract<GraderSpec, { kind: "sentences" }>,
 ): LabGrader {
-  const name = beside ? besideName(agent) : "criteria";
+  const { name, agent, version } = spec;
   const run = graderWorkflow(
     { ...lab, awf: async () => undefined },
     {
       name,
       file: JUDGE_FILE,
-      readsFacts: true,
-      onDemand: beside,
+      reads: "trial",
+      manual: spec.manual,
       timeout: "20m",
       argv: [
         "--harness",
@@ -52,7 +49,6 @@ export function criteriaJudge(
       agent: { harness: agent.harness, model: agent.model, voters: agent.voters ?? 3 },
       judge: JUDGE_VERSION,
     },
-    ...(beside ? { beside: true } : {}),
     appliesTo: hasCriteria,
     keyOf: (info) => sha256(canonical(criteriaOf(info.key).map((c) => `${c.field}: ${c.text}`))),
     async grade(call) {

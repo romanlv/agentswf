@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import type { Reads } from "../env/grader";
 import { parseKey } from "../format/key";
 import type { GradingFile, Key, TrialFile } from "../format/settings";
 import type { Agent } from "../shared/config";
@@ -133,68 +134,62 @@ export const declaredList = (params: Record<string, unknown>) => {
 export const comparingFile = (info: DatasetInfo) =>
   info.grading.compare ? join(info.evalDir, GRADING_FILE) : undefined;
 
-/** A dataset grader as `grading.ts` lists it: a code grader, or a grader workflow. */
+/** A grader as `grading.ts` lists it: a code grader, a grader workflow, or a `sentences`. */
 export type GraderSpec =
-  | { kind: "code"; name: string; version: string; readsFacts: boolean; onDemand: boolean }
+  | { kind: "code"; name: string; version: string; reads: Reads; manual: boolean }
   | {
       kind: "workflow";
       name: string;
       version: string;
       /** The workflow's file, inside the eval folder. */
       file: string;
-      readsFacts: boolean;
-      onDemand: boolean;
+      reads: Reads;
+      manual: boolean;
       timeout?: string;
-    };
+    }
+  | { kind: "sentences"; name: string; version: string; agent: Agent; manual: boolean };
 
-/** The dataset's code graders and grader workflows, in `grading.ts`'s order. */
+/** The dataset's graders, in `grading.ts`'s order, which is the order they run in. */
 export function graderSpecs(info: DatasetInfo): GraderSpec[] {
-  return (info.grading.graders ?? []).flatMap((grader): GraderSpec[] => {
+  return (info.grading.graders ?? []).map((grader): GraderSpec => {
     if (grader.grader === "code") {
-      return [
-        {
-          kind: "code",
-          name: grader.name,
-          version: grader.version,
-          readsFacts: grader.readsFacts,
-          onDemand: grader.manual,
-        },
-      ];
+      return {
+        kind: "code",
+        name: grader.name,
+        version: grader.version,
+        reads: grader.reads,
+        manual: grader.manual,
+      };
     }
     if (grader.grader === "workflow") {
-      return [
-        {
-          kind: "workflow",
-          name: grader.name,
-          version: grader.version,
-          file: grader.file,
-          readsFacts: grader.readsFacts,
-          onDemand: grader.manual,
-          ...(grader.timeout ? { timeout: grader.timeout } : {}),
-        },
-      ];
+      return {
+        kind: "workflow",
+        name: grader.name,
+        version: grader.version,
+        file: grader.file,
+        reads: grader.reads,
+        manual: grader.manual,
+        ...(grader.timeout ? { timeout: grader.timeout } : {}),
+      };
     }
-    return [];
+    const at = grader.agent.indexOf("/");
+    return {
+      kind: "sentences",
+      name: grader.name,
+      version: grader.version,
+      agent: {
+        harness: grader.agent.slice(0, at),
+        model: grader.agent.slice(at + 1),
+        ...(grader.voters !== undefined ? { voters: grader.voters } : {}),
+      },
+      manual: grader.manual,
+    };
   });
 }
 
-/** `grading.ts`'s `sentences` grader, which judges a key's `must` and `must-not`: its agent and version. */
-export function judgeOf(info: DatasetInfo): { agent: Agent; version: string } | undefined {
-  const judge = (info.grading.graders ?? []).find((g) => g.grader === "sentences");
-  if (judge?.grader !== "sentences") return undefined;
-  const at = judge.agent.indexOf("/");
-  return {
-    agent: {
-      harness: judge.agent.slice(0, at),
-      model: judge.agent.slice(at + 1),
-      ...(judge.voters !== undefined ? { voters: judge.voters } : {}),
-    },
-    version: judge.version,
-  };
-}
-
-/** The agent of `grading.ts`'s `sentences` grader. */
-export const judgeAgentOf = (info: DatasetInfo): Agent | undefined => judgeOf(info)?.agent;
+/** Whether `grading.ts` lists a `sentences` grader that decides: one a key with sentences needs. */
+export const judgesSentences = (info: DatasetInfo): boolean =>
+  graderSpecs(info).some((g) => g.kind === "sentences" && !g.manual);
 
 /**
  * A symlink among what a case is built from or its key is read from: a link copied as it is

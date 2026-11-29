@@ -24,7 +24,7 @@ export type CaseBar = {
 export function barsOf(
   dataset: DatasetInfo | undefined,
   cases: readonly CaseInfo[],
-  graders?: readonly Pick<LabGrader, "name" | "onDemand">[],
+  graders?: readonly Pick<LabGrader, "name" | "manual">[],
 ): Map<string, CaseBar> {
   return new Map(
     cases.map((c) => [
@@ -43,7 +43,7 @@ export function barsOf(
 /** Why no grader grades a case, when its key says: a draft, or nothing to grade against. */
 function ungradedOf(
   c: CaseInfo,
-  graders: readonly Pick<LabGrader, "name" | "onDemand">[] | undefined,
+  graders: readonly Pick<LabGrader, "name" | "manual">[] | undefined,
 ): { ungraded?: string } {
   if (c.key.draft) return { ungraded: "the key is a draft" };
   const empty = Object.keys(c.key.expect ?? {}).length === 0 && !c.key.must && !c.key["must-not"];

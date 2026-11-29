@@ -12,15 +12,8 @@ import {
   withoutCallingSession,
 } from "../shared/runner";
 import { codeGraders } from "./code-graders";
-import { criteriaJudge } from "./criteria";
-import {
-  type CaseInfo,
-  type DatasetInfo,
-  graderSpecs,
-  judgeOf,
-  readCases,
-  readDataset,
-} from "./dataset";
+import { sentencesGrader } from "./criteria";
+import { type CaseInfo, type DatasetInfo, graderSpecs, readCases, readDataset } from "./dataset";
 import type { HelperPlace } from "./eval-files";
 import { type FactsReader, factsReader } from "./facts";
 import type { LabGrader } from "./grading";
@@ -84,9 +77,6 @@ export type Options = {
   holdout: boolean;
   clear: boolean;
   md: boolean;
-  /** `score --judge {harness}/{model}`, repeatable, and `--voters`. */
-  judges: string[];
-  voters?: number;
   tags?: string[];
   vary: string[];
   failed: boolean;
@@ -366,16 +356,19 @@ export async function datasetGraders(
     { dataset: info, awf: async () => (await folder()).awf, runner, runRoot, now },
     specs,
   );
-  const sentences = judgeOf(info);
-  const judge = sentences
-    ? [criteriaJudge({ runner, runRoot, now }, sentences.agent, sentences.version)]
-    : [];
-  return [
-    ...(environment.graders ?? []),
-    ...codeGraders(info, workspace.root, settings.setupTimeoutMs),
-    ...workflows,
-    ...judge,
-  ];
+  const made = new Map(
+    [...codeGraders(info, workspace.root, settings.setupTimeoutMs), ...workflows].map((g) => [
+      g.name,
+      g,
+    ]),
+  );
+  // In `grading.ts`'s order, which is the order they run in.
+  const listed = specs.map((spec) =>
+    spec.kind === "sentences"
+      ? sentencesGrader({ runner, runRoot, now }, spec)
+      : made.get(spec.name)!,
+  );
+  return [...(environment.graders ?? []), ...listed];
 }
 
 /** The dataset's `grading.ts` `facts`, run in your checkout, the one that ran the command. */
