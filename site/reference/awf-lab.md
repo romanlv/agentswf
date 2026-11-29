@@ -87,8 +87,8 @@ the question. `--dry-run` prints the plan and stops. `--budget` stops starting w
 estimates reach it, and the work already running finishes. A loop runs unattended, so `loop run`
 and `loop final` require `--budget` (but under `--dry-run`) and never ask.
 
-**The lock.** `run`, `score`, `loop run` and `loop final` hold the project's store while their
-trials or grader workflows run, one command at a time. A second one is refused with exit 2,
+**The lock.** `run`, `score`, `case capture`, `case pin`, `loop run` and `loop final` hold the
+project's store while they work, one command at a time. A second one is refused with exit 2,
 naming the command that holds it. A loop holds the store for each run of trials and lets go
 between them, while its proposer works and while it pauses; when the store is busy at its next
 run, it waits.
@@ -379,8 +379,8 @@ grades a skipped one once nothing before it fails. There are three kinds, and ea
   grading's.
 - **`sentences({ agent, version, voters?, name?, manual? })`**, the lab's own grader for the key's
   `must` and `must-not`. `agent` is `{harness}/{model}`. Each sentence is put to `voters` agents
-  (odd, up to 9; 3 unless set), each given one sentence, the result and the saved files, and the
-  majority decides; fewer agreeing is `unsettled`. A sentence judged from saved files is marked
+  (odd, up to 9; 3 unless set), each given one sentence, the result, the facts, the stages'
+  values and the saved files, and the majority decides; fewer agreeing is `unsettled`. A sentence judged from saved files is marked
   "read, not run". It is named `sentences` unless given a `name`, and a second one must be given
   its own. A key with `must` or `must-not` needs a `sentences` grader that isn't `manual`: `run`
   refuses (2) and `case check` fails the case otherwise.
@@ -488,10 +488,11 @@ Why this case exists.
 | `expect` | facts and their values. A string matches exactly. A number may be a bound: `{ max: 3 }`, `{ min: 1 }` or both. A name starting `_` is a [run fact](#run-facts) |
 | `must`, `must-not` | sentences the [`sentences`](#graders) grader decides. Edit one and it is judged again |
 | `pass` | this case's bar, over `grading.ts`'s |
-| `known-failing` | `true`: the case is expected to fail, and its verdict doesn't change the exit code. One that passes at three trials or more is reported "now passing" |
+| `known-failing` | `true`: the case is expected to fail, and its verdict doesn't change the exit code. One that passes is reported "now passing", and at fewer than three trials the report says to confirm it with `--trials 3` |
 | `holdout` | `true`: kept for a final check. `run` and `--failed` leave it out, `run --holdout` runs it alone, and a loop never tunes on it |
 | `tags` | words the report groups cases by and `--tags` picks them by; no grader reads them |
 | `draft` | `true`: never graded. `case capture` writes it |
+| `captured` | `{ run, mark, note? }`: the run a captured case came from, and its mark. `case capture` writes it |
 
 The key is read strictly: an unknown field is refused, and `no` is not a boolean. The body is
 notes for people, and the lab never reads it. Editing a key reruns no trial: `score` grades again.
@@ -558,7 +559,7 @@ export default defineLab({
 
 | Field | Means |
 | --- | --- |
-| `store` | where every run of the project is kept, in place of `~/.awf/lab/{project}`; the local file's wins |
+| `store` | where every run of the project is kept, in place of `~/.awf/lab/{project}-{first commit}`; the local file's wins |
 | `reuse.days` | days a kept trial may stand in for a new one; 14, or 0 for never |
 | `ignore` | files that aren't code under test, such as docs: the box hides them, and a loop's copy leaves them out. It has nothing to do with reuse |
 | `datasets` | entries by name: `eval` and `data`, each the folder of the entry's name unless set; `params`, over `trial.ts`'s defaults; and `records`, below |
@@ -608,7 +609,7 @@ Most fields are set in one file. Where more than one level can set a field, the 
 | `params` | none | `trial.ts`'s defaults, the dataset entry, the loop entry, `--param` and `--vary` on `run` |
 | `trials` | 1 | the loop entry, `--trials` on `run` |
 | `limits` | `10m`, `30m`, `10m` | `trial.ts`, `--limit {phase}={duration}` on `run` |
-| `store` | `~/.awf/lab/{project}` | the config, the local file |
+| `store` | `~/.awf/lab/{project}-{first commit}` | the config, the local file |
 | `concurrency` | 1 | the local file, `--concurrency` |
 | `allowance` | 90% | the local file, `--allowance` on `loop run` |
 
@@ -717,8 +718,8 @@ done, 2 when refused, and 4 when the lab broke.
 
 The report lists each case that didn't pass, with its passes, the first failing check and its
 history, then the totals: verdicts, trials (errored by whom, leaked), median time and estimated
-cost per trial with grading's apart, the sentences judged, each grader's pooled numbers and
-median time per stage. It says when grades are out of date, with the `score` command.
+cost per trial with grading's apart, the sentences judged, each grader's pooled numbers and, with
+one trial a case, the median time per stage. It says when grades are out of date, with the `score` command.
 `report --case {name}` shows each trial's id, result, facts, votes and reasons, and the command
 for its agents' logs.
 
@@ -751,7 +752,8 @@ whose last attempt completed. A captured key is a draft until you remove `draft:
 ## The box {#the-box}
 
 With `sandbox: { by: "lab" }`, the default, each whole trial, `trial.ts`, the workflow and its
-agents, runs as `awf run --in` in one [srt](/guide/sandboxes) sandbox. It is built on macOS's srt.
+agents, runs as `awf run --in` in one [srt](/guide/sandboxes) sandbox, so it runs where srt does, on
+macOS.
 
 - **It reads** your code's folder and the built case folder, plus what awf adds: the system, Bun,
   awf, each harness you're logged in to, and what `node_modules` links lead to.

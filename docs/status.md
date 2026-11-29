@@ -246,8 +246,8 @@ The gates are defined in [`foundation.md`](foundation.md) §12.
 - [022 — plan allowance](stories/022-plan-allowance.md): done, approved 2026-10-05. `awf allowance [--json]`
   reads what is left of each harness's plan, as the harness shows it, with no model turn: claude's
   `/usage`, codex's app-server (what `/status` shows), cursor's `/usage` in a Herdr pane; pi has
-  none. It names each plan and its list price from a dated table. `awf-lab run` and `loop` hold a
-  run while a plan window it draws on is at `--allowance` (90%), until the window resets. A workflow
+  none. It names each plan and its list price from a dated table. `awf-lab loop run` holds a
+  loop while a plan window it draws on is at `--allowance` (90%), until the window resets. A workflow
   reads the same with `wf.allowance(harness)` (2026-10-26).
 
 - [[021-turn-liveness-and-limits|021 — Turn liveness and limits]]: done, approved 2026-10-05.
@@ -404,8 +404,9 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   docker `exec -t`).
 
 - [044 — run a workflow on cases you wrote, with its services faked, and get a score](stories/044-cases-for-a-workflow.md):
-  in progress: tasks 22 to 29 and 31 built the lab's new files and commands
-  ([design](design/lab-config.md)), and 30 moves every dataset to them; tasks 0, 2, 4, 5, 7 to 17,
+  awaiting human review: tasks 22 to 31 built the lab's new files and commands
+  ([design](design/lab-config.md)) and moved every dataset to them but the mail triage's, which
+  waits for the released lab; tasks 0, 2, 4, 5, 7 to 17,
   19 and 21 done, 18's resume half done, 20
   (installing the lab) open; builds move from workday-web to x-cli, where 6's live check on a
   build runs next; left are the person's: task 1's labels (3's live check follows) and Q16 (18's
@@ -457,8 +458,8 @@ is prioritised in [`stories/todo/README.md`](stories/todo/README.md#Priorities).
   spends the operator's login, which a refresh in its copy may rotate (X13). The harness-level
   permissions are designed, not built, but for a sandboxed claude's prompts, which are off
   ([`design/permissions.md`](design/permissions.md)).
-- E4, concurrency, has never been measured. `awf-lab run --jobs` runs steps in parallel on the
-  operator's say-so (story 008).
+- E4, concurrency, has never been measured. `awf-lab run --concurrency` runs trials in parallel
+  on the operator's say-so (`concurrency` in the local file).
 - A headless turn killed mid-request, by its 30 s grace after answering or by a follow-up that
   stopped waiting, loses that request from its usage. At run end the runner waits up to 10 s for it
   instead.

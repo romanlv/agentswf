@@ -32,15 +32,21 @@ A **trial** is one run of the workflow on one case. Here each trial makes a sing
 turn: about 5 seconds, estimated at $0.002. A case is **passed** when every trial passed,
 **failed** when more than half failed, **flaky** when some passed and some failed, but too few
 either way to call it passed or failed, and **unclear** otherwise, as when a trial errored. This
-is the report, abridged, when a case is flaky:
+is the report when a case is flaky:
 
 ```text
+decide · 3 cases · 2 trials each · run 20261117-142233-a3f9
+code: this checkout, branch main, commit 4e1f0a2 · version 1.0.0
+params: model=claude-haiku-5-5
+
 flaky
   day-30               1/2   expect: action is "decline", the key wants "refund"
 
 passed 2 · flaky 1
+rate: 2/3 cases passed, 95% 21–94% · mean per case 83%, 95% 12–100% · pass^2 2/3 · pass@2 3/3
 trials 6
 time per trial, median 5.3s · est. cost per trial, median $0.0020 · all trials $0.01
+sandbox: the workflow's own, its agents' reach checked against sandbox.network
 
 exit 3: a case is flaky or unclear
 ```
@@ -189,13 +195,13 @@ named, not only that a value was false.
 `awf-lab report --case pushy` shows each grader's verdict and reasons, trial by trial:
 
 ```text
-  expect: passed
-  replyStatesRefund: passed
+  expect: passed (1.1.0)
+  replyStatesRefund: passed (1.0.0)
     reply: it names $24, the amount refunded
 ```
 
-On `late-return` it shows `replyStatesRefund: nothing was refunded`. The grader doesn't apply,
-so the verdict is `expect`'s.
+On `late-return` it shows `replyStatesRefund: does not apply: nothing was refunded`. The grader
+takes no part in that trial's verdict.
 
 Every grade records the grader's `version`. When you change what the grader judges, such as
 accepting "24 dollars", bump the minor version (`1.1.0`) so its grades are told apart from the

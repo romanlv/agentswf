@@ -56,8 +56,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 - `awf-lab` locks a project's store, not the machine: a `run` or `score` in one project no longer
   waits for another project's run to end. Two runs of one project still take turns.
-- `awf` reads the project's `.env`, the nearest from the folder you run it in up to the
-  repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
+- `awf` and `awf-lab` read the project's `.env`, the nearest from the folder you run them in up to
+  the repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
   `CURSOR_API_KEY` there now reaches every run of the project. Before, only `OPENROUTER_API_KEY`
   was read from it.
 
@@ -84,6 +84,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - A sandboxed pi agent runs from pi's own installer, whose launcher and releases sit in its state
   folder `~/.pi/agent`: the sandbox reads those two folders, not the logins beside them. Before,
   it read the whole folder, and srt refused it as exposing pi's state.
+- `awf run --in srt` runs pi from its own installer, whose launcher and releases sit in its state
+  folder `~/.pi/agent`: the box reads those two folders, not the logins beside them. Any other
+  harness whose install holds its state is left out of the box, and only its agents fail, instead
+  of every run being refused.
+- cursor agents run in `awf-lab`'s box, on `CURSOR_API_KEY`, resumes included.
 
 ### Added
 
@@ -125,7 +130,6 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `better.paired`, undecided once its plan has run, says what more cases would do at the spread
   so far: about how many would pass the bound or show a guard within its margin, or that a
   guard's mean is past its margin.
-
 - `awf run --in srt` (or `--in {file}`, a spec with `read`, `write`, `network`, `webSearch` and
   `hide`) runs the whole run in one box: the engine, the workflow's code and every agent. awf
   carries in each harness login you have, as a sandboxed agent's, and writes a refreshed token
@@ -137,25 +141,6 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - Claude Fable 5.2 is priced at its list rates.
 - GPT-5.6 Sol and Luna are priced under the effort names cursor records them by
   (`gpt-5.6-sol-high`, `gpt-5.6-luna-high` and the like).
-
-### Changed
-
-- `awf` and `awf-lab` read the project's `.env`, the nearest from the folder you run them in up to
-  the repository's root, for every name your shell doesn't export: a `CLAUDE_CODE_OAUTH_TOKEN` or
-  `CURSOR_API_KEY` there now reaches every run of the project. Before, only `OPENROUTER_API_KEY`
-  was read from it.
-
-### Fixed
-
-- `awf run --in srt` runs pi from its own installer, whose launcher and releases sit in its state
-  folder `~/.pi/agent`: the box reads those two folders, not the logins beside them. Any other
-  harness whose install holds its state is left out of the box, and only its agents fail, instead
-  of every run being refused.
-- A run starts where `ps` is forbidden, as inside srt: the process takes its own start time from
-  its uptime.
-- A cursor agent logged in only by `CURSOR_API_KEY` passes the run's login check, which read
-  `cursor-agent status` alone, and that ignores the key.
-- cursor agents run in `awf-lab`'s box, on `CURSOR_API_KEY`, resumes included.
 
 ## 0.2.0 — 2026-11-23
 

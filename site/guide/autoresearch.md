@@ -141,8 +141,9 @@ shows across cases, and agents vary from run to run. What helps a loop keep some
 
 - **The proposer reads the tuning keys**, through the grades it is shown. That is how it learns.
   The held-out cases are what keep it honest, so don't tune on them by hand either.
-- **A loop is fixed by its entry.** A resume refuses an entry that changed since it started, and
-  a changed holdout, grader or tuning case too, because its tries would no longer be judged alike.
+- **A loop is fixed by its entry.** A resume refuses an entry that changed since it started, a
+  changed `grading.ts` or set of held-out cases, and a tuning case gone, because its tries would no
+  longer be judged alike.
   `loop run desk --new` starts a new loop from the entry as it is now, and keeps the old one's
   record.
 - **The code is a copy.** The loop works on its own copy of your repository, as it was when the
