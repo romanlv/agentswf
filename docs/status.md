@@ -404,7 +404,8 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   docker `exec -t`).
 
 - [044 — run a workflow on cases you wrote, with its services faked, and get a score](stories/044-cases-for-a-workflow.md):
-  awaiting human review: tasks 0, 2, 4, 5, 7 to 17, 19 and 21 done, 18's resume half done, 20
+  in progress: tasks 22 to 31 build the lab's new files and commands
+  ([design](design/lab-config.md)); tasks 0, 2, 4, 5, 7 to 17, 19 and 21 done, 18's resume half done, 20
   (installing the lab) open; builds move from workday-web to x-cli, where 6's live check on a
   build runs next; left are the person's: task 1's labels (3's live check follows) and Q16 (18's
   browser half). `awf-lab run` runs a dataset in a project's

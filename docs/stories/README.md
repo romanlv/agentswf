@@ -183,7 +183,7 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `agentswf/client` throws where it meets the same failure; a test across every command keeps it
   so.
 - [[044-cases-for-a-workflow|044 — Run a workflow on cases you wrote, with its services faked, and get a score]] —
-  `awaiting-human-review` — a person writes cases; `awf-lab` runs the workflow with its services
+  `in-progress` — a person writes cases; `awf-lab` runs the workflow with its services
   faked, grades each result and exits non-zero on a regression; the same cases on other code or
   parameters side by side, the person's labels keeping the graders honest, and a loop that changes
   a workflow and keeps what is better.

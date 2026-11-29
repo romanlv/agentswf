@@ -3,7 +3,7 @@ id: "044"
 title: "Run a workflow on cases you wrote, with its services faked, and get a score"
 summary: "A person writes cases (an input and what a good result looks like); awf-lab runs the workflow with outside services faked, grades each result, and exits non-zero on a regression. The same cases run on other code or parameters side by side, the person's labels keep the graders honest, and an agent loop can change a workflow, keep what is better and check it on a holdout, for any workflow."
 type: story
-status: awaiting-human-review
+status: in-progress
 epic: loop
 discovered_in: "a conversation about evals built from runs, 2026-11-09"
 depends_on: ["008", "010", "011", "013"]
@@ -21,7 +21,7 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 
 ## Where it stands
 
-2026-11-28, on branch `workflow-cases`, not merged.
+2026-11-29, on branch `workflow-cases`, not merged. In progress again: tasks 22 to 31 build [[lab-config]].
 
 | | |
 | --- | --- |
