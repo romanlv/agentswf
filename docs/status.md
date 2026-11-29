@@ -466,9 +466,9 @@ is prioritised in [`stories/todo/README.md`](stories/todo/README.md#Priorities).
 - An agent its host cannot run (a cursor in a sandbox) is refused only
   when it opens, possibly after other agents have spent. pi's billing is inferred from its
   `auth.json`. A headless claude has run live only in a sandbox, on a setup token.
-- A contained `awf-lab` trial ([story 013](stories/013-autoresearch-loop.md)) has an open network,
-  as a real reviewer has: generated workflow code could send the copied codex credential out.
-  Closing it waits on [`workflow-in-sandbox`](stories/todo/workflow-in-sandbox.md)'s docker box.
+- An `awf-lab` trial in the lab's box (`sandbox: { by: "lab" }`) reaches only the models' hosts
+  and the hosts its `network` names, so generated workflow code can send a carried-in login only
+  there. With `by: "workflow"` the workflow's own code runs outside any box, with an open network.
 - In `awf run --in srt`, a codex turn that wrote a valid `result.json` can still end
   `cleanup-unresolved` when its release is quarantined, failing the turn and the run with it (2 of
   19 mixed trials on story 044's factory rounds, 2026-11-26); claude and cursor did not. A
