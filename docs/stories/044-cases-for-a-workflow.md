@@ -3,7 +3,7 @@ id: "044"
 title: "Run a workflow on cases you wrote, with its services faked, and get a score"
 summary: "A person writes cases (an input and what a good result looks like); awf-lab runs the workflow with outside services faked, grades each result, and exits non-zero on a regression. The same cases run on other code or parameters side by side, the person's labels keep the graders honest, and an agent loop can change a workflow, keep what is better and check it on a holdout, for any workflow."
 type: story
-status: in-progress
+status: awaiting-human-review
 epic: loop
 discovered_in: "a conversation about evals built from runs, 2026-11-09"
 depends_on: ["008", "010", "011", "013"]
@@ -21,12 +21,12 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 
 ## Where it stands
 
-2026-11-29, on branch `workflow-cases`, not merged. In progress again: tasks 22 to 31 build [[lab-config]].
+2026-11-29, on branch `workflow-cases`, not merged. Tasks 22 to 31 built [[lab-config]]: the lab's files and commands are the design's, with where the build differs in its "As built" section. Awaiting the person's review.
 
 | | |
 | --- | --- |
-| **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 19, 21). Live on the mail triage (captured cases too), refund-desk, air-1, workday-web's builds and x-cli's builds |
-| **Next** | tasks 22 to 31: the lab's files and commands as [[lab-config]] designs them (R8, settled); then task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
+| **Built** | cases with `input/`, `shared/` and keys that carry holdout, tags and `pass`; `trial.ts` (versioned, `sandbox` and `limits`, `setup` returning `stubStages`, `stopAfterStage` and `evidence`, named strict mocks and `fetch` routes) and `grading.ts` (`facts` over the trial record, graders as one ordered list with `sentences` and `manual` ones, `pass`, `compare`); `evals/awf-lab.config.ts` and the git-ignored local file, datasets and loops as entries; known good records, `case pin` and `case check`; one command grammar (`case new\|capture\|pin\|check`, `run`, `score`, `report`, `label`, `loop run\|final\|patch`, `runs`, `config`, `-C`); reuse by version; verdicts, history, both exit tables; `--against`, `--param`, `--vary`, `--limit`; one store per project, records, labels, tags and rates; the lab's box, hiding every other case, key, grading file and the config; the loop (tasks 0, 2, 4, 5, 7 to 17, 19, 21 to 31). Live on the new files: refund-desk, air-1, air-open, workday-web's builds and x-cli's builds; the mail triage moves with the released lab |
+| **Next** | the person's review of tasks 22 to 31; then task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
 | **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser; task 20, how the lab is installed |
 
 The point of tasks 12 and 14 to 19 is the hill-climb itself, for any workflow: the datasets are
@@ -459,10 +459,10 @@ its current scope.
 - [x] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
 - [x] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
 - [x] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
-- [ ] 30. Every dataset moved to the new files
+- [x] 30. Every dataset moved to the new files, but the mail triage's, which waits for the released lab
 - [x] 31. The site, the help and the changelog for the new design
 
-Order from here: 22 to 31, in order; 6's check on a fresh x-cli build; 18's browser half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
+Order from here: 6's check on a fresh x-cli build; 18's browser half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
 held-out third).
 
 ## Open questions
@@ -720,6 +720,21 @@ tested on scripted agents, and the reference's matching section rewritten in tas
   file), the mail triage's, workday-web's builds and x-cli's builds, each run once on scripted
   agents and once live on its cheapest case. `tricky`'s known answers become known good records
   by `case pin` from passing trials.
+
+  Built (2026-11-29), but for the mail triage, which moves when it takes the released lab (the
+  person's call). Each project's move is uncommitted in its own repository, beside work already
+  there. No project has a scripted path through `awf-lab run`, so the agent-free checks were
+  `config`, `case check`, and refund-desk's and the lab's own scripted tests; autoresearch's `nop`
+  variant ran its datasets with no agent. Live, one trial each, all passed: refund-desk's three
+  (`tricky` in the box), air-1 and air-open (in the box, $0.08 and $0.11 a trial), workday-web's
+  `decline-help` ($0.13) and x-cli's `accounts-search` (613s, $1.22). `tricky`'s known answers
+  became hand-written known good records, since no trial could be pinned without a live run;
+  x-cli's leave out the op's output, as its repository is public. autoresearch's `air-open` is
+  private data too, so both its datasets are local entries, and its config holds only `ignore`.
+  Found on the way and fixed: a folder `ignore` names whole is hidden as one path (a large one
+  overran the spawn), and the box now hides other cases, grading files and the config. Outside
+  the repo, `bunx awf-lab` runs a stale global install where a project has no
+  `node_modules/.bin/awf-lab`: task 20's.
 - **31. The docs.** `site/reference/awf-lab.md`, `site/guide/evals.md` and
   `site/guide/autoresearch.md` rewritten for the new files and commands; the help text; a
   CHANGELOG line under Unreleased; the design doc's status set to built.
