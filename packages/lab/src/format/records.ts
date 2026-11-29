@@ -34,7 +34,7 @@ export const FolderSchema = Type.Object(
 export type Folder = Type.Static<typeof FolderSchema>;
 
 /**
- * A parameter's name: plain words a dataset's `env.ts` reads as `c.params`. A dot is kept for the
+ * A parameter's name: plain words a dataset's `env.ts` reads as `trial.params`. A dot is kept for the
  * lab's own parameters.
  */
 export const PARAM_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;

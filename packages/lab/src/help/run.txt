@@ -28,7 +28,7 @@ run --answer: each case's known answer, its key/answer/, applied by env.ts's set
                     beside yours; repeatable. Its env.ts and code run; its cases, keys and graders
                     are never read
   --param {name}={value}
-                    a parameter for every trial, which env.ts reads as c.params and graders as
+                    a parameter for every trial, which env.ts reads as trial.params and graders as
                     params; repeatable. A name is a letter, then letters, digits, - or _; a value is
                     a string
   --vary {name}={a,b}

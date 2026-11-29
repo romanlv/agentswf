@@ -409,7 +409,7 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   build runs next; left are the person's: task 1's labels (3's live check follows) and Q16 (18's
   browser half). `awf-lab run` runs a dataset in a project's
   `evals/`: each trial is the folder's own `awf run` of `env.ts` (`@agentswf/lab`:
-  `defineEnv`, strict `c.mock`, `c.fake`, `c.http` through the lab's `fetch` preload, given stages
+  `defineEnv`, strict `trial.mock`, `trial.fake`, `trial.mockFetch` through the lab's `fetch` preload, given stages
   and `until`), graded by the key's `expect`, its `must` and `must-not` by the criteria judge, and
   a dataset's own graders, code or a workflow (`gradeCase()`); a verdict per case and an exit
   code; `report`, `runs`, `case new`, `--failed`, `score`, `capture` and `label`; columns from

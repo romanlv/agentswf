@@ -34,12 +34,12 @@ export class Mocks {
     options: { real?: readonly string[] } = {},
   ): Record<string, unknown> {
     if (target === null || (typeof target !== "object" && typeof target !== "function")) {
-      throw new Error("c.mock takes a module (import * as name), an object or a prototype");
+      throw new Error("trial.mock takes a module (import * as name), an object or a prototype");
     }
     const builtin = builtinName(target);
     if (builtin) {
       throw new Error(
-        `c.mock refuses ${builtin}: the engine shares the process and calls it too; mock the workflow's own module that wraps it`,
+        `trial.mock refuses ${builtin}: the engine shares the process and calls it too; mock the workflow's own module that wraps it`,
       );
     }
     const record = target as Record<string, unknown>;
@@ -47,12 +47,12 @@ export class Mocks {
     if (file) this.files.add(file);
     const label = labelOf(target, file);
     for (const [name, fake] of Object.entries(fakes)) {
-      if (!(name in target)) throw new Error(`c.mock: ${label} has no export ${name}`);
+      if (!(name in target)) throw new Error(`trial.mock: ${label} has no export ${name}`);
       if (typeof record[name] !== "function") {
-        throw new Error(`c.mock: ${label}.${name} is not a function`);
+        throw new Error(`trial.mock: ${label}.${name} is not a function`);
       }
       if (typeof fake !== "function")
-        throw new Error(`c.mock: the fake for ${name} is no function`);
+        throw new Error(`trial.mock: the fake for ${name} is no function`);
     }
     const real = new Set(options.real ?? []);
     // A CommonJS module: its exports object is `default`, and both it and the named export are
@@ -69,7 +69,7 @@ export class Mocks {
         exportsObject && typeof exportsObject === "object" && name in exportsObject
           ? (exportsObject as object)
           : target;
-      // Mocked already, by an earlier `c.mock`: only a fake given now replaces it.
+      // Mocked already, by an earlier `trial.mock`: only a fake given now replaces it.
       const existing = this.#byTarget.get(holder)?.get(name);
       if (fake === undefined && existing) {
         spies[name] = tracked(existing);
@@ -105,7 +105,7 @@ export class Mocks {
             what,
             this.#refuser(
               what,
-              `fake it with c.mock(${label}.${name}, …), or name it in \`real\``,
+              `fake it with trial.mock(${label}.${name}, …), or name it in \`real\``,
               isAsync((value as Record<string, Fn>)[member]!),
             ),
             "refuser",

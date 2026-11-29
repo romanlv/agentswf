@@ -21,7 +21,7 @@ loop {name} --patch: the kept code against the start, as a patch
   --cases {a,b}     tune on only these cases
   --trials {n}      trials per case in each try's run; 1 by default
   --param {name}={value}
-                    a parameter for every trial of the loop, which env.ts reads as c.params;
+                    a parameter for every trial of the loop, which env.ts reads as trial.params;
                     repeatable. Its final check runs under the same
   --budget {usd}    the cap on the estimates of every trial and proposal, the start's spread
                     included: needed to start the loop and for its final check; on a resume it sets

@@ -19,7 +19,7 @@ export type FakeableKeys<T> = {
 /** A spy as `bun:test` makes it, typed as the function it stands in for. */
 export type Spy<F> = F extends AnyFunction ? F & Mock<F> : F;
 
-/** What `c.mock` returns: each function's spy, by name. */
+/** What `trial.mock` returns: each function's spy, by name. */
 export type Spies<T> = { [K in FakeableKeys<T>]: Spy<T[K]> };
 
 /** A stand-in typed as `T`, whose function members are spies. */
@@ -27,8 +27,8 @@ export type Faked<T> = T & { [K in FakeableKeys<T>]: Spy<T[K]> };
 
 export type Routes = Record<string, RouteHandler>;
 
-export type Case = {
-  /** `input.json`, typed where it is read: `const input: { today: string } = c.input`. `{}` without one. */
+export type Trial = {
+  /** `input.json`, typed where it is read: `const input: { today: string } = trial.input`. `{}` without one. */
   // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `JSON.parse` is.
   readonly input: any;
   /** The built case folder: the dataset's shared files and the case's own, and `input.json`. */
@@ -42,14 +42,16 @@ export type Case = {
    * a module to load; a value is always a string.
    */
   readonly params: Readonly<Record<string, string>>;
-  /** A JSON file of the case folder, parsed. */
+  /** A file of the case folder (`dir`), parsed as JSON. */
   // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `JSON.parse` is.
-  json<T = any>(name: string): T;
-  /** A text file of the case folder. */
-  text(name: string): string;
+  readJson<T = any>(name: string): T;
+  /** A file of the case folder (`dir`), as text. */
+  readText(name: string): string;
   /**
-   * Replaces a module's functions with `bun:test` spies, strictly: each one faked, and any other
-   * refusing when called unless named in `real`. Classes stay real unless faked by name.
+   * Replaces every function the module exports, as `jest.mock(path)` with no factory does, but a
+   * function not faked throws when called instead of returning `undefined`, unless named in
+   * `real`. Takes the imported module, not its path, so the fakes are typed. Classes stay real
+   * unless faked by name. Returns each function's `bun:test` mock.
    */
   mock<M extends object>(
     module: M,
@@ -59,7 +61,7 @@ export type Case = {
   /** A strict stand-in for an object a factory returns; `name` labels its refusals. */
   fake<T extends object>(fakes: Partial<T>, options?: { name?: string }): Faked<T>;
   /** Answers the workflow's `fetch` from routes keyed `"{METHOD} {URL pattern}"`. */
-  http: ((routes: Routes) => void) & {
+  mockFetch: ((routes: Routes) => void) & {
     readonly requests: readonly HttpRequest[];
     /**
      * Lets this case's requests to one host, such as a live host its `input.json` names, through
@@ -78,14 +80,14 @@ export type Case = {
   require<T>(what: string, check: () => T | Promise<T>): Promise<T>;
 };
 
-export type CaseFolders = {
+export type TrialFolders = {
   dir: string;
   scratch: string;
   root: string;
   params: Record<string, string>;
 };
 
-export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => unknown)[]): Case {
+export function makeTrial(folders: TrialFolders, mocks: Mocks, cleanups: (() => unknown)[]): Trial {
   const read = (name: string) => readFileSync(join(folders.dir, name), "utf8");
   const inputFile = join(folders.dir, "input.json");
   const input = existsSync(inputFile) ? JSON.parse(readFileSync(inputFile, "utf8")) : {};
@@ -93,12 +95,12 @@ export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => un
 
   const http = (routes: Routes) => {
     if (!state.realFetch) {
-      throw new Error("c.http needs the lab's fetch preload: run the case with awf-lab");
+      throw new Error("trial.mockFetch needs the lab's fetch preload: run the case with awf-lab");
     }
     const parsed = Object.entries(routes).map(([key, handler]) => parseRoute(key, handler));
     for (const route of parsed) {
       if (state.routes.some((each) => each.key === route.key)) {
-        throw new Error(`c.http: "${route.key}" is routed twice`);
+        throw new Error(`trial.mockFetch: "${route.key}" is routed twice`);
       }
     }
     state.routes.push(...parsed);
@@ -106,16 +108,18 @@ export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => un
   Object.defineProperty(http, "requests", { get: () => state.requests });
   const allow = (host: string) => {
     if (!state.realFetch) {
-      throw new Error("c.http.allow needs the lab's fetch preload: run the case with awf-lab");
+      throw new Error(
+        "trial.mockFetch.allow needs the lab's fetch preload: run the case with awf-lab",
+      );
     }
     if (typeof host !== "string" || !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(host)) {
       throw new Error(
-        `c.http.allow takes a host name, such as tenant.example.com: got ${JSON.stringify(host)}`,
+        `trial.mockFetch.allow takes a host name, such as tenant.example.com: got ${JSON.stringify(host)}`,
       );
     }
     if (state.routes.some((route) => route.hostname === host.toLowerCase())) {
       throw new Error(
-        `c.http.allow: ${host} has routes in this case, so it can't also go to the real fetch`,
+        `trial.mockFetch.allow: ${host} has routes in this case, so it can't also go to the real fetch`,
       );
     }
     state.allowed.push(host.toLowerCase());
@@ -128,19 +132,19 @@ export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => un
     scratch: folders.scratch,
     root: folders.root,
     params: Object.freeze({ ...folders.params }),
-    json: (name) => JSON.parse(read(name)),
-    text: read,
+    readJson: (name) => JSON.parse(read(name)),
+    readText: read,
     mock: (module, fakes, options) =>
       mocks.module(module, fakes as Record<string, unknown>, options) as never,
     fake: (fakes, options) => mocks.fake(fakes, options) as never,
-    http: http as Case["http"],
+    mockFetch: http as Trial["mockFetch"],
     cleanup: (fn) => {
       cleanups.push(fn);
     },
     require: (what, check) => {
       const checked = (async () => {
         if (state.phase !== "setup") {
-          throw new CaseWiring(`c.require("${what}") belongs in setup, not ${state.phase}`);
+          throw new CaseWiring(`trial.require("${what}") belongs in setup, not ${state.phase}`);
         }
         let value: Awaited<ReturnType<typeof check>>;
         try {
@@ -165,8 +169,8 @@ export function makeCase(folders: CaseFolders, mocks: Mocks, cleanups: (() => un
   }
 }
 
-/** A precondition `c.require` found failed. */
+/** A precondition `trial.require` found failed. */
 export class PreconditionFailed extends Error {}
 
-/** `c` used where it can't be: the dataset's to fix. */
+/** `trial` used where it can't be: the dataset's to fix. */
 export class CaseWiring extends Error {}

@@ -12,12 +12,12 @@ import { readCase } from "../case-files";
 export default defineEnv({
   workflow: () => import("../../workflow"),
 
-  async setup(c) {
-    const { ticket, order, today } = await readCase(c);
+  async setup(trial) {
+    const { ticket, order, today } = await readCase(trial);
     // A ticket about another order is the case's mistake, not a decision the desk got wrong.
-    await c.require("the ticket names the case's order", () => ticket.order === order.id);
+    await trial.require("the ticket names the case's order", () => ticket.order === order.id);
     return {
-      argv: c.params.model ? [ticket.id, "--model", c.params.model] : [ticket.id],
+      argv: trial.params.model ? [ticket.id, "--model", trial.params.model] : [ticket.id],
       stages: {
         read: () => ({ ticket, order, daysSinceDelivery: daysBetween(order.deliveredAt, today) }),
       },

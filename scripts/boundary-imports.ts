@@ -20,7 +20,7 @@ export function hasUnresolvedDynamicImport(source: string): boolean {
   for (const match of source.matchAll(/(?:import|require)\s*\(\s*([^)]*)\)/g)) {
     const before = source.slice(Math.max(0, match.index - 80), match.index);
     if (/[\w$]$/.test(before)) continue;
-    // A member call, `c.require(…)`, loads no module, but `module.require(…)` does.
+    // A member call, `trial.require(…)`, loads no module, but `module.require(…)` does.
     if (/\.\s*$/.test(before) && !LOADER.test(before)) continue;
     const argument = match[1]?.trim() ?? "";
     if (!/^(["'`])[^"'`]*\1$/.test(argument)) return true;

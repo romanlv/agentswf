@@ -26,7 +26,7 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 | | |
 | --- | --- |
 | **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 19, 21). Live on the mail triage (captured cases too), refund-desk, air-1, workday-web's builds and x-cli's builds |
-| **Next** | the person's review (R8 to R10 under "Human review"); task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
+| **Next** | the person's review (R8 under "Human review"); task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
 | **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser; task 20, how the lab is installed |
 
 The point of tasks 12 and 14 to 19 is the hill-climb itself, for any workflow: the datasets are
@@ -145,7 +145,7 @@ How tasks 9 to 13 were designed; built since, and the reference gives the rules 
 **Parameters and columns** (Q13). `--param k=v` sets a parameter for the run; `--vary k=a,b`,
 repeatable, runs every combination. A column is then a folder of code plus a set of parameters,
 labelled by its values; `--against` and `--vary` are two ways to add columns. `env.ts` reads them
-as `c.params` (from `AWF_LAB_PARAMS`) and turns them into argv or picks a module; graders get them
+as `trial.params` (from `AWF_LAB_PARAMS`) and turns them into argv or picks a module; graders get them
 too. The **reference column** is your checkout with `--param` and each `--vary`'s first value:
 `--failed`, history, the exit code and `compare` read against it.
 
@@ -284,7 +284,7 @@ proposed, and why.
   `key.md` or `dataset.json` makes it `/1`.
 - **Records** (run, trial, score, grade, label, the loop's) and `awf-lab.json` are `/1` since task 13;
   a `/0` one is refused or left out by name, with no converter (beta).
-- **Unstable**: the code shapes people write against (`defineEnv`, `c`, a grader's result,
+- **Unstable**: the code shapes people write against (`defineEnv`, `trial`, a grader's result,
   `compare`).
 
 ## Toward the best toolset
@@ -364,7 +364,7 @@ Settled by the owner, newest first:
   or an `error` fact (a `timed-out` or `unanswered` turn stays the workflow's; a login lost on that
   turn is the provider's when the workflow's ending quotes the turn's reason; a graded failure
   stays failed, which task 15's `expect` on turns can check), exit 5, never retried, left out of
-  `compare`. Preconditions are `await c.require(what, check)` in `setup`, errored by the dataset
+  `compare`. Preconditions are `await trial.require(what, check)` in `setup`, errored by the dataset
   as `precondition` before the workflow runs; two cases in a row failing one stop the run
   (`stopped: "precondition"`, exit 3 over a 5 only when every broken trial failed one), and a loop
   whose run stops so ends undecided and resumes; a try whose incumbent has no trial the
@@ -390,7 +390,7 @@ Settled by the owner, newest first:
 - **Q11, trials reused when unchanged**, within a window, keyed on separate digests so a key edit
   runs nothing.
 - **Q12, one store per project, records committable**.
-- **Q13, settings are plain parameters**: `--param`, `--vary`, `c.params`; no named concept.
+- **Q13, settings are plain parameters**: `--param`, `--vary`, `trial.params`; no named concept.
   autoresearch's variants become parameter values.
 - **Q14, "better" is code, with presets**: `compare` in `graders.ts`; without it, columns and no
   verdict.
@@ -828,20 +828,29 @@ two subagents per task (architecture and scope; correctness and proof) and verif
 ### The person's review, first pass (2026-11-28)
 
 Made on main's older copy of this story. R1 to R7 are done and in the reference: `stages` takes
-a value or a function; stage names are checked at runtime, not by a source scan; `c.http.allow`;
+a value or a function; stage names are checked at runtime, not by a source scan; `trial.mockFetch.allow`;
 a refused host's message names `realHosts`; a module that only reads `process.env` is imported
-after `setup` sets it and passed to `c.mock`; `judgeAgent.voters`, its default from task 1; a
+after `setup` sets it and passed to `trial.mock`; `judgeAgent.voters`, its default from task 1; a
 criterion pairs by its text.
+
+R9 and R10 are settled (2026-11-28):
+
+- **R9. `c.` in `env.ts` was hard to read.** It is `trial` now (`case` is a reserved word), and
+  its type `Trial`: `setup` runs once per trial, and the scratch folder, fakes and cleanup are
+  that trial's. `http` is `mockFetch`, since it fakes `fetch` only, not Node's `http`; `json` and
+  `text` are `readJson` and `readText`, files of the case folder.
+- **R10. `mock`'s meaning.** Kept, name and behaviour. It is closer to `jest.mock(path)` with no
+  factory, which replaces every export, than to Bun's `mock.module`, which leaves exports a
+  partial factory doesn't name real (checked on Bun 1.4.0). What differs is what evals need: a
+  function not faked throws instead of returning `undefined` or running for real, it takes the
+  imported module so the fakes are typed, and the lab holds the spies for the never-called
+  report. The reference now says it in those terms.
 
 To talk through (no change decided):
 
 - **R8. The settings files.** Show which files configure what; `awf-lab.json` beside
   `dataset.json` reads as confusing. Consider other layouts. A draft from scratch:
   [[lab-config]].
-- **R9. `c.` in `env.ts`** is hard to read; maybe `case.`, or another name.
-- **R10. `c.mock`'s meaning.** It is `spyOn` on every export, not jest's or Bun's `mock`, which
-  replaces a module. Could it use their names and semantics, so neither people nor agents learn a
-  new API, and `mock` never means something else here?
 
 - [ ] Every task is complete and story-level verification passes (but the person's: 1, 3, 6, Q16, task 20).
 - [x] Set the story status to `awaiting-human-review` and present the outcome, decisions, review

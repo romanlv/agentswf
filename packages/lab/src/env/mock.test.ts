@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import * as fs from "node:fs";
-// biome-ignore lint/style/noRestrictedImports: the test proves c.mock refuses the module as an env.ts would import it; no consumer links a test
+// biome-ignore lint/style/noRestrictedImports: the test proves trial.mock refuses the module as an env.ts would import it; no consumer links a test
 import * as bun from "bun";
 import * as legacy from "./fixtures/app/legacy.cjs";
 import * as service from "./fixtures/app/service";
@@ -18,7 +18,7 @@ afterEach(() => {
   mock.restore();
 });
 
-describe("c.mock", () => {
+describe("trial.mock", () => {
   test("fakes the functions given and returns their spies, which record calls", async () => {
     const mocks = new Mocks();
     const spies = mocks.module(service, { list: async () => ["x"] });
@@ -58,7 +58,7 @@ describe("c.mock", () => {
     await expect(service.client.reply("x")).rejects.toThrow("no fake for service.client.reply");
   });
 
-  test("a second c.mock of a module keeps the first one's fakes", async () => {
+  test("a second trial.mock of a module keeps the first one's fakes", async () => {
     const mocks = new Mocks();
     mocks.module(service, { list: async () => ["x"] });
     mocks.module(service, { send: async () => {} });
@@ -78,7 +78,7 @@ describe("c.mock", () => {
   test("refuses a key the module doesn't export, or one that isn't a function", () => {
     const mocks = new Mocks();
     expect(() => mocks.module(service, { nope: () => 1 })).toThrow(
-      "c.mock: service has no export nope",
+      "trial.mock: service has no export nope",
     );
     expect(() => mocks.module(service.client, { ping: "x" as never })).toThrow(
       "the fake for ping is no function",
@@ -87,8 +87,8 @@ describe("c.mock", () => {
 
   test("refuses node: modules and bun", () => {
     const mocks = new Mocks();
-    expect(() => mocks.module(fs, {})).toThrow("c.mock refuses node:fs");
-    expect(() => mocks.module(bun, {})).toThrow("c.mock refuses bun");
+    expect(() => mocks.module(fs, {})).toThrow("trial.mock refuses node:fs");
+    expect(() => mocks.module(bun, {})).toThrow("trial.mock refuses bun");
     expect(fs.existsSync(import.meta.path)).toBe(true);
   });
 
@@ -115,7 +115,7 @@ describe("c.mock", () => {
   });
 });
 
-describe("c.fake", () => {
+describe("trial.fake", () => {
   type Db = service.Db;
 
   test("spies on the functions given and passes plain values through", async () => {

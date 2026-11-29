@@ -12,7 +12,7 @@ export type GradeInput<R = unknown> = {
     name: string;
     /** The built case folder: the dataset's shared files and the case's own, and `input.json`. */
     dir: string;
-    // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `c.input` is.
+    // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `trial.input` is.
     input: any;
     /** The case's key, without its marker. */
     key: Omit<Key, "marker">;

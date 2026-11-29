@@ -10,13 +10,13 @@ import { readCase } from "../case-files";
 export default defineEnv({
   workflow: () => import("../../workflow"),
 
-  async setup(c) {
-    const { ticket, order, today } = await readCase(c);
+  async setup(trial) {
+    const { ticket, order, today } = await readCase(trial);
     const daysSinceDelivery = daysBetween(order.deliveredAt, today);
 
     return {
       // `--vary model=…` compares the desk's model on the same tickets.
-      argv: c.params.model ? [ticket.id, "--model", c.params.model] : [ticket.id],
+      argv: trial.params.model ? [ticket.id, "--model", trial.params.model] : [ticket.id],
       stages: { read: () => ({ ticket, order, daysSinceDelivery }) },
       until: "decide",
       observe: (_result, { stages }) => {

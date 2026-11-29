@@ -24,23 +24,25 @@ export function parseRoute(key: string, handler: RouteHandler): Route {
   const method = space > 0 ? key.slice(0, space) : "";
   const url = key.slice(space + 1).trim();
   if (!METHOD.test(method)) {
-    throw new Error(`c.http: "${key}" is not "{METHOD} {URL pattern}", such as "GET https://x/y"`);
+    throw new Error(
+      `trial.mockFetch: "${key}" is not "{METHOD} {URL pattern}", such as "GET https://x/y"`,
+    );
   }
   const authority = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/([^/?#]*)/.exec(url)?.[1];
   if (authority === undefined) {
     throw new Error(
-      `c.http: "${key}" names no host: a route's URL is absolute, with a literal host`,
+      `trial.mockFetch: "${key}" names no host: a route's URL is absolute, with a literal host`,
     );
   }
   const hostname = authority.replace(/:\d+$/, "").toLowerCase();
   if (hostname === "" || NOT_LITERAL.test(hostname)) {
-    throw new Error(`c.http: "${key}": a route names a literal host, not "${hostname}"`);
+    throw new Error(`trial.mockFetch: "${key}": a route names a literal host, not "${hostname}"`);
   }
   let parsed: URLPattern;
   try {
     parsed = new URLPattern(url);
   } catch (error) {
-    throw new Error(`c.http: "${key}" is not a URL pattern: ${(error as Error).message}`);
+    throw new Error(`trial.mockFetch: "${key}" is not a URL pattern: ${(error as Error).message}`);
   }
   // Routed hosts compare by hostname: a route's scheme and port neither widen nor split it.
   const pattern = new URLPattern({

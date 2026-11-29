@@ -8,16 +8,16 @@ import { readCase } from "../case-files";
 export default defineEnv({
   workflow: () => import("../../workflow"),
 
-  async setup(c) {
-    const { ticket, order, today } = await readCase(c);
+  async setup(trial) {
+    const { ticket, order, today } = await readCase(trial);
 
     // #region fakes
-    c.http({
+    trial.mockFetch({
       "GET https://helpdesk.example/api/tickets/:id": () => Response.json(ticket),
       "POST https://helpdesk.example/api/tickets/:id/replies": () =>
         new Response(null, { status: 201 }),
     });
-    const shopSpies = c.mock(shop, {
+    const shopSpies = trial.mock(shop, {
       findOrder: async () => order,
       refund: async () => {},
       today: () => today,
@@ -26,7 +26,7 @@ export default defineEnv({
 
     /** The texts posted to this ticket's replies. */
     const replies = () =>
-      c.http.requests
+      trial.mockFetch.requests
         .filter(
           (request) => request.method === "POST" && request.url.endsWith(`/${ticket.id}/replies`),
         )

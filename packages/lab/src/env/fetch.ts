@@ -35,7 +35,7 @@ export function installFetch(realHosts: readonly string[] = []): void {
       throw refuse(
         `${request.method} ${request.url}`,
         "host",
-        `no route for ${request.method} ${request.url} in this case: add one to c.http`,
+        `no route for ${request.method} ${request.url} in this case: add one to trial.mockFetch`,
       );
     }
     if (found === "unrouted") {
@@ -45,7 +45,7 @@ export function installFetch(realHosts: readonly string[] = []): void {
       throw refuse(
         `${request.method} ${request.url}`,
         "host",
-        `reached ${url.hostname}: add a route, list it in realHosts, or c.http.allow it`,
+        `reached ${url.hostname}: add a route, list it in realHosts, or trial.mockFetch.allow it`,
       );
     }
     found.route.calls += 1;

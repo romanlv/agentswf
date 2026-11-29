@@ -27,7 +27,7 @@ describe("boundary import extraction", () => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the source text of a template literal
     expect(hasUnresolvedDynamicImport("import(`@agentswf/${name}`)")).toBe(true);
     expect(hasUnresolvedDynamicImport('import("@agentswf/contract")')).toBe(false);
-    expect(hasUnresolvedDynamicImport('await c.require("site", () => ok)')).toBe(false);
+    expect(hasUnresolvedDynamicImport('await trial.require("site", () => ok)')).toBe(false);
     expect(hasUnresolvedDynamicImport("require(name)")).toBe(true);
   });
 
@@ -47,8 +47,8 @@ describe("boundary import extraction", () => {
       expect(hasUnresolvedDynamicImport(`${call}("node:fs")`)).toBe(false);
       expect(hasUnresolvedDynamicImport(`${call}(name)`)).toBe(true);
     }
-    expect(hasUnresolvedDynamicImport('await c.require("site", () => ok)')).toBe(false);
-    expect(extractImports('await c.require("site", () => ok)')).toEqual([]);
+    expect(hasUnresolvedDynamicImport('await trial.require("site", () => ok)')).toBe(false);
+    expect(extractImports('await trial.require("site", () => ok)')).toEqual([]);
     expect(hasUnresolvedDynamicImport("this.module.require(name)")).toBe(false);
   });
 });

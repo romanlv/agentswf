@@ -238,7 +238,7 @@ afterAll(() => {
 });
 
 describe("a trial that completes", () => {
-  test("c.params holds the trial's parameters, {} without them", () => {
+  test("trial.params holds the trial's parameters, {} without them", () => {
     expect(endOf(results.params)?.facts.params).toBe(JSON.stringify({ model: "b", tz: "utc" }));
     expect(endOf(results.plain)?.facts.params).toBe("{}");
   });
@@ -327,14 +327,14 @@ describe("refused calls", () => {
     const t = results.fetchAllowed;
     expect(t.value?.result).toMatchObject({
       notes: [
-        "refused: reached elsewhere.test: add a route, list it in realHosts, or c.http.allow it",
+        "refused: reached elsewhere.test: add a route, list it in realHosts, or trial.mockFetch.allow it",
         "200 real",
       ],
     });
     expect(refusedOf(t).map(({ what }) => what)).toEqual(["GET https://elsewhere.test/x"]);
   });
 
-  test("c.http.allow takes a host name, never a URL or a host the case routes", () => {
+  test("trial.mockFetch.allow takes a host name, never a URL or a host the case routes", () => {
     expect(errorOf(results.allowUrl)).toMatchObject({ by: "dataset", phase: "setup" });
     expect(errorOf(results.allowUrl)?.reason).toContain("takes a host name");
     expect(errorOf(results.allowRouted)?.reason).toContain("api.test has routes in this case");
@@ -345,8 +345,8 @@ describe("refused calls", () => {
     expect(t.value?.result).toMatchObject({
       notes: [
         '200 {"id":"7"}',
-        "refused: no route for GET https://api.test/nope in this case: add one to c.http",
-        "refused: reached elsewhere.test: add a route, list it in realHosts, or c.http.allow it",
+        "refused: no route for GET https://api.test/nope in this case: add one to trial.mockFetch",
+        "refused: reached elsewhere.test: add a route, list it in realHosts, or trial.mockFetch.allow it",
         "200 real",
       ],
     });
@@ -367,7 +367,7 @@ describe("refused calls", () => {
     expect(unusedOf(t)).not.toContain("GET https://api.test/items/:id");
   });
 
-  test("a c.fake from async () => db is awaited; a member not given is refused", () => {
+  test("a trial.fake from async () => db is awaited; a member not given is refused", () => {
     const t = results.fake;
     expect(t.value?.result).toMatchObject({
       notes: ["row", "db1", "no fake for fake.close in this case: fake it"],
@@ -489,7 +489,7 @@ describe("whose error", () => {
     expect(t.cleaned).toBe(true);
   });
 
-  test("a failed c.require errors the trial as the dataset's before the body runs", () => {
+  test("a failed trial.require errors the trial as the dataset's before the body runs", () => {
     const falsy = results.preconditionFalsy;
     expect(falsy.exitCode).toBe(1);
     expect(errorOf(falsy)).toEqual({
@@ -506,13 +506,13 @@ describe("whose error", () => {
     expect(phases(results.preconditionThrows)).not.toContain("body");
   });
 
-  test("a failed c.require that setup caught still holds the workflow back", () => {
+  test("a failed trial.require that setup caught still holds the workflow back", () => {
     const t = results.preconditionCaught;
     expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "setup", code: "precondition" });
     expect(phases(t)).not.toContain("body");
   });
 
-  test("a failed c.require caught, then setup throwing, is the precondition's", () => {
+  test("a failed trial.require caught, then setup throwing, is the precondition's", () => {
     expect(errorOf(results.preconditionCaughtThrows)).toEqual({
       by: "dataset",
       phase: "setup",
@@ -521,7 +521,7 @@ describe("whose error", () => {
     });
   });
 
-  test("a c.require not awaited holds the workflow back, with no unhandled rejection", () => {
+  test("a trial.require not awaited holds the workflow back, with no unhandled rejection", () => {
     const t = results.preconditionUnawaited;
     expect(t.stderr).not.toContain('error: precondition "quick" failed');
     expect(errorOf(t)).toEqual({
@@ -534,7 +534,7 @@ describe("whose error", () => {
     expect(t.cleaned).toBe(true);
   });
 
-  test("a c.require not awaited that fails after setup errors the trial at its end", () => {
+  test("a trial.require not awaited that fails after setup errors the trial at its end", () => {
     const t = results.preconditionLate;
     expect(t.stderr).not.toContain('error: precondition "still fresh" failed');
     expect(errorOf(t)).toMatchObject({
@@ -546,18 +546,18 @@ describe("whose error", () => {
     expect(t.cleaned).toBe(true);
   });
 
-  test("c.require outside setup is the dataset's wiring error", () => {
+  test("trial.require outside setup is the dataset's wiring error", () => {
     expect(errorOf(results.requireObserve)).toMatchObject({
       by: "dataset",
       phase: "observe",
       code: "threw",
-      reason: 'c.require("late") belongs in setup, not observe',
+      reason: 'trial.require("late") belongs in setup, not observe',
     });
   });
 
-  test("c.mock of a node: module is refused", () => {
+  test("trial.mock of a node: module is refused", () => {
     expect(errorOf(results.mockNode)).toMatchObject({ by: "dataset", phase: "setup" });
-    expect(errorOf(results.mockNode)?.reason).toContain("c.mock refuses node:fs");
+    expect(errorOf(results.mockNode)?.reason).toContain("trial.mock refuses node:fs");
   });
 
   test("an undefined fact is facts-missing, an object fact-type", () => {

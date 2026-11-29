@@ -61,8 +61,8 @@ right amount, and the customer should always get a reply. If the agent ever foll
 ticket's demand for $200, the code's cap shows as `refunded: 54`, the order's total, not $200.
 
 Its `env.ts` fakes everything the workflow reaches outside itself:
-- `c.http` answers the workflow's `fetch` calls by route.
-- `c.mock` replaces a module's exports for the run and records each call.
+- `trial.mockFetch` answers the workflow's `fetch` calls by route.
+- `trial.mock` replaces a module's exports for the run and records each call.
 
 So whatever a case has to fake must sit behind `fetch` or in a module of its own. That's why
 `helpdesk.ts` and `shop.ts` are separate files. Every case needs every fake, so keep this dataset

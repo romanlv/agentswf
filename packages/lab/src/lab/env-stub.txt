@@ -5,8 +5,8 @@ export default defineEnv({
   // The workflow as it ships, imported lazily so the mocks setup makes exist before it loads.
   workflow: () => import("../../path/to/workflow"),
 
-  setup(c) {
-    // Build the case's world from c.json(...), c.text(...) and c.input with c.mock, c.fake and c.http.
+  setup(trial) {
+    // Build the case's world from trial.readJson(...), trial.readText(...) and trial.input with trial.mock, trial.fake and trial.mockFetch.
     return {
       // The facts the key's expect checks, read from the result and what the mocks recorded.
       observe: (result) => ({ done: result !== undefined }),

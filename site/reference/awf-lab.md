@@ -196,18 +196,18 @@ import { defineEnv } from "@agentswf/lab";
 
 export default defineEnv({
   workflow: () => import("../../workflow"),
-  setup(c) {
-    return { argv: [c.input.ticket], observe: (result) => ({ action: result.action }) };
+  setup(trial) {
+    return { argv: [trial.input.ticket], observe: (result) => ({ action: result.action }) };
   },
 });
 ```
 
-- **`workflow(c)`** loads the workflow. It is the only way `env.ts` may reach the workflow's
+- **`workflow(trial)`** loads the workflow. It is the only way `env.ts` may reach the workflow's
   code: a module imported at the top of `env.ts` loads before the fakes, and keeps the real
-  functions. Import types with `import type`. It may load a copy `setup` made in `c.scratch`,
+  functions. Import types with `import type`. It may load a copy `setup` made in `trial.scratch`,
   for a workflow that finds its project from its own file; mock that copy's modules. A workflow
   with `events` can't be run on a case.
-- **`setup(c)`** builds the case's world and returns what the trial runs. It may set
+- **`setup(trial)`** builds the case's world and returns what the trial runs. It may set
   `process.env`, which only this trial sees.
 - **`observe(result, { stages })`** returns the facts: strings, numbers, booleans or `null`.
   `null` says the workflow gave nothing; `undefined` is a mistake in `env.ts` and errors the
@@ -227,23 +227,24 @@ A stage named in `stages` or `until` that the run never enters, misspelt or skip
 workflow, is noted "never reached" on the case's report line, beside the fakes never called; the
 trial is graded on what the run returned.
 
-What `c` gives:
+`setup` and `workflow` get the trial: one run of the case, with its own scratch folder and fakes.
+`input` and `dir` are the case's, the same for each of its trials. What `trial` gives:
 
 | Call | Does |
 | --- | --- |
-| `c.input`, `c.dir` | `input.json`, or `{}`; the built case folder |
-| `c.json(name)`, `c.text(name)` | a file of the case, over the dataset's shared files |
-| `c.scratch`, `c.root` | the trial's empty working folder; your code's folder |
-| `c.params` | the trial's parameters, from `--param` and `--vary` |
-| `c.mock(module, fakes, { real? })` | replaces every function the module exports and returns `bun:test` mocks. A call to one not faked errors the trial, even if the workflow catches the error. `real` keeps named ones real; classes stay real unless faked. `node:*` and `bun` can't be mocked |
-| `c.fake<T>(fakes)` | a strict typed stand-in for an object, such as a client a factory returns: a member not given is refused when called |
-| `c.http(routes)`, `c.http.requests` | answers the workflow's `fetch` by `"{METHOD} {URL pattern}"`, each route with a literal host, and records the requests. A host no route names is refused unless it is in `realHosts` or the case lets it through with `c.http.allow(host)`, for a live host its `input.json` names; under the lab's box the box's own network still decides what it reaches. A client on Node's `http` or `Bun.fetch` isn't seen: mock its module |
-| `await c.require(what, check)` | a precondition, in `setup`: if `check` is falsy or throws, the trial errors before the workflow runs |
-| `c.cleanup(fn)` | runs after `observe`, even when the run failed |
+| `trial.input`, `trial.dir` | `input.json`, or `{}`; the built case folder |
+| `trial.readJson(name)`, `trial.readText(name)` | a file of the case, over the dataset's shared files |
+| `trial.scratch`, `trial.root` | the trial's empty working folder; your code's folder |
+| `trial.params` | the trial's parameters, from `--param` and `--vary` |
+| `trial.mock(module, fakes, { real? })` | replaces every function the module exports, as `jest.mock(path)` with no factory does, and returns their `bun:test` mocks. Unlike jest, a call to one not faked errors the trial instead of returning `undefined`, even if the workflow catches the error. Unlike Bun's `mock.module`, it takes the imported module, not its path, so the fakes are typed, and nothing is left real by omission. `real` keeps named ones real; classes stay real unless faked. `node:*` and `bun` can't be mocked |
+| `trial.fake<T>(fakes)` | a strict typed stand-in for an object, such as a client a factory returns: a member not given is refused when called |
+| `trial.mockFetch(routes)`, `trial.mockFetch.requests` | answers the workflow's `fetch` by `"{METHOD} {URL pattern}"`, each route with a literal host, and records the requests. A host no route names is refused unless it is in `realHosts` or the case lets it through with `trial.mockFetch.allow(host)`, for a live host its `input.json` names; under the lab's box the box's own network still decides what it reaches. A client on Node's `http` or `Bun.fetch` isn't seen: mock its module |
+| `await trial.require(what, check)` | a precondition, in `setup`: if `check` is falsy or throws, the trial errors before the workflow runs |
+| `trial.cleanup(fn)` | runs after `observe`, even when the run failed |
 
 A module that reads a setting from `process.env` as it loads, and throws without it, is never
 imported at the top of `env.ts`: `setup` sets `process.env`, `await import`s the module, and
-passes it to `c.mock`, which keeps the fakes strict and typed. Only a module that does more as it
+passes it to `trial.mock`, which keeps the fakes strict and typed. Only a module that does more as it
 loads, such as connecting, needs `mock.module` before its import.
 
 A fake or route never called is listed on the case's report line. Don't fake the date with

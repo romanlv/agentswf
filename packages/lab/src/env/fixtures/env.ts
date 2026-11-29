@@ -18,57 +18,58 @@ type Input = {
 export default defineEnv({
   workflow: () => import("./app/workflow"),
 
-  async setup(c) {
-    const input: Input = c.input;
-    c.cleanup(() => writeFileSync(join(c.scratch, "cleaned"), input.scenario));
+  async setup(trial) {
+    const input: Input = trial.input;
+    trial.cleanup(() => writeFileSync(join(trial.scratch, "cleaned"), input.scenario));
     if (input.scenario === "setup-throws") throw new Error("setup broke");
     if (input.scenario === "setup-slow") await Bun.sleep(30_000);
-    if (input.scenario === "mock-node") c.mock(fs, {});
+    if (input.scenario === "mock-node") trial.mock(fs, {});
     if (input.scenario === "env-module") {
       // A module that reads process.env as it loads: set it, import it, then mock it.
       process.env.FIXTURE_CLIENT_KEY = "case-key";
       const client = await import("./app/configured");
-      c.mock(client, { send: async (text) => `faked: ${text}` });
+      trial.mock(client, { send: async (text) => `faked: ${text}` });
     }
-    if (input.scenario === "precondition-falsy") await c.require("the site answers", () => false);
+    if (input.scenario === "precondition-falsy")
+      await trial.require("the site answers", () => false);
     if (input.scenario === "precondition-throws") {
-      await c.require("a fresh name", async () => {
+      await trial.require("a fresh name", async () => {
         throw new Error("t1 is taken");
       });
     }
     if (input.scenario === "precondition-caught") {
-      await c.require("the config", () => 0).catch(() => {});
+      await trial.require("the config", () => 0).catch(() => {});
     }
     if (input.scenario === "precondition-caught-throws") {
-      await c.require("the config", () => 0).catch(() => {});
+      await trial.require("the config", () => 0).catch(() => {});
       throw new Error("no config to read");
     }
-    if (input.scenario === "precondition-unawaited") void c.require("quick", () => false);
+    if (input.scenario === "precondition-unawaited") void trial.require("quick", () => false);
     let release = () => {};
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
     if (input.scenario === "precondition-late") {
-      void c.require("still fresh", async () => {
+      void trial.require("still fresh", async () => {
         await gate;
         return false;
       });
     }
-    const answered: string = await c.require("always", () => "yes");
+    const answered: string = await trial.require("always", () => "yes");
 
     const items: string[] = input.scenario === "nothing-to-send" ? [] : ["a", "b"];
-    const spies = c.mock(
+    const spies = trial.mock(
       service,
       { list: async () => items, send: async () => {}, connect: async () => db },
       { real: ["parse"] },
     );
-    const db = c.fake<service.Db>({ name: "db1", query: async () => ["row"] });
-    c.mock(service.client, { ping: async () => "pong" });
-    c.http({
+    const db = trial.fake<service.Db>({ name: "db1", query: async () => ["row"] });
+    trial.mock(service.client, { ping: async () => "pong" });
+    trial.mockFetch({
       "GET https://api.test/items/:id": (_request, { params }) => Response.json({ id: params.id }),
       "POST https://api.test/forms": () => new Response(null, { status: 201 }),
     });
-    for (const host of input.allow ?? []) c.http.allow(host);
+    for (const host of input.allow ?? []) trial.mockFetch.allow(host);
 
     const given = input.given;
     return {
@@ -84,7 +85,7 @@ export default defineEnv({
           return Bun.sleep(10).then(() => ({ late: true }));
         }
         if (input.scenario === "require-observe") {
-          return c.require("late", () => true).then(() => ({ late: true }));
+          return trial.require("late", () => true).then(() => ({ late: true }));
         }
         if (input.facts === "undefined") return { missing: (result as { nope?: string }).nope };
         if (input.facts === "object") return { stages: stages as never };
@@ -94,10 +95,12 @@ export default defineEnv({
           notes: result?.notes.join("|") ?? null,
           sends: spies.send.mock.calls.length,
           gathered: JSON.stringify(stages.gather ?? null),
-          requests: c.http.requests.map((request) => `${request.method} ${request.url}`).join("|"),
+          requests: trial.mockFetch.requests
+            .map((request) => `${request.method} ${request.url}`)
+            .join("|"),
           none: input.facts === "null" ? null : "x",
           answered,
-          params: JSON.stringify(c.params),
+          params: JSON.stringify(trial.params),
         };
       },
     };

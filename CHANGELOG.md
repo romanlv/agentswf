@@ -11,6 +11,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Breaking
 
+- In `env.ts`, `setup` and `workflow` get a `Trial` (was `Case`), named `trial` in the docs and
+  examples, and three of its members are renamed: `http` is `mockFetch`, `json` is `readJson`,
+  `text` is `readText`. Rename them in each `env.ts`; the parameter's own name is yours.
 - `awf-lab` has one kind: cases for any workflow. The review kind is retired with its commands
   and flags (`show` is `report --case`, `list` is `runs`, `--scorer` is `score --grader`,
   `--baseline` is the reference column, `--comparison` is `compare` in `graders.ts`),

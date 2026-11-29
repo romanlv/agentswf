@@ -60,12 +60,12 @@ run: if they turn up, the agent could have read the key, and the trial doesn't c
 <<< @/../examples/refund-desk/evals/decide/env.ts
 
 - **`workflow`** loads the workflow, as it ships.
-- **`setup(c)`** runs before the workflow. `c` is the case: `c.json(name)` and `c.text(name)`
-  read a file from its `files/`, and `readCase` is the example's own helper that loads the ticket
+- **`setup(trial)`** runs before the workflow. `trial` is this one run of the case: `trial.readJson(name)` and
+  `trial.readText(name)` read a file from the case's folder, and `readCase` is the example's own helper that loads the ticket
   and the order. `setup` returns how to run the workflow. Here it gives
   the `read` stage its value instead of fetching a real ticket, and stops the run once `decide`
   has returned (`until`). The agent's turn is the only real work left.
-  [All of `c`](/reference/awf-lab#env-ts).
+  [All of `trial`](/reference/awf-lab#env-ts).
 - **`observe`** reads the facts off what happened. The key's `expect` checks them.
 
 Run every case twice:
@@ -116,14 +116,15 @@ no reply is sent:
 
 <<< @/../examples/refund-desk/evals/refunds/env.ts#fakes
 
-- **`c.http`** answers the workflow's `fetch` calls by method and URL, and records them in
-  `c.http.requests`.
-- **`c.mock`** replaces a module's exported functions for this trial, and records each call. A
-  call to a function you didn't fake errors the trial, so nothing real slips through.
+- **`trial.mockFetch`** answers the workflow's `fetch` calls by method and URL, and records them in
+  `trial.mockFetch.requests`.
+- **`trial.mock`** replaces every function a module exports for this trial, as `jest.mock` does, and
+  records each call. Unlike jest, a call to a function you didn't fake errors the trial instead
+  of returning `undefined`, so nothing real slips through and nothing runs on a made-up value.
 
 | The call is made by | Fake it with |
 | --- | --- |
-| the workflow's own code | `c.mock` or `c.http` |
+| the workflow's own code | `trial.mock` or `trial.mockFetch` |
 | a [tool](/guide/tools) the workflow gives an agent | the same: tools run in the workflow's process |
 | a command the workflow starts, such as `git push` | wrap the command in a module of your own, and mock that |
 | an agent's own shell commands | can't be faked: `agentReach` limits where they may go |
@@ -181,7 +182,7 @@ bunx awf-lab run --dataset tricky --vary model=claude-haiku-5-5,claude-sonnet-5-
 ```
 
 `--against` runs another checkout of the project. `--vary` hands each value to `env.ts` as a
-parameter, `c.params.model`, and `env.ts` decides what it changes. Your checkout, under the first
+parameter, `trial.params.model`, and `env.ts` decides what it changes. Your checkout, under the first
 value, is the **reference** that every other column is compared with.
 
 Agents vary, so a column that passed one more case may not be better. What counts as better is

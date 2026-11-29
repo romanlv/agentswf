@@ -20,14 +20,14 @@ export type Shared = {
   phase: Phase;
   refused: Refused[];
   routes: Route[];
-  /** Hosts this case lets through to the real `fetch`, with `c.http.allow`, beside `realHosts`. */
+  /** Hosts this case lets through to the real `fetch`, with `trial.mockFetch.allow`, beside `realHosts`. */
   allowed: string[];
   requests: HttpRequest[];
   /** `globalThis.fetch` as it was before the preload; undefined until it ran. */
   realFetch?: typeof fetch;
   /** The `writeLine`s after this are dropped: a timed-out trial's file ends at its line. */
   closed: boolean;
-  /** The first precondition `c.require` found failed: the trial errors even if setup caught it. */
+  /** The first precondition `trial.require` found failed: the trial errors even if setup caught it. */
   precondition?: string;
 };
 

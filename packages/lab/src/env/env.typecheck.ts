@@ -7,34 +7,38 @@ import { defineEnv } from "./index";
 export const typed = defineEnv({
   workflow: () => import("./fixtures/app/workflow"),
 
-  async setup(c) {
-    const input: { today: string } = c.input;
-    const count: number = c.json<{ count: number }>("x.json").count;
+  async setup(trial) {
+    const input: { today: string } = trial.input;
+    const count: number = trial.readJson<{ count: number }>("x.json").count;
     const mod: typeof service = await import("./fixtures/app/service");
 
-    const spies = c.mock(mod, { list: async () => [input.today], send: async () => {} });
+    const spies = trial.mock(mod, { list: async () => [input.today], send: async () => {} });
     spies.list.mockResolvedValueOnce([]);
     // @ts-expect-error An export the module doesn't have.
-    c.mock(mod, { nope: async () => {} });
+    trial.mock(mod, { nope: async () => {} });
     // @ts-expect-error Sync where the function is async.
-    c.mock(mod, { list: () => ["x"] });
+    trial.mock(mod, { list: () => ["x"] });
     // @ts-expect-error A wrong parameter.
-    c.mock(mod, { send: async (_to: number) => {} });
-    c.mock(mod, {}, { real: ["parse"] });
+    trial.mock(mod, { send: async (_to: number) => {} });
+    trial.mock(mod, {}, { real: ["parse"] });
 
-    const db = c.fake<service.Db>({ name: "db1", query: async () => ["row"] });
+    const db = trial.fake<service.Db>({ name: "db1", query: async () => ["row"] });
     // @ts-expect-error A fake of the wrong shape.
-    c.fake<service.Db>({ query: async () => 1 });
+    trial.fake<service.Db>({ query: async () => 1 });
     // @ts-expect-error A member the type doesn't have.
-    c.fake<service.Db>({ drop: async () => {} });
-    c.mock(mod, { connect: async () => db });
+    trial.fake<service.Db>({ drop: async () => {} });
+    trial.mock(mod, { connect: async () => db });
 
-    c.http({ "GET https://api.test/x/:id": (_request, { params }) => Response.json(params.id) });
-    const seen: readonly { method: string; url: string }[] = c.http.requests;
-    const fresh: string = await c.require("a fresh name", async () => "n1");
-    await c.require("the site answers", () => fetch("https://api.test/health").then((r) => r.ok));
+    trial.mockFetch({
+      "GET https://api.test/x/:id": (_request, { params }) => Response.json(params.id),
+    });
+    const seen: readonly { method: string; url: string }[] = trial.mockFetch.requests;
+    const fresh: string = await trial.require("a fresh name", async () => "n1");
+    await trial.require("the site answers", () =>
+      fetch("https://api.test/health").then((r) => r.ok),
+    );
     // @ts-expect-error A precondition is named.
-    await c.require(() => true);
+    await trial.require(() => true);
 
     return {
       argv: ["plain"],

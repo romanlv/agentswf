@@ -1,9 +1,9 @@
 import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-env";
 import type { DatasetError, Phase } from "../format/trial-file";
-import { type Case, CaseWiring, makeCase, PreconditionFailed } from "./case";
 import { fileOf, Mocks } from "./mock";
 import { copiedModule } from "./sources";
 import { shared, trialParams, trialSettings, writeLine } from "./state";
+import { CaseWiring, makeTrial, PreconditionFailed, type Trial } from "./trial";
 
 export {
   type Capture,
@@ -11,7 +11,6 @@ export {
   type CapturedRun,
   defineCapture,
 } from "./capture";
-export type { Case, Faked, Spies, Spy } from "./case";
 export {
   better,
   type CaseComparison,
@@ -34,6 +33,7 @@ export {
 } from "./grader";
 export type { RouteHandler } from "./routes";
 export type { HttpRequest } from "./state";
+export type { Faked, Spies, Spy, Trial } from "./trial";
 
 /** One fact `observe` returns for the key's `expect`: a flat value. */
 export type Fact = string | number | boolean | null;
@@ -65,7 +65,7 @@ export type Setup<R> = {
   until?: string;
   /**
    * Applies the case's known answer, `key/answer/`, to the case's world, as the workflow would have
-   * (a built file copied into `c.scratch`, the fakes called), and returns the workflow's result.
+   * (a built file copied into `trial.scratch`, the fakes called), and returns the workflow's result.
    * Only `awf-lab run --answer` calls it, in place of the workflow, which is never loaded then.
    */
   answer?: (known: KnownAnswer) => AppliedAnswer<R> | Promise<AppliedAnswer<R>>;
@@ -88,9 +88,9 @@ type ResultOf<M> = M extends { default: { run(...args: any[]): Promise<infer R> 
 
 export type EnvSpec<M extends WorkflowModule> = {
   /** The workflow as it ships, imported lazily so the mocks exist before it loads. */
-  workflow: (c: Case) => Promise<M>;
+  workflow: (trial: Trial) => Promise<M>;
   /** Builds the case's world, and returns what the run needs. */
-  setup: (c: Case) => Setup<ResultOf<M>> | Promise<Setup<ResultOf<M>>>;
+  setup: (trial: Trial) => Setup<ResultOf<M>> | Promise<Setup<ResultOf<M>>>;
 };
 
 /** The workflow `defineEnv` makes, which `awf run` loads; opaque to `env.ts`. */
@@ -173,7 +173,7 @@ const EXIT_SLACK_MS = 1_000;
 const isStop = (error: unknown) => error instanceof Error && error.name === "WorkflowStopped";
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-class Trial {
+class TrialRun {
   readonly #cleanups: (() => unknown)[];
   #ended = false;
   #cancelled = false;
@@ -317,7 +317,7 @@ async function runInTrial<M extends WorkflowModule>(
   const state = shared();
   const mocks = new Mocks();
   const cleanups: (() => unknown)[] = [];
-  const trial = new Trial(settings, wf.deadline, cleanups);
+  const run = new TrialRun(settings, wf.deadline, cleanups);
   const unmet = () =>
     state.precondition ? new DatasetFailure("precondition", state.precondition) : undefined;
   const folders = {
@@ -327,24 +327,24 @@ async function runInTrial<M extends WorkflowModule>(
     params: trialParams(),
   };
 
-  trial.enter("setup");
+  run.enter("setup");
   const loadedBefore = new Set(Object.keys(require.cache));
   let setup: Setup<unknown>;
-  const c = makeCase(folders, mocks, cleanups);
-  const setupTimer = trial.timer("setup", settings.setupTimeoutMs);
+  const trial = makeTrial(folders, mocks, cleanups);
+  const setupTimer = run.timer("setup", settings.setupTimeoutMs);
   try {
-    setup = await setupTimer.race(Promise.resolve().then(() => spec.setup(c)));
+    setup = await setupTimer.race(Promise.resolve().then(() => spec.setup(trial)));
   } catch (error) {
     // A precondition failed, caught, then setup threw: the precondition is why.
-    return trial.fail(unmet() ?? error, "dataset", "threw");
+    return run.fail(unmet() ?? error, "dataset", "threw");
   } finally {
     setupTimer.clear();
   }
   // A precondition setup caught, or never awaited, still holds the workflow back.
   const unmetBefore = unmet();
-  if (unmetBefore) return trial.fail(unmetBefore, "dataset");
+  if (unmetBefore) return run.fail(unmetBefore, "dataset");
   if (typeof setup !== "object" || setup === null || typeof setup.observe !== "function") {
-    return trial.fail(
+    return run.fail(
       new DatasetFailure("no-observe", "setup returned no observe: return { observe }"),
       "dataset",
     );
@@ -375,8 +375,8 @@ async function runInTrial<M extends WorkflowModule>(
       workflow?: EnvValue["workflow"];
     },
   ): Promise<EnvValue> => {
-    trial.enter("observe");
-    const observeTimer = trial.timer("observe", settings.setupTimeoutMs);
+    run.enter("observe");
+    const observeTimer = run.timer("observe", settings.setupTimeoutMs);
     let observed: Facts;
     try {
       observed = await observeTimer.race(
@@ -384,11 +384,11 @@ async function runInTrial<M extends WorkflowModule>(
       );
     } catch (error) {
       observeTimer.clear();
-      return trial.fail(error, "dataset", "threw");
+      return run.fail(error, "dataset", "threw");
     }
     observeTimer.clear();
     const problem = unmet() ?? factsProblem(observed);
-    if (problem) return trial.fail(problem, "dataset");
+    if (problem) return run.fail(problem, "dataset");
     const facts = observed as Record<string, Fact>;
     writeRefused();
     const unusedNow = unused();
@@ -403,8 +403,8 @@ async function runInTrial<M extends WorkflowModule>(
       },
     });
     if (ended.stop) writeLine({ stopped: { reason: ended.stop.message } });
-    await trial.teardown(Math.max(observeTimer.left(), 1_000));
-    trial.end();
+    await run.teardown(Math.max(observeTimer.left(), 1_000));
+    run.end();
     if (ended.stop) throw ended.stop;
     return {
       ...(ended.workflow ? { workflow: ended.workflow } : {}),
@@ -422,7 +422,7 @@ async function runInTrial<M extends WorkflowModule>(
   if (answerDir !== undefined) {
     const apply = setup.answer;
     if (typeof apply !== "function") {
-      return trial.fail(
+      return run.fail(
         new DatasetFailure(
           "answer-missing",
           "the case has a known answer, key/answer/, and setup returned no answer: return { answer } to apply it",
@@ -430,24 +430,24 @@ async function runInTrial<M extends WorkflowModule>(
         "dataset",
       );
     }
-    trial.enter("answer");
-    const answerTimer = trial.timer("answer", settings.timeoutMs);
+    run.enter("answer");
+    const answerTimer = run.timer("answer", settings.timeoutMs);
     let applied: unknown;
     try {
       applied = await answerTimer.race(Promise.resolve().then(() => apply({ dir: answerDir })));
     } catch (error) {
-      return trial.fail(unmet() ?? error, "dataset", "threw");
+      return run.fail(unmet() ?? error, "dataset", "threw");
     } finally {
       answerTimer.clear();
     }
     if (typeof applied !== "object" || applied === null || !("result" in applied)) {
-      return trial.fail(
+      return run.fail(
         new DatasetFailure("threw", "answer returned no { result }: return { result, stages? }"),
         "dataset",
       );
     }
     const unmetInAnswer = unmet();
-    if (unmetInAnswer) return trial.fail(unmetInAnswer, "dataset");
+    if (unmetInAnswer) return run.fail(unmetInAnswer, "dataset");
     writeRefused();
     const { result, stages } = applied as AppliedAnswer<unknown>;
     return observeAndEnd(result ?? null, stages ?? {}, { given: [], neverReached: [] });
@@ -456,27 +456,27 @@ async function runInTrial<M extends WorkflowModule>(
   const given = setup.stages ?? {};
   const until = setup.until;
 
-  trial.enter("body");
-  const body = trial.timer("body", settings.timeoutMs);
+  run.enter("body");
+  const body = run.timer("body", settings.timeoutMs);
   let module: unknown;
   try {
-    module = await body.race(Promise.resolve().then(() => spec.workflow(c)));
+    module = await body.race(Promise.resolve().then(() => spec.workflow(trial)));
   } catch (error) {
     body.clear();
     const missing =
       (error as { code?: unknown })?.code === "ERR_MODULE_NOT_FOUND" &&
       loadedBefore.has(String((error as { referrer?: unknown }).referrer));
     return missing
-      ? trial.fail(new DatasetFailure("workflow-missing", messageOf(error)), "dataset")
-      : trial.fail(error, "workflow");
+      ? run.fail(new DatasetFailure("workflow-missing", messageOf(error)), "dataset")
+      : run.fail(error, "workflow");
   }
   const inner = (module as { default?: unknown } | undefined)?.default as InnerWorkflow | undefined;
   const refuse = (code: DatasetError | undefined, reason: string) => {
     body.clear();
-    return trial.fail(new DatasetFailure(code, reason), "dataset");
+    return run.fail(new DatasetFailure(code, reason), "dataset");
   };
   if (typeof inner !== "object" || inner === null || typeof inner.run !== "function") {
-    return refuse("workflow-missing", "the module workflow(c) imported exports no workflow");
+    return refuse("workflow-missing", "the module workflow(trial) imported exports no workflow");
   }
   writeLine({
     workflow: {
@@ -558,15 +558,15 @@ async function runInTrial<M extends WorkflowModule>(
   try {
     ending = { returned: await body.race(Promise.resolve().then(() => inner.run(labWf, args))) };
   } catch (error) {
-    if (error instanceof TimedOut) return trial.fail(error, "workflow");
+    if (error instanceof TimedOut) return run.fail(error, "workflow");
     ending = { threw: error };
   } finally {
     body.clear();
   }
-  if (givenProblem) return trial.fail(givenProblem, "dataset");
+  if (givenProblem) return run.fail(givenProblem, "dataset");
   // A precondition not awaited that failed while the body ran: the workflow ran unready.
   const unmetInBody = unmet();
-  if (unmetInBody) return trial.fail(unmetInBody, "dataset");
+  if (unmetInBody) return run.fail(unmetInBody, "dataset");
 
   writeRefused();
   const stop = "threw" in ending && isStop(ending.threw) ? (ending.threw as Error) : undefined;
@@ -576,8 +576,8 @@ async function runInTrial<M extends WorkflowModule>(
       writeLine({ error: { by: "workflow", phase: "body", reason: messageOf(ending.threw) } });
     }
     writeLine({ unused: unused() });
-    await trial.teardown(settings.setupTimeoutMs);
-    trial.end();
+    await run.teardown(settings.setupTimeoutMs);
+    run.end();
     throw ending.threw;
   }
 
