@@ -386,13 +386,22 @@ export const CaseConfigSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
-    loops: Type.Array(Type.Object({ name: Text }, { additionalProperties: false })),
+    loops: Type.Array(
+      Type.Object(
+        { name: Text, dataset: Text, definedIn: Type.Array(Text) },
+        { additionalProperties: false },
+      ),
+    ),
     /** With `--dataset`: its every value. */
     dataset: Type.Optional(
       Type.Object({ name: Text, values: Type.Array(ValueRow) }, { additionalProperties: false }),
     ),
     /** With `--case`: its values from its key. */
     case: Type.Optional(
+      Type.Object({ name: Text, values: Type.Array(ValueRow) }, { additionalProperties: false }),
+    ),
+    /** With `--loop`: its every value, the edits it always denies included. */
+    loop: Type.Optional(
       Type.Object({ name: Text, values: Type.Array(ValueRow) }, { additionalProperties: false }),
     ),
   },

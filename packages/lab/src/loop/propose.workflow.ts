@@ -2,25 +2,25 @@
 //
 // A loop's proposer: one agent reads `bundle/`, which awf-lab built from the tuning cases alone,
 // changes the copy of the code in `code/`, and answers with its hypothesis.
-// `bundle/program.md`, the operator's, steers it; the rules of a try are here. It runs in the lab's
-// box, which lets it write `code/` but not `code/evals/`, and awf-lab checks the change's scope
-// before anything runs it.
+// `bundle/brief.md`, the loop entry's, steers it; the rules of a try are here. It runs in the lab's
+// box, which lets it write `code/` but not `code/evals/`, and awf-lab checks the files it changed
+// against the entry's `edit` before anything runs them.
 import { defineWorkflow, type ExecutionConfig, type WorkflowInvocation } from "agentswf/workflow";
-import { type Hypothesis, HypothesisSchema } from "../format/loop";
+import { DEFAULT_PROPOSER, type Hypothesis, HypothesisSchema } from "../format/loop";
+
+export { DEFAULT_PROPOSER };
 
 type Args = { runtime: string };
 
-export const DEFAULT_PROPOSER = "claude/claude-sonnet-5-5";
-
 const PROMPT = `You are the proposer in a loop that improves a workflow against cases with known answers. Your working directory holds:
 
-- \`bundle/program.md\`: the operator's program. Read it first and follow it.
+- \`bundle/brief.md\`: the operator's brief: what to improve, and what is known about the problem. Read it first and follow it.
 - \`bundle/feedback.json\`: how the current code did on each tuning case and trial: its facts; its run facts, from the run's own record (\`_turns\`, \`_turns_{outcome}\`, \`_turns_by_{agent}\`), and its time and each stage's in ms, which say where a slow or stopped trial spent its time; its outcome; and every grader's verdict, numbers, reasons and parts.
 - \`bundle/history.json\`: every earlier try, its change, its prediction and what the comparison decided. Do not repeat a discarded idea unchanged.
-- \`bundle/rules.json\`: how a try is judged, and the spend left; \`unsteady\`, when given, lists the cases that came out differently between two runs of the unchanged start, so their outcome moves on its own: weigh what they show as noise.
-- \`code/\`: a copy of the project's code, the best so far. \`code/evals/\` holds the dataset's env.ts and is read-only.
+- \`bundle/rules.json\`: how a try is judged, the spend left, and \`edit\`: the files you may change, globs relative to \`code/{edit.root}\`. A file may change only when \`allow\` matches it and \`deny\` doesn't, and never one \`alwaysDenied\` names; a try that changes any other is refused before it runs. \`unsteady\`, when given, lists the cases that came out differently between two runs of the unchanged start, so their outcome moves on its own: weigh what they show as noise.
+- \`code/\`: a copy of the project's code, the best so far. \`code/evals/\` holds how the dataset is measured and is read-only.
 
-Change the code in \`code/\` and nothing else anywhere. Your shell is your only tool: read and write files with it.
+Change only files \`edit\` allows in \`code/\`, and nothing else anywhere. Your shell is your only tool: read and write files with it.
 
 The rules of a try:
 

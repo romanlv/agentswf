@@ -107,3 +107,22 @@ export function blobIds(dir: string): Set<string> {
 export function blobIdOf(bytes: Uint8Array): string {
   return createHash("sha1").update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
 }
+
+/**
+ * Which of these paths, relative to `dir`'s repository, its ignore rules match, whether git holds
+ * them or not.
+ */
+export function ignoredPaths(dir: string, paths: readonly string[]): Set<string> {
+  if (paths.length === 0) return new Set();
+  const run = Bun.spawnSync(["git", "-C", dir, "check-ignore", "--no-index", "-z", "--stdin"], {
+    stdout: "pipe",
+    stderr: "pipe",
+    stdin: new TextEncoder().encode(`${paths.join("\0")}\0`),
+  });
+  // 1: none of them is ignored.
+  if (run.exitCode === 1) return new Set();
+  if (run.exitCode !== 0) {
+    throw new Error(`git check-ignore in ${dir}: ${run.stderr.toString().trim()}`);
+  }
+  return new Set(run.stdout.toString().split("\0").filter(Boolean));
+}

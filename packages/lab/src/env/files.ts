@@ -1,4 +1,4 @@
-import type { DatasetEntry } from "../format/settings";
+import type { DatasetEntry, LoopEntry } from "../format/settings";
 import { checkVersion } from "../shared/version";
 import type { CaseComparison } from "./compare";
 import type { CodeGrader, Reads } from "./grader";
@@ -204,6 +204,20 @@ export type LabSpec = {
   ignore?: readonly string[];
   /** Datasets whose data is elsewhere, or settings over a folder's, by name. */
   datasets?: Record<string, DatasetEntry>;
+  /** Loops by name: everything that defines each. The local file may add to one, field by field. */
+  loops?: Record<string, LoopSpec>;
+};
+
+/**
+ * A loop: its dataset, its brief, and the files a try may edit, those `allow` matches and `deny`
+ * doesn't; `evals/`, `node_modules`, files git ignores and a key's text copied into code never.
+ */
+export type LoopSpec = Omit<LoopEntry, "dataset" | "brief" | "edit"> & {
+  dataset: string;
+  /** Relative to `evals/`. */
+  brief: string;
+  /** Globs relative to the project, as git shows paths; `["**"]` allows anything. */
+  edit: { allow: readonly string[]; deny?: readonly string[] };
 };
 
 export type Lab = LabSpec & { readonly kind: typeof LAB_KIND };

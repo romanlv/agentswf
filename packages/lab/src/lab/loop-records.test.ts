@@ -42,6 +42,7 @@ function project() {
       allowance: "default",
     },
     datasets: [],
+    loops: [],
     labHome: join(scratch, `home-${count}`),
   };
   const loop: Loop = {
@@ -50,21 +51,23 @@ function project() {
     dataset: "ds",
     started: "2026-11-19T00:00:00.000Z",
     from: { path: top, commit, dirty: false },
-    program: "sha256:0",
+    brief: "sha256:0",
+    edit: { allow: ["**"], deny: [] },
     proposer: "claude/claude-sonnet-5-5",
     trials: 1,
     params: [],
+    spread: true,
     tuning: ["a"],
     holdout: [],
     comparison: "graders.ts sha256:0",
   };
-  const recorded = join(records, "loops", "l");
-  const dir = join(store, "loops", "l");
+  const recorded = join(records, "loops", "l-20261119-000000");
+  const dir = join(store, "loops", "l-20261119-000000");
   const write = (file: string, value: unknown) => {
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, typeof value === "string" ? value : `${JSON.stringify(value, null, 2)}\n`);
   };
-  const read = () => readLoopRecords(dir, records, "l", top, workspace);
+  const read = () => readLoopRecords(store, records, "l", top, workspace);
   return { top, workspace, loop, recorded, dir, write, read };
 }
 
@@ -102,7 +105,7 @@ describe("a loop's records brought into a store", () => {
     p.write(join(p.dir, "loop.json"), p.loop);
     p.write(join(p.dir, "tries", "1", "try.json"), decided(1, "kept"));
     expect(p.read).toThrow(
-      "loop l's tries/1/try.json differs in the records: it was decided twice",
+      "loop l-20261119-000000's tries/1/try.json differs in the records: it was decided twice",
     );
   });
 

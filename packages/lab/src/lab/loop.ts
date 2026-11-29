@@ -32,9 +32,9 @@ import {
 } from "../format/loop";
 import type { ComparedMetric } from "../shared/compare";
 import { checkSchema, describeProblems } from "../shared/validate";
-import { readParams } from "./columns";
 import type { CaseInfo } from "./dataset";
 import {
+  ALWAYS_DENIED,
   branchCode,
   changedFiles,
   changeOf,
@@ -50,7 +50,10 @@ import type { CaseWorkspace } from "./workspace";
 
 // The loop: a proposer changes a copy of the incumbent's code, the copy runs against the incumbent
 // on the tuning cases until the dataset's `compare` stops it, and it becomes the incumbent only on
-// `better`. Its code and records live in the store, `loops/{name}/`.
+// `better`. Its code and records live in the store, `loops/{id}/`.
+
+/** The entry's brief as the loop started with it, beside `loop.json`. */
+export const BRIEF_FILE = "brief.md";
 
 /** A try's own change against its parent's code, beside its records. */
 export const CHANGE_FILE = "change.patch";
@@ -71,25 +74,40 @@ export const STALL = 3;
 export const loopIdOf = (loop: Pick<Loop, "name" | "started">) =>
   `${loop.name}-${loop.started.replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}`;
 
-/** Every loop in the store, oldest first. */
-export function readLoops(store: string): { dir: string; loop: Loop }[] {
+export type LoopFolder = { dir: string; loop: Loop } | { dir: string; unread: string };
+
+/**
+ * Every loop folder of the store, oldest first: its loop, or why its `loop.json` doesn't read, as
+ * one from before the loop's entry doesn't.
+ */
+export function readLoopFolders(store: string): LoopFolder[] {
   const root = join(store, "loops");
   if (!existsSync(root)) return [];
-  return readdirSync(root)
-    .flatMap((name) => {
-      const dir = join(root, name);
-      const loop = existsSync(join(dir, "loop.json")) ? readLoop(dir) : undefined;
-      return loop ? [{ dir, loop }] : [];
-    })
-    .sort((a, b) => (a.loop.started < b.loop.started ? -1 : 1));
+  const found = readdirSync(root).flatMap((name): LoopFolder[] => {
+    const dir = join(root, name);
+    if (!existsSync(join(dir, "loop.json"))) return [];
+    try {
+      return [{ dir, loop: readLoop(dir)! }];
+    } catch (error) {
+      const first = (error as Error).message.split("\n")[1]?.trim();
+      return [{ dir, unread: `loop.json${first ? `: ${first}` : " doesn't read"}` }];
+    }
+  });
+  const at = (f: LoopFolder) => ("loop" in f ? f.loop.started : "");
+  return found.sort((a, b) => (at(a) < at(b) ? -1 : 1));
 }
 
-export function loopDirOf(store: string, name: string): string {
-  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) {
-    throw new Refusal(`a loop is named with letters, digits, - and _, not ${name}`);
-  }
-  return join(store, "loops", name);
-}
+/** Every loop in the store that reads, oldest first. */
+export const readLoops = (store: string): { dir: string; loop: Loop }[] =>
+  readLoopFolders(store).flatMap((f) => ("loop" in f ? [f] : []));
+
+/** The newest loop of a name, which `loop run`, `final` and `patch` act on. */
+export const newestLoop = (store: string, name: string) =>
+  readLoops(store)
+    .filter((l) => l.loop.name === name)
+    .at(-1);
+
+export const loopDirOf = (store: string, id: string) => join(store, "loops", id);
 
 /** The tuning cases in the loop's seeded order: by a digest of the loop's name and each case's. */
 function seededOrder(name: string, cases: readonly string[]): string[] {
@@ -237,108 +255,63 @@ export type LoopDeps = {
 
 export type LoopRequest = {
   name: string;
-  dataset: string;
   dir: string;
   top: string;
   workspace: CaseWorkspace;
-  /** The tuning cases, every one the dataset doesn't hold out. */
+  /** The tuning cases: those the entry picks of the cases the dataset doesn't hold out. */
   tuning: readonly CaseInfo[];
   holdout: readonly string[];
-  trials: number;
-  /** `--param`s, as `name=value`. */
-  params: readonly string[];
   rounds: number;
   /** This command's cap on its estimates: a loop keeps none of its own. */
   budget: number;
-  program?: string;
-  proposer: string;
+  /** What the entry says now; a new loop records it, and a resumed one was checked against it. */
+  definition: LoopDefinition;
+  /** The entry's brief, which a new loop copies. */
+  briefFile: string;
+  /** The code folder in a copy, which `edit`'s globs are relative to. */
+  checkout: string;
   from: { path: string; commit: string | null; dirty: boolean };
-  /** Off under `--no-spread`: the start is not run twice before the first try. */
-  spread: boolean;
-  /** A resume, its flags `loop.json`'s. */
-  resumed?: boolean;
+  /** A new loop's start, which its id and folder are named by. */
+  started: string;
 };
 
-/** The flags a loop is started with, which a resume takes from `loop.json` when they are absent. */
-export type LoopFlags = {
-  dataset?: string;
-  cases?: readonly string[];
-  trials?: number;
-  params: readonly string[];
-  proposer?: string;
-};
+/** What a loop's entry said, as its record keeps it: a resume is refused one that differs. */
+export type LoopDefinition = Pick<
+  Loop,
+  "dataset" | "brief" | "edit" | "proposer" | "trials" | "params" | "cases" | "tags" | "spread"
+>;
 
-/**
- * A resumed loop's flags: each one absent is the record's, and one given that differs is refused,
- * naming both. `--param` is refused a name given twice, as a start is.
- */
-export function resumedFlags(
-  loop: Loop,
-  given: LoopFlags,
-): {
-  dataset: string;
-  cases: string[];
-  trials: number;
-  params: string[];
-  proposer: string;
-} {
-  readParams(given.params, []);
-  const sorted = (values: readonly string[]) => [...new Set(values)].sort();
-  // Each flag's values as they are said: --param once per value, the others' joined.
-  const flags = [
-    {
-      flag: "--dataset",
-      recorded: [loop.dataset],
-      now: given.dataset === undefined ? undefined : [given.dataset],
-    },
-    {
-      flag: "--cases",
-      recorded: [sorted(loop.tuning).join(",")],
-      now: given.cases === undefined ? undefined : [sorted(given.cases).join(",")],
-    },
-    {
-      flag: "--trials",
-      recorded: [String(loop.trials)],
-      now: given.trials === undefined ? undefined : [String(given.trials)],
-    },
-    {
-      flag: "--param",
-      recorded: sorted(loop.params),
-      now: given.params.length > 0 ? sorted(given.params) : undefined,
-    },
-    {
-      flag: "--proposer",
-      recorded: [loop.proposer],
-      now: given.proposer === undefined ? undefined : [given.proposer],
-    },
-  ];
-  const differ = flags.filter(
-    (f) => f.now !== undefined && f.now.join(" ") !== f.recorded.join(" "),
-  );
-  if (differ.length > 0) {
-    const said = (f: (typeof flags)[number], values: readonly string[]) =>
-      values.length === 0 ? `no ${f.flag}` : values.map((v) => `${f.flag} ${v}`).join(" ");
-    throw new Refusal(
-      `loop ${loop.name} was started with ${differ.map((f) => `${said(f, f.recorded)}, not ${said(f, f.now!)}`).join("; ")}: leave ${differ.length === 1 ? "it" : "them"} out and it resumes with its own, or start another loop`,
-    );
-  }
-  return {
-    dataset: loop.dataset,
-    cases: [...loop.tuning],
-    trials: loop.trials,
-    params: [...loop.params],
-    proposer: loop.proposer,
-  };
+/** The fields of the definition, in the order a refusal names them. */
+const DEFINITION_FIELDS = [
+  "dataset",
+  "brief",
+  "edit",
+  "proposer",
+  "trials",
+  "params",
+  "cases",
+  "tags",
+  "spread",
+] as const satisfies readonly (keyof LoopDefinition)[];
+
+/** The fields of a loop's entry that differ now from what its record kept, each said. */
+export function changedDefinition(loop: Loop, now: LoopDefinition): string[] {
+  const said = (field: keyof LoopDefinition, value: unknown) =>
+    value === undefined
+      ? "none"
+      : field === "edit"
+        ? `allow ${(value as Loop["edit"]).allow.join(", ")}${(value as Loop["edit"]).deny.length > 0 ? ` · deny ${(value as Loop["edit"]).deny.join(", ")}` : ""}`
+        : Array.isArray(value)
+          ? value.join(", ") || "none"
+          : String(value);
+  return DEFINITION_FIELDS.flatMap((field) => {
+    if (JSON.stringify(loop[field]) === JSON.stringify(now[field])) return [];
+    if (field === "brief") return ["its brief"];
+    return [`${field} ${said(field, loop[field])}, now ${said(field, now[field])}`];
+  });
 }
 
 export type LoopOutcome = { exit: 0 | 1 | 3; why: string };
-
-/** What starting a loop needs, refused before anything is written or run. */
-function startable(request: LoopRequest): void {
-  if (!request.program) {
-    throw new Refusal(`no loop ${request.name}: start one with --program {file}`);
-  }
-}
 
 /**
  * These cases' known good records: one that fails is the case's to fix, and a loop's cases are
@@ -376,45 +349,32 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
     const moved = (Object.keys(now) as (keyof typeof now)[]).filter((k) => now[k] !== then[k]);
     if (moved.length > 0) {
       throw new Refusal(
-        `loop ${loop.name} was started with another ${moved.join(", ")}: a loop's tries are judged alike; start another loop`,
+        `loop ${loop.name} was started with another ${moved.join(", ")}: a loop's tries are judged alike; loop run ${loop.name} --new starts another`,
       );
     }
     const present = new Set(tuning);
     const gone = loop.tuning.filter((name) => !present.has(name));
     if (gone.length > 0) {
       throw new Refusal(
-        `loop ${loop.name}'s tuning case${gone.length === 1 ? "" : "s"} ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer in ${loop.dataset}: a loop's tuning cases are fixed; restore ${gone.length === 1 ? "it" : "them"}, or start another loop`,
+        `loop ${loop.name}'s tuning case${gone.length === 1 ? "" : "s"} ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer in ${loop.dataset}: a loop's tuning cases are fixed; restore ${gone.length === 1 ? "it" : "them"}, or loop run ${loop.name} --new starts another`,
       );
-    }
-    resumedFlags(loop, {
-      dataset: request.dataset,
-      cases: tuning,
-      trials: request.trials,
-      params: request.params,
-      proposer: request.proposer,
-    });
-    if (request.program) {
-      const digest = digestOf(readFileSync(request.program));
-      if (digest !== loop.program) {
-        throw new Refusal(`loop ${loop.name} was started with another program`);
-      }
     }
     return loop;
   }
-  startable(request);
+  if (existsSync(dir)) {
+    throw new Refusal(
+      `loop ${loopIdOf(request)} is already in the store: start it again in a second`,
+    );
+  }
   mkdirSync(dir, { recursive: true });
-  copyFileSync(request.program!, join(dir, "program.md"));
+  copyFileSync(request.briefFile, join(dir, BRIEF_FILE));
   copyStart(request.top, codeOf(dir, 0), request.workspace);
   const made: Loop = {
     kind: LOOP_KIND,
     name: request.name,
-    dataset: request.dataset,
-    started: deps.now().toISOString(),
+    started: request.started,
     from: request.from,
-    program: digestOf(readFileSync(request.program!)),
-    proposer: request.proposer,
-    trials: request.trials,
-    params: [...request.params].sort(),
+    ...request.definition,
     tuning,
     holdout: [...request.holdout].sort(),
     comparison: deps.comparison,
@@ -480,7 +440,7 @@ function tryLedger(tryDir: string, deps: Pick<LoopDeps, "estimatedIn">) {
   };
 }
 
-const digestOf = (bytes: Uint8Array) =>
+export const digestOf = (bytes: Uint8Array) =>
   `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 
 /**
@@ -495,7 +455,6 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   // so a refused start leaves nothing behind; a resumed loop's, before its next step.
   const fresh = !readLoop(request.dir);
   if (fresh) {
-    startable(request);
     await checkGood(
       deps,
       request.tuning.map((c) => c.name),
@@ -510,7 +469,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   const tuning = loop.tuning.map((name) => byName.get(name)!);
   const evals = relative(request.top, request.workspace.evals);
   const tries = readTries(dir);
-  if (request.resumed) deps.log(`loop ${loop.name} resumes as loop.json has it`);
+  if (!fresh) deps.log(`loop ${loopIdOf(loop)} goes on`);
   // The budget is this command's: what the loop's records already hold is counted under it, so
   // the sums below run over the loop's whole history.
   const spent = loopSpend(dir, deps.estimatedIn);
@@ -533,7 +492,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   const spreadLedger = tryLedger(join(dir, "spread"), deps);
   let spread = existsSync(spreadFile) ? readChecked<Spread>(spreadFile, SpreadSchema) : undefined;
   if (!spread && tries.length === 0) {
-    if (!request.spread) {
+    if (!loop.spread) {
       spread = { kind: SPREAD_KIND, at: deps.now().toISOString(), skipped: true };
       writeJson(spreadFile, spread, "wx");
     } else {
@@ -570,7 +529,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       });
       writeJson(spreadFile, measured, "wx");
       deps.log(spreadLine(measured));
-      const warning = spreadWarning(measured);
+      const warning = spreadWarning(measured, loop.name);
       if (warning) deps.log(warning);
       spread = measured;
     }
@@ -582,7 +541,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     if (room && room.canWin < room.needed) {
       return {
         exit: 3,
-        why: `no try could be kept on these cases: ${room.what}; nothing decided: add cases the workflow fails, or lower minWon, then start another loop`,
+        why: `no try could be kept on these cases: ${room.what}; nothing decided: add cases the workflow fails, or lower minWon, then loop run ${loop.name} --new starts another`,
       };
     }
   }
@@ -671,7 +630,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       branchCode(codeOf(dir, parent), code, request.top);
       const bundle = join(tryDir, "bundle");
       mkdirSync(bundle, { recursive: true });
-      copyFileSync(join(dir, "program.md"), join(bundle, "program.md"));
+      copyFileSync(join(dir, BRIEF_FILE), join(bundle, BRIEF_FILE));
       writeJson(join(bundle, "feedback.json"), feedback.trials);
       writeJson(
         join(bundle, "history.json"),
@@ -689,6 +648,14 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         cases: tuning.length,
         trials: loop.trials,
         spendLeft: Number(left().toFixed(2)),
+        // The files a try may edit, relative to `code/{root}`: `allow` and not `deny`, and never
+        // `alwaysDenied`'s.
+        edit: {
+          root: request.checkout,
+          allow: loop.edit.allow,
+          deny: loop.edit.deny,
+          alwaysDenied: [...ALWAYS_DENIED],
+        },
         // The cases that came out differently between two runs of the start: noise, not signal.
         ...(unsteady ? { unsteady } : {}),
       });
@@ -718,7 +685,12 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     const { hypothesis } = proposal;
     const changed = changedFiles(code);
     const problems = [
-      ...outOfScope(code, changed, evals, tuning),
+      ...outOfScope(
+        code,
+        changed,
+        { evals, checkout: request.checkout, top: request.top, edit: loop.edit },
+        tuning,
+      ),
       ...outsideGit(code, request.top),
     ];
     if (problems.length > 0) {
@@ -868,14 +840,17 @@ function spreadLine(spread: MeasuredSpread): string {
 /** The spread's warning, from the loop's record, for the command's closing block. */
 export function spreadWarningOf(dir: string): string | undefined {
   const file = join(dir, SPREAD_FILE);
-  return existsSync(file) ? spreadWarning(readChecked<Spread>(file, SpreadSchema)) : undefined;
+  const name = readLoop(dir)?.name ?? "";
+  return existsSync(file)
+    ? spreadWarning(readChecked<Spread>(file, SpreadSchema), name)
+    : undefined;
 }
 
 /** The warning when the comparison told the start from itself; a resume can't change trials. */
-function spreadWarning(spread: Spread | undefined): string | undefined {
+function spreadWarning(spread: Spread | undefined, name: string): string | undefined {
   if (!spread || !("runId" in spread)) return undefined;
   if (spread.verdict !== "better" && spread.verdict !== "worse") return undefined;
-  return `the comparison told the start from itself (${spread.verdict}): its verdicts are noise-prone at ${spread.trials} trial${spread.trials === 1 ? "" : "s"}; start another loop with a higher --trials`;
+  return `the comparison told the start from itself (${spread.verdict}): its verdicts are noise-prone at ${spread.trials} trial${spread.trials === 1 ? "" : "s"}; raise the entry's trials, and loop run ${name} --new starts another`;
 }
 
 /** Copies a boxed run's records into the store's, where `awf logs` finds them. */

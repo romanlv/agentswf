@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
-import type { DatasetEntry, LabConfig, LocalFile } from "../format/settings";
+import { DEFAULT_PROPOSER } from "../format/loop";
+import type { DatasetEntry, LabConfig, LocalFile, LoopEntry } from "../format/settings";
 import {
   CONFIG_FILE,
   checkLabConfig,
@@ -35,6 +36,26 @@ export type DatasetRef = {
   definedIn: string[];
 };
 
+/** A loop as its entry names it, merged from the config and the local file, each value traced. */
+export type LoopRef = {
+  name: string;
+  dataset: Traced<string>;
+  /** The brief's path, resolved from `evals/`. */
+  brief: Traced<string>;
+  /** `edit`'s globs, relative to the code folder. */
+  allow: Traced<string[]>;
+  deny: Traced<string[]>;
+  proposer: Traced<string>;
+  trials: Traced<number>;
+  /** Values over the dataset's, by parameter. */
+  params: Record<string, Traced<string>>;
+  cases?: Traced<string[]>;
+  tags?: Traced<string[]>;
+  spread: Traced<boolean>;
+  /** The files that define it: the config, the local file. */
+  definedIn: string[];
+};
+
 export type CaseWorkspace = {
   /** The project's `evals/`: the eval folders, the config and the local file. */
   evals: string;
@@ -63,6 +84,7 @@ export type CaseWorkspace = {
   /** The file each setting above came from, or `default`. */
   from: Record<"store" | "ignore" | "reuseDays" | "concurrency" | "allowance", string>;
   datasets: DatasetRef[];
+  loops: LoopRef[];
   /** Where the lock and the trial files live, whatever `store` says: `~/.awf/lab`. */
   labHome: string;
 };
@@ -138,10 +160,16 @@ function projectNames(root: string): { store: string; records: string } {
   return { store: `${basename(root)}-${hash}`, records: hash };
 }
 
+/** A glob that names nothing inside the project: absolute, or climbing out of it. */
+function outsideProject(glob: string): boolean {
+  const clean = normalize(glob).replace(/\/+$/, "");
+  return isAbsolute(clean) || clean.split(/[\\/]/).includes("..") || clean === ".";
+}
+
 function checkIgnore(root: string, evals: string, file: string, globs: readonly string[]): void {
   for (const glob of globs) {
     const clean = normalize(glob).replace(/\/+$/, "");
-    if (isAbsolute(clean) || clean.split(/[\\/]/).includes("..") || clean === ".") {
+    if (outsideProject(glob)) {
       throw new Refusal(
         `${file}: ignore ${glob} must be a glob inside the project, relative to it`,
       );
@@ -155,7 +183,7 @@ function checkIgnore(root: string, evals: string, file: string, globs: readonly 
   }
 }
 
-/** Whether a path relative to the code folder is one of `ignore`'s: matched, or under a folder named. */
+/** Whether a path relative to the code folder is one of the globs': matched, or under a folder named. */
 export function ignored(globs: readonly string[], path: string): boolean {
   return globs.some((glob) => {
     const clean = normalize(glob).replace(/\/+$/, "");
@@ -202,6 +230,21 @@ export function openCaseWorkspace(
   const ignore = pick(undefined, config.ignore, [] as string[]);
   checkIgnore(root, evals, configFile, ignore.value);
   const reuseDays = pick(undefined, config.reuse?.days, REUSE_DAYS);
+  const datasets = datasetRefs({
+    evals,
+    home,
+    root,
+    project: project.records,
+    config: { file: configFile, datasets: config.datasets ?? {} },
+    local: { file: localFile, datasets: local.datasets ?? {} },
+  });
+  const loops = loopRefs({
+    evals,
+    home,
+    datasets: datasets.map((d) => d.name),
+    config: { file: configFile, loops: config.loops ?? {} },
+    local: { file: localFile, loops: local.loops ?? {} },
+  });
   const concurrency = pick(local.concurrency, undefined, 1);
   const allowance = pick(local.allowance, undefined, ALLOWANCE);
   return {
@@ -222,14 +265,8 @@ export function openCaseWorkspace(
       concurrency: concurrency.from,
       allowance: allowance.from,
     },
-    datasets: datasetRefs({
-      evals,
-      home,
-      root,
-      project: project.records,
-      config: { file: configFile, datasets: config.datasets ?? {} },
-      local: { file: localFile, datasets: local.datasets ?? {} },
-    }),
+    datasets,
+    loops,
     labHome,
   };
 }
@@ -314,6 +351,98 @@ function datasetRefs(args: {
       definedIn,
     };
   });
+}
+
+/**
+ * Every loop the config or the local file names: the local entry over the config's of its name,
+ * field by field, `params` by parameter, as datasets merge.
+ */
+function loopRefs(args: {
+  evals: string;
+  home: string;
+  datasets: readonly string[];
+  config: { file: string; loops: Record<string, LoopEntry> };
+  local: { file: string; loops: Record<string, LoopEntry> };
+}): LoopRef[] {
+  const { evals, home, config, local } = args;
+  const names = [...new Set([...Object.keys(config.loops), ...Object.keys(local.loops)])].sort();
+  return names.map((name): LoopRef => {
+    const fromConfig = Object.hasOwn(config.loops, name) ? config.loops[name] : undefined;
+    const fromLocal = Object.hasOwn(local.loops, name) ? local.loops[name] : undefined;
+    const definedIn = [...(fromConfig ? [config.file] : []), ...(fromLocal ? [local.file] : [])];
+    const where = definedIn.at(-1)!;
+    const given = <T>(read: (entry: LoopEntry) => T | undefined): Traced<T> | undefined => {
+      const mine = fromLocal ? read(fromLocal) : undefined;
+      if (mine !== undefined) return { value: mine, from: local.file };
+      const theirs = fromConfig ? read(fromConfig) : undefined;
+      return theirs !== undefined ? { value: theirs, from: config.file } : undefined;
+    };
+    const needed = <T>(field: string, read: (entry: LoopEntry) => T | undefined): Traced<T> => {
+      const found = given(read);
+      if (!found) throw new Refusal(`${where}: loop ${name} needs ${field}`);
+      return found;
+    };
+    const dataset = needed("dataset, the dataset it tunes on", (e) => e.dataset);
+    if (!args.datasets.includes(dataset.value)) {
+      throw new Refusal(
+        `${dataset.from}: loop ${name}'s dataset ${dataset.value} is no dataset; known: ${args.datasets.join(", ") || "none"}`,
+      );
+    }
+    const brief = needed("brief, a file relative to evals/ the proposer reads", (e) => e.brief);
+    const allow = needed('edit.allow, the files a try may edit; ["**"] for anything', (e) =>
+      e.edit?.allow ? [...e.edit.allow] : undefined,
+    );
+    const deny = given((e) => (e.edit?.deny ? [...e.edit.deny] : undefined)) ?? {
+      value: [],
+      from: DEFAULT,
+    };
+    for (const [field, list] of [
+      ["allow", allow],
+      ["deny", deny],
+    ] as const) {
+      const bad = list.value.find(outsideProject);
+      if (bad !== undefined) {
+        throw new Refusal(
+          `${list.from}: loop ${name}'s edit.${field} ${bad} must be a glob inside the project, relative to it`,
+        );
+      }
+    }
+    const params: Record<string, Traced<string>> = {};
+    for (const [entry, file] of [
+      [fromConfig, config.file],
+      [fromLocal, local.file],
+    ] as const) {
+      for (const [param, value] of Object.entries(entry?.params ?? {})) {
+        params[param] = { value, from: file };
+      }
+    }
+    const cases = given((e) => e.cases && [...e.cases]);
+    const tags = given((e) => e.tags && [...e.tags]);
+    return {
+      name,
+      dataset,
+      brief: { value: pathOf(evals, home, brief.value), from: brief.from },
+      allow,
+      deny,
+      proposer: given((e) => e.proposer) ?? { value: DEFAULT_PROPOSER, from: DEFAULT },
+      trials: given((e) => e.trials) ?? { value: 1, from: DEFAULT },
+      params,
+      ...(cases ? { cases } : {}),
+      ...(tags ? { tags } : {}),
+      spread: given((e) => e.spread) ?? { value: true, from: DEFAULT },
+      definedIn,
+    };
+  });
+}
+
+/** The loop a command is for, by its entry's name. */
+export function chooseLoop(workspace: CaseWorkspace, name: string): LoopRef {
+  const found = workspace.loops.find((l) => l.name === name);
+  if (found) return found;
+  const known = workspace.loops.map((l) => l.name);
+  throw new Refusal(
+    `no loop ${name}: a loop is an entry of loops in evals/${CONFIG_FILE} or evals/${LOCAL_FILE}${known.length > 0 ? `; known: ${known.join(", ")}` : ""}`,
+  );
 }
 
 /** The nearest folder at or above `from` holding `node_modules/agentswf`; `from` when none does. */

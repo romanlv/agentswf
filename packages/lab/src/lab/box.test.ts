@@ -64,6 +64,7 @@ function project() {
       concurrency: "default",
       allowance: "default",
     },
+    loops: [],
     datasets: [
       {
         name: "ds",

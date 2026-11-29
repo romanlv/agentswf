@@ -1,12 +1,14 @@
-usage: awf-lab [-C {folder}] config [--dataset {name}] [--case {name}] [--json]
+usage: awf-lab [-C {folder}] config [--dataset {name}] [--case {name}] [--loop {name}] [--json]
 
 loads and checks every file the lab reads: evals/awf-lab.config.ts, evals/awf-lab.local.json, and
-each eval folder's trial.ts and grading.ts; then lists every dataset and loop and the files that
-define each
+each eval folder's trial.ts and grading.ts, and every loop entry and its globs; then lists every
+dataset and loop and the files that define each
 
   -C {folder}       run as if started in {folder}
   --dataset {name}  every value of one dataset, and the file it came from
   --case {name}     one case's values from its key too
+  --loop {name}     every value of one loop's entry, and the file it came from, the files every
+                    loop is denied included
   --json            the listing, or the values, as JSON, awf.case-config/1
 
 exit: 0 done, 2 refused, 4 the lab broke

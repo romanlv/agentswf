@@ -458,7 +458,7 @@ its current scope.
 - [x] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
 - [x] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
 - [x] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
-- [ ] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
+- [x] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
 - [ ] 30. Every dataset moved to the new files
 - [ ] 31. The site, the help and the changelog for the new design
 
@@ -693,6 +693,28 @@ tested on scripted agents, and the reference's matching section rewritten in tas
 - **29. Loops.** A loop's entry in the config or the local file holds its `dataset`, `brief`,
   `edit` (`allow` required, `deny`), proposer, trials, params, cases, tags and spread; the loop's
   flags for these go. `brief.md` replaces `program.md`, and `edit` is checked by code.
+
+  Built: `loops` in `defineLab` and the local file (`schema/local.json`); a local entry adds to the
+  config's of its name field by field, `params` by parameter, as datasets do, and once merged a
+  loop needs `dataset`, `brief` and `edit.allow`, refused naming the file. A loop's folder is
+  `loops/{id}` in the store and the records, its id `{name}-{yyyymmdd-hhmmss}` of its start, so
+  `--new` keeps the one before; `run`, `final` and `patch` take the newest of the name, `final`
+  and `patch` from its record alone, so they need no entry. `loop.json` keeps what the entry said:
+  `dataset`, the brief's digest (the brief beside it as `brief.md`), `edit`, `proposer`, `trials`,
+  `params`, `cases`, `tags` and `spread`; a resume refused one that differs (2) names each field,
+  the brief as "its brief". `cases` and `tags` pick from the cases not held out, a name not among
+  them or tags that pick none refused. `edit`'s globs are relative to the code folder, as
+  `ignore`'s are, and match as `ignore`'s do (a glob, or a folder it names); a changed file under
+  `evals/`, in a `node_modules`, ignored by the checkout's own rules (`git check-ignore
+  --no-index`), outside the code folder, not in `allow`, or in `deny` refuses the try, as the key's
+  marker and copied text did. The proposer reads `bundle/brief.md`, and `rules.json`'s `edit`
+  gives both lists, the always-denied ones and the folder in `code/` they are relative to. `config`
+  lists loops and checks each (dataset, brief, globs); `config --loop {name}` prints each value
+  and its file, the always-denied as `built in`. `--program`, `--proposer` and `--no-spread` are
+  refused as gone, and `--dataset`, `--cases`, `--tags`, `--trials` and `--param` on a loop name
+  the entry's field. A `loop.json` from before is listed by `runs` as unreadable and skipped by
+  every loop command. refund-desk gains `evals/awf-lab.config.ts` with the `desk` loop on
+  `tricky`, whose `program.md` is `brief.md`.
 - **30. The datasets.** refund-desk's three (`decide`, `tricky`, `refunds`), autoresearch's
   review datasets (the public one in its config, the private ones in each researcher's local
   file), the mail triage's, workday-web's builds and x-cli's builds, each run once on scripted

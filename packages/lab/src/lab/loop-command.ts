@@ -1,5 +1,5 @@
-import { mkdirSync, realpathSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { HypothesisSchema } from "../format/loop";
 import {
   type CasePlan,
@@ -8,7 +8,6 @@ import {
   LoopReportSchema,
   PLAN_KIND,
 } from "../format/output";
-import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
 import { waitingOnAllowance } from "../shared/allowance";
 import { checkSchema, describeProblems } from "../shared/validate";
 import { boxSpec, hiddenOf, writeBoxSpec } from "./box";
@@ -25,23 +24,26 @@ import {
   workspaceOf,
 } from "./command-context";
 import { roomOf } from "./compare";
-import { comparingFile, type DatasetInfo, fileDigest } from "./dataset";
+import { type CaseInfo, comparingFile, type DatasetInfo, fileDigest } from "./dataset";
 import { gitState } from "./git";
 import { checkTrialScript, inspectFolder } from "./inspect";
 import {
+  changedDefinition,
   codeOf,
+  digestOf,
   incumbentOf,
   keepRuns,
+  type LoopDefinition,
   type LoopDeps,
   loopDirOf,
   loopIdOf,
   loopSpend,
+  newestLoop,
   readFinals,
   readLoop,
   readLoops,
   readSpread,
   readTries,
-  resumedFlags,
   runFinal,
   runLoop,
   spreadWarningOf,
@@ -66,7 +68,13 @@ import { barsOf, type CaseBar, rowsOf } from "./runs";
 import { awfRunsOf, newRunId, readRunRecord, readTrials, runSpan, type StoredTrial } from "./store";
 import { plural, usd } from "./text";
 import { afterMsOf } from "./trial-settings";
-import { type CaseWorkspace, recordsFolders, recordsOf } from "./workspace";
+import {
+  type CaseWorkspace,
+  chooseLoop,
+  type LoopRef,
+  recordsFolders,
+  recordsOf,
+} from "./workspace";
 
 export const PROPOSER = join(import.meta.dir, "../loop/propose.workflow.ts");
 
@@ -89,26 +97,28 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     );
   }
   const workspace = workspaceOf(context);
-  const dir = loopDirOf(workspace.store, name);
   const top = workspace.repository ?? workspace.root;
   // A loop run elsewhere, as its committed records have it, goes on here.
   for (const records of recordsFolders(workspace)) {
-    readLoopRecords(dir, records, name, top, workspace);
+    readLoopRecords(workspace.store, records, name, top, workspace);
   }
-  const recorded = <T>(outcome: T): T => {
+  const recorded = (dir: string) => {
     const dataset = readLoop(dir)?.dataset;
     const records = dataset === undefined ? undefined : recordsOf(workspace, dataset);
-    if (records) writeLoopRecords(dir, records, name);
-    return outcome;
+    if (records) writeLoopRecords(dir, records);
   };
+  // `final` and `patch` act on the newest loop of the name, which `--new` supersedes the one before.
+  const newest = newestLoop(workspace.store, name);
+  const none = () =>
+    new Refusal(`no loop ${name} in ${workspace.store}: awf-lab loop run ${name} starts one`);
   if (verb === "patch") {
-    if (!readLoop(dir)) throw new Refusal(`no loop ${name}`);
-    const kept = incumbentOf(readTries(dir));
+    if (!newest) throw none();
+    const kept = incumbentOf(readTries(newest.dir));
     if (kept === 0) {
-      context.stderr(`loop ${name} kept nothing: no patch`);
+      context.stderr(`loop ${loopIdOf(newest.loop)} kept nothing: no patch`);
       return 1;
     }
-    context.stdout(patchOf(codeOf(dir, kept)));
+    context.stdout(patchOf(codeOf(newest.dir, kept)));
     return 0;
   }
   // The cap is the person's answer, given up front: a loop runs unattended, so it never asks.
@@ -118,20 +128,24 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     );
   }
   const final = verb === "final";
-  const started = readLoop(dir);
-  if (final && !started) throw new Refusal(`no loop ${name}`);
-  // A resume takes what it isn't given from loop.json, and is refused a flag that differs.
-  const resumed =
-    started && !final
-      ? resumedFlags(started, {
-          ...(options.dataset ? { dataset: options.dataset } : {}),
-          ...(options.cases ? { cases: options.cases } : {}),
-          ...(options.trials !== undefined ? { trials: options.trials } : {}),
-          params: options.param,
-          ...(options.proposer ? { proposer: options.proposer } : {}),
-        })
-      : undefined;
-  const { info, cases } = loadDataset(context, workspace, started?.dataset ?? options.dataset);
+  if (final && !newest) throw none();
+  // `loop run` reads the entry once: a new loop records it, and a resume is refused one changed.
+  const fromEntry = final ? undefined : definitionOf(chooseLoop(workspace, name));
+  const resuming = final ? newest : options.new ? undefined : newest;
+  if (fromEntry && resuming) {
+    const changed = changedDefinition(resuming.loop, fromEntry.definition);
+    if (changed.length > 0) {
+      throw new Refusal(
+        `loop ${name}'s entry changed since ${loopIdOf(resuming.loop)} started: ${changed.join("; ")}: put it back to go on, or loop run ${name} --new starts a new loop from the entry as it is now`,
+      );
+    }
+  }
+  const definition: LoopDefinition = resuming?.loop ?? fromEntry!.definition;
+  const started = resuming
+    ? resuming.loop.started
+    : (context.environment.now ?? (() => new Date()))().toISOString();
+  const dir = resuming?.dir ?? loopDirOf(workspace.store, loopIdOf({ name, started }));
+  const { info, cases } = loadDataset(context, workspace, definition.dataset);
   const { cases: held } = loadDataset(context, workspace, info.name, true);
   if (info.trial.sandbox?.by === "workflow") {
     throw new Refusal(
@@ -144,16 +158,18 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     );
   }
   const bars = barsOf(info, [...cases, ...held], await countedGraders(context, workspace, info));
-  // A resume and a final check run under the loop's own parameters and trials.
-  const scoped = started
-    ? { ...context, options: { ...options, param: [...started.params], trials: started.trials } }
-    : context;
+  // Every run of the loop is under its own parameters and trials.
+  const scoped: Context = {
+    ...context,
+    options: { ...options, param: [...definition.params], trials: definition.trials },
+  };
   const deps = loopDeps(scoped, {
     workspace,
     info,
     bars,
     top,
     dir,
+    proposer: definition.proposer,
     comparison: `grading.ts ${fileDigest(comparingFile(info)!).slice(0, 19)}`,
   });
   const reported = () => {
@@ -161,7 +177,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
   };
 
   if (final) {
-    const loop = started!;
+    const loop = resuming!.loop;
     const kept = incumbentOf(readTries(dir));
     const plan: LoopPlan = {
       command: "loop final",
@@ -171,14 +187,14 @@ export async function loopCommand(context: Context, names: readonly string[]): P
       trials: loop.trials,
       columns: 2,
       lines: [
-        `loop ${name} final · ${info.name} · try ${kept} against the start on ${plural(loop.holdout.length, "held-out case")} · ${plural(loop.trials, "trial")} each`,
+        `loop ${loopIdOf(loop)} final · ${info.name} · try ${kept} against the start on ${plural(loop.holdout.length, "held-out case")} · ${plural(loop.trials, "trial")} each`,
       ],
       newTrials: 2 * loop.holdout.length * loop.trials,
       workspace,
     };
     if (options.dryRun) {
       if (kept === 0) {
-        context.stderr(`loop ${name} kept nothing: there is nothing to check`);
+        context.stderr(`loop ${loopIdOf(loop)} kept nothing: there is nothing to check`);
         return 1;
       }
       showPlan(context, plan);
@@ -186,7 +202,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     }
     if (kept > 0) context.stderr(planOf(context, plan).text);
     const outcome = await runFinal({ dir, budget: options.budget! }, deps).finally(() =>
-      recorded(undefined),
+      recorded(dir),
     );
     if (options.json) {
       context.stderr(outcome.why);
@@ -194,33 +210,27 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     } else context.stdout(outcome.why);
     return outcome.exit;
   }
-  const tuningNames = resumed?.cases ?? options.cases;
-  const unknown = (options.cases ?? []).filter((n) => !cases.some((c) => c.name === n));
-  if (unknown.length > 0) {
-    throw new Refusal(
-      `no tuning case ${unknown.join(", ")} in ${info.name}; known: ${cases.map((c) => c.name).join(", ")}`,
-    );
-  }
-  const tuning = tuningNames ? cases.filter((c) => tuningNames.includes(c.name)) : cases;
-  const trials = resumed?.trials ?? options.trials ?? 1;
+  const tuning = resuming
+    ? cases.filter((c) => resuming.loop.tuning.includes(c.name))
+    : tuningOf(name, info.name, cases, definition);
   const rounds = options.rounds ?? 1;
-  const spreadFirst = !options.noSpread && !readSpread(dir) && readTries(dir).length === 0;
+  const spreadFirst = definition.spread && !readSpread(dir) && readTries(dir).length === 0;
   const plan: LoopPlan = {
     command: "loop run",
     dataset: info.name,
     loop: name,
     cases: tuning.map((c) => c.name),
-    trials,
+    trials: definition.trials,
     columns: 2,
     rounds,
     spread: spreadFirst,
     lines: [
-      `loop ${name} · ${info.name} · ${plural(tuning.length, "tuning case")} · ${plural(trials, "trial")} each · up to ${rounds} ${rounds === 1 ? "try" : "tries"}${started ? ", going on" : ""}`,
+      `loop ${name} · ${info.name} · ${plural(tuning.length, "tuning case")} · ${plural(definition.trials, "trial")} each · up to ${rounds} ${rounds === 1 ? "try" : "tries"}${resuming ? `, going on with ${loopIdOf(resuming.loop)}` : ""}`,
       ...(spreadFirst ? ["first: the start twice on the tuning cases"] : []),
       "each try: the incumbent on the tuning cases, a proposal, then the try against the incumbent",
     ],
     // A try runs its own column anew, and the incumbent's reuses what it ran; the spread, two.
-    newTrials: tuning.length * trials * (rounds + (spreadFirst ? 2 : 0)),
+    newTrials: tuning.length * definition.trials * (rounds + (spreadFirst ? 2 : 0)),
     workspace,
   };
   if (options.dryRun) {
@@ -232,24 +242,21 @@ export async function loopCommand(context: Context, names: readonly string[]): P
   const outcome = await runLoop(
     {
       name,
-      dataset: info.name,
       dir,
       top,
       workspace,
       tuning,
       holdout: held.map((c) => c.name),
-      trials,
-      params: resumed?.params ?? options.param,
       rounds,
       budget: options.budget!,
-      ...(options.program ? { program: resolve(context.cwd, options.program) } : {}),
-      proposer: resumed?.proposer ?? options.proposer ?? DEFAULT_PROPOSER,
+      definition,
+      briefFile: fromEntry!.brief,
+      checkout: relative(top, workspace.root),
       from: { path: workspace.root, commit: state.commit, dirty: state.dirty },
-      spread: !options.noSpread,
-      ...(resumed ? { resumed: true } : {}),
+      started,
     },
     deps,
-  ).finally(() => recorded(undefined));
+  ).finally(() => recorded(dir));
   const warning = spreadWarningOf(dir);
   const said = `loop ${name}: ${outcome.why}${warning ? `\n${warning}` : ""}`;
   if (options.json) {
@@ -257,6 +264,62 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     reported();
   } else context.stdout(said);
   return outcome.exit;
+}
+
+/**
+ * What a loop's entry says now, as its record would keep it, and its brief's file: refused when the
+ * brief is missing.
+ */
+function definitionOf(entry: LoopRef): { definition: LoopDefinition; brief: string } {
+  const brief = entry.brief.value;
+  if (!existsSync(brief) || !statSync(brief).isFile()) {
+    throw new Refusal(`${entry.brief.from}: loop ${entry.name}'s brief ${brief} doesn't exist`);
+  }
+  return {
+    brief,
+    definition: {
+      dataset: entry.dataset.value,
+      brief: digestOf(readFileSync(brief)),
+      edit: { allow: [...entry.allow.value], deny: [...entry.deny.value] },
+      proposer: entry.proposer.value,
+      trials: entry.trials.value,
+      params: Object.entries(entry.params)
+        .map(([param, p]) => `${param}=${p.value}`)
+        .sort(),
+      ...(entry.cases ? { cases: [...entry.cases.value] } : {}),
+      ...(entry.tags ? { tags: [...entry.tags.value] } : {}),
+      spread: entry.spread.value,
+    },
+  };
+}
+
+/** The tuning cases a new loop's entry picks: of those not held out, its `cases`, then its `tags`. */
+function tuningOf(
+  name: string,
+  dataset: string,
+  cases: readonly CaseInfo[],
+  definition: LoopDefinition,
+): CaseInfo[] {
+  let picked = [...cases];
+  if (definition.cases) {
+    const unknown = definition.cases.filter((n) => !cases.some((c) => c.name === n));
+    if (unknown.length > 0) {
+      throw new Refusal(
+        `loop ${name}'s cases: no tuning case ${unknown.join(", ")} in ${dataset}; known: ${cases.map((c) => c.name).join(", ")}`,
+      );
+    }
+    picked = picked.filter((c) => definition.cases!.includes(c.name));
+  }
+  if (definition.tags) {
+    const tags = definition.tags;
+    picked = picked.filter((c) => (c.key.tags ?? []).some((t) => tags.includes(t)));
+    if (picked.length === 0) {
+      throw new Refusal(
+        `loop ${name}'s tags: no tuning case of ${dataset}${definition.cases ? " its cases name" : ""} has ${tags.join(" or ")}`,
+      );
+    }
+  }
+  return picked;
 }
 
 type LoopPlan = {
@@ -417,6 +480,7 @@ function loopDeps(
     bars: ReadonlyMap<string, CaseBar>;
     top: string;
     dir: string;
+    proposer: string;
     comparison: string;
   },
 ): LoopDeps {
@@ -427,10 +491,7 @@ function loopDeps(
   const limit = options.allowance ?? workspace.allowance;
   // The agents a loop draws on, as far as it can name them: the proposer, and any parameter
   // value that is a harness/model.
-  const named = () => [
-    readLoop(at.dir)?.proposer ?? options.proposer ?? DEFAULT_PROPOSER,
-    ...options.param.map((p) => p.slice(p.indexOf("=") + 1)),
-  ];
+  const named = () => [at.proposer, ...options.param.map((p) => p.slice(p.indexOf("=") + 1))];
   // The store is the loop's for each run of trials alone: busy at the first, the command is
   // refused, as any is; at a later one, the loop waits for it.
   let ranOnce = false;

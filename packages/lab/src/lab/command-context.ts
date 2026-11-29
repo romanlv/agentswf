@@ -97,18 +97,16 @@ export type Options = {
   budget?: number;
   json: boolean;
   help: boolean;
-  program?: string;
-  proposer?: string;
   rounds?: number;
   allowance?: number | "off";
   /** `--concurrency {n}`: trials or grader workflows at once, over the local file's. */
   concurrency?: number;
-  /** `report --loop {name or id}`. */
+  /** `report --loop {name or id}`, or `config --loop {name}`. */
   loop?: string;
   /** `case pin --replace`: a known good record replaced. */
   replace: boolean;
-  /** `loop --no-spread`: no run of the start twice before the first try. */
-  noSpread: boolean;
+  /** `loop run --new`: a new loop from the entry as it is now, the one before it kept. */
+  new: boolean;
 };
 
 export type Context = {

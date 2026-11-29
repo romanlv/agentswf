@@ -57,8 +57,99 @@
           "additionalProperties": false
         }
       }
+    },
+    "loops": {
+      "type": "object",
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9_-]*$": {
+          "type": "object",
+          "properties": {
+            "dataset": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+              "description": "The dataset the loop tunes on."
+            },
+            "brief": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Plain prose for the proposer, relative to evals/: what to improve, and what is known about the problem."
+            },
+            "edit": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "description": "Globs of the files a try may edit, relative to the project, as git shows paths; [\"**\"] for anything."
+                },
+                "deny": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true,
+                  "description": "Globs of files a try may not edit though allow matches them, relative to the project, as git shows paths."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Which files a try may edit: those allow matches and deny doesn't. evals/, node_modules, files git ignores and a key's text copied into code are always denied."
+            },
+            "proposer": {
+              "type": "string",
+              "pattern": "^[^/\\s]+/[^/\\s]+$",
+              "description": "{harness}/{model} of the loop's proposer; claude/claude-sonnet-5-5 when absent."
+            },
+            "trials": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Trials per case in each try's run; 1 when absent."
+            },
+            "params": {
+              "type": "object",
+              "patternProperties": {
+                "^[A-Za-z][A-Za-z0-9_-]*$": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "description": "Values over trial.ts's and the dataset entry's, for every trial of the loop."
+            },
+            "cases": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Tune on these cases only; every case the dataset doesn't hold out when absent."
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Tune only on the cases with one of these tags."
+            },
+            "spread": {
+              "type": "boolean",
+              "description": "Whether the start runs twice on the tuning cases before the first try, to show its noise; true when absent."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
     }
   },
   "additionalProperties": false,
-  "description": "This machine's awf-lab settings, datasets included; git-ignored."
+  "description": "This machine's awf-lab settings, datasets and loops included; git-ignored."
 }

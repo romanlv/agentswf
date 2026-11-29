@@ -55,7 +55,7 @@ function parse(argv: readonly string[]): {
     md: false,
     good: false,
     replace: false,
-    noSpread: false,
+    new: false,
   };
   const positional: string[] = [];
   const flags = new Set<string>();
@@ -153,12 +153,6 @@ function parse(argv: readonly string[]): {
         options.budget = usd;
         break;
       }
-      case "--program":
-        options.program = value(arg);
-        break;
-      case "--proposer":
-        options.proposer = value(arg);
-        break;
       case "--rounds": {
         const text = value(arg);
         if (!/^[1-9][0-9]*$/.test(text)) throw new Refusal("--rounds is a whole number from 1");
@@ -187,8 +181,8 @@ function parse(argv: readonly string[]): {
       case "--replace":
         options.replace = true;
         break;
-      case "--no-spread":
-        options.noSpread = true;
+      case "--new":
+        options.new = true;
         break;
       case "--help":
       case "-h":

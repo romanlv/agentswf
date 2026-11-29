@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { CaseInfo } from "./dataset";
-import { git } from "./git";
+import { git, ignoredPaths } from "./git";
 import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
 // A loop's code: the start copied from your checkout, each try a clone of its parent's committed
@@ -136,18 +136,62 @@ export function changedFiles(code: string): string[] {
   return [...new Set(listed.split("\0").filter(Boolean))].sort();
 }
 
-/** What a try may not have done, from its changed files: nothing when it is in scope. */
+/** What a loop's tries may edit: its entry's globs, relative to the code folder. */
+export type EditScope = { allow: readonly string[]; deny: readonly string[] };
+
+/** What every loop denies, whatever its entry says: what measures a try, and what git can't see. */
+export const ALWAYS_DENIED = [
+  "evals/",
+  "node_modules",
+  "files git ignores",
+  "a key's text copied into code",
+] as const;
+
+/**
+ * What a try may not have done, from its changed files: nothing when it is in scope. A file may be
+ * edited only when `allow` matches it and `deny` doesn't, and never one `ALWAYS_DENIED` names.
+ * `checkout` is the code folder in the copy, which the globs are relative to; `top`, the
+ * repository whose ignore rules apply.
+ */
 export function outOfScope(
   code: string,
   changed: readonly string[],
-  evals: string,
+  at: { evals: string; checkout: string; top: string; edit: EditScope },
   tuning: readonly CaseInfo[],
 ): string[] {
   if (changed.length === 0) return ["it changed nothing"];
+  const { evals, checkout, edit } = at;
   const problems: string[] = [];
+  const gitIgnored = ignoredPaths(at.top, changed);
   for (const path of changed) {
-    if (path === evals || path.startsWith(`${evals}/`)) problems.push(`${path}: under ${evals}/`);
-    if (path.split("/").includes("node_modules")) problems.push(`${path}: an install`);
+    if (path === evals || path.startsWith(`${evals}/`)) {
+      problems.push(`${path}: under ${evals}/`);
+      continue;
+    }
+    if (path.split("/").includes("node_modules")) {
+      problems.push(`${path}: an install`);
+      continue;
+    }
+    if (gitIgnored.has(path)) {
+      problems.push(`${path}: a file git ignores`);
+      continue;
+    }
+    const inProject =
+      checkout === ""
+        ? path
+        : path.startsWith(`${checkout}/`)
+          ? path.slice(checkout.length + 1)
+          : undefined;
+    if (inProject === undefined) {
+      problems.push(`${path}: outside the project, which edit's globs are relative to`);
+      continue;
+    }
+    if (!ignored(edit.allow, inProject)) {
+      problems.push(`${path}: not in edit.allow`);
+      continue;
+    }
+    const denied = edit.deny.find((glob) => ignored([glob], inProject));
+    if (denied !== undefined) problems.push(`${path}: edit.deny has ${denied}`);
   }
   const texts = tuning.flatMap((c) => keyTexts(c));
   const markers = tuning.map((c) => c.key.marker);

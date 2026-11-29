@@ -1,7 +1,8 @@
 import Type from "typebox";
 
 /**
- * A loop's records under `{store}/loops/{name}/`: `loop.json`, written once when it starts;
+ * A loop's records under `{store}/loops/{id}/`, its id its name and when it started: `loop.json`,
+ * written once when it starts, with what its entry said then, and `brief.md`, the entry's brief;
  * `tries/{n}/proposal.json`, the proposer's answer as soon as it is in, so a try cut short resumes
  * with its code; `tries/{n}/try.json`, written once when the try is decided; and `finals/{k}.json`,
  * each check of the kept code on the holdout; `spread.json`, the start run twice before the first
@@ -13,6 +14,9 @@ export const TRY_KIND = "awf.case-try/1";
 export const PROPOSAL_KIND = "awf.case-proposal/1";
 export const FINAL_KIND = "awf.case-final/1";
 export const SPREAD_KIND = "awf.case-spread/1";
+
+/** The proposer a loop's entry gets when it names none. */
+export const DEFAULT_PROPOSER = "claude/claude-sonnet-5-5";
 
 const Text = Type.String({ minLength: 1 });
 const Usd = Type.Number({ minimum: 0 });
@@ -64,12 +68,22 @@ export const LoopSchema = Type.Object(
       },
       { additionalProperties: false },
     ),
-    /** The program's digest: a resumed loop steers as it started. */
-    program: Text,
+    /** The entry's brief, its digest: a resumed loop steers as it started. */
+    brief: Text,
+    /** The entry's `edit`: the globs a try's files are checked against. */
+    edit: Type.Object(
+      { allow: Type.Array(Text, { minItems: 1 }), deny: Type.Array(Text) },
+      { additionalProperties: false },
+    ),
     proposer: Text,
     trials: Type.Integer({ minimum: 1 }),
-    /** Its `--param`s, sorted: every try and the final check run under them. */
+    /** The entry's params, as `name=value`, sorted: every try and the final check run under them. */
     params: Type.Array(Text),
+    /** The entry's `cases` and `tags`, when it names them: what picked the tuning cases. */
+    cases: Type.Optional(Type.Array(Text)),
+    tags: Type.Optional(Type.Array(Text)),
+    /** The entry's `spread`: whether the start runs twice before the first try. */
+    spread: Type.Boolean(),
     /** The tuning cases in the seeded order every try runs them in. */
     tuning: Type.Array(Text),
     holdout: Type.Array(Text),
@@ -125,7 +139,7 @@ export type Final = Type.Static<typeof FinalSchema>;
 /**
  * `spread.json`: the start run twice on the tuning cases before the first try, as two columns of
  * the same code, so a try's difference is read against how far the start moves on its own.
- * Advisory: it stops nothing and sets no trials. `skipped` under `--no-spread`.
+ * Advisory: it stops nothing and sets no trials. `skipped` under the entry's `spread: false`.
  */
 export const SpreadSchema = Type.Union([
   Type.Object(

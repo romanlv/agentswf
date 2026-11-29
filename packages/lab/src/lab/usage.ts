@@ -113,6 +113,21 @@ const GONE: Record<string, string> = {
   "--config": "--config is gone: -C {folder} runs as if started in {folder}, as git -C does",
   "--final": "loop --final is loop final {name} now",
   "--patch": "loop --patch is loop patch {name} now",
+  "--program":
+    "--program is gone: a loop's brief is its entry's brief, in loops of evals/awf-lab.config.ts or the local file",
+  "--proposer":
+    "--proposer is gone: a loop's proposer is its entry's proposer, in loops of evals/awf-lab.config.ts or the local file",
+  "--no-spread":
+    "--no-spread is gone: spread: false in the loop's entry, in loops of evals/awf-lab.config.ts or the local file",
+};
+
+/** The loop's flags that are its entry's fields now, each with the field. */
+const LOOP_ENTRY_FIELDS: Record<string, string> = {
+  "--dataset": "dataset",
+  "--cases": "cases",
+  "--tags": "tags",
+  "--trials": "trials",
+  "--param": "params",
 };
 
 /** `awf-lab --help`. */
@@ -149,6 +164,14 @@ const written = (flag: string) => {
 export function refuseForeignFlags(name: string, given: readonly string[], verb?: string): void {
   const command = COMMANDS.find((c) => c.name === name);
   if (!command) return;
+  if (name === "loop") {
+    const field = given.find((flag) => Object.hasOwn(LOOP_ENTRY_FIELDS, flag));
+    if (field) {
+      throw new Refusal(
+        `${field} is not an option of ${verb ? `loop ${verb}` : "loop"}: a loop's ${LOOP_ENTRY_FIELDS[field]} is its entry's, in loops of evals/awf-lab.config.ts or the local file`,
+      );
+    }
+  }
   // A command of verbs takes the flags of its verb's synopsis; an unknown verb is its to refuse.
   const verbed = command.synopses.some((s) => s.verb !== undefined);
   const pool = verbed ? command.synopses.filter((s) => s.verb === verb) : command.synopses;

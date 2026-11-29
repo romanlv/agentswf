@@ -16,6 +16,7 @@ const PARAM_PATTERN = "^[A-Za-z][A-Za-z0-9_-]*$";
 const NAME_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]*$";
 const GRADER_NAME_PATTERN = "^[A-Za-z0-9][A-Za-z0-9_-]*$";
 const AGENT_PATTERN = "^[^/\\s]+/[^/\\s]+$";
+const TAG_PATTERN = "^[a-z0-9][a-z0-9-]*$";
 
 /** A declared version: semver, with an optional pre-release tag and build part. */
 export const VersionSchema = Type.String({
@@ -273,6 +274,96 @@ export type DatasetEntry = Type.Static<typeof DatasetEntrySchema>;
 
 const Datasets = Type.Record(Type.String({ pattern: NAME_PATTERN }), DatasetEntrySchema);
 
+const GLOB_DESCRIPTION = "relative to the project, as git shows paths";
+
+/**
+ * A loop named in the config or the local file: what defines it. Every field may be left out of
+ * one file, and a local entry adds to the config's of its name, field by field; once merged, a
+ * loop needs `dataset`, `brief` and `edit.allow`.
+ */
+export const LoopEntrySchema = Type.Object(
+  {
+    dataset: Type.Optional(
+      Type.String({ pattern: NAME_PATTERN, description: "The dataset the loop tunes on." }),
+    ),
+    brief: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          "Plain prose for the proposer, relative to evals/: what to improve, and what is known about the problem.",
+      }),
+    ),
+    edit: Type.Optional(
+      Type.Object(
+        {
+          allow: Type.Optional(
+            Type.Array(Text, {
+              minItems: 1,
+              uniqueItems: true,
+              description: `Globs of the files a try may edit, ${GLOB_DESCRIPTION}; ["**"] for anything.`,
+            }),
+          ),
+          deny: Type.Optional(
+            Type.Array(Text, {
+              uniqueItems: true,
+              description: `Globs of files a try may not edit though allow matches them, ${GLOB_DESCRIPTION}.`,
+            }),
+          ),
+        },
+        {
+          additionalProperties: false,
+          description:
+            "Which files a try may edit: those allow matches and deny doesn't. evals/, node_modules, files git ignores and a key's text copied into code are always denied.",
+        },
+      ),
+    ),
+    proposer: Type.Optional(
+      Type.String({
+        pattern: AGENT_PATTERN,
+        description:
+          "{harness}/{model} of the loop's proposer; claude/claude-sonnet-5-5 when absent.",
+      }),
+    ),
+    trials: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        description: "Trials per case in each try's run; 1 when absent.",
+      }),
+    ),
+    params: Type.Optional(
+      Type.Record(Type.String({ pattern: PARAM_PATTERN }), Type.String({ minLength: 1 }), {
+        description: "Values over trial.ts's and the dataset entry's, for every trial of the loop.",
+      }),
+    ),
+    cases: Type.Optional(
+      Type.Array(Type.String({ pattern: NAME_PATTERN }), {
+        minItems: 1,
+        uniqueItems: true,
+        description:
+          "Tune on these cases only; every case the dataset doesn't hold out when absent.",
+      }),
+    ),
+    tags: Type.Optional(
+      Type.Array(Type.String({ pattern: TAG_PATTERN }), {
+        minItems: 1,
+        uniqueItems: true,
+        description: "Tune only on the cases with one of these tags.",
+      }),
+    ),
+    spread: Type.Optional(
+      Type.Boolean({
+        description:
+          "Whether the start runs twice on the tuning cases before the first try, to show its noise; true when absent.",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+export type LoopEntry = Type.Static<typeof LoopEntrySchema>;
+
+const Loops = Type.Record(Type.String({ pattern: GRADER_NAME_PATTERN }), LoopEntrySchema);
+
 const StoreSchema = Type.String({
   minLength: 1,
   description:
@@ -303,13 +394,14 @@ export const LabConfigSchema = Type.Object(
       }),
     ),
     datasets: Type.Optional(Datasets),
+    loops: Type.Optional(Loops),
   },
   { additionalProperties: false },
 );
 
 export type LabConfig = Type.Static<typeof LabConfigSchema>;
 
-/** `evals/awf-lab.local.json`: this machine's settings and datasets; read only while git ignores it. */
+/** `evals/awf-lab.local.json`: this machine's settings, datasets and loops; read only while git ignores it. */
 export const LocalFileSchema = Type.Object(
   {
     $schema: Type.Optional(Type.String()),
@@ -330,10 +422,11 @@ export const LocalFileSchema = Type.Object(
       }),
     ),
     datasets: Type.Optional(Datasets),
+    loops: Type.Optional(Loops),
   },
   {
     additionalProperties: false,
-    description: "This machine's awf-lab settings, datasets included; git-ignored.",
+    description: "This machine's awf-lab settings, datasets and loops included; git-ignored.",
   },
 );
 
@@ -397,7 +490,6 @@ export function runFactNameProblem(name: string): string | undefined {
 
 const Criterion = Type.String({ minLength: 1 });
 const MARKER_PATTERN = "^[a-z]+(-[a-z]+){2,}$";
-const TAG_PATTERN = "^[a-z0-9][a-z0-9-]*$";
 const FACT_NAME_PATTERN = "^[A-Za-z][A-Za-z0-9_]*$";
 
 export const KeySchema = Type.Object(

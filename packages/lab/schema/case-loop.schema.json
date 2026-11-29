@@ -8,10 +8,12 @@
     "dataset",
     "started",
     "from",
-    "program",
+    "brief",
+    "edit",
     "proposer",
     "trials",
     "params",
+    "spread",
     "tuning",
     "holdout",
     "comparison"
@@ -58,9 +60,31 @@
       },
       "additionalProperties": false
     },
-    "program": {
+    "brief": {
       "type": "string",
       "minLength": 1
+    },
+    "edit": {
+      "type": "object",
+      "required": ["allow", "deny"],
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "proposer": {
       "type": "string",
@@ -76,6 +100,23 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "spread": {
+      "type": "boolean"
     },
     "tuning": {
       "type": "array",

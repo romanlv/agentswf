@@ -1,19 +1,29 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { git } from "./git";
-import { CHANGE_FILE, codeOf, incumbentOf, readLoop, readTries, SPREAD_FILE } from "./loop";
+import {
+  BRIEF_FILE,
+  CHANGE_FILE,
+  codeOf,
+  incumbentOf,
+  loopDirOf,
+  newestLoop,
+  readLoop,
+  readTries,
+  SPREAD_FILE,
+} from "./loop";
 import { copyStart, rebuildTry } from "./loop-code";
 import { Refusal } from "./refusal";
 import type { CaseWorkspace } from "./workspace";
 
-// A loop's own records in the records folder, `{records}/loops/{name}/`, beside its runs': what it
+// A loop's own records in the records folder, `{records}/loops/{id}/`, beside its runs': what it
 // was started with, each try's decision, proposal, ledger and change, and each final check. The
 // code is not kept: a store that lacks it builds it again from the start commit and the changes
 // of the tries it needs, so a loop goes on from a clone of the project that ran it.
 
 /** The loop's own files, relative to its folder: never its code, bundles or proposer's runs. */
 function ownFiles(dir: string): string[] {
-  const files = ["loop.json", "program.md", SPREAD_FILE, "spread/runs.json"].filter((f) =>
+  const files = ["loop.json", BRIEF_FILE, SPREAD_FILE, "spread/runs.json"].filter((f) =>
     existsSync(join(dir, f)),
   );
   const tries = join(dir, "tries");
@@ -34,8 +44,8 @@ function ownFiles(dir: string): string[] {
 }
 
 /** Writes the loop's own files into the records, as the store has them now. */
-export function writeLoopRecords(dir: string, records: string, name: string): void {
-  const to = join(records, "loops", name);
+export function writeLoopRecords(dir: string, records: string): void {
+  const to = join(records, "loops", basename(dir));
   for (const file of ownFiles(dir)) {
     mkdirSync(dirname(join(to, file)), { recursive: true });
     copyFileSync(join(dir, file), join(to, file));
@@ -45,37 +55,50 @@ export function writeLoopRecords(dir: string, records: string, name: string): vo
 const same = (a: string, b: string) => readFileSync(a, "utf8") === readFileSync(b, "utf8");
 
 /**
- * Brings the records' copy of a loop into the store: the files it lacks, then the code of the start
- * and of each try it still needs, built again. A loop of the same name started elsewhere, or a try
- * decided otherwise, is refused: the two can't both be this loop.
+ * Brings the records' copies of a name's loops into the store, the files each lacks; then the code
+ * of the newest one's start and of each try it still needs, built again. A loop of the same id recorded
+ * otherwise, or a try decided otherwise, is refused: the two can't both be this loop. One whose
+ * `loop.json` doesn't read, as one from before the loop's entry, is left out.
  */
 export function readLoopRecords(
-  dir: string,
+  store: string,
   records: string,
   name: string,
   top: string,
   workspace: CaseWorkspace,
 ): void {
-  const from = join(records, "loops", name);
-  if (!existsSync(join(from, "loop.json"))) return;
-  if (
-    existsSync(join(dir, "loop.json")) &&
-    !same(join(dir, "loop.json"), join(from, "loop.json"))
-  ) {
-    throw new Refusal(
-      `loop ${name} in the records was started elsewhere than this store's: name this one otherwise`,
-    );
-  }
-  for (const file of ownFiles(from)) {
-    const here = join(dir, file);
-    if (!existsSync(here)) {
-      mkdirSync(dirname(here), { recursive: true });
-      copyFileSync(join(from, file), here);
-    } else if (file.endsWith("try.json") && !same(here, join(from, file))) {
-      throw new Refusal(`loop ${name}'s ${file} differs in the records: it was decided twice`);
+  const root = join(records, "loops");
+  if (!existsSync(root)) return;
+  for (const id of readdirSync(root)) {
+    const from = join(root, id);
+    let loop: ReturnType<typeof readLoop>;
+    try {
+      loop = readLoop(from);
+    } catch {
+      continue;
+    }
+    if (!loop || loop.name !== name) continue;
+    const dir = loopDirOf(store, id);
+    if (
+      existsSync(join(dir, "loop.json")) &&
+      !same(join(dir, "loop.json"), join(from, "loop.json"))
+    ) {
+      throw new Refusal(
+        `loop ${id} in the records was started elsewhere than this store's: they can't both be it`,
+      );
+    }
+    for (const file of ownFiles(from)) {
+      const here = join(dir, file);
+      if (!existsSync(here)) {
+        mkdirSync(dirname(here), { recursive: true });
+        copyFileSync(join(from, file), here);
+      } else if (file.endsWith("try.json") && !same(here, join(from, file))) {
+        throw new Refusal(`loop ${id}'s ${file} differs in the records: it was decided twice`);
+      }
     }
   }
-  rebuildCode(dir, name, top, workspace);
+  const newest = newestLoop(store, name);
+  if (newest) rebuildCode(newest.dir, basename(newest.dir), top, workspace);
 }
 
 /** The start's code, and each kept or undecided try's, where the store lacks them. */

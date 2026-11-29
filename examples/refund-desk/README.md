@@ -74,12 +74,16 @@ stops the run once decide returns (`stopAfterStage`), so nothing needs faking. W
 that's where most cases go. The datasets count days with `days.ts`, so `day-30` checks the same
 day count the workflow computes.
 
-**`tricky/`** is room for `awf-lab loop` to improve the prompt: twelve harder tickets, such as two
+**`tricky/`** is room for a loop to improve the prompt: twelve harder tickets, such as two
 of a kind, one item named twice, a plea past the window or an amount written in the ticket. Ten
 are for the loop to tune on; `all-broken` and `late-plea` are held out (`holdout: true` in their
 keys) for its final check. It runs in the lab's srt box (`sandbox: { by: "lab" }`, the
 default), as a loop needs, and its `grading.ts` gives the `compare` that says when a try is
-better: more trials passed, paired by case, at no more than a cent a trial more.
+better: more trials passed, paired by case, at no more than a cent a trial more. The loop is
+`desk`, an entry of `evals/awf-lab.config.ts`: it tunes on `tricky`, its proposer reads
+`tricky/brief.md`, and a try may edit the desk's code but `days.ts`, which the trials count days
+with, and `shop.ts` and `helpdesk.ts`, which the cases fake. `awf-lab loop run desk --budget 5`
+starts it, and `awf-lab config --loop desk` shows what it resolves to.
 
 ## A case
 

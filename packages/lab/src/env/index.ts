@@ -31,6 +31,7 @@ export {
   type GradingSpec,
   type Lab,
   type LabSpec,
+  type LoopSpec,
   type RequiredParam,
   required,
   type SentencesGrader,

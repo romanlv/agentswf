@@ -4,7 +4,7 @@ import type { RunRecord } from "../format/records";
 import { checkSchema, describeProblems } from "../shared/validate";
 import { type Context, loadDataset, workspaceOf } from "./command-context";
 import { graderSpecs } from "./dataset";
-import { incumbentOf, loopIdOf, readLoops, readTries } from "./loop";
+import { incumbentOf, loopIdOf, readLoopFolders, readTries } from "./loop";
 import { trialOutcome } from "./outcome";
 import { barsOf, type CaseBar } from "./runs";
 import { readRunRecord, readTrials, runIds, type StoredTrial, UnreadableRecord } from "./store";
@@ -44,7 +44,16 @@ export function runs(context: Context): number {
     if (only !== undefined && run.dataset !== only) continue;
     listed.push({ at: id, run: runOf(run, trials, bars(run.dataset)) });
   }
-  for (const { dir, loop } of readLoops(workspace.store)) {
+  for (const found of readLoopFolders(workspace.store)) {
+    if ("unread" in found) {
+      // A loop from before its entry, or broken: listed with why, never in the way.
+      if (only === undefined) {
+        const id = basename(found.dir);
+        listed.push({ at: id.slice(id.indexOf("-") + 1), unread: { id, why: found.unread } });
+      }
+      continue;
+    }
+    const { dir, loop } = found;
     if (only !== undefined && loop.dataset !== only) continue;
     const tries = readTries(dir);
     listed.push({
