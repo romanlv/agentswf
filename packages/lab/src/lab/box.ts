@@ -125,6 +125,8 @@ function ignoredFiles(root: string, globs: readonly string[]): string[] {
           .split("\0")
           .filter((path) => path && ignored(globs, path))
           .map((path) => join(root, path))
+          // A folder hidden whole hides its files: listing each could pass the spawn's limit.
+          .filter((path) => !folders.some((folder) => path.startsWith(`${folder}/`)))
       : [];
   return [...new Set([...folders, ...files])];
 }

@@ -97,6 +97,13 @@ describe("the lab's box", () => {
     expect(hidden).not.toContain(join(root, "node_modules"));
   });
 
+  test("a folder `ignore` names whole is hidden as one path, not file by file", () => {
+    const { root, workspace } = project();
+    const hidden = hiddenOf(root, workspace);
+    expect(hidden).toContain(join(root, "datasets"));
+    expect(hidden.filter((path) => path.startsWith(`${join(root, "datasets")}/`))).toEqual([]);
+  });
+
   test("a store linked from the lab's home to another disk is hidden by its real folder, around the box's own", () => {
     const { top, workspace } = project();
     const labHome = join(top, "lab-home");
