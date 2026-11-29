@@ -1,6 +1,6 @@
 {
   "name": "@agentswf/contract",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "agents.wf: types, schemas and record formats shared by its packages",
   "license": "MIT",
   "homepage": "https://agents.wf",

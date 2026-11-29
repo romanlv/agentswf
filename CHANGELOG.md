@@ -9,6 +9,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+## 0.3.0 — 2026-11-29
+
+The lab is on npm: `@agentswf/lab` runs a workflow on cases you wrote, with its services faked,
+and grades every trial. `awf run --in` runs a whole run in one box.
+
 ### Breaking
 
 - `awf-lab`'s files and commands are redone, with no converter: move each dataset by hand. The
