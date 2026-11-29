@@ -3,6 +3,7 @@ import type { LabelRecord } from "../format/records";
 import { judgeLabeled } from "./labels";
 import { renderRun } from "./report";
 import type { StoredTrial } from "./store";
+import { resolveSettings } from "./trial-settings";
 
 const agent = { harness: "claude", model: "claude-haiku-5-5" };
 const entry = (extra: object) => ({
@@ -18,7 +19,16 @@ function judgeLine(labeled?: { labeled: number; needsWork: number }): string {
       kind: "awf.case-run/1",
       id: "20261117-000000-abcd",
       dataset: "ds",
-      folders: [{ path: "/p", branch: "main", commit: null, dirty: false, version: "1.0.0" }],
+      folders: [
+        {
+          path: "/p",
+          branch: "main",
+          commit: null,
+          dirty: false,
+          version: "1.0.0",
+          ...resolveSettings({} as never),
+        },
+      ],
       columns: [{ folder: 0, params: {} }],
       asked: [{ case: "a", trials: 1 }],
       started: "2026-11-17T00:00:00.000Z",

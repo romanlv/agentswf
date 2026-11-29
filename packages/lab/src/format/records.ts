@@ -1,6 +1,6 @@
 import Type from "typebox";
 import { SEMVER } from "../shared/version";
-import { AgentReachSchema, AgentSchema, FactSchema } from "./settings";
+import { AgentSchema, FactSchema, ResolvedLimitsSchema, ResolvedSandboxSchema } from "./settings";
 import { DATASET_ERRORS, GatheredSchema, RefusedSchema } from "./trial-file";
 
 // The records the lab writes in its store: a run, a trial, a score and a label; and the grade
@@ -31,6 +31,10 @@ export const FolderSchema = Type.Object(
      * of the code, `loop {name} {started}` for the start and `… try {n}` for a try.
      */
     version: Text,
+    /** The sandbox its trials ran under, from its own `trial.ts`, resolved. */
+    sandbox: ResolvedSandboxSchema,
+    /** The limits its trials ran under: `--limit` over its own `trial.ts`'s over the defaults. */
+    limits: ResolvedLimitsSchema,
   },
   { additionalProperties: false },
 );
@@ -199,9 +203,10 @@ export const TrialRecordSchema = Type.Object(
     awf: Type.Object({ bin: Text, version: Text }, { additionalProperties: false }),
     /** The built case folder's digest; the folder is kept once, in the store's `inputs/`. */
     input: Digest,
-    /** `workflow`: the workflow's own sandboxes; `lab`: the lab's box around the whole trial. */
-    sandbox: Type.Union([Type.Literal("workflow"), Type.Literal("lab")]),
-    agentReach: AgentReachSchema,
+    /** The column's sandbox as it resolved: `by: "lab"`, the lab's box around the whole trial. */
+    sandbox: ResolvedSandboxSchema,
+    /** The column's limits as they resolved, `--limit` over `trial.ts`'s over the defaults. */
+    limits: ResolvedLimitsSchema,
     models: Type.Array(Text),
     at: Time,
     workflow: Type.Optional(

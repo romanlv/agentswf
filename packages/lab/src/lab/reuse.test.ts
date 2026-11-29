@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { reuseKey } from "./reuse";
+import { readLimits, resolveSettings } from "./trial-settings";
 
 describe("the reuse key: what a kept trial must match", () => {
   const base = {
     version: "3.2.0",
     params: { model: "a", helpdesk: "none" },
     input: "0".repeat(64),
-    settings: { sandbox: "workflow", agentReach: { network: [] } },
+    settings: resolveSettings({ sandbox: { by: "workflow" } } as never),
     awf: "0.2.0",
   };
   const key = reuseKey(base);
@@ -26,9 +27,13 @@ describe("the reuse key: what a kept trial must match", () => {
     expect(reuseKey({ ...base, awf: "0.2.1" })).not.toBe(key);
     expect(reuseKey({ ...base, params: { ...base.params, model: "b" } })).not.toBe(key);
     expect(reuseKey({ ...base, params: { helpdesk: "none", model: "a" } })).toBe(key);
-    expect(reuseKey({ ...base, settings: { ...base.settings, timeout: "5m" } as object })).not.toBe(
-      key,
+    const limited = resolveSettings(
+      { sandbox: { by: "workflow" } } as never,
+      readLimits(["run=5m"]),
     );
+    expect(reuseKey({ ...base, settings: limited })).not.toBe(key);
+    const boxed = resolveSettings({} as never);
+    expect(reuseKey({ ...base, settings: boxed })).not.toBe(key);
     expect(reuseKey({ ...base, input: "1".repeat(64) })).not.toBe(key);
   });
 
@@ -39,5 +44,40 @@ describe("the reuse key: what a kept trial must match", () => {
       start,
     );
     expect(reuseKey({ ...base, version: "loop desk 2026-11-30T00:00:00.000Z" })).not.toBe(start);
+  });
+});
+
+describe("a trial's sandbox and limits, resolved", () => {
+  test("nothing given: the lab's box, srt, everything closed; 10m, 30m, 10m", () => {
+    expect(resolveSettings({} as never)).toEqual({
+      sandbox: {
+        by: "lab",
+        provider: "srt",
+        network: { agents: [], code: [], webSearch: false, sockets: [] },
+      },
+      limits: { setup: "10m", run: "30m", after: "10m" },
+    });
+  });
+
+  test("by workflow takes no provider; --limit wins over trial.ts's limits, phase by phase", () => {
+    const resolved = resolveSettings(
+      {
+        sandbox: { by: "workflow", provider: "srt", network: { agents: ["a.example"] } },
+        limits: { setup: "2m", run: "5m" },
+      } as never,
+      readLimits(["run=1h"]),
+    );
+    expect(resolved.sandbox).toEqual({
+      by: "workflow",
+      network: { agents: ["a.example"], code: [], webSearch: false, sockets: [] },
+    });
+    expect(resolved.limits).toEqual({ setup: "2m", run: "1h", after: "10m" });
+  });
+
+  test("--limit refuses an unknown phase, a bad duration and a phase twice", () => {
+    expect(() => readLimits(["body=5m"])).toThrow("the phase setup, run, after");
+    expect(() => readLimits(["run=soon"])).toThrow("a number and a unit");
+    expect(() => readLimits(["run=5m", "run=6m"])).toThrow("run is given twice");
+    expect(readLimits(["setup=90s", "after=2m"])).toEqual({ setup: "90s", after: "2m" });
   });
 });

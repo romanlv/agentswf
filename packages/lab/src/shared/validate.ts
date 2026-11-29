@@ -75,7 +75,7 @@ function at(root: unknown, pointer: string): unknown {
   return node;
 }
 
-/** A path as said in a line: `sandbox`, `agentReach/network/0`; the root as "". */
+/** A path as said in a line: `sandbox`, `sandbox/network/agents/0`; the root as "". */
 const field = (path: string) => segments(path).join("/");
 
 const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));

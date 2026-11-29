@@ -71,7 +71,7 @@ export type Trial<P extends Readonly<Record<string, string>> = Readonly<Record<s
     readonly requests: readonly HttpRequest[];
     /**
      * Lets this case's requests to one host, such as a live host its input names, through
-     * to the real `fetch`, as `realHosts` does for every case. A host no route names; under the
+     * to the real `fetch`, as `sandbox.network.code` does for every case. A host no route names; under the
      * lab's box, one the box's network reaches too, as it reaches only the dataset's.
      */
     allow(host: string): void;

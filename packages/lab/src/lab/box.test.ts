@@ -137,10 +137,20 @@ describe("the lab's box", () => {
     expect(hidden).toContain(join(worktree, "evals/records"));
   });
 
-  test("reaches agents' reach and the workflow's real hosts; awf adds the models'", () => {
-    expect(boxNetwork({ network: ["shop.example"] }, ["helpdesk.example", "localhost"])).toEqual([
+  test("reaches the agents' network and the workflow's code's hosts; awf adds the models'", () => {
+    const network = { agents: ["shop.example"], code: [], webSearch: false, sockets: [] };
+    expect(boxNetwork(network, ["helpdesk.example", "localhost"])).toEqual([
       "shop.example",
       "helpdesk.example",
+    ]);
+  });
+
+  test("sockets go into the spec only when sandbox.network lists some", () => {
+    const base = { read: [], write: ["."], hide: [], network: [] };
+    expect(boxSpec(base)).not.toHaveProperty("sockets");
+    expect(boxSpec({ ...base, sockets: [] })).not.toHaveProperty("sockets");
+    expect(boxSpec({ ...base, sockets: ["/tmp/b.sock", "/tmp/b.sock"] }).sockets).toEqual([
+      "/tmp/b.sock",
     ]);
   });
 

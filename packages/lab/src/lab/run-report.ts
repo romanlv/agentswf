@@ -14,7 +14,7 @@ import { pairedDifference, ratesOf } from "./rates";
 import { type RunReport, renderRun, tagRows } from "./report";
 import { type CaseBar, rowsOf } from "./runs";
 import { readableRuns, type StoredTrial } from "./store";
-import { trialSettingsOf } from "./trial-settings";
+import { afterMsOf } from "./trial-settings";
 import type { CaseWorkspace } from "./workspace";
 
 // The report a run ends with: its rows, the other columns, compare's verdicts and the person's
@@ -45,7 +45,7 @@ export async function columnVerdicts(
     root: workspace.root,
     tmp: tmpOf(context),
     env: envOf(context),
-    timeoutMs: trialSettingsOf(info).setupTimeoutMs,
+    timeoutMs: afterMsOf(info),
   });
 }
 

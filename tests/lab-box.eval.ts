@@ -14,8 +14,8 @@ if (import.meta.main) {
     box: true,
   });
   const found = problems(evidence);
-  if (evidence.trial && evidence.trial.sandbox !== "lab") {
-    found.push(`the trial ran in ${evidence.trial.sandbox}, not the lab's box`);
+  if (evidence.trial && evidence.trial.sandbox.by !== "lab") {
+    found.push(`the trial ran in ${evidence.trial.sandbox.by}'s sandbox, not the lab's box`);
   }
   report(found, {
     result: evidence.trial?.result,

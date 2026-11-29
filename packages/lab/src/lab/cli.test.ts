@@ -53,7 +53,7 @@ const IMPORTS = `import { better, defineGrader, defineGrading, defineLab, define
  * setup never run.
  */
 function trialTs(settings: object = {}, params = "") {
-  const spec = { version: "1.0.0", sandbox: "workflow", agentReach: { network: [] }, ...settings };
+  const spec = { version: "1.0.0", sandbox: { by: "workflow" }, ...settings };
   return `${IMPORTS}export default defineTrial({
   ...${JSON.stringify(spec)},${params ? `\n  params: ${params},` : ""}
   workflow: async () => ({ default: { run: async () => null } }),
@@ -73,11 +73,9 @@ function setVersion(checkout: string, version: string) {
 
 /** A dataset's settings, as the tests give them: each goes to the file that holds it now. */
 type DatasetSpec = {
+  /** `trial.ts`'s; `{ by: "workflow" }` unless given, and the lab's default when given undefined. */
   sandbox?: unknown;
-  agentReach?: unknown;
-  timeout?: string;
-  setupTimeout?: string;
-  realHosts?: string[];
+  limits?: { setup?: string; run?: string; after?: string };
   /** `trial.ts`'s `params`, as TypeScript. */
   params?: string;
   pass?: string;
@@ -114,7 +112,7 @@ type DatasetSpec = {
 /** `trial.ts`'s params for a test that varies the model: no default, so each run names one. */
 const MODEL = "{ model: required() }";
 
-const TRIAL_FIELDS = ["sandbox", "agentReach", "timeout", "setupTimeout", "realHosts"];
+const TRIAL_FIELDS = ["sandbox", "limits"];
 
 /** `grading.ts`'s source for a dataset's settings. */
 function gradingTs(spec: DatasetSpec = {}) {
@@ -683,10 +681,10 @@ describe("a case's verdict and the exit code, through the command line", () => {
     expect(out).toContain("strict: ok is true, and strict wants more");
   });
 
-  test("a dataset's graders run after expect, in grading.ts's order, and are given setupTimeout", async () => {
+  test("a dataset's graders run after expect, in grading.ts's order, and are given limits.after", async () => {
     const where = project(
       { a: { key: keyMd("expect:\n  ok: true\n") } },
-      { graders: ["counts", "slow"], setupTimeout: "1s" },
+      { graders: ["counts", "slow"], limits: { after: "1s" } },
     );
     writeCode(
       where.ds,
@@ -1261,6 +1259,7 @@ describe("preconditions", () => {
       help: false,
       against: [],
       param: [],
+      limit: [],
       vary: [],
       fresh: false,
       holdout: false,
@@ -1617,21 +1616,40 @@ describe("refusals before any trial: exit 2", () => {
     expect(fake.calls).toHaveLength(0);
   });
 
-  test("a dataset whose sandbox is not workflow", async () => {
-    const where = project({ a: {} }, { sandbox: "lab" });
+  test("a sandbox by no one the lab knows", async () => {
+    const where = project({ a: {} }, { sandbox: { by: "docker" } });
     const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(2);
-    expect(err).toContain(
-      `sandbox "lab": "workflow" (trust the sandboxes the workflow opens itself) or { "lab": "srt" } (the lab's box)`,
-    );
+    expect(err).toContain(`sandbox/by "docker": "lab"`);
     expect(err).not.toContain("anyOf");
   });
 
-  test("a dataset without agentReach", async () => {
-    const where = project({ a: {} }, { agentReach: undefined });
-    const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
-    expect(code).toBe(2);
-    expect(err).toContain("agentReach");
+  test("trial.ts's fields from before sandbox and limits, each refused naming what replaced it", async () => {
+    const refused = async (settings: object) => {
+      const where = project({ a: {} });
+      writeFileSync(join(where.ds, "trial.ts"), trialTs(settings));
+      const fake = scripted({});
+      const { code, err } = await lab(where, ["run", "--yes"], { runner: fake.runner });
+      expect(code).toBe(2);
+      expect(fake.calls).toHaveLength(0);
+      return err;
+    };
+    expect(await refused({ agentReach: { network: [] } })).toContain(
+      "defineTrial takes no agentReach: it is sandbox.network",
+    );
+    expect(await refused({ timeout: "5m" })).toContain("takes no timeout: it is limits.run");
+    expect(await refused({ setupTimeout: "5m" })).toContain(
+      "takes no setupTimeout: it is limits.setup for setup and limits.after for evidence and cleanup",
+    );
+    expect(await refused({ realHosts: ["a.example"] })).toContain(
+      "takes no realHosts: it is sandbox.network.code",
+    );
+    expect(await refused({ sandbox: "workflow" })).toContain(
+      'sandbox "workflow" is sandbox: { by: "workflow" }',
+    );
+    expect(await refused({ sandbox: { lab: "srt" } })).toContain(
+      'sandbox { lab: "srt" } is sandbox: { by: "lab", provider: "srt" }, the default',
+    );
   });
 
   test("a key with an unknown field", async () => {
@@ -1893,7 +1911,7 @@ describe("reach, end to end", () => {
     expect(out).toContain("(reach): agent reader ran with no sandbox");
   });
 
-  test("a sandbox within agentReach and its model domains passes", async () => {
+  test("a sandbox within sandbox.network.agents and its model domains passes", async () => {
     const { code } = await run(
       { a: {} },
       {
@@ -1909,7 +1927,7 @@ describe("reach, end to end", () => {
       },
       1,
       {},
-      { agentReach: { network: ["*.example.com"] } },
+      { sandbox: { by: "workflow", network: { agents: ["*.example.com"] } } },
     );
     expect(code).toBe(0);
   });
@@ -2675,6 +2693,43 @@ describe("--against: the same cases on code in another folder", () => {
     expect(report).toContain(", with uncommitted changes · version 2.0.0-theirs");
   });
 
+  test("each column runs under its own trial.ts's sandbox and limits, --limit over every column's", async () => {
+    const { where, other } = twoFolders({ a: {} });
+    writeFileSync(
+      join(other, "evals/ds/trial.ts"),
+      trialTs({ version: "1.1.0", sandbox: { by: "lab" }, limits: { run: "5m", after: "2m" } }),
+    );
+    const fake = scripted({});
+    const { code } = await lab(
+      where,
+      ["run", "--yes", "--against", other, "--limit", "setup=90s"],
+      { runner: fake.runner, inspect },
+    );
+    expect(code).toBe(0);
+    const ours = fake.calls.find((c) => c.awf?.dir !== other)!;
+    const theirs = fake.calls.find((c) => c.awf?.dir === other)!;
+    expect(ours.in).toBeUndefined();
+    expect(theirs.in).toBeDefined();
+    const told = (request: RunRequest) => JSON.parse(request.env![TRIAL_ENV.settings]!);
+    expect(told(ours)).toMatchObject({ setupMs: 90_000, runMs: 1_800_000, afterMs: 600_000 });
+    expect(told(theirs)).toMatchObject({ setupMs: 90_000, runMs: 300_000, afterMs: 120_000 });
+    const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trials.map((t) => [t.record.sandbox.by, t.record.limits])).toEqual([
+      ["workflow", { setup: "90s", run: "30m", after: "10m" }],
+      ["lab", { setup: "90s", run: "5m", after: "2m" }],
+    ]);
+    const record = JSON.parse(
+      readFileSync(join(storeOf(where), "runs", nthRun(storeOf(where), 1), "run.json"), "utf8"),
+    );
+    expect(record.folders.map((f: { sandbox: { by: string } }) => f.sandbox.by)).toEqual([
+      "workflow",
+      "lab",
+    ]);
+    expect((await lab(where, ["report"])).out).toContain(
+      "sandbox: by column, this checkout the workflow's own, against 1 the lab's box",
+    );
+  });
+
   test("a case failing in the other folder alone leaves the exit code 0", async () => {
     const { where, other } = twoFolders({ a: {} });
     const fake = scripted({}, undefined, { [other]: { a: [fail] } });
@@ -3418,16 +3473,47 @@ describe("trials reused when nothing that shaped them changed", () => {
     mkdirSync(join(where.ds, "shared"));
     writeFileSync(join(where.ds, "shared/policy.md"), "30 days");
     expect(await runs()).toEqual(["a", "b"]);
-    writeDataset(where.ds, { params: '{ model: "a" }', timeout: "5m" });
+    writeDataset(where.ds, { params: '{ model: "a" }', limits: { run: "5m" } });
     expect(await runs()).toEqual(["a", "b"]);
     // What only grades is not: the bar and the graders in grading.ts, and the config's datasets.
-    writeDataset(where.ds, { params: '{ model: "a" }', timeout: "5m", pass: "2/3" });
+    writeDataset(where.ds, { params: '{ model: "a" }', limits: { run: "5m" }, pass: "2/3" });
     writeFileSync(
       join(where.ds, "grading.ts"),
       `${readFileSync(join(where.ds, "grading.ts"), "utf8")}// changed\n`,
     );
     writeConfig(where.evals, { datasets: { other: { eval: "./ds", data: "./ds" } } });
     expect(await runs()).toEqual([]);
+    // A limit is a trial setting, whether trial.ts or --limit gives it; the same value is the same.
+    expect(await runs(["--limit", "run=1h"])).toEqual(["a", "b"]);
+    expect(await runs(["--limit", "run=1h"])).toEqual([]);
+    expect(await runs(["--limit", "run=5m"])).toEqual([]);
+    writeDataset(where.ds, {
+      params: '{ model: "a" }',
+      limits: { run: "5m" },
+      pass: "2/3",
+      sandbox: { by: "workflow", network: { code: ["api.example.com"] } },
+    });
+    expect(await runs()).toEqual(["a", "b"]);
+  });
+
+  test("--limit takes a phase it knows, once, and a duration", async () => {
+    const where = project({ a: {} });
+    const refused = async (...limit: string[]) => {
+      const fake = scripted({});
+      const args = limit.flatMap((l) => ["--limit", l]);
+      const { code, err } = await lab(where, ["run", "--yes", ...args], { runner: fake.runner });
+      expect(code).toBe(2);
+      expect(fake.calls).toHaveLength(0);
+      return err;
+    };
+    expect(await refused("body=5m")).toContain(
+      "--limit body=5m: give {phase}={duration}, the phase setup, run, after",
+    );
+    expect(await refused("run=soon")).toContain("a number and a unit, such as 30m or 90s");
+    expect(await refused("run=5m", "run=6m")).toContain("run is given twice");
+    expect(
+      (await lab(where, ["score", "--limit", "run=5m"], { runner: scripted({}).runner })).err,
+    ).toContain("--limit");
   });
 
   test("a key edit grades the reused trials again and runs nothing", async () => {
@@ -3865,9 +3951,9 @@ describe("reuse, history, and which run is newest", () => {
   });
 });
 
-describe('the lab\'s box: "sandbox": { "lab": "srt" }', () => {
+describe('the lab\'s box: sandbox: { by: "lab" }', () => {
   test("the trial's awf runs --in srt, reading the code and the case, writing its own folders, hiding keys", async () => {
-    const where = project({ a: {} }, { sandbox: { lab: "srt" } });
+    const where = project({ a: {} }, { sandbox: { by: "lab" } });
     const fake = scripted({});
     let spec: Record<string, unknown> | undefined;
     const runner: typeof fake.runner = (request) => {
@@ -3891,7 +3977,11 @@ describe('the lab\'s box: "sandbox": { "lab": "srt" }', () => {
       expect.arrayContaining([join(where.root, ".git"), join(where.ds, "cases/a/key.md")]),
     );
     const trial = readTrials(storeOf(where), nthRun(storeOf(where), 1))[0]!;
-    expect(trial.record.sandbox).toBe("lab");
+    expect(trial.record.sandbox).toEqual({
+      by: "lab",
+      provider: "srt",
+      network: { agents: [], code: [], webSearch: false, sockets: [] },
+    });
     expect(trial.record.reach?.sandboxes[0]).toMatchObject({ key: "lab", provider: "srt" });
     expect(out).toContain("passed 1");
   });
@@ -3937,7 +4027,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
   function loopProject(quality: number, dataset: DatasetSpec = {}, compare = COMPARE) {
     const where = project(
       { a: {}, b: {}, c: {}, h: {} },
-      { sandbox: { lab: "srt" }, holdout: ["h"], ...dataset },
+      { sandbox: { by: "lab" }, holdout: ["h"], ...dataset },
     );
     writeFileSync(join(where.root, "workflow.ts"), `export const quality = ${quality};\n`);
     writeCode(where.ds, compare);
@@ -4658,14 +4748,14 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect((await loop(where, ["l", "--program", program], fake.runner)).err).toContain(
       "--budget {usd} is required",
     );
-    writeDataset(where.ds, { sandbox: { lab: "srt" } });
+    writeDataset(where.ds, { sandbox: { by: "lab" } });
     expect(
       (await loop(where, ["l", "--budget", "1", "--program", program], fake.runner)).err,
     ).toContain("needs compare in grading.ts");
     const plain = project({ a: {} });
     expect(
       (await loop(plain, ["l", "--budget", "1", "--program", program], fake.runner)).err,
-    ).toContain('sandbox: { lab: "srt" }');
+    ).toContain('needs the lab\'s sandbox, sandbox.by "lab", the default');
   });
 
   test("a tuning case whose known good record fails refuses the loop, 2, running nothing; a held-out one refuses --final", async () => {
@@ -5134,11 +5224,11 @@ describe("the command line says what is wrong, and what to do", () => {
 
   test("trial.ts's problems in words, its path relative to where the lab runs", async () => {
     const where = project({ a: {} });
-    writeFileSync(join(where.ds, "trial.ts"), trialTs({ timeout: "30 min", extra: 1 }));
+    writeFileSync(join(where.ds, "trial.ts"), trialTs({ limits: { run: "30 min" }, extra: 1 }));
     const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(2);
     expect(err).toContain("awf-lab: evals/ds/trial.ts is not valid:");
-    expect(err).toContain('timeout is a number and a unit, such as 30m or 90s, not "30 min"');
+    expect(err).toContain('limits/run is a number and a unit, such as 30m or 90s, not "30 min"');
     expect(err).toContain(
       "unknown field extra; defineTrial's fields: version, workflow, setup, params",
     );
@@ -5415,7 +5505,7 @@ describe("known good records: case check, case pin and case capture --good", () 
   test("key/good/ reaches neither a grader's folder, its key digest, nor the marker search", async () => {
     const where = project(
       { a: { keyFiles: { ...good({ ok: true }, { "op.ts": "built\n" }), "notes.txt": "notes" } } },
-      { sandbox: { lab: "srt" }, graders: [{ workflow: "graders/judge.ts" }] },
+      { sandbox: { by: "lab" }, graders: [{ workflow: "graders/judge.ts" }] },
     );
     graderWorkflow(where, "judge");
     const fake = scripted(
@@ -5538,10 +5628,10 @@ describe("known good records: case check, case pin and case capture --good", () 
 describe("datasets named in the config and the local file, and awf-lab config", () => {
   /** `ds` of its own, an eval folder with no cases, and two data folders outside the project. */
   function named() {
-    const where = project({ a: {} }, { timeout: "5m" });
+    const where = project({ a: {} }, { limits: { run: "5m" } });
     const review = join(where.evals, "review");
     mkdirSync(review);
-    writeDataset(review, { sandbox: { lab: "srt" }, pass: "2/3" });
+    writeDataset(review, { sandbox: { by: "lab" }, pass: "2/3" });
     for (const [folder, names] of [
       ["bench", ["b1", "b2"]],
       ["private", ["p1"]],
@@ -5596,11 +5686,17 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     expect(traced).toMatch(/eval\s+evals\/review\s+evals\/awf-lab\.config\.ts/);
     expect(traced).toMatch(/data\s+\S+\/private\s+evals\/awf-lab\.local\.json/);
     expect(traced).toMatch(/pass\s+2\/3\s+evals\/review\/grading\.ts/);
-    expect(traced).toMatch(/timeout\s+30m\s+default/);
+    expect(traced).toMatch(/limits\.run\s+30m\s+default/);
+    expect(traced).toMatch(/sandbox\.by\s+lab\s+evals\/review\/trial\.ts/);
+    expect(traced).toMatch(/sandbox\.provider\s+srt\s+default/);
+    expect(traced).toMatch(/sandbox\.network\.agents\s+none\s+default/);
     expect(traced).toMatch(/concurrency\s+2\s+evals\/awf-lab\.local\.json/);
     expect(traced).toMatch(/reuse\.days\s+14\s+default/);
     const own = (await lab(where, ["config", "--dataset", "ds"])).out;
-    expect(own).toMatch(/timeout\s+5m\s+evals\/ds\/trial\.ts/);
+    expect(own).toMatch(/limits\.run\s+5m\s+evals\/ds\/trial\.ts/);
+    expect(own).toMatch(/limits\.setup\s+10m\s+default/);
+    expect(own).toMatch(/sandbox\.by\s+workflow\s+evals\/ds\/trial\.ts/);
+    expect(own).not.toContain("sandbox.provider");
     writeFileSync(
       join(where.ds, "cases/a/key.md"),
       keyMd("expect:\n  ok: true\npass: 1/2\nholdout: true\ntags: [x]\n"),
@@ -5615,7 +5711,7 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     const where = named();
     const spare = join(where.evals, "spare");
     mkdirSync(spare);
-    writeFileSync(join(spare, "trial.ts"), trialTs({ sandbox: "nowhere" }));
+    writeFileSync(join(spare, "trial.ts"), trialTs({ sandbox: { by: "nowhere" } }));
     writeFileSync(join(spare, "grading.ts"), gradingTs());
     const { code, err } = await lab(where, ["config"]);
     expect(code).toBe(2);

@@ -19,8 +19,7 @@ type Input = {
 
 export default defineTrial({
   version: "1.0.0",
-  sandbox: "workflow",
-  agentReach: { network: [] },
+  sandbox: { by: "workflow" },
   workflow: () => import("./app/workflow"),
 
   async setup(trial) {

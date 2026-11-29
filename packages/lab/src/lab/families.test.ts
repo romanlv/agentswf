@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { familyOf } from "./families";
 import { renderRun } from "./report";
+import { resolveSettings } from "./trial-settings";
 
 test("a model's family, from its id, with or without a provider's prefix", () => {
   expect(familyOf("claude-haiku-5-5")).toBe("anthropic");
@@ -18,7 +19,16 @@ test("the report marks a judge that shares the workflow's family, splits and cri
       kind: "awf.case-run/1",
       id: "20261117-000000-abcd",
       dataset: "ds",
-      folders: [{ path: "/p", branch: "main", commit: null, dirty: false, version: "1.0.0" }],
+      folders: [
+        {
+          path: "/p",
+          branch: "main",
+          commit: null,
+          dirty: false,
+          version: "1.0.0",
+          ...resolveSettings({} as never),
+        },
+      ],
       columns: [{ folder: 0, params: {} }],
       asked: [{ case: "a", trials: 1 }],
       started: "2026-11-17T00:00:00.000Z",

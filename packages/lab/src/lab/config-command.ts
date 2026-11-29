@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { LIMIT_PHASES, type TrialFile } from "../format/settings";
 import { type Context, helperPlace, shownPath, workspaceOf } from "./command-context";
 import { type DatasetInfo, KEY_FILE, readCases, readDataset } from "./dataset";
 import {
@@ -10,14 +11,13 @@ import {
   TRIAL_FILE,
 } from "./eval-files";
 import { Refusal } from "./refusal";
+import { resolveSettings } from "./trial-settings";
 import { type CaseWorkspace, chooseDataset, DEFAULT } from "./workspace";
 
 // `config`: every file the lab reads, loaded and checked, and where each value came from, as
 // `git config --show-origin` shows it.
 
 type Row = [name: string, value: string, from: string];
-
-const json = (value: unknown) => JSON.stringify(value);
 
 function table(rows: readonly Row[]): string[] {
   const width = (i: 0 | 1) => Math.max(...rows.map((row) => row[i].length));
@@ -81,6 +81,44 @@ export function config(context: Context): number {
   return 0;
 }
 
+/** `trial.ts`'s sandbox and limits, each part resolved, from the file or the lab's default. */
+function settingRows(trial: TrialFile, file: string): Row[] {
+  const resolved = resolveSettings(trial);
+  const { sandbox, limits } = resolved;
+  const given = trial.sandbox;
+  const list = (xs: readonly string[]) => (xs.length > 0 ? xs.join(", ") : "none");
+  const row = (name: string, value: string, set: boolean): Row => [
+    name,
+    value,
+    set ? file : DEFAULT,
+  ];
+  return [
+    row("sandbox.by", sandbox.by, given?.by !== undefined),
+    ...(sandbox.by === "lab"
+      ? [row("sandbox.provider", sandbox.provider, given?.provider !== undefined)]
+      : []),
+    row(
+      "sandbox.network.agents",
+      list(sandbox.network.agents),
+      given?.network?.agents !== undefined,
+    ),
+    row("sandbox.network.code", list(sandbox.network.code), given?.network?.code !== undefined),
+    row(
+      "sandbox.network.webSearch",
+      String(sandbox.network.webSearch),
+      given?.network?.webSearch !== undefined,
+    ),
+    row(
+      "sandbox.network.sockets",
+      list(sandbox.network.sockets),
+      given?.network?.sockets !== undefined,
+    ),
+    ...LIMIT_PHASES.map((phase) =>
+      row(`limits.${phase}`, limits[phase], trial.limits?.[phase] !== undefined),
+    ),
+  ];
+}
+
 function datasetLines(
   context: Context,
   workspace: CaseWorkspace,
@@ -90,10 +128,6 @@ function datasetLines(
   const { ref, trial, grading } = info;
   const trialFile = shown(join(info.evalDir, TRIAL_FILE));
   const gradingFile = shown(join(info.evalDir, GRADING_FILE));
-  const inTrial = (value: unknown, otherwise: string): [string, string] =>
-    value === undefined
-      ? [otherwise, DEFAULT]
-      : [typeof value === "string" ? value : json(value), trialFile];
   const graders = (grading.graders ?? []).map(
     (g) =>
       `${g.name} (${g.grader === "code" ? "code" : g.grader === "workflow" ? shown(g.file) : `sentences, ${g.agent}`}${"manual" in g && g.manual ? ", manual" : ""})`,
@@ -109,11 +143,7 @@ function datasetLines(
     ...Object.entries(info.params).map(
       ([name, p]): Row => [`params.${name}`, p.value ?? "required, no value", shown(p.from)],
     ),
-    ["sandbox", ...inTrial(trial.sandbox, "")],
-    ["agentReach", ...inTrial(trial.agentReach, "")],
-    ["timeout", ...inTrial(trial.timeout, "30m")],
-    ["setupTimeout", ...inTrial(trial.setupTimeout, "10m")],
-    ["realHosts", ...inTrial(trial.realHosts, "none")],
+    ...settingRows(trial, trialFile),
     ["pass", grading.pass ?? "all", grading.pass ? gradingFile : DEFAULT],
     ["graders", graders.join(", ") || "none", gradingFile],
     ["compare", grading.compare ? grading.compare.version : "none", gradingFile],

@@ -11,8 +11,9 @@ const box = (key: string, spec: object = {}) => ({
   provider: "srt" as const,
   spec: { srt: {}, cwd: "/x", ...spec } as ReachInput["sandboxes"][number]["spec"],
 });
+const NETWORK = { agents: [], code: [], webSearch: false, sockets: [] };
 const reach = (input: Partial<ReachInput>) =>
-  checkReach({ opened: [], named: [], sandboxes: [], agentReach: { network: [] }, ...input });
+  checkReach({ opened: [], named: [], sandboxes: [], network: NETWORK, ...input });
 
 describe("checkReach", () => {
   test("an agent with no sandbox", () => {
@@ -26,7 +27,7 @@ describe("checkReach", () => {
     expect(seen.problems[0]).toContain("ghost has no agent-opened line");
   });
 
-  test("a network domain agentReach doesn't list; a model domain the harness added passes", () => {
+  test("a network domain sandbox.network.agents doesn't list; a model domain the harness added passes", () => {
     const opened = [
       { agent: "reader", harness: "claude", sandbox: "b", domains: ["api.anthropic.com"] },
     ];
@@ -35,7 +36,7 @@ describe("checkReach", () => {
     );
     const wider = reach({ opened, sandboxes: [box("b", { network: ["evil.example.com"] })] });
     expect(wider.problems).toEqual([
-      "sandbox b reaches evil.example.com, which agentReach doesn't list",
+      "sandbox b reaches evil.example.com, which sandbox.network.agents doesn't list",
     ]);
   });
 
@@ -45,16 +46,16 @@ describe("checkReach", () => {
     expect(covers("*.x.com", "x.com")).toBe(false);
     expect(covers("x.com", "a.x.com")).toBe(false);
     const sandboxes = [box("b", { network: ["x.com"] })];
-    expect(reach({ sandboxes, agentReach: { network: ["*.x.com"] } }).ok).toBe(false);
-    expect(reach({ sandboxes, agentReach: { network: ["x.com"] } }).ok).toBe(true);
+    expect(reach({ sandboxes, network: { ...NETWORK, agents: ["*.x.com"] } }).ok).toBe(false);
+    expect(reach({ sandboxes, network: { ...NETWORK, agents: ["x.com"] } }).ok).toBe(true);
   });
 
-  test("web search, unless agentReach allows it; a cursor agent counts as web search", () => {
+  test("web search, unless sandbox.network allows it; a cursor agent counts as web search", () => {
     expect(reach({ sandboxes: [box("b", { webSearch: true })] }).ok).toBe(false);
     expect(
       reach({
         sandboxes: [box("b", { webSearch: true })],
-        agentReach: { network: [], webSearch: true },
+        network: { ...NETWORK, webSearch: true },
       }).ok,
     ).toBe(true);
     const cursor = reach({
@@ -74,14 +75,19 @@ describe("checkReach", () => {
     expect(reach({ opened, sandboxes: [box("ghost")] }).ok).toBe(true);
   });
 
-  test("sockets, unless agentReach allows them; they are listed either way", () => {
+  test("sockets, unless sandbox.network.sockets lists them or their folder; listed either way", () => {
     const sandboxes = [box("b", { sockets: ["/tmp/browser.sock"] })];
     const refused = reach({ sandboxes });
     expect(refused.ok).toBe(false);
+    expect(refused.problems).toEqual([
+      "sandbox b opens sockets /tmp/browser.sock, which sandbox.network.sockets doesn't list",
+    ]);
     expect(refused.sockets).toEqual(["/tmp/browser.sock"]);
-    const allowed = reach({ sandboxes, agentReach: { network: [], sockets: true } });
+    const allowed = reach({ sandboxes, network: { ...NETWORK, sockets: ["/tmp/browser.sock"] } });
     expect(allowed.ok).toBe(true);
     expect(allowed.sockets).toEqual(["/tmp/browser.sock"]);
+    expect(reach({ sandboxes, network: { ...NETWORK, sockets: ["/tmp/"] } }).ok).toBe(true);
+    expect(reach({ sandboxes, network: { ...NETWORK, sockets: ["/tmp/browser"] } }).ok).toBe(false);
   });
 });
 

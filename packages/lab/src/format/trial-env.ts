@@ -45,12 +45,14 @@ export type TrialSettings = {
   dataset: string;
   /** The eval folder, whose files are never the workflow's source. */
   datasetDir?: string;
-  /** The body's limit, in ms. */
-  timeoutMs: number;
-  /** `setup`'s limit, and again `evidence` with teardown, in ms. */
-  setupTimeoutMs: number;
-  /** Hosts the workflow's code may reach for real: `realHosts` and the engine's own. */
-  realHosts: string[];
+  /** `limits.setup`, in ms. */
+  setupMs: number;
+  /** `limits.run`, the workflow's limit, in ms. */
+  runMs: number;
+  /** `limits.after`, `evidence`'s and cleanup's, in ms. */
+  afterMs: number;
+  /** Hosts the workflow's code may reach for real: `sandbox.network.code` and the engine's own. */
+  codeHosts: string[];
 };
 
 /** The run's value: `awf run --json`'s `value` for a trial that completed. */

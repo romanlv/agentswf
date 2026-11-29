@@ -10,9 +10,8 @@ export default defineTrial({
   version: "1.0.0",
   workflow: () => import("../../workflow"),
   // A loop runs code no person wrote: the whole trial runs in the lab's box.
-  sandbox: { lab: "srt" },
-  agentReach: { network: [] },
-  timeout: "5m",
+  sandbox: { by: "lab", provider: "srt" },
+  limits: { run: "5m" },
   params: { model: "claude-haiku-5-5" },
 
   async setup(trial) {

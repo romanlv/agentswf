@@ -1,13 +1,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Params, TrialRecord } from "../format/records";
-import type { TrialFile } from "../format/settings";
 import { versionKey } from "../shared/version";
 import { type CaseInfo, folderDigest, sha256 } from "./dataset";
 import { buildCase } from "./folders";
 import { canonical } from "./grading";
 import { trialOutcome } from "./outcome";
 import { REUSED_FILE, readableRuns, type StoredTrial, type TrialRef, trialDirOf } from "./store";
+import type { ResolvedSettings } from "./trial-settings";
 
 // A stored trial is reused while what it was declared and given matches (lab-config, Versions):
 // the version's major, minor and pre-release tag, the `agentswf` and lab versions, the resolved
@@ -21,23 +21,13 @@ export const LAB_VERSION: string = JSON.parse(
   readFileSync(join(import.meta.dir, "../../package.json"), "utf8"),
 ).version;
 
-/** The settings of `trial.ts` that shape a trial, as values. */
-export function trialShaping(trial: TrialFile): object {
-  return {
-    sandbox: trial.sandbox,
-    agentReach: trial.agentReach,
-    timeout: trial.timeout ?? null,
-    setupTimeout: trial.setupTimeout ?? null,
-    realHosts: trial.realHosts ?? [],
-  };
-}
-
 export function reuseKey(parts: {
   /** The column's version: its `trial.ts`'s, or a loop's id of its code. */
   version: string;
   params: Params;
   input: string;
-  settings: object;
+  /** The column's sandbox and limits, resolved. */
+  settings: ResolvedSettings;
   awf: string;
 }): string {
   return sha256(canonical({ ...parts, version: versionKey(parts.version), lab: LAB_VERSION }));

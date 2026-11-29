@@ -77,9 +77,9 @@ day count the workflow computes.
 **`tricky/`** is room for `awf-lab loop` to improve the prompt: twelve harder tickets, such as two
 of a kind, one item named twice, a plea past the window or an amount written in the ticket. Ten
 are for the loop to tune on; `all-broken` and `late-plea` are held out (`holdout: true` in their
-keys) for its final check. It runs in the lab's srt box (`sandbox: { lab: "srt" }`), as a loop
-needs, and its `grading.ts` gives the `compare` that says when a try is better: more
-trials passed, paired by case, at no more than a cent a trial more.
+keys) for its final check. It runs in the lab's srt box (`sandbox: { by: "lab" }`, the
+default), as a loop needs, and its `grading.ts` gives the `compare` that says when a try is
+better: more trials passed, paired by case, at no more than a cent a trial more.
 
 ## A case
 
@@ -103,9 +103,9 @@ into the case, and the lab says so.
 To add a case, run `bunx awf-lab case new decide/{name}`. It makes the folder and a key with its
 marker; then write `input/` and `expect`.
 
-`trial.ts` also sets what holds for every case's trial. `sandbox: "workflow"` means the agents run
-in the sandbox the workflow gives them. `agentReach: { network: [] }` is what the lab checks they
-could reach besides their model, which here is nothing. `grading.ts` says how each is graded;
+`trial.ts` also sets what holds for every case's trial. `sandbox: { by: "workflow" }` means the
+agents run in the sandbox the workflow gives them, and the lab checks after each trial that they
+reached nothing besides their model, since `sandbox.network` opens nothing. `grading.ts` says how each is graded;
 `refunds/` lists its own graders there: `replyStatesRefund`, and the grader workflow
 `graders/tone.ts`.
 

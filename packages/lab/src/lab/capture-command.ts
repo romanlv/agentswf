@@ -30,7 +30,7 @@ import { factsOf } from "./outcome";
 import { writeLabels } from "./record-copies";
 import { Refusal } from "./refusal";
 import type { StoredTrial } from "./store";
-import { trialSettingsOf } from "./trial-settings";
+import { afterMsOf } from "./trial-settings";
 import { type CaseWorkspace, recordsOf } from "./workspace";
 
 // `case capture`, `case pin` and `label`: a person's verdict on a trial, a case made from a trial
@@ -147,7 +147,7 @@ async function captureLocked(
         root: workspace.root,
         work,
         env: envOf(context),
-        timeoutMs: trialSettingsOf(info).setupTimeoutMs,
+        timeoutMs: afterMsOf(info),
         name: "capture",
       },
     )) as typeof answer;

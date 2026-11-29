@@ -1,5 +1,6 @@
 import Type from "typebox";
 import { OUTCOMES, ParamsSchema, RunId } from "./records";
+import { ResolvedLimitsSchema, ResolvedSandboxSchema } from "./settings";
 
 // What `report --json` and `score --json` print: `/0`, unlike the records, as main never printed
 // them and nothing reads an older copy back.
@@ -200,6 +201,9 @@ export const CaseReportSchema = Type.Object(
             params: ParamsSchema,
             /** The version its trials ran under: its `trial.ts`'s, or a loop's id of its code. */
             version: Text,
+            /** The sandbox and limits its trials ran under, from its own `trial.ts`. */
+            sandbox: ResolvedSandboxSchema,
+            limits: ResolvedLimitsSchema,
             numbers: Type.Record(Text, Type.Record(Text, PooledSchema)),
             numbersLeftOut: Type.Integer({ minimum: 0 }),
             cases: Type.Array(

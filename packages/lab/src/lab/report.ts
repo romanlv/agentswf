@@ -692,12 +692,7 @@ export function renderRun({
   lines.push(...judgeLines(trials, criteria, judgeLabeled, manual, judges));
   lines.push(...manualLines(trials, manual, decidersOf));
   if (person) lines.push(...personLines(run, person));
-  lines.push(
-    trials.some((t) => t.record.sandbox === "lab")
-      ? "sandbox: the lab's box around each trial, srt, reading no key; the workflow's own set aside"
-      : "sandbox: the workflow's own, its agents' reach checked against agentReach",
-    "",
-  );
+  lines.push(sandboxLine(run), "");
   const why =
     exit === 3
       ? preconditionStop
@@ -824,4 +819,20 @@ export function renderCase({
     if (record.runId) lines.push(`  logs: ${logsCommand(record.runId)}`);
   }
   return lines.join("\n");
+}
+
+const SANDBOX_TEXT = {
+  lab: "the lab's box around each trial, srt, reading no key; the workflow's own set aside",
+  workflow: "the workflow's own, its agents' reach checked against sandbox.network",
+} as const;
+
+/** Who isolated the trials: one line, naming each column's when their `trial.ts`s differ. */
+function sandboxLine(run: RunRecord): string {
+  const byColumn = run.columns.map((c) => run.folders[c.folder]?.sandbox.by ?? "lab");
+  const kinds = new Set(byColumn);
+  if (kinds.size <= 1) return `sandbox: ${SANDBOX_TEXT[byColumn[0] ?? "lab"]}`;
+  const each = byColumn.map(
+    (by, i) => `${columnLabel(run, i)} ${by === "lab" ? "the lab's box" : "the workflow's own"}`,
+  );
+  return `sandbox: by column, ${each.join(", ")}`;
 }

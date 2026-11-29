@@ -48,9 +48,10 @@ async function trial(run: Run): Promise<Trial> {
   const trialFile = join(dir, "trial.jsonl");
   const settings: TrialSettings = {
     dataset: "fixture",
-    timeoutMs: 20_000,
-    setupTimeoutMs: 10_000,
-    realHosts: [],
+    setupMs: 10_000,
+    runMs: 20_000,
+    afterMs: 10_000,
+    codeHosts: [],
     ...run.settings,
   };
   const env: Record<string, string | undefined> = { ...process.env };
@@ -155,7 +156,7 @@ const runs = {
         `http://localhost:${real.port}/real`,
       ],
     },
-    settings: { realHosts: ["localhost"] },
+    settings: { codeHosts: ["localhost"] },
   },
   fetchAllowed: {
     input: {
@@ -185,7 +186,8 @@ const runs = {
   evidenceThrows: { input: { scenario: "plain", argv: ["plain"], evidence: "throws" } },
   evidenceSlow: {
     input: { scenario: "plain", argv: ["plain"], evidence: "slow" },
-    settings: { setupTimeoutMs: 500 },
+    // `limits.after` alone: setup's own limit stays long.
+    settings: { afterMs: 500, setupMs: 60_000 },
   },
   evidenceBad: { input: { scenario: "plain", argv: ["plain"], evidence: "bad" } },
   evidenceOutside: { input: { scenario: "plain", argv: ["plain"], evidence: "outside" } },
@@ -194,9 +196,10 @@ const runs = {
   setupThrows: { input: { scenario: "setup-throws", argv: ["plain"] } },
   setupSlow: {
     input: { scenario: "setup-slow", argv: ["plain"] },
-    settings: { setupTimeoutMs: 300 },
+    // `limits.setup` alone: after's own limit stays long.
+    settings: { setupMs: 300, afterMs: 60_000 },
   },
-  bodySlow: { input: { scenario: "plain", argv: ["slow"] }, settings: { timeoutMs: 500 } },
+  bodySlow: { input: { scenario: "plain", argv: ["slow"] }, settings: { runMs: 500 } },
   mockNode: { input: { scenario: "mock-node", argv: ["plain"] } },
   envModule: { input: { scenario: "env-module", argv: ["configured"] } },
   preconditionFalsy: { input: { scenario: "precondition-falsy", argv: ["plain"] } },
@@ -219,12 +222,12 @@ const runs = {
   exits: { input: { scenario: "plain", argv: ["exit"] } },
   post: {
     input: { scenario: "plain", argv: ["post", `http://localhost:${real.port}/echo`] },
-    settings: { realHosts: ["localhost"] },
+    settings: { codeHosts: ["localhost"] },
   },
   refusedFailed: { input: { scenario: "plain", argv: ["catch-refused-throw"] } },
   refusedTimedOut: {
     input: { scenario: "plain", argv: ["catch-refused-slow"] },
-    settings: { timeoutMs: 1_500 },
+    settings: { runMs: 1_500 },
   },
 } satisfies Record<string, Run>;
 
@@ -356,7 +359,7 @@ describe("refused calls", () => {
     const t = results.fetchAllowed;
     expect(t.value?.result).toMatchObject({
       notes: [
-        "refused: reached elsewhere.test: add a route, list it in realHosts, or trial.mockFetch.allow it",
+        "refused: reached elsewhere.test: add a route, list it in trial.ts's sandbox.network.code, or trial.mockFetch.allow it",
         "200 real",
       ],
     });
@@ -369,13 +372,13 @@ describe("refused calls", () => {
     expect(errorOf(results.allowRouted)?.reason).toContain("api.test has routes in this case");
   });
 
-  test("fetch: a route answers, an unmatched routed host and an unknown host are refused, realHosts pass", () => {
+  test("fetch: a route answers, an unmatched routed host and an unknown host are refused, sandbox.network.code's hosts pass", () => {
     const t = results.fetch;
     expect(t.value?.result).toMatchObject({
       notes: [
         '200 {"id":"7"}',
         "refused: no route for GET https://api.test/nope in this case: add one to trial.mockFetch",
-        "refused: reached elsewhere.test: add a route, list it in realHosts, or trial.mockFetch.allow it",
+        "refused: reached elsewhere.test: add a route, list it in trial.ts's sandbox.network.code, or trial.mockFetch.allow it",
         "200 real",
       ],
     });

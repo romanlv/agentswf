@@ -10,9 +10,8 @@ export default defineTrial({
   version: "1.0.0",
   workflow: () => import("../../workflow"),
   // The desk's agents run in the sandboxes the workflow opens: it works on no repository.
-  sandbox: "workflow",
-  agentReach: { network: [] },
-  timeout: "5m",
+  sandbox: { by: "workflow" },
+  limits: { run: "5m" },
   // `--vary model=…` compares the desk's model on the same tickets.
   params: { model: "claude-haiku-5-5" },
 

@@ -8,9 +8,8 @@ import { readCase } from "../case-files";
 export default defineTrial({
   version: "1.0.0",
   workflow: () => import("../../workflow"),
-  sandbox: "workflow",
-  agentReach: { network: [] },
-  timeout: "5m",
+  sandbox: { by: "workflow" },
+  limits: { run: "5m" },
 
   async setup(trial) {
     const { ticket, order, today } = await readCase(trial);

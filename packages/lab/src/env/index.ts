@@ -153,16 +153,25 @@ export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec, V = undefi
   setup: (trial: Trial<ParamValues<P>>) => Setup<ResultOf<M>, V> | Promise<Setup<ResultOf<M>, V>>;
   /** Every parameter, with its default or `required()`; one not declared here is refused. */
   params?: P;
-  /** `"workflow"`: the agents run in the sandboxes the workflow opens. `{ lab: "srt" }`: each whole trial runs in the lab's box. */
-  sandbox: "workflow" | { lab: "srt" };
-  /** What agents may reach beyond their model. */
-  agentReach: { network: readonly string[]; webSearch?: boolean; sockets?: boolean };
-  /** The workflow's limit; `30m` unless set. */
-  timeout?: Duration;
-  /** `setup`'s limit, and again `evidence`'s with teardown; `10m` unless set. */
-  setupTimeout?: Duration;
-  /** Hosts the workflow's own code may `fetch` for real. */
-  realHosts?: readonly string[];
+  /** Who isolates a trial, with what, and where it may go; each part closed when absent. */
+  sandbox?: {
+    /** `"lab"`, the default: the whole trial in the lab's sandbox. `"workflow"`: the workflow's own sandboxes, its network checked after each trial. */
+    by?: "lab" | "workflow";
+    /** The lab's sandbox, `"srt"` by default; used only with `by: "lab"`. */
+    provider?: "srt";
+    network?: {
+      /** Where an agent's own commands may go besides its model. */
+      agents?: readonly string[];
+      /** Where the workflow's own code may `fetch` unfaked. */
+      code?: readonly string[];
+      /** Whether agents keep their web search. */
+      webSearch?: boolean;
+      /** Host unix sockets an agent may connect to: a socket, or a folder of them. */
+      sockets?: readonly string[];
+    };
+  };
+  /** Each phase's limit: `setup` 10m, the workflow's `run` 30m, `after` (evidence and cleanup) 10m unless set. */
+  limits?: { setup?: Duration; run?: Duration; after?: Duration };
 };
 
 /**
@@ -296,7 +305,7 @@ class TrialRun {
       if (this.#ended || this.#cancelled) return;
       this.#cancelled = true;
       writeLine({ cancelled: shared().phase });
-      void this.teardown(this.settings.setupTimeoutMs).then(() => {
+      void this.teardown(this.settings.afterMs).then(() => {
         shared().closed = true;
         this.end();
       });
@@ -330,7 +339,7 @@ class TrialRun {
   async fail(error: unknown, by: "dataset" | "workflow", code?: DatasetError): Promise<never> {
     if (error instanceof TimedOut) {
       writeLine({ timedOut: error.phase });
-      await this.teardown(this.settings.setupTimeoutMs);
+      await this.teardown(this.settings.afterMs);
       shared().closed = true;
       this.end();
       throw error;
@@ -352,7 +361,7 @@ class TrialRun {
         reason,
       },
     });
-    await this.teardown(this.settings.setupTimeoutMs);
+    await this.teardown(this.settings.afterMs);
     this.end();
     throw error;
   }
@@ -418,7 +427,7 @@ async function runInTrial<M extends WorkflowModule>(
   const loadedBefore = new Set(Object.keys(require.cache));
   let setup: Setup<unknown>;
   const trial = makeTrial(folders, mocks, cleanups);
-  const setupTimer = run.timer("setup", settings.setupTimeoutMs);
+  const setupTimer = run.timer("setup", settings.setupMs);
   try {
     setup = (await setupTimer.race(
       Promise.resolve().then(() => spec.setup(trial)),
@@ -466,7 +475,7 @@ async function runInTrial<M extends WorkflowModule>(
     workflow?: EnvValue["workflow"];
   }): Promise<EnvValue> => {
     run.enter("evidence");
-    const evidenceTimer = run.timer("evidence", settings.setupTimeoutMs);
+    const evidenceTimer = run.timer("evidence", settings.afterMs);
     let gathered: Evidence | undefined;
     try {
       const evidence = ready.evidence;
@@ -510,7 +519,7 @@ async function runInTrial<M extends WorkflowModule>(
   };
 
   run.enter("body");
-  const body = run.timer("body", settings.timeoutMs);
+  const body = run.timer("body", settings.runMs);
   let module: unknown;
   try {
     module = await body.race(Promise.resolve().then(() => spec.workflow(trial)));

@@ -470,6 +470,8 @@
           "dirty",
           "params",
           "version",
+          "sandbox",
+          "limits",
           "numbers",
           "numbersLeftOut",
           "cases"
@@ -658,6 +660,117 @@
           "version": {
             "type": "string",
             "minLength": 1
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["by", "provider", "network"],
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "const": "lab"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "const": "srt"
+                  },
+                  "network": {
+                    "type": "object",
+                    "required": ["agents", "code", "webSearch", "sockets"],
+                    "properties": {
+                      "agents": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                        }
+                      },
+                      "code": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                        }
+                      },
+                      "webSearch": {
+                        "type": "boolean"
+                      },
+                      "sockets": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": ["by", "network"],
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "const": "workflow"
+                  },
+                  "network": {
+                    "type": "object",
+                    "required": ["agents", "code", "webSearch", "sockets"],
+                    "properties": {
+                      "agents": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                        }
+                      },
+                      "code": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                        }
+                      },
+                      "webSearch": {
+                        "type": "boolean"
+                      },
+                      "sockets": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "required": ["setup", "run", "after"],
+            "properties": {
+              "setup": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+              }
+            },
+            "additionalProperties": false
           },
           "numbers": {
             "type": "object",

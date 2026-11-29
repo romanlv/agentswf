@@ -22,7 +22,7 @@ import { readRecords } from "./record-copies";
 import { Refusal } from "./refusal";
 import { awfRunsOf, RUN_ID, readRunRecord, runIds, takeLock, UnreadableRecord } from "./store";
 import { definedOf, type TrialLab } from "./trial";
-import { trialSettingsOf } from "./trial-settings";
+import { afterMsOf } from "./trial-settings";
 import { workflowGraders } from "./workflow-graders";
 import {
   type CaseWorkspace,
@@ -72,6 +72,8 @@ export type Options = {
   against: string[];
   /** `--param` and `--vary`, as given. */
   param: string[];
+  /** `run --limit {phase}={duration}`, as given. */
+  limit: string[];
   fresh: boolean;
   /** `run --holdout`: the held-out cases alone. */
   holdout: boolean;
@@ -350,17 +352,13 @@ export async function datasetGraders(
   const { environment } = context;
   const { runner } = externalsOf(environment);
   const specs = graderSpecs(info);
-  const settings = trialSettingsOf(info);
   const runRoot = awfRunsOf(workspace.store);
   const workflows = workflowGraders(
     { dataset: info, awf: async () => (await folder()).awf, runner, runRoot, now },
     specs,
   );
   const made = new Map(
-    [...codeGraders(info, workspace.root, settings.setupTimeoutMs), ...workflows].map((g) => [
-      g.name,
-      g,
-    ]),
+    [...codeGraders(info, workspace.root, afterMsOf(info)), ...workflows].map((g) => [g.name, g]),
   );
   // In `grading.ts`'s order, which is the order they run in.
   const listed = specs.map((spec) =>
@@ -377,7 +375,7 @@ export function datasetFacts(
   workspace: CaseWorkspace,
   info: DatasetInfo,
 ): FactsReader {
-  return factsReader(info, workspace.root, envOf(context), trialSettingsOf(info).setupTimeoutMs);
+  return factsReader(info, workspace.root, envOf(context), afterMsOf(info));
 }
 
 /** The dataset's graders, only counted, never run, so no folder is inspected. */

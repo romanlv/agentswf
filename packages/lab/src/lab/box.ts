@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import type { AgentReach } from "../format/settings";
+import type { ResolvedNetwork } from "../format/settings";
 import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
 // The "lab" box: a whole trial, `awf run --in` with trial.ts, the workflow's code and its agents
@@ -18,6 +18,8 @@ export type BoxSpec = {
   hide: string[];
   network: string[];
   webSearch: boolean;
+  /** Host unix sockets the trial may connect to; absent, none. */
+  sockets?: string[];
 };
 
 const unique = (xs: readonly string[]) => [...new Set(xs)];
@@ -29,6 +31,7 @@ export function boxSpec(reach: {
   hide: readonly string[];
   network: readonly string[];
   webSearch?: boolean;
+  sockets?: readonly string[];
 }): BoxSpec {
   return {
     srt: {},
@@ -37,6 +40,7 @@ export function boxSpec(reach: {
     hide: unique(reach.hide),
     network: unique(reach.network),
     webSearch: reach.webSearch === true,
+    ...(reach.sockets && reach.sockets.length > 0 ? { sockets: unique(reach.sockets) } : {}),
   };
 }
 
@@ -46,11 +50,11 @@ export function writeBoxSpec(spec: BoxSpec, file: string): string {
   return file;
 }
 
-/** The box's network: agents' reach and the hosts the case's code reaches; awf adds the models'. */
-export function boxNetwork(reach: AgentReach, realHosts: readonly string[]): string[] {
+/** The box's network: where agents and the workflow's code may go; awf adds the models'. */
+export function boxNetwork(network: ResolvedNetwork, codeHosts: readonly string[]): string[] {
   return unique([
-    ...reach.network,
-    ...realHosts.filter((h) => h !== "localhost" && h !== "127.0.0.1"),
+    ...network.agents,
+    ...codeHosts.filter((h) => h !== "localhost" && h !== "127.0.0.1"),
   ]);
 }
 

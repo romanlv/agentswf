@@ -100,7 +100,34 @@ function checked<S extends Type.TSchema>(
   return result.value;
 }
 
+/** The fields `trial.ts` no longer takes, each with what replaced it. */
+const GONE_TRIAL_FIELDS: Readonly<Record<string, string>> = {
+  agentReach:
+    "it is sandbox.network: its network is agents, and webSearch and sockets (now a list of socket paths) moved with it",
+  timeout: "it is limits.run",
+  setupTimeout: "it is limits.setup for setup and limits.after for evidence and cleanup",
+  realHosts: "it is sandbox.network.code",
+};
+
+/** What an old `sandbox` string or `{ lab }` is now. */
+function goneSandbox(sandbox: unknown): string | undefined {
+  if (sandbox === "workflow") return 'sandbox "workflow" is sandbox: { by: "workflow" }';
+  if (typeof sandbox === "string")
+    return `sandbox ${JSON.stringify(sandbox)}: sandbox is an object, { by: "lab" } or { by: "workflow" }`;
+  if (sandbox && typeof sandbox === "object" && "lab" in sandbox) {
+    return 'sandbox { lab: "srt" } is sandbox: { by: "lab", provider: "srt" }, the default, so it may be left out';
+  }
+  return undefined;
+}
+
 export function checkTrialFile(file: string, raw: unknown): TrialFile {
+  if (raw && typeof raw === "object") {
+    const gone = Object.keys(raw).find((field) => field in GONE_TRIAL_FIELDS);
+    if (gone)
+      throw new Refusal(`${file}: defineTrial takes no ${gone}: ${GONE_TRIAL_FIELDS[gone]}`);
+    const sandbox = goneSandbox((raw as { sandbox?: unknown }).sandbox);
+    if (sandbox) throw new Refusal(`${file}: ${sandbox}`);
+  }
   return checked(TrialFileSchema, file, "defineTrial", raw);
 }
 

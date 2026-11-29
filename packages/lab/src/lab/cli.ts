@@ -46,6 +46,7 @@ function parse(argv: readonly string[]): {
     help: false,
     against: [],
     param: [],
+    limit: [],
     vary: [],
     fresh: false,
     holdout: false,
@@ -117,6 +118,9 @@ function parse(argv: readonly string[]): {
         break;
       case "--vary":
         options.vary.push(value(arg));
+        break;
+      case "--limit":
+        options.limit.push(value(arg));
         break;
       case "--case":
         options.case = value(arg);

@@ -456,7 +456,7 @@ its current scope.
 - [x] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
 - [x] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
 - [x] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
-- [ ] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
+- [x] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
 - [ ] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
 - [ ] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
 - [ ] 30. Every dataset moved to the new files
@@ -640,6 +640,25 @@ tested on scripted agents, and the reference's matching section rewritten in tas
 - **27. The sandbox.** `sandbox: { by, provider, network }`, `by` defaulting to `"lab"`, replaces
   today's separate fields; `limits: { setup, run, after }` replaces the timeouts. Defaults stay as
   today's values.
+
+  Built: `sandbox` and `network` may be left out: the lab's box, srt, everything closed.
+  `network.agents` is `agentReach.network`, `network.code` is `realHosts`, and `network.sockets` is
+  a list of host socket paths, as the design writes it and awf's own spec takes it, in place of
+  `agentReach.sockets: true`: the reach check refuses a sandbox's socket that isn't listed or in a
+  listed folder, and the box is given the listed ones. `provider` with `by: "workflow"` shapes
+  nothing and is left out of the resolved sandbox. `limits.setup` is setup's, `limits.run` the
+  workflow's, `limits.after` `evidence`'s and teardown's (a teardown after setup or the body fails
+  too); the helper's limit for code graders, `facts`, `compare` and `capture.ts` is `trial.ts`'s
+  `limits.after`, never `--limit`'s, and a grader workflow's default timeout `limits.run`. An old
+  field (`agentReach`, `timeout`, `setupTimeout`, `realHosts`, a string `sandbox` or `{ lab }`) is
+  refused naming what replaced it. `run --limit {phase}={duration}` is repeatable, each phase once,
+  and applies to every column. Each column runs under its own `trial.ts`'s sandbox and limits,
+  which its reuse key holds, as the design says: the gap 23 left is closed. A loop's columns take
+  the reference's, since a try never changes `evals/`. The resolved sandbox and limits are kept on
+  each trial record (`agentReach` goes) and each run record's folder, changed in place at `/1`, so
+  a kept store's older runs are left out as unreadable; the report's JSON gives each column's, and
+  its sandbox line names each column's when they differ. Limits enter the key as written, so
+  `60s` and `1m` are different settings. `case new`'s stub leaves `sandbox` out.
 - **28. The commands.** `case new|capture|pin|check`, `run`, `score`, `report` (with `--loop`),
   `label`, `loop run|final|patch`, `runs`, `config`; `-C {folder}` replaces `--config`; the shared
   flags mean one thing everywhere; `--budget` caps each command; a loop lets go of the store

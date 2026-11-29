@@ -51,7 +51,7 @@ import { type RunGiven, run } from "./run-command";
 import { columnVerdicts } from "./run-report";
 import { barsOf, type CaseBar, rowsOf } from "./runs";
 import { awfRunsOf, newRunId, readRunRecord, readTrials, runSpan, type StoredTrial } from "./store";
-import { trialSettingsOf } from "./trial-settings";
+import { afterMsOf } from "./trial-settings";
 import { type CaseWorkspace, recordsFolders, recordsOf } from "./workspace";
 
 export const PROPOSER = join(import.meta.dir, "../loop/propose.workflow.ts");
@@ -101,10 +101,9 @@ export async function loopCommand(context: Context, names: readonly string[]): P
       : undefined;
   const { info, cases } = loadDataset(context, workspace, started?.dataset ?? options.dataset);
   const { cases: held } = loadDataset(context, workspace, info.name, true);
-  const sandbox = info.trial.sandbox;
-  if (typeof sandbox !== "object" || !("lab" in sandbox)) {
+  if (info.trial.sandbox?.by === "workflow") {
     throw new Refusal(
-      `a loop runs code no person wrote: ${info.name}'s trial.ts needs sandbox: { lab: "srt" }`,
+      `a loop runs code no person wrote: ${info.name}'s trial.ts needs the lab's sandbox, sandbox.by "lab", the default`,
     );
   }
   if (!info.grading.compare) {
@@ -234,7 +233,7 @@ function loopDeps(
         root: workspace.root,
         tmp: tmpOf(context),
         env: envOf(context),
-        timeoutMs: trialSettingsOf(info).setupTimeoutMs,
+        timeoutMs: afterMsOf(info),
       });
     },
     differed(runId) {

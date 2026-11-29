@@ -1,7 +1,8 @@
 usage: awf-lab [--config {file}] run [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--failed]
                                      [--holdout] [--trials {n}] [--against {folder}]
-                                     [--param {name}={value}] [--vary {name}={a,b}] [--fresh]
-                                     [--dry-run] [--budget {usd}] [--yes] [--json]
+                                     [--param {name}={value}] [--vary {name}={a,b}]
+                                     [--limit {phase}={duration}] [--fresh] [--dry-run]
+                                     [--budget {usd}] [--yes] [--json]
 
 the workflow, as it is in your checkout, on each case, each trial in a throwaway folder, graded
 against its key
@@ -21,9 +22,10 @@ against its key
                     then trial 2
   --against {folder}
                     also run the cases on the code in another checkout of the project, as a column
-                    beside yours; repeatable. Its trial.ts and code run; its cases, keys and graders
-                    are never read. Its trial.ts's version must differ from every other column's
-                    in major, minor or pre-release tag
+                    beside yours; repeatable. Its trial.ts and code run, under its trial.ts's
+                    sandbox and limits; its cases, keys and graders are never read. Its trial.ts's
+                    version must differ from every other column's in major, minor or pre-release
+                    tag
   --param {name}={value}
                     a parameter trial.ts declares, for every trial, which it reads as trial.params
                     and graders as params; repeatable, over its default and the dataset entry's; a
@@ -33,10 +35,15 @@ against its key
                     reference column is your checkout under each --vary's first value: the exit
                     code, history and --failed are its. For many named settings, one parameter
                     that trial.ts looks up in a table: --vary variant=lenses,fork
+  --limit {phase}={duration}
+                    a phase's limit for every column, over trial.ts's limits: setup, run (the
+                    workflow) or after (evidence and cleanup), such as --limit run=1h; repeatable,
+                    each phase once. The limits are trial settings, so a trial kept under others
+                    isn't reused
   --fresh           run every trial anew; without it, a trial kept from an earlier run stands in
-                    while its version, the agentswf and lab versions, the parameters, the trial
-                    settings and the case are the same, within the config's reuse.days, 14 by
-                    default; the code itself is never looked at
+                    while its version, the agentswf and lab versions, the parameters, the
+                    sandbox and limits and the case are the same, within the config's
+                    reuse.days, 14 by default; the code itself is never looked at
   --dry-run         print the plan, and run nothing
   --budget {usd}    stop starting trials once their estimates reach it: exit 3; the trials already
                     running finish

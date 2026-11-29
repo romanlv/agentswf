@@ -14,7 +14,7 @@
     "awf",
     "input",
     "sandbox",
-    "agentReach",
+    "limits",
     "models",
     "at",
     "ms",
@@ -106,34 +106,110 @@
     "sandbox": {
       "anyOf": [
         {
-          "type": "string",
-          "const": "workflow"
+          "type": "object",
+          "required": ["by", "provider", "network"],
+          "properties": {
+            "by": {
+              "type": "string",
+              "const": "lab"
+            },
+            "provider": {
+              "type": "string",
+              "const": "srt"
+            },
+            "network": {
+              "type": "object",
+              "required": ["agents", "code", "webSearch", "sockets"],
+              "properties": {
+                "agents": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                  }
+                },
+                "code": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                  }
+                },
+                "webSearch": {
+                  "type": "boolean"
+                },
+                "sockets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         },
         {
-          "type": "string",
-          "const": "lab"
+          "type": "object",
+          "required": ["by", "network"],
+          "properties": {
+            "by": {
+              "type": "string",
+              "const": "workflow"
+            },
+            "network": {
+              "type": "object",
+              "required": ["agents", "code", "webSearch", "sockets"],
+              "properties": {
+                "agents": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                  }
+                },
+                "code": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                  }
+                },
+                "webSearch": {
+                  "type": "boolean"
+                },
+                "sockets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
-    "agentReach": {
+    "limits": {
       "type": "object",
-      "required": ["network"],
+      "required": ["setup", "run", "after"],
       "properties": {
-        "network": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
-          },
-          "description": "Domains the workflow's agents may reach, beyond their model domains."
+        "setup": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
         },
-        "webSearch": {
-          "type": "boolean",
-          "description": "false when absent."
+        "run": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
         },
-        "sockets": {
-          "type": "boolean",
-          "description": "Whether a sandbox may hold sockets; false when absent."
+        "after": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
         }
       },
       "additionalProperties": false

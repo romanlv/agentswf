@@ -15,8 +15,7 @@ import {
 
 export const typed = defineTrial({
   version: "1.0.0",
-  sandbox: "workflow",
-  agentReach: { network: [] },
+  sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
 
   async setup(trial) {
@@ -110,8 +109,7 @@ export const badFacts = defineGrading<typeof typed>({
 /** Stopped after a stage: no evidence, so no values. */
 export const stopAfter = defineTrial({
   version: "1.0.0",
-  sandbox: "workflow",
-  agentReach: { network: [] },
+  sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({ stopAfterStage: "gather" }),
 });
@@ -127,8 +125,7 @@ export const stopAfterGrading = defineGrading<typeof stopAfter>({
 // `trial.params` holds what `params` declares, a default or `required()`, and nothing else.
 export const declared = defineTrial({
   version: "1.0.0",
-  sandbox: "workflow",
-  agentReach: { network: [] },
+  sandbox: { by: "workflow" },
   params: { model: "claude-haiku-5-5", helpdesk: required() },
   workflow: () => import("./fixtures/app/workflow"),
   setup(trial) {
@@ -141,8 +138,7 @@ export const declared = defineTrial({
 
 export const undeclared = defineTrial({
   version: "1.0.0",
-  sandbox: "workflow",
-  agentReach: { network: [] },
+  sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
   setup(trial) {
     // @ts-expect-error No `params`, so no parameter.
@@ -196,8 +192,7 @@ defineGrader({ name: "unread", version: "1.0.0", grade: () => ({}) });
 
 // @ts-expect-error A trial is versioned.
 defineTrial({
-  sandbox: "workflow",
-  agentReach: { network: [] },
+  sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({}),
 });
@@ -205,8 +200,42 @@ defineTrial({
 /** A version may come from a function, called once per command in the column's own checkout. */
 export const versionedByFunction = defineTrial({
   version: () => "3.2.0",
+  sandbox: { by: "workflow" },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup: () => ({}),
+});
+
+/** No sandbox: the lab's box, everything closed; limits by phase. */
+export const boxedByDefault = defineTrial({
+  version: "1.0.0",
+  limits: { setup: "2m", run: "5m", after: "2m" },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup: () => ({}),
+});
+
+export const opened = defineTrial({
+  version: "1.0.0",
+  sandbox: {
+    by: "lab",
+    provider: "srt",
+    network: { agents: ["*.example.com"], code: ["api.example.com"], webSearch: true, sockets: [] },
+  },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup: () => ({}),
+});
+
+defineTrial({
+  version: "1.0.0",
+  // @ts-expect-error The sandbox is an object: { by: "workflow" }.
   sandbox: "workflow",
-  agentReach: { network: [] },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup: () => ({}),
+});
+
+defineTrial({
+  version: "1.0.0",
+  // @ts-expect-error A limit names its phase: limits: { run: "5m" }.
+  timeout: "5m",
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({}),
 });

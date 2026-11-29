@@ -1,6 +1,6 @@
 import type { SandboxRecord } from "@agentswf/contract/records";
 import type { TrialRecord } from "../format/records";
-import type { AgentReach } from "../format/settings";
+import type { ResolvedNetwork } from "../format/settings";
 
 export type Reach = NonNullable<TrialRecord["reach"]>;
 
@@ -19,7 +19,8 @@ export type ReachInput = {
   named: readonly string[];
   /** Each sandbox the run opened: the run record's, else its `sandbox-opened` lines. */
   sandboxes: readonly Pick<SandboxRecord, "key" | "provider" | "spec">[];
-  agentReach: AgentReach;
+  /** `sandbox.network`, resolved. */
+  network: ResolvedNetwork;
 };
 
 /** Harnesses that keep their web tools whatever a sandbox says. */
@@ -36,11 +37,20 @@ export function covers(allowed: string, domain: string): boolean {
   return domain.endsWith(suffix) && domain.length > suffix.length;
 }
 
+/** Whether a socket is one `allowed` names, or inside a folder it names. */
+function socketCovered(allowed: readonly string[], socket: string): boolean {
+  const path = socket.replace(/\/+$/, "");
+  return allowed.some((each) => {
+    const listed = each.replace(/\/+$/, "");
+    return path === listed || path.startsWith(`${listed}/`);
+  });
+}
+
 /**
- * Every agent of a trial ran in a sandbox reaching no more than `agentReach`: checked after the
- * run from its own records. A check after the fact, not a wall.
+ * Every agent of a trial ran in a sandbox reaching no more than `sandbox.network`: checked after
+ * the run from its own records. A check after the fact, not a wall.
  */
-export function checkReach({ opened, named, sandboxes, agentReach }: ReachInput): Reach {
+export function checkReach({ opened, named, sandboxes, network: allowed }: ReachInput): Reach {
   const problems: string[] = [];
   const known = new Set(opened.map((a) => a.agent));
   const keys = new Set(sandboxes.map((sandbox) => sandbox.key));
@@ -63,25 +73,30 @@ export function checkReach({ opened, named, sandboxes, agentReach }: ReachInput)
     const models = new Set(admitted.flatMap((a) => a.domains ?? []));
     const network = [...(sandbox.spec.network ?? [])];
     for (const domain of network) {
-      if (models.has(domain) || agentReach.network.some((allowed) => covers(allowed, domain)))
-        continue;
-      problems.push(`sandbox ${sandbox.key} reaches ${domain}, which agentReach doesn't list`);
+      if (models.has(domain) || allowed.agents.some((each) => covers(each, domain))) continue;
+      problems.push(
+        `sandbox ${sandbox.key} reaches ${domain}, which sandbox.network.agents doesn't list`,
+      );
     }
     const webSearch = sandbox.spec.webSearch === true;
-    if (!agentReach.webSearch) {
-      if (webSearch)
-        problems.push(`sandbox ${sandbox.key} keeps web search, which agentReach doesn't allow`);
+    if (!allowed.webSearch) {
+      if (webSearch) {
+        problems.push(
+          `sandbox ${sandbox.key} keeps web search, which sandbox.network.webSearch doesn't allow`,
+        );
+      }
       for (const agent of admitted.filter((a) => KEEPS_WEB.has(a.harness))) {
         problems.push(
-          `agent ${agent.agent} runs ${agent.harness}, which keeps its web tools, and agentReach doesn't allow web search`,
+          `agent ${agent.agent} runs ${agent.harness}, which keeps its web tools, and sandbox.network.webSearch doesn't allow web search`,
         );
       }
     }
     const own = [...(sandbox.spec.sockets ?? [])];
     sockets.push(...own);
-    if (own.length > 0 && !agentReach.sockets) {
+    const outside = own.filter((socket) => !socketCovered(allowed.sockets, socket));
+    if (outside.length > 0) {
       problems.push(
-        `sandbox ${sandbox.key} opens sockets ${own.join(", ")}, which agentReach doesn't allow`,
+        `sandbox ${sandbox.key} opens sockets ${outside.join(", ")}, which sandbox.network.sockets doesn't list`,
       );
     }
     return {

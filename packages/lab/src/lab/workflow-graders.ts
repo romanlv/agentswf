@@ -9,6 +9,7 @@ import { checkAnswer } from "./answer";
 import type { DatasetInfo, GraderSpec } from "./dataset";
 import type { GradeCall, LabGrader } from "./grading";
 import { newRunId } from "./store";
+import { LIMIT_DEFAULTS } from "./trial-settings";
 
 type WorkflowSpec = Extract<GraderSpec, { kind: "workflow" }>;
 
@@ -83,7 +84,7 @@ function workflowGrader(lab: WorkflowGraderLab, spec: WorkflowSpec): LabGrader {
   return {
     ...graderWorkflow(
       { runner: lab.runner, runRoot: lab.runRoot, now: lab.now, awf: lab.awf },
-      { ...spec, timeout: spec.timeout ?? lab.dataset.trial.timeout ?? "30m" },
+      { ...spec, timeout: spec.timeout ?? lab.dataset.trial.limits?.run ?? LIMIT_DEFAULTS.run },
     ),
     version: spec.version,
   };

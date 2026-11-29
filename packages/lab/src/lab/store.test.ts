@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RUN_KIND, type RunRecord } from "../format/records";
 import { clearStaleTrialFiles, readableRuns, runDirOf, runSpan, takeLock, writeRun } from "./store";
+import { resolveSettings } from "./trial-settings";
 
 const top = mkdtempSync(join(tmpdir(), "awf-lab-store-"));
 afterAll(() => rmSync(top, { recursive: true, force: true }));
@@ -70,7 +71,16 @@ describe("the runs a store holds", () => {
     kind: RUN_KIND,
     id,
     dataset: id.endsWith("bbbb") ? "other" : "ds",
-    folders: [{ path: "/p", branch: null, commit: null, dirty: false, version: "1.0.0" }],
+    folders: [
+      {
+        path: "/p",
+        branch: null,
+        commit: null,
+        dirty: false,
+        version: "1.0.0",
+        ...resolveSettings({} as never),
+      },
+    ],
     columns: [{ folder: 0, params: {} }],
     asked: [],
     started,

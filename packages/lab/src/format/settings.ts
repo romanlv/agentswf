@@ -38,20 +38,105 @@ export { type Agent, AgentSchema } from "../shared/config";
 /** A domain as a sandbox spec names it: `example.com`, or `*.example.com` for its subdomains. */
 const DomainSchema = Type.String({ pattern: "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$" });
 
-export const AgentReachSchema = Type.Object(
+/** Where a trial may go, each closed when absent. */
+export const NetworkSchema = Type.Object(
   {
-    network: Type.Array(DomainSchema, {
-      description: "Domains the workflow's agents may reach, beyond their model domains.",
-    }),
-    webSearch: Type.Optional(Type.Boolean({ description: "false when absent." })),
+    agents: Type.Optional(
+      Type.Array(DomainSchema, {
+        description:
+          "Domains an agent's own commands may reach besides its model's; none when absent.",
+      }),
+    ),
+    code: Type.Optional(
+      Type.Array(DomainSchema, {
+        description:
+          "Hosts the workflow's own code may fetch unfaked, beyond the engine's; none when absent.",
+      }),
+    ),
+    webSearch: Type.Optional(
+      Type.Boolean({ description: "Whether agents keep their web search; false when absent." }),
+    ),
     sockets: Type.Optional(
-      Type.Boolean({ description: "Whether a sandbox may hold sockets; false when absent." }),
+      Type.Array(Text, {
+        description:
+          "Host unix sockets an agent may connect to, each a socket or a folder of them; none when absent.",
+      }),
     ),
   },
   { additionalProperties: false },
 );
 
-export type AgentReach = Type.Static<typeof AgentReachSchema>;
+/** `trial.ts`'s `sandbox`: who isolates a trial, with what, and where it may go. */
+export const SandboxSchema = Type.Object(
+  {
+    by: Type.Optional(
+      Type.Union([Type.Literal("lab"), Type.Literal("workflow")], {
+        description:
+          '"lab", the default: the whole trial in the lab\'s sandbox, reading no key. "workflow": the workflow\'s own sandboxes, its network checked after each trial.',
+      }),
+    ),
+    provider: Type.Optional(
+      Type.Literal("srt", {
+        description: 'The lab\'s sandbox, "srt" by default; used only with by: "lab".',
+      }),
+    ),
+    network: Type.Optional(NetworkSchema),
+  },
+  { additionalProperties: false },
+);
+export type Sandbox = Type.Static<typeof SandboxSchema>;
+
+export const LIMIT_PHASES = ["setup", "run", "after"] as const;
+export type LimitPhase = (typeof LIMIT_PHASES)[number];
+
+/** `trial.ts`'s `limits`: each phase's, as a duration. */
+export const LimitsSchema = Type.Object(
+  {
+    setup: Type.Optional({ ...DurationSchema, description: 'setup\'s limit; "10m" when absent.' }),
+    run: Type.Optional({
+      ...DurationSchema,
+      description: 'The workflow\'s limit; "30m" when absent.',
+    }),
+    after: Type.Optional({
+      ...DurationSchema,
+      description: "evidence's and cleanup's limit; \"10m\" when absent.",
+    }),
+  },
+  { additionalProperties: false },
+);
+export type Limits = Type.Static<typeof LimitsSchema>;
+
+/** A trial's network, resolved: every part given. */
+const ResolvedNetworkSchema = Type.Object(
+  {
+    agents: Type.Array(DomainSchema),
+    code: Type.Array(DomainSchema),
+    webSearch: Type.Boolean(),
+    sockets: Type.Array(Text),
+  },
+  { additionalProperties: false },
+);
+export type ResolvedNetwork = Type.Static<typeof ResolvedNetworkSchema>;
+
+/** The sandbox a trial ran under, resolved: `provider` only with `by: "lab"`. */
+export const ResolvedSandboxSchema = Type.Union([
+  Type.Object(
+    { by: Type.Literal("lab"), provider: Type.Literal("srt"), network: ResolvedNetworkSchema },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { by: Type.Literal("workflow"), network: ResolvedNetworkSchema },
+    { additionalProperties: false },
+  ),
+]);
+export type ResolvedSandbox = Type.Static<typeof ResolvedSandboxSchema>;
+
+/** The limits a trial ran under, resolved: every phase's, `--limit` over `trial.ts` over the defaults. */
+export const ResolvedLimitsSchema = Type.Object(
+  { setup: DurationSchema, run: DurationSchema, after: DurationSchema },
+  { additionalProperties: false },
+);
+export type ResolvedLimits = Type.Static<typeof ResolvedLimitsSchema>;
 
 /** A function of a TypeScript file, as the helper hands it over. */
 const FunctionSchema = Type.Object(
@@ -61,23 +146,6 @@ const FunctionSchema = Type.Object(
 
 /** A dataset's or eval folder's name, and a case's. */
 export const NameSchema = Type.String({ pattern: NAME_PATTERN });
-
-export const SandboxSchema = Type.Union(
-  [
-    Type.Literal("workflow", {
-      description: "Trust the sandboxes the workflow opens itself.",
-    }),
-    Type.Object(
-      { lab: Type.Literal("srt") },
-      {
-        additionalProperties: false,
-        description:
-          "The lab's box: the whole trial (awf run, trial.ts, the workflow and its agents) in one srt sandbox that reads no key, the workflow's own sandboxes set aside.",
-      },
-    ),
-  ],
-  { description: "Where a trial runs: the workflow's own sandboxes, or the lab's box." },
-);
 
 /** `trial.ts`'s `defineTrial`: everything that shapes a trial. */
 export const TrialFileSchema = Type.Object(
@@ -99,21 +167,8 @@ export const TrialFileSchema = Type.Object(
         },
       ),
     ),
-    sandbox: SandboxSchema,
-    agentReach: AgentReachSchema,
-    timeout: Type.Optional({
-      ...DurationSchema,
-      description: 'The limit of a trial\'s workflow body; "30m" when absent.',
-    }),
-    setupTimeout: Type.Optional({
-      ...DurationSchema,
-      description: 'The limit of setup, and again of evidence with teardown; "10m" when absent.',
-    }),
-    realHosts: Type.Optional(
-      Type.Array(Text, {
-        description: "Hosts the workflow's own code may reach for real, beyond the engine's.",
-      }),
-    ),
+    sandbox: Type.Optional(SandboxSchema),
+    limits: Type.Optional(LimitsSchema),
   },
   { additionalProperties: false },
 );

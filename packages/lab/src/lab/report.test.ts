@@ -2,12 +2,22 @@ import { expect, test } from "bun:test";
 import type { Outcome, RunRecord } from "../format/records";
 import type { CaseRow, StoredTrialView } from "./outcome";
 import { renderRun } from "./report";
+import { resolveSettings } from "./trial-settings";
 
 const run = (cases: readonly string[], columns: number): RunRecord => ({
   kind: "awf.case-run/1",
   id: "20261125-000000-abcd",
   dataset: "ds",
-  folders: [{ path: "/p", branch: "main", commit: null, dirty: false, version: "1.0.0" }],
+  folders: [
+    {
+      path: "/p",
+      branch: "main",
+      commit: null,
+      dirty: false,
+      version: "1.0.0",
+      ...resolveSettings({} as never),
+    },
+  ],
   columns: Array.from({ length: columns }, (_, i) => ({ folder: 0, params: { m: `v${i}` } })),
   asked: cases.map((c) => ({ case: c, trials: 1 })),
   started: "2026-11-25T00:00:00.000Z",

@@ -20,7 +20,7 @@ export type Shared = {
   phase: Phase;
   refused: Refused[];
   routes: Route[];
-  /** Hosts this case lets through to the real `fetch`, with `trial.mockFetch.allow`, beside `realHosts`. */
+  /** Hosts this case lets through to the real `fetch`, with `trial.mockFetch.allow`, beside `sandbox.network.code`. */
   allowed: string[];
   requests: HttpRequest[];
   /** `globalThis.fetch` as it was before the preload; undefined until it ran. */

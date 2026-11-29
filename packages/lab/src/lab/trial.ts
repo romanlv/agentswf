@@ -37,13 +37,12 @@ import {
   trialFileOf,
   writeTrial,
 } from "./store";
-import { backstopOf, trialSettingsOf } from "./trial-settings";
+import { backstopOf, type ResolvedSettings, trialSettingsOf } from "./trial-settings";
 import type { CaseWorkspace } from "./workspace";
 
 export type TrialLab = {
   workspace: CaseWorkspace;
   dataset: DatasetInfo;
-  trialScript: string;
   run: string;
   runner: Runner;
   /** Everything `awf logs` has for a trial's run, or why it couldn't be read whole. */
@@ -72,6 +71,19 @@ export type TrialLab = {
 
 export type TrialDone = { record: TrialRecord; score?: ScoreRecord; dir: string };
 
+/** What a column's trials run under: its `trial.ts`, parameters, version and settings. */
+export type ColumnShape = {
+  /** The column's `trial.ts`: your checkout's, or the same file in a folder `--against` names. */
+  trialScript: string;
+  params: Params;
+  /** The column's version: its `trial.ts`'s, or the loop's id of its code. */
+  version: string;
+  /** Its `trial.ts`'s sandbox and limits, resolved, `--limit` over them. */
+  settings: ResolvedSettings;
+  /** The trial's reuse key, from its built case's digest; absent, never reused. */
+  reuseOf?: (input: string) => string | undefined;
+};
+
 /**
  * One trial: the case folder built without the key, the marker looked for, the folder's own `awf`
  * run on `trial.ts`, its ending blamed, its agents' reach checked, the marker looked for again, the
@@ -83,16 +95,11 @@ export async function runTrial(
   info: CaseInfo,
   column: number,
   trial: number,
-  /** The column's `trial.ts`: your checkout's, or the same file in a folder `--against` names. */
-  trialScript: string = lab.trialScript,
-  /** The column's parameters. */
-  params: Params = {},
-  /** The column's version: its `trial.ts`'s, or the loop's id of its code. */
-  version: string = lab.dataset.trial.version,
-  /** The trial's reuse key, from its built case's digest; absent, never reused. */
-  reuseOf: (input: string) => string | undefined = () => undefined,
+  shape: ColumnShape,
 ): Promise<TrialDone> {
   const { workspace, dataset } = lab;
+  const { trialScript, params, version, settings: shaped } = shape;
+  const { sandbox } = shaped;
   const started = Date.now();
   const dir = trialDirOf(workspace.store, lab.run, info.name, column, trial);
   rmSync(dir, { recursive: true, force: true });
@@ -100,7 +107,7 @@ export async function runTrial(
   const folders = makeTrialFolders(lab.tmp, lab.run);
   // In the lab's box, everything the trial's process writes is in its own folder: the box denies
   // the home folder, so `~/.awf/lab` too.
-  const boxed = dataset.trial.sandbox !== "workflow";
+  const boxed = sandbox.by === "lab";
   const trialFile = boxed
     ? join(folders.parent, "trial", "trial.jsonl")
     : trialFileOf(workspace.labHome);
@@ -108,7 +115,7 @@ export async function runTrial(
     buildCase(dataset.dataDir, info, folders.dir);
     const input = folderDigest(folders.dir);
     keepInput(workspace.store, input, folders.dir);
-    const reuse = reuseOf(input);
+    const reuse = shape.reuseOf?.(input);
     const needle: Needle = { marker: info.key.marker, keyFiles: info.keyFiles };
     const base: TrialRecord = {
       kind: TRIAL_KIND,
@@ -122,8 +129,8 @@ export async function runTrial(
       ...(reuse ? { reuse } : {}),
       awf: { bin: folder.awf.bin, version: folder.version },
       input,
-      sandbox: boxed ? "lab" : "workflow",
-      agentReach: dataset.trial.agentReach,
+      sandbox,
+      limits: shaped.limits,
       models: [],
       at: lab.now().toISOString(),
       ms: 0,
@@ -140,7 +147,7 @@ export async function runTrial(
 
     mkdirSync(dirname(trialFile), { recursive: true });
     writeFileSync(trialFile, "");
-    const settings = trialSettingsOf(dataset);
+    const settings = trialSettingsOf(dataset, shaped);
     const id = newRunId(lab.now());
     const storeRuns = awfRunsOf(workspace.store);
     const path = [folder.bin, lab.env.PATH].filter(Boolean).join(":");
@@ -151,8 +158,9 @@ export async function runTrial(
           read: [folder.root, folders.dir],
           write: [".", dirname(trialFile)],
           hide: hiddenOf(folder.root, workspace),
-          network: boxNetwork(dataset.trial.agentReach, settings.realHosts),
-          webSearch: dataset.trial.agentReach.webSearch === true,
+          network: boxNetwork(sandbox.network, settings.codeHosts),
+          webSearch: sandbox.network.webSearch,
+          sockets: sandbox.network.sockets,
         })
       : undefined;
     const env: Record<string, string | undefined> = {
@@ -207,7 +215,7 @@ export async function runTrial(
         ? checkReach({
             ...readAgents(runDir),
             sandboxes: sandboxesOf(runDir, run?.sandboxes),
-            agentReach: dataset.trial.agentReach,
+            network: sandbox.network,
           })
         : undefined;
 

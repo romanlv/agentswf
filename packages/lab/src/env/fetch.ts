@@ -6,7 +6,7 @@ import { type HttpRequest, refuse, shared, trialSettings } from "./state";
 // before the engine, `env.ts` or anything they import keeps a reference to `globalThis.fetch`.
 
 /** Replaces `globalThis.fetch` with the lab's, once. */
-export function installFetch(realHosts: readonly string[] = []): void {
+export function installFetch(codeHosts: readonly string[] = []): void {
   const state = shared();
   if (state.realFetch) return;
   const real = globalThis.fetch;
@@ -39,13 +39,13 @@ export function installFetch(realHosts: readonly string[] = []): void {
       );
     }
     if (found === "unrouted") {
-      if (hostListed(realHosts, url.hostname) || hostListed(state.allowed, url.hostname)) {
+      if (hostListed(codeHosts, url.hostname) || hostListed(state.allowed, url.hostname)) {
         return onward();
       }
       throw refuse(
         `${request.method} ${request.url}`,
         "host",
-        `reached ${url.hostname}: add a route, list it in realHosts, or trial.mockFetch.allow it`,
+        `reached ${url.hostname}: add a route, list it in trial.ts's sandbox.network.code, or trial.mockFetch.allow it`,
       );
     }
     found.route.calls += 1;
@@ -54,4 +54,4 @@ export function installFetch(realHosts: readonly string[] = []): void {
   globalThis.fetch = Object.assign(labFetch, { preconnect: real.preconnect }) as typeof fetch;
 }
 
-if (process.env[TRIAL_ENV.case]) installFetch(trialSettings()?.realHosts ?? []);
+if (process.env[TRIAL_ENV.case]) installFetch(trialSettings()?.codeHosts ?? []);
