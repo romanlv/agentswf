@@ -268,8 +268,8 @@ export type LoopRequest = {
   definition: LoopDefinition;
   /** The entry's brief, which a new loop copies. */
   briefFile: string;
-  /** The code folder in a copy, which `edit`'s globs are relative to. */
-  checkout: string;
+  /** The project in a copy, the folder holding `evals/`, which `edit`'s globs are relative to. */
+  project: string;
   from: { path: string; commit: string | null; dirty: boolean };
   /** A new loop's start, which its id and folder are named by. */
   started: string;
@@ -651,7 +651,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         // The files a try may edit, relative to `code/{root}`: `allow` and not `deny`, and never
         // `alwaysDenied`'s.
         edit: {
-          root: request.checkout,
+          root: request.project,
           allow: loop.edit.allow,
           deny: loop.edit.deny,
           alwaysDenied: [...ALWAYS_DENIED],
@@ -688,7 +688,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       ...outOfScope(
         code,
         changed,
-        { evals, checkout: request.checkout, top: request.top, edit: loop.edit },
+        { evals, project: request.project, top: request.top, edit: loop.edit },
         tuning,
       ),
       ...outsideGit(code, request.top),

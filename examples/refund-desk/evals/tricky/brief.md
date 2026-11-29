@@ -1,6 +1,6 @@
 # Improve the refund desk's decisions
 
-The workflow is `refund-desk/workflow.ts`. Its decide stage prompts an agent with the shop's policy
+The workflow is `workflow.ts`. Its decide stage prompts an agent with the shop's policy
 and the order; code acts on the decision.
 
 Change how the prompt states the policy and frames the decision, so the agent applies the policy

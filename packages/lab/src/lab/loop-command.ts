@@ -251,7 +251,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
       budget: options.budget!,
       definition,
       briefFile: fromEntry!.brief,
-      checkout: relative(top, workspace.root),
+      project: relative(top, workspace.project),
       from: { path: workspace.root, commit: state.commit, dirty: state.dirty },
       started,
     },

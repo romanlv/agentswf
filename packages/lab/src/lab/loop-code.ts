@@ -57,7 +57,7 @@ export function copyStart(
 ): void {
   const listed = git(source, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   const evals = relative(top, workspace.evals);
-  const checkout = relative(top, workspace.root);
+  const project = relative(top, workspace.project);
   const own = (dir: string) => (inside(top, dir) ? [relative(top, dir)] : []);
   // Records and every data folder's cases are measuring, never code a try may change.
   const leftOut = [
@@ -68,9 +68,9 @@ export function copyStart(
   // `ignore`'s files aren't code under test: a copy never has them.
   const left = (path: string) =>
     leftOut.some((dir) => under(path, dir)) ||
-    (checkout === ""
+    (project === ""
       ? ignored(workspace.ignore, path)
-      : under(path, checkout) && ignored(workspace.ignore, path.slice(checkout.length + 1))) ||
+      : under(path, project) && ignored(workspace.ignore, path.slice(project.length + 1))) ||
     (path.startsWith(`${evals}/`) && path.slice(evals.length + 1).split("/")[1] === "cases");
   mkdirSync(code, { recursive: true });
   for (const path of new Set(listed.split("\0").filter(Boolean))) {
@@ -150,17 +150,17 @@ export const ALWAYS_DENIED = [
 /**
  * What a try may not have done, from its changed files: nothing when it is in scope. A file may be
  * edited only when `allow` matches it and `deny` doesn't, and never one `ALWAYS_DENIED` names.
- * `checkout` is the code folder in the copy, which the globs are relative to; `top`, the
- * repository whose ignore rules apply.
+ * `project` is the folder holding `evals/` in the copy, which the globs are relative to; `top`,
+ * the repository whose ignore rules apply.
  */
 export function outOfScope(
   code: string,
   changed: readonly string[],
-  at: { evals: string; checkout: string; top: string; edit: EditScope },
+  at: { evals: string; project: string; top: string; edit: EditScope },
   tuning: readonly CaseInfo[],
 ): string[] {
   if (changed.length === 0) return ["it changed nothing"];
-  const { evals, checkout, edit } = at;
+  const { evals, project, edit } = at;
   const problems: string[] = [];
   const gitIgnored = ignoredPaths(at.top, changed);
   for (const path of changed) {
@@ -177,10 +177,10 @@ export function outOfScope(
       continue;
     }
     const inProject =
-      checkout === ""
+      project === ""
         ? path
-        : path.startsWith(`${checkout}/`)
-          ? path.slice(checkout.length + 1)
+        : path.startsWith(`${project}/`)
+          ? path.slice(project.length + 1)
           : undefined;
     if (inProject === undefined) {
       problems.push(`${path}: outside the project, which edit's globs are relative to`);

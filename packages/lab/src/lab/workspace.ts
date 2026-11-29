@@ -42,7 +42,7 @@ export type LoopRef = {
   dataset: Traced<string>;
   /** The brief's path, resolved from `evals/`. */
   brief: Traced<string>;
-  /** `edit`'s globs, relative to the code folder. */
+  /** `edit`'s globs, relative to the project. */
   allow: Traced<string[]>;
   deny: Traced<string[]>;
   proposer: Traced<string>;
@@ -59,6 +59,8 @@ export type LoopRef = {
 export type CaseWorkspace = {
   /** The project's `evals/`: the eval folders, the config and the local file. */
   evals: string;
+  /** The project: the folder holding `evals/`, which `ignore`'s and `edit`'s globs are relative to. */
+  project: string;
   /**
    * Your checkout: the code folder, the first column. The nearest folder at or above `evals/`'s
    * parent holding `node_modules/agentswf`, so a package of a monorepo is its own.
@@ -75,7 +77,7 @@ export type CaseWorkspace = {
    * of it.
    */
   store: string;
-  /** Globs relative to the code folder of files that aren't code under test. */
+  /** Globs relative to the project of files that aren't code under test. */
   ignore: string[];
   reuseDays: number;
   concurrency: number;
@@ -166,7 +168,7 @@ function outsideProject(glob: string): boolean {
   return isAbsolute(clean) || clean.split(/[\\/]/).includes("..") || clean === ".";
 }
 
-function checkIgnore(root: string, evals: string, file: string, globs: readonly string[]): void {
+function checkIgnore(project: string, evals: string, file: string, globs: readonly string[]): void {
   for (const glob of globs) {
     const clean = normalize(glob).replace(/\/+$/, "");
     if (outsideProject(glob)) {
@@ -175,7 +177,7 @@ function checkIgnore(root: string, evals: string, file: string, globs: readonly 
       );
     }
     const trial = folders(evals)
-      .map((name) => relative(root, join(evals, name, TRIAL_FILE)))
+      .map((name) => relative(project, join(evals, name, TRIAL_FILE)))
       .find((path) => new Bun.Glob(clean).match(path) || path.startsWith(`${clean}/`));
     if (trial) {
       throw new Refusal(`${file}: ignore ${glob} takes in ${trial}, which shapes every trial`);
@@ -183,7 +185,7 @@ function checkIgnore(root: string, evals: string, file: string, globs: readonly 
   }
 }
 
-/** Whether a path relative to the code folder is one of the globs': matched, or under a folder named. */
+/** Whether a path relative to the project is one of the globs': matched, or under a folder named. */
 export function ignored(globs: readonly string[], path: string): boolean {
   return globs.some((glob) => {
     const clean = normalize(glob).replace(/\/+$/, "");
@@ -228,7 +230,7 @@ export function openCaseWorkspace(
     }
   }
   const ignore = pick(undefined, config.ignore, [] as string[]);
-  checkIgnore(root, evals, configFile, ignore.value);
+  checkIgnore(dirname(evals), evals, configFile, ignore.value);
   const reuseDays = pick(undefined, config.reuse?.days, REUSE_DAYS);
   const datasets = datasetRefs({
     evals,
@@ -249,6 +251,7 @@ export function openCaseWorkspace(
   const allowance = pick(local.allowance, undefined, ALLOWANCE);
   return {
     evals,
+    project: dirname(evals),
     root,
     ...(repository ? { repository } : {}),
     ...(existsSync(configFile) ? { configFile } : {}),

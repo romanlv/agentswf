@@ -27,6 +27,7 @@ function project() {
   const store = join(scratch, `store-${count}`);
   const workspace: CaseWorkspace = {
     evals: join(top, "evals"),
+    project: top,
     root: top,
     repository: top,
     store,

@@ -86,7 +86,8 @@ export function hiddenOf(
       ? roots.map((at) => join(at, relative(workspace.root, path)))
       : [path];
   for (const at of roots) {
-    hidden.push(join(at, ".git"), ...ignoredOf(at), ...ignoredFiles(at, workspace.ignore));
+    const project = join(at, relative(workspace.root, workspace.project));
+    hidden.push(join(at, ".git"), ...ignoredOf(at), ...ignoredFiles(project, workspace.ignore));
   }
   for (const folder of records) hidden.push(...inEach(folder));
   const data = new Set(workspace.datasets.flatMap((d) => inEach(d.data.value)));
@@ -106,7 +107,7 @@ export function hiddenOf(
   return hidden;
 }
 
-/** The files of a code folder `ignore` names, and each folder it names whole. */
+/** The files of a project folder `ignore` names, and each folder it names whole. */
 function ignoredFiles(root: string, globs: readonly string[]): string[] {
   if (globs.length === 0) return [];
   const folders = globs.flatMap((glob) => {

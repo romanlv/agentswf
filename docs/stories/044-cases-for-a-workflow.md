@@ -703,10 +703,10 @@ tested on scripted agents, and the reference's matching section rewritten in tas
   `dataset`, the brief's digest (the brief beside it as `brief.md`), `edit`, `proposer`, `trials`,
   `params`, `cases`, `tags` and `spread`; a resume refused one that differs (2) names each field,
   the brief as "its brief". `cases` and `tags` pick from the cases not held out, a name not among
-  them or tags that pick none refused. `edit`'s globs are relative to the code folder, as
-  `ignore`'s are, and match as `ignore`'s do (a glob, or a folder it names); a changed file under
-  `evals/`, in a `node_modules`, ignored by the checkout's own rules (`git check-ignore
-  --no-index`), outside the code folder, not in `allow`, or in `deny` refuses the try, as the key's
+  them or tags that pick none refused. `edit`'s and `ignore`'s globs are relative to the
+  project, the folder holding `evals/`, not the code folder, and match alike (a glob, or a folder
+  it names); a changed file under `evals/`, in a `node_modules`, ignored by the checkout's own
+  rules (`git check-ignore --no-index`), outside the project, not in `allow`, or in `deny` refuses the try, as the key's
   marker and copied text did. The proposer reads `bundle/brief.md`, and `rules.json`'s `edit`
   gives both lists, the always-denied ones and the folder in `code/` they are relative to. `config`
   lists loops and checks each (dataset, brief, globs); `config --loop {name}` prints each value

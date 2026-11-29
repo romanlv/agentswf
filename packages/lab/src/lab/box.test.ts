@@ -50,6 +50,7 @@ function project() {
   const ds = join(evals, "ds");
   const workspace: CaseWorkspace = {
     evals,
+    project: root,
     root,
     store,
     labHome: join(top, "lab-home"),

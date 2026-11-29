@@ -5979,12 +5979,12 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     expect(values).toMatchObject({
       dataset: "tricky",
       brief: "evals/tricky/brief.md",
-      "edit.allow": "refund-desk/*.ts",
+      "edit.allow": "*.ts",
       "edit.always-denied":
         "evals/, node_modules, files git ignores, a key's text copied into code",
       spread: "true",
     });
-    expect(values["edit.deny"]).toContain("refund-desk/days.ts");
+    expect(values["edit.deny"]).toBe("days.ts, shop.ts, helpdesk.ts");
   });
 
   /** `ds` of its own, an eval folder with no cases, and two data folders outside the project. */
