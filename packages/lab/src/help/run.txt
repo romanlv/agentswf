@@ -1,22 +1,23 @@
-usage: awf-lab [--config {file}] run [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--failed]
-                                     [--holdout] [--trials {n}] [--against {folder}]
-                                     [--param {name}={value}] [--vary {name}={a,b}]
-                                     [--limit {phase}={duration}] [--fresh] [--dry-run]
-                                     [--budget {usd}] [--yes] [--json]
+usage: awf-lab [-C {folder}] run [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--failed]
+                                 [--holdout] [--trials {n}] [--against {folder}]
+                                 [--param {name}={value}] [--vary {name}={a,b}]
+                                 [--limit {phase}={duration}] [--fresh] [--concurrency {n}]
+                                 [--dry-run] [--budget {usd}] [--yes] [--json]
 
 the workflow, as it is in your checkout, on each case, each trial in a throwaway folder, graded
-against its key
+against its key. It prints the plan and an estimate from earlier trials, then asks on a terminal
 
-  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
-                    above
+  -C {folder}       run as if started in {folder}
   --dataset {name}  the dataset: a folder of evals/ with trial.ts and cases/, or one the config or
                     the local file names; needed only when there is more than one
   --cases {a,b}     only these cases
-  --tags {a,b}      only the cases whose key lists one of these tags
-  --failed          only the cases whose newest verdict was failed, flaky or unclear, each with that
-                    run's trials unless --trials says, and none reused
+  --tags {a,b}      only the cases whose key lists one of these tags; with --cases, those of them
+                    that do
+  --failed          only the cases whose newest verdict was failed, flaky or unclear, an errored
+                    one included, each with that run's trials unless --trials says, and none
+                    reused; never a known-failing case
   --holdout         run only the cases whose key says holdout: true: without it run leaves them
-                    out, and a loop tunes on none of them, so loop --final checks on cases nothing
+                    out, and a loop tunes on none of them, so loop final checks on cases nothing
                     was tuned on
   --trials {n}      trials per case; 1 by default. Trial 1 of every case and column runs first,
                     then trial 2
@@ -39,19 +40,21 @@ against its key
                     a phase's limit for every column, over trial.ts's limits: setup, run (the
                     workflow) or after (evidence and cleanup), such as --limit run=1h; repeatable,
                     each phase once. The limits are trial settings, so a trial kept under others
-                    isn't reused
+                    isn't reused; 60s and 1m are the same
   --fresh           run every trial anew; without it, a trial kept from an earlier run stands in
                     while its version, the agentswf and lab versions, the parameters, the
                     sandbox and limits and the case are the same, within the config's
                     reuse.days, 14 by default; the code itself is never looked at
+  --concurrency {n} trials at once, over the local file's concurrency; 1 by default
   --dry-run         print the plan, and run nothing
   --budget {usd}    stop starting trials once their estimates reach it: exit 3; the trials already
                     running finish
   --yes             no question before the run; there is none when the input isn't a terminal
-  --json            the report as JSON, awf.case-report/0
+  --json            the report as JSON, awf.case-report/1; with --dry-run, the plan,
+                    awf.case-plan/1
 
 exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any
-  trial; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
+  work; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
   other trial broken, or nothing graded; 4 the lab broke, or a trial errored by the lab or was
   cancelled: its result says nothing of the workflow; 5 a trial errored by the dataset, by grading
   or by the harness, or leaked

@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "awf-lab report --loop --json",
+  "type": "object",
+  "required": [
+    "kind",
+    "id",
+    "name",
+    "dataset",
+    "started",
+    "proposer",
+    "trials",
+    "params",
+    "tuning",
+    "holdout",
+    "spread",
+    "tries",
+    "kept",
+    "finals",
+    "estimate"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "awf.case-loop-report/1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset": {
+      "type": "string",
+      "minLength": 1
+    },
+    "started": {
+      "type": "string",
+      "minLength": 1
+    },
+    "proposer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "trials": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "params": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "tuning": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "holdout": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "spread": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["runId", "verdict", "unsteady", "spend"],
+          "properties": {
+            "runId": {
+              "type": "string",
+              "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
+            },
+            "verdict": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unsteady": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "spend": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "string",
+          "const": "skipped"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["n", "parent", "decision", "why", "changed", "spend"],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "parent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "decision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "runId": {
+            "type": "string",
+            "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
+          },
+          "spend": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "kept": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "finals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["k", "incumbent", "runId", "verdict", "why", "spend"],
+        "properties": {
+          "k": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "incumbent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "runId": {
+            "type": "string",
+            "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "why": {
+            "type": "string"
+          },
+          "spend": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "estimate": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "description": "awf-lab report --loop --json."
+}

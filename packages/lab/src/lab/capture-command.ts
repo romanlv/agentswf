@@ -67,7 +67,7 @@ export async function captureCommand(context: Context, names: readonly string[])
   const workspace = workspaceOf(context);
   refuseLabRun(workspace, given, "case capture");
   const { info } = loadDataset(context, workspace, options.dataset);
-  return withLock(workspace, () => captureLocked(context, workspace, info, given, mark));
+  return withLock(context, workspace, () => captureLocked(context, workspace, info, given, mark));
 }
 
 async function captureLocked(
@@ -246,7 +246,7 @@ export async function casePin(context: Context, names: readonly string[]): Promi
   }
   const workspace = workspaceOf(context);
   refuseLabRun(workspace, given, "case pin");
-  return withLock(workspace, async () => {
+  return withLock(context, workspace, async () => {
     const trial = findTrial(workspace.store, given);
     if (!trial) {
       throw new Refusal(

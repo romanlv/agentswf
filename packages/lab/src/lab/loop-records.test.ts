@@ -54,7 +54,6 @@ function project() {
     proposer: "claude/claude-sonnet-5-5",
     trials: 1,
     params: [],
-    cap: { usd: 5 },
     tuning: ["a"],
     holdout: [],
     comparison: "graders.ts sha256:0",

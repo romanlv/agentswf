@@ -1,5 +1,4 @@
-import { SCORED_KIND, type Scored, ScoredSchema } from "../format/output";
-import { checkSchema, describeProblems } from "../shared/validate";
+import { type CasePlan, PLAN_KIND } from "../format/output";
 import {
   budgetExit,
   type Context,
@@ -10,6 +9,7 @@ import {
   datasetGraders,
   envOf,
   loadDataset,
+  printPlan,
   tagged,
   tmpOf,
   withLock,
@@ -58,13 +58,21 @@ export async function score(context: Context, names: readonly string[]): Promise
   const tmp = tmpOf(context);
   const trials = readTrials(workspace.store, run.id);
   const byCase = new Map(cases.map((c) => [c.name, c]));
+  const ran = run.asked.map((a) => a.case);
+  for (const name of options.cases ?? []) {
+    if (!ran.includes(name)) {
+      throw new Refusal(`run ${run.id} ran no case ${name}; its cases: ${ran.join(", ")}`);
+    }
+  }
+  // --cases and --tags pick within the run, and together the cases that match both.
+  const picked = trials.filter((t) => {
+    if (options.cases && !options.cases.includes(t.record.case)) return false;
+    if (!options.tags) return true;
+    const info = byCase.get(t.record.case);
+    return info !== undefined && tagged(info, options.tags);
+  });
   const plan = await regradePlan({
-    trials: options.tags
-      ? trials.filter((t) => {
-          const info = byCase.get(t.record.case);
-          return info !== undefined && tagged(info, options.tags!);
-        })
-      : trials,
+    trials: picked,
     store: workspace.store,
     info,
     cases,
@@ -77,23 +85,35 @@ export async function score(context: Context, names: readonly string[]): Promise
     },
   });
   const described = describePlan(plan, run.id);
-  const planJson: Scored["plan"] = {
+  const perCase = new Map<string, number>();
+  for (const item of plan.items) {
+    perCase.set(item.trial.record.case, (perCase.get(item.trial.record.case) ?? 0) + 1);
+  }
+  const atOnce = workspace.concurrency;
+  const planJson: CasePlan = {
+    kind: PLAN_KIND,
+    command: "score",
+    dataset: info.name,
     run: run.id,
+    cases: [...perCase].map(([name, n]) => ({ case: name, trials: n })),
+    columns: run.columns.length,
     trials: plan.items.length,
     grades: Object.fromEntries(plan.counts),
     maybe: Object.fromEntries(plan.maybe),
-    ...(plan.estimate !== undefined ? { estimate: plan.estimate } : {}),
-    ...(plan.upTo !== undefined ? { upTo: plan.upTo } : {}),
     unpriced: plan.unpriced,
-    changed: plan.changed.map((t) => ({ case: t.record.case, trial: t.record.trial })),
-  };
-  const print = (scored: Scored) => {
-    const checked = checkSchema(ScoredSchema, scored);
-    if (!checked.ok) throw new Error(describeProblems("score --json", checked.problems));
-    context.stdout(JSON.stringify(scored, null, 2));
+    ...(plan.estimate !== undefined
+      ? {
+          estimate: {
+            usd: plan.estimate,
+            ...(plan.upTo !== undefined ? { upTo: plan.upTo } : {}),
+          },
+        }
+      : {}),
+    ...(options.budget !== undefined ? { budget: options.budget } : {}),
+    concurrency: atOnce,
   };
   if (options.dryRun) {
-    if (options.json) print({ kind: SCORED_KIND, plan: planJson });
+    if (options.json) printPlan(context, planJson);
     else context.stdout(described);
     return 0;
   }
@@ -103,7 +123,7 @@ export async function score(context: Context, names: readonly string[]): Promise
       stderr("declined; nothing graded");
       return 2;
     }
-    done = await withLock(workspace, async () => {
+    done = await withLock(context, workspace, async () => {
       try {
         clearStale(tmp);
         return await runScore({
@@ -113,6 +133,7 @@ export async function score(context: Context, names: readonly string[]): Promise
           store: workspace.store,
           env: envOf(context),
           ...(options.budget !== undefined ? { budget: options.budget } : {}),
+          atOnce,
           now,
           progress: stderr,
         });
@@ -134,21 +155,13 @@ export async function score(context: Context, names: readonly string[]): Promise
   });
   const exit = budgetExit(done?.stopped ?? false, rendered.exit);
   if (options.json) {
-    print({
-      kind: SCORED_KIND,
-      plan: planJson,
-      ...(done
-        ? {
-            done: {
-              graded: Object.fromEntries(done.graded),
-              errored: Object.fromEntries(done.errored),
-              estimate: done.estimate,
-              stopped: done.stopped,
-            },
-          }
-        : {}),
-      report: rendered.json(exit),
-    });
+    const scored = {
+      graded: Object.fromEntries(done?.graded ?? []),
+      errored: Object.fromEntries(done?.errored ?? []),
+      estimate: done?.estimate ?? 0,
+      stopped: done?.stopped ?? false,
+    };
+    context.stdout(JSON.stringify(rendered.json(exit, scored), null, 2));
     return exit;
   }
   const lines: string[] = [];

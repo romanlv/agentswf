@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "awf-lab report --json",
+  "title": "awf-lab run, score and report --json",
   "type": "object",
   "required": [
     "kind",
@@ -20,7 +20,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-report/0"
+      "const": "awf.case-report/1"
     },
     "run": {
       "type": "string",
@@ -857,8 +857,40 @@
     "trials": {
       "type": "array",
       "items": {}
+    },
+    "scored": {
+      "type": "object",
+      "required": ["graded", "errored", "estimate", "stopped"],
+      "properties": {
+        "graded": {
+          "type": "object",
+          "patternProperties": {
+            "^.*$": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "errored": {
+          "type": "object",
+          "patternProperties": {
+            "^.*$": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "estimate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "stopped": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,
-  "description": "awf-lab report --json."
+  "description": "awf-lab run, score and report --json."
 }

@@ -65,6 +65,8 @@ export type GoodCheck = {
   case: string;
   /** Whether the record passed: false when it failed, errored, or didn't read. */
   passed: boolean;
+  /** A pass that left a grader out, or was graded by nothing: worth a line, as a failure is. */
+  partial?: true;
   line: string;
 };
 
@@ -96,9 +98,10 @@ export async function checkGood(args: {
     );
     const checks: GoodCheck[] = [];
     for (const { info, good } of read) {
-      const say = (passed: boolean, what: string): GoodCheck => ({
+      const say = (passed: boolean, what: string, partial = false): GoodCheck => ({
         case: info.name,
         passed,
+        ...(partial ? { partial: true as const } : {}),
         line: `${info.name}: the known good record ${what}`,
       });
       if ("problem" in good) {
@@ -167,8 +170,8 @@ export async function checkGood(args: {
       } else if (undecided) {
         checks.push(say(false, `is undecided by ${undecided.grader}`));
       } else if (entries.length === 0) {
-        checks.push(say(true, `is graded by nothing${without}`));
-      } else checks.push(say(true, `passes${without}`));
+        checks.push(say(true, `is graded by nothing${without}`, true));
+      } else checks.push(say(true, `passes${without}`, without !== ""));
     }
     return checks;
   } finally {

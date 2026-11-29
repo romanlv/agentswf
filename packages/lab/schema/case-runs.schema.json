@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "awf-lab runs --json",
+  "type": "object",
+  "required": ["kind", "runs", "loops", "unread"],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "awf.case-runs/1"
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "dataset", "cases", "trials", "columns", "state", "verdicts"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
+          },
+          "dataset": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cases": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trials": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "enum": ["finished", "partial", "broke"]
+          },
+          "verdicts": {
+            "type": "object",
+            "properties": {
+              "passed": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "flaky": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "unclear": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "none": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "loops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "dataset", "started", "tries", "kept"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dataset": {
+            "type": "string",
+            "minLength": 1
+          },
+          "started": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kept": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "unread": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "why"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "description": "awf-lab runs --json."
+}

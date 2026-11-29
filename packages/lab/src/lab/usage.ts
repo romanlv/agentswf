@@ -23,9 +23,9 @@ export type CommandName =
   | "config";
 
 type Synopsis = {
-  /** After `awf-lab [--config {file}] `, as `loop {name} --final --budget {usd}`. */
+  /** After `awf-lab [-C {folder}] `, as `loop final {name} --budget {usd}`. */
   line: string;
-  /** The flag that picks this synopsis over the command's others: its first one not in brackets. */
+  /** The flag that picks this synopsis over the command's others: its first one not in brackets, as `report --loop`. */
   mode?: string;
   /** The word after the command that picks this synopsis, as `case pin`'s `pin`. */
   verb?: string;
@@ -44,7 +44,7 @@ const HELP: Record<CommandName, string> = {
   config: configHelp,
 };
 
-const PREFIX = /^(usage: | {7})awf-lab \[--config \{file\}\] /;
+const PREFIX = /^(usage: | {7})awf-lab \[-C \{folder\}\] /;
 
 /** The synopses of a command's help: its lines up to the first blank, each from `awf-lab`. */
 export function synopsesOf(help: string): Synopsis[] {
@@ -56,8 +56,9 @@ export function synopsesOf(help: string): Synopsis[] {
   }
   return lines.map((line) => {
     const words = synopsisWords(line);
-    const mode = words.find((word) => word.startsWith("--"));
     const verb = /^[a-z]+$/.test(words[1] ?? "") ? words[1] : undefined;
+    // A verb picks its synopsis; a flag it requires is no mode.
+    const mode = verb ? undefined : words.find((word) => word.startsWith("--"));
     return { line, ...(mode ? { mode } : {}), ...(verb ? { verb } : {}) };
   });
 }
@@ -89,6 +90,8 @@ const COMMANDS: Command[] = (Object.keys(HELP) as CommandName[]).map((name) => (
 
 /** Words that read as a command but are not one, and what to run instead. */
 const NOT_COMMANDS: Record<string, string> = {
+  capture:
+    'capture is case capture now: awf-lab case capture {id} (--good | --needs-work "{note}")',
   compare:
     "compare is grading.ts's, not a command: run --against {folder} or --vary {name}={a,b} makes the columns it compares",
 };
@@ -103,7 +106,14 @@ const flagsIn = (command: Command) =>
   new Set(command.synopses.flatMap(({ line }) => flagsOf(line)));
 
 /** Flags every command takes. */
-const EVERYWHERE = new Set(["--config", "--help"]);
+const EVERYWHERE = new Set(["-C", "--help"]);
+
+/** Flags no command takes any more, and what took their place. */
+const GONE: Record<string, string> = {
+  "--config": "--config is gone: -C {folder} runs as if started in {folder}, as git -C does",
+  "--final": "loop --final is loop final {name} now",
+  "--patch": "loop --patch is loop patch {name} now",
+};
 
 /** `awf-lab --help`. */
 export const fullUsage = (): string => top.trimEnd();
@@ -183,6 +193,7 @@ export function refuseForeignFlags(name: string, given: readonly string[], verb?
  * away.
  */
 export function refuseUnknownFlag(flag: string, name: string | undefined): never {
+  if (Object.hasOwn(GONE, flag)) throw new Refusal(GONE[flag]!);
   const command = name === undefined ? undefined : COMMANDS.find((c) => c.name === name);
   if (!command) throw new Refusal(`unknown option ${flag}; awf-lab --help lists the options`);
   const near = [...flagsIn(command), ...EVERYWHERE]
@@ -228,7 +239,7 @@ export function usageProblems(exits: (name: CommandName) => string[]): string[] 
   return COMMANDS.flatMap((command) => {
     const flat = command.help.replace(/\s+/g, " ");
     return [
-      ...[...flagsIn(command), "--config"]
+      ...[...flagsIn(command), "-C"]
         .filter((flag) => !new RegExp(`^  ${flag}( |$)`, "m").test(command.help))
         .map((flag) => `${command.name}'s help has no line for ${flag}`),
       ...exits(command.name)

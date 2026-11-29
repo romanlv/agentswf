@@ -1,5 +1,12 @@
 import { FinalSchema, LoopSchema, ProposalSchema, SpreadSchema, TrySchema } from "./loop";
-import { CaseReportSchema, ScoredSchema } from "./output";
+import {
+  CaseCheckSchema,
+  CaseConfigSchema,
+  CasePlanSchema,
+  CaseReportSchema,
+  CaseRunsSchema,
+  LoopReportSchema,
+} from "./output";
 import {
   GoodRecordSchema,
   GradeFileSchema,
@@ -29,8 +36,18 @@ export const CASE_SCHEMA_FILES = {
     title: "awf-lab grade folder's previous.json",
     schema: PreviousSchema,
   },
-  "case-report.schema.json": { title: "awf-lab report --json", schema: CaseReportSchema },
-  "case-scored.schema.json": { title: "awf-lab score --json", schema: ScoredSchema },
+  "case-report.schema.json": {
+    title: "awf-lab run, score and report --json",
+    schema: CaseReportSchema,
+  },
+  "case-plan.schema.json": { title: "awf-lab --dry-run --json", schema: CasePlanSchema },
+  "case-check.schema.json": { title: "awf-lab case check --json", schema: CaseCheckSchema },
+  "case-runs.schema.json": { title: "awf-lab runs --json", schema: CaseRunsSchema },
+  "case-config.schema.json": { title: "awf-lab config --json", schema: CaseConfigSchema },
+  "case-loop-report.schema.json": {
+    title: "awf-lab report --loop --json",
+    schema: LoopReportSchema,
+  },
   "case-label.schema.json": { title: "awf-lab label", schema: LabelRecordSchema },
   "case-loop.schema.json": { title: "awf-lab loop's loop.json", schema: LoopSchema },
   "case-try.schema.json": { title: "awf-lab loop's try.json", schema: TrySchema },

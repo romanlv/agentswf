@@ -120,7 +120,7 @@ export type ExitCode = 0 | 1 | 3 | 4 | 5;
 export const EXITS: Readonly<Record<ExitCode | 2, string>> = {
   0: "every case that must pass passed",
   1: "a case that must pass failed",
-  2: "refused before any trial",
+  2: "refused before any work",
   3: "a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no other trial broken, or nothing graded",
   4: "the lab broke, or a trial errored by the lab or was cancelled: its result says nothing of the workflow",
   5: "a trial errored by the dataset, by grading or by the harness, or leaked",

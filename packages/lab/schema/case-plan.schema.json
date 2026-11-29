@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "awf-lab --dry-run --json",
+  "type": "object",
+  "required": ["kind", "command", "dataset", "cases", "columns", "trials", "concurrency"],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "awf.case-plan/1"
+    },
+    "command": {
+      "enum": ["run", "score", "loop run", "loop final"]
+    },
+    "dataset": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run": {
+      "type": "string",
+      "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
+    },
+    "loop": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["case", "trials"],
+        "properties": {
+          "case": {
+            "type": "string",
+            "minLength": 1
+          },
+          "trials": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "columns": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "trials": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reused": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "grades": {
+      "type": "object",
+      "patternProperties": {
+        "^.*$": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "maybe": {
+      "type": "object",
+      "patternProperties": {
+        "^.*$": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "unpriced": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "rounds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "spread": {
+      "type": "boolean"
+    },
+    "estimate": {
+      "type": "object",
+      "properties": {
+        "usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "upTo": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "budget": {
+      "type": "number",
+      "minimum": 0
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false,
+  "description": "awf-lab run, score, loop run and loop final --dry-run --json."
+}

@@ -2,11 +2,14 @@ import Type from "typebox";
 import { OUTCOMES, ParamsSchema, RunId } from "./records";
 import { ResolvedLimitsSchema, ResolvedSandboxSchema } from "./settings";
 
-// What `report --json` and `score --json` print: `/0`, unlike the records, as main never printed
-// them and nothing reads an older copy back.
+// What each command's `--json` prints, each its own kind, named in the command's help.
 
-export const REPORT_KIND = "awf.case-report/0";
-export const SCORED_KIND = "awf.case-scored/0";
+export const REPORT_KIND = "awf.case-report/1";
+export const PLAN_KIND = "awf.case-plan/1";
+export const CHECK_KIND = "awf.case-check/1";
+export const RUNS_KIND = "awf.case-runs/1";
+export const CONFIG_KIND = "awf.case-config/1";
+export const LOOP_REPORT_KIND = "awf.case-loop-report/1";
 
 const Text = Type.String({ minLength: 1 });
 const Tally = Type.Object(
@@ -227,36 +230,8 @@ export const CaseReportSchema = Type.Object(
     ),
     /** With `--case`: its trials, each its record and every score, newest last. */
     trials: Type.Optional(Type.Array(Type.Unknown())),
-  },
-  { additionalProperties: false, description: "awf-lab report --json." },
-);
-export type CaseReport = Type.Static<typeof CaseReportSchema>;
-
-export const ScoredSchema = Type.Object(
-  {
-    kind: Type.Literal(SCORED_KIND),
-    plan: Type.Object(
-      {
-        run: RunId,
-        trials: Type.Integer({ minimum: 0 }),
-        grades: Counts,
-        /** Agent grades that run only if the graders before them, graded again, now pass. */
-        maybe: Counts,
-        estimate: Type.Optional(Type.Number({ minimum: 0 })),
-        upTo: Type.Optional(Type.Number({ minimum: 0 })),
-        unpriced: Type.Array(Text),
-        /** Trials left because their case changed since they ran. */
-        changed: Type.Array(
-          Type.Object(
-            { case: Text, trial: Type.Integer({ minimum: 1 }) },
-            { additionalProperties: false },
-          ),
-        ),
-      },
-      { additionalProperties: false },
-    ),
-    /** What was graded; absent on `--dry-run` and when the plan was empty. */
-    done: Type.Optional(
+    /** On `score`: what it graded again, by grader, and whether its budget stopped it. */
+    scored: Type.Optional(
       Type.Object(
         {
           graded: Counts,
@@ -267,9 +242,224 @@ export const ScoredSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
-    /** The run's report after grading; absent on `--dry-run`. */
-    report: Type.Optional(CaseReportSchema),
   },
-  { additionalProperties: false, description: "awf-lab score --json." },
+  { additionalProperties: false, description: "awf-lab run, score and report --json." },
 );
-export type Scored = Type.Static<typeof ScoredSchema>;
+export type CaseReport = Type.Static<typeof CaseReportSchema>;
+
+const Usd = Type.Number({ minimum: 0 });
+
+/** What `run`, `score`, `loop run` and `loop final` will do, before paid work: `--dry-run --json`. */
+export const CasePlanSchema = Type.Object(
+  {
+    kind: Type.Literal(PLAN_KIND),
+    command: Type.Enum(["run", "score", "loop run", "loop final"] as const),
+    dataset: Text,
+    /** `score`: the run it grades again. */
+    run: Type.Optional(RunId),
+    /** The loop's name. */
+    loop: Type.Optional(Text),
+    /** The cases, each its trials: run in each column, or graded again. */
+    cases: Type.Array(
+      Type.Object(
+        { case: Text, trials: Type.Integer({ minimum: 0 }) },
+        { additionalProperties: false },
+      ),
+    ),
+    columns: Type.Integer({ minimum: 1 }),
+    /** Trials to run, those reused left out; on `score`, trials to grade again. */
+    trials: Type.Integer({ minimum: 0 }),
+    /** Trials kept from earlier runs that stand in for new ones. */
+    reused: Type.Optional(Type.Integer({ minimum: 0 })),
+    /** Grades to make again, by grader. */
+    grades: Type.Optional(Counts),
+    /** Agent grades made only if the graders before them, graded again, now pass. */
+    maybe: Type.Optional(Counts),
+    /** Graders with no earlier grade to price them by. */
+    unpriced: Type.Optional(Type.Array(Text)),
+    /** `loop run`: the tries it makes at most, and whether the start runs twice first. */
+    rounds: Type.Optional(Type.Integer({ minimum: 1 })),
+    spread: Type.Optional(Type.Boolean()),
+    /** From earlier trials and grades; absent when there were none. */
+    estimate: Type.Optional(
+      Type.Object(
+        { usd: Type.Optional(Usd), upTo: Type.Optional(Usd), ms: Type.Optional(Usd) },
+        { additionalProperties: false },
+      ),
+    ),
+    budget: Type.Optional(Usd),
+    concurrency: Type.Integer({ minimum: 1 }),
+  },
+  {
+    additionalProperties: false,
+    description: "awf-lab run, score, loop run and loop final --dry-run --json.",
+  },
+);
+export type CasePlan = Type.Static<typeof CasePlanSchema>;
+
+/** `case check --json`: each case that failed a check or has a known good record. */
+export const CaseCheckSchema = Type.Object(
+  {
+    kind: Type.Literal(CHECK_KIND),
+    dataset: Text,
+    checked: Type.Integer({ minimum: 0 }),
+    /** How many have a known good record. */
+    good: Type.Integer({ minimum: 0 }),
+    failing: Type.Array(Text),
+    cases: Type.Array(
+      Type.Object(
+        {
+          case: Text,
+          passed: Type.Boolean(),
+          /** What its check said, as the text output's line. */
+          said: Text,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false, description: "awf-lab case check --json." },
+);
+export type CaseCheck = Type.Static<typeof CaseCheckSchema>;
+
+const Count = Type.Optional(Type.Integer({ minimum: 1 }));
+const VerdictCounts = Type.Object(
+  { passed: Count, failed: Count, flaky: Count, unclear: Count, none: Count },
+  { additionalProperties: false },
+);
+
+/** `runs --json`: the runs and loops kept, newest first, and the runs whose records don't read. */
+export const CaseRunsSchema = Type.Object(
+  {
+    kind: Type.Literal(RUNS_KIND),
+    runs: Type.Array(
+      Type.Object(
+        {
+          id: RunId,
+          dataset: Text,
+          cases: Type.Integer({ minimum: 0 }),
+          trials: Type.Integer({ minimum: 0 }),
+          columns: Type.Integer({ minimum: 1 }),
+          state: Type.Enum(["finished", "partial", "broke"] as const),
+          /** The reference column's case verdicts, counted; `none` for a case with none. */
+          verdicts: VerdictCounts,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    loops: Type.Array(
+      Type.Object(
+        {
+          id: Text,
+          name: Text,
+          dataset: Text,
+          started: Text,
+          tries: Type.Integer({ minimum: 0 }),
+          /** The kept try, 0 for the start. */
+          kept: Type.Integer({ minimum: 0 }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    unread: Type.Array(Type.Object({ id: Text, why: Text }, { additionalProperties: false })),
+  },
+  { additionalProperties: false, description: "awf-lab runs --json." },
+);
+export type CaseRuns = Type.Static<typeof CaseRunsSchema>;
+
+/** A resolved value and the file it came from, or `default`. */
+const ValueRow = Type.Object(
+  { name: Text, value: Type.String(), from: Type.String() },
+  { additionalProperties: false },
+);
+
+/** `config --json`: every dataset and loop and where each is defined, or one's resolved values. */
+export const CaseConfigSchema = Type.Object(
+  {
+    kind: Type.Literal(CONFIG_KIND),
+    project: Text,
+    config: Type.Union([Text, Type.Null()]),
+    local: Type.Union([Text, Type.Null()]),
+    datasets: Type.Array(
+      Type.Object(
+        { name: Text, eval: Text, data: Text, definedIn: Type.Array(Text) },
+        { additionalProperties: false },
+      ),
+    ),
+    loops: Type.Array(Type.Object({ name: Text }, { additionalProperties: false })),
+    /** With `--dataset`: its every value. */
+    dataset: Type.Optional(
+      Type.Object({ name: Text, values: Type.Array(ValueRow) }, { additionalProperties: false }),
+    ),
+    /** With `--case`: its values from its key. */
+    case: Type.Optional(
+      Type.Object({ name: Text, values: Type.Array(ValueRow) }, { additionalProperties: false }),
+    ),
+  },
+  { additionalProperties: false, description: "awf-lab config --json." },
+);
+export type CaseConfig = Type.Static<typeof CaseConfigSchema>;
+
+/** `report --loop --json`, and `loop run` and `loop final --json`: a loop's tries and checks. */
+export const LoopReportSchema = Type.Object(
+  {
+    kind: Type.Literal(LOOP_REPORT_KIND),
+    id: Text,
+    name: Text,
+    dataset: Text,
+    started: Text,
+    proposer: Text,
+    trials: Type.Integer({ minimum: 1 }),
+    params: Type.Array(Text),
+    tuning: Type.Array(Text),
+    holdout: Type.Array(Text),
+    /** The start run twice before the first try: its run, or skipped, or not yet. */
+    spread: Type.Union([
+      Type.Object(
+        {
+          runId: RunId,
+          verdict: Type.Union([Text, Type.Null()]),
+          unsteady: Type.Array(Text),
+          spend: Usd,
+        },
+        { additionalProperties: false },
+      ),
+      Type.Literal("skipped"),
+      Type.Null(),
+    ]),
+    tries: Type.Array(
+      Type.Object(
+        {
+          n: Type.Integer({ minimum: 1 }),
+          parent: Type.Integer({ minimum: 0 }),
+          decision: Text,
+          why: Type.String(),
+          change: Type.Optional(Type.String()),
+          changed: Type.Array(Text),
+          runId: Type.Optional(RunId),
+          spend: Usd,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    /** The kept try, 0 for the start. */
+    kept: Type.Integer({ minimum: 0 }),
+    finals: Type.Array(
+      Type.Object(
+        {
+          k: Type.Integer({ minimum: 1 }),
+          incumbent: Type.Integer({ minimum: 0 }),
+          runId: RunId,
+          verdict: Type.Union([Text, Type.Null()]),
+          why: Type.String(),
+          spend: Usd,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    /** The total of its estimates so far: the spread, every try and every final check. */
+    estimate: Usd,
+  },
+  { additionalProperties: false, description: "awf-lab report --loop --json." },
+);
+export type LoopReport = Type.Static<typeof LoopReportSchema>;

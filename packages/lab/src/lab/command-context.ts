@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { type CasePlan, CasePlanSchema } from "../format/output";
 import type { RunRecord } from "../format/records";
 import { type AllowanceSource, awfAllowance } from "../shared/allowance";
 import {
@@ -11,6 +12,7 @@ import {
   type Runner,
   withoutCallingSession,
 } from "../shared/runner";
+import { checkSchema, describeProblems } from "../shared/validate";
 import { codeGraders } from "./code-graders";
 import { sentencesGrader } from "./criteria";
 import { type CaseInfo, type DatasetInfo, graderSpecs, readCases, readDataset } from "./dataset";
@@ -62,10 +64,13 @@ export type CasesEnvironment = {
   /** Graders a test adds after `expect`, before the dataset's own. */
   graders?: readonly LabGrader[];
   now?: () => Date;
+  /** How often a loop waiting for the store looks again; 2s unless a test says. */
+  storePollMs?: number;
 };
 
 export type Options = {
-  config?: string;
+  /** `-C {folder}`, as given: the command runs as if started there. */
+  folder?: string;
   dataset?: string;
   cases?: string[];
   /** Folders `--against` names, as given. */
@@ -96,8 +101,10 @@ export type Options = {
   proposer?: string;
   rounds?: number;
   allowance?: number | "off";
-  final: boolean;
-  patch: boolean;
+  /** `--concurrency {n}`: trials or grader workflows at once, over the local file's. */
+  concurrency?: number;
+  /** `report --loop {name or id}`. */
+  loop?: string;
   /** `case pin --replace`: a known good record replaced. */
   replace: boolean;
   /** `loop --no-spread`: no run of the start twice before the first try. */
@@ -105,6 +112,8 @@ export type Options = {
 };
 
 export type Context = {
+  /** The command as typed, its verb and a loop's name too: `loop run desk`; the lock names it. */
+  command?: string;
   cwd: string;
   home: string;
   options: Options;
@@ -164,16 +173,25 @@ export const helperPlace = (context: Context, workspace: CaseWorkspace): HelperP
 });
 
 export function workspaceOf(context: Context): CaseWorkspace {
-  const evals = findEvals(context.cwd, context.options.config);
+  const evals = findEvals(context.cwd);
   if (!evals) {
     throw new Refusal(
       `no evals/ here or above ${context.cwd}; awf-lab case new {dataset}/{case} makes one`,
     );
   }
-  const workspace = openCaseWorkspace(evals, context.home, {
+  const opened = openCaseWorkspace(evals, context.home, {
     env: envOf(context),
     tmp: tmpOf(context),
   });
+  const { concurrency } = context.options;
+  const workspace =
+    concurrency === undefined
+      ? opened
+      : {
+          ...opened,
+          concurrency,
+          from: { ...opened.from, concurrency: "--concurrency" },
+        };
   for (const records of recordsFolders(workspace)) readRecords(workspace.store, records);
   return workspace;
 }
@@ -235,22 +253,48 @@ export async function confirmPlan(
   return true;
 }
 
-function lockHeld(workspace: CaseWorkspace, heldBy: number | undefined): string {
+function lockHeld(
+  workspace: CaseWorkspace,
+  held: { heldBy: number | undefined; command?: string },
+): string {
   const file = join(workspace.store, "lock");
-  return heldBy === undefined
+  return held.heldBy === undefined
     ? `${file} holds no process this lab can read: remove it once no awf-lab runs`
-    : `another awf-lab command on this project's store (process ${heldBy}) holds ${file}`;
+    : `${held.command ? `awf-lab ${held.command}` : "another awf-lab command"} (process ${held.heldBy}) holds this project's store, ${file}`;
 }
 
-/** Runs `work` holding the store's lock, refused while another command holds it. */
-export async function withLock<T>(workspace: CaseWorkspace, work: () => Promise<T>): Promise<T> {
-  const lock = takeLock(workspace.store);
-  if ("heldBy" in lock) throw new Refusal(lockHeld(workspace, lock.heldBy));
+/**
+ * Runs `work` holding the store's lock. While another command holds it, refused; or, with `wait`,
+ * as a loop's later runs are, waiting for it, said once.
+ */
+export async function withLock<T>(
+  context: Context,
+  workspace: CaseWorkspace,
+  work: () => Promise<T>,
+  wait = false,
+): Promise<T> {
+  let lock = takeLock(workspace.store, context.command);
+  let said = false;
+  while ("heldBy" in lock) {
+    // A lock no process this lab can read never frees itself: waiting on it would never end.
+    if (!wait || lock.heldBy === undefined) throw new Refusal(lockHeld(workspace, lock));
+    if (!said) context.stderr(`waiting for the store: ${lockHeld(workspace, lock)}`);
+    said = true;
+    await new Promise((done) => setTimeout(done, context.environment.storePollMs ?? 2000));
+    lock = takeLock(workspace.store, context.command);
+  }
   try {
     return await work();
   } finally {
     lock.release();
   }
+}
+
+/** `--dry-run --json`: the plan, checked against its schema before it is printed. */
+export function printPlan(context: Context, plan: CasePlan): void {
+  const checked = checkSchema(CasePlanSchema, plan);
+  if (!checked.ok) throw new Error(describeProblems("--dry-run --json", checked.problems));
+  context.stdout(JSON.stringify(plan, null, 2));
 }
 
 /** A budget stop leaves work undone: 3, unless the report already exits worse. */
@@ -270,7 +314,10 @@ export function checkoutFolder(
 /** A trial's id, its workflow run's: `20261119T054028Z-c13b6e75`. */
 const TRIAL_ID = /^[0-9]{8}T[0-9]{6}Z-[0-9a-f]+$/;
 
-/** The run named, by its id or the last four characters of it, or the newest. */
+/**
+ * The run named, by its id or the last four characters of it; or the newest, yours first, that no
+ * loop made: a loop's runs are its report's.
+ */
 export function chooseRun(
   workspace: CaseWorkspace,
   names: readonly string[],
@@ -282,17 +329,18 @@ export function chooseRun(
   const ids = runIds(workspace.store);
   const given = names[0];
   if (given === undefined) {
-    // The store is the project's: another worktree's newest run is not the one you mean.
-    const yours = ids.filter((id) => {
+    const own = ids.flatMap((id) => {
       try {
         const run = readRunRecord(workspace.store, id);
-        return run?.folders[0]?.path === workspace.root;
+        return run && run.loop === undefined ? [run] : [];
       } catch (error) {
-        if (error instanceof UnreadableRecord) return false;
+        if (error instanceof UnreadableRecord) return [];
         throw error;
       }
     });
-    const newest = yours.at(-1) ?? ids.at(-1);
+    // The store is the project's: another worktree's newest run is not the one you mean.
+    const yours = own.filter((run) => run.folders[0]?.path === workspace.root);
+    const newest = (yours.at(-1) ?? own.at(-1))?.id;
     if (newest === undefined) {
       throw new Refusal(`no runs in ${workspace.store} yet; awf-lab run makes one`);
     }

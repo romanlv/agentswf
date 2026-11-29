@@ -383,7 +383,8 @@ test("case check grades each known good record by facts and expect, with no setu
     stderr: () => {},
   });
   const text = out.join("\n");
-  expect(text).toContain("good: the known good record passes");
+  // A case that passed has no line of its own.
+  expect(text).not.toContain("good: ");
   expect(text).toContain(
     "renamed: the known good record errored (facts-missing): facts returned no operation, which the key's expect names",
   );
@@ -424,7 +425,7 @@ test("case pin keeps a real trial's record, which case check then grades as the 
       values: { cwd: project },
     });
     const checked = await lab(["case", "check", "--dataset", "tiny"]);
-    expect(checked.out).toContain("right: the known good record passes");
+    expect(checked.out).toBe("checked 2 cases, 1 with a known good record: every one passed");
     expect(checked.code).toBe(0);
   } finally {
     rmSync(join(project, "evals/tiny/cases/right/key"), { recursive: true, force: true });

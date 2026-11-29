@@ -1,5 +1,6 @@
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { captureCommand, casePin, label } from "./capture-command";
 import { caseCheck } from "./check-command";
 import {
@@ -12,7 +13,7 @@ import {
 import { config } from "./config-command";
 import { TRIAL_FILE } from "./eval-files";
 import { gitTop } from "./git";
-import { loopCommand } from "./loop-command";
+import { loopCommand, loopReport } from "./loop-command";
 import { Refusal } from "./refusal";
 import { report } from "./report-command";
 import { run } from "./run-command";
@@ -53,8 +54,6 @@ function parse(argv: readonly string[]): {
     clear: false,
     md: false,
     good: false,
-    final: false,
-    patch: false,
     replace: false,
     noSpread: false,
   };
@@ -64,15 +63,17 @@ function parse(argv: readonly string[]): {
   const rest = [...argv];
   const value = (flag: string) => {
     const next = rest.shift();
-    if (next === undefined || next.startsWith("--")) throw new Refusal(`${flag} needs a value`);
+    if (next === undefined || next.startsWith("--") || next === "-C" || next === "-h") {
+      throw new Refusal(`${flag} needs a value`);
+    }
     return next;
   };
   while (rest.length > 0) {
     const arg = rest.shift()!;
     if (arg.startsWith("-")) flags.add(arg === "-h" ? "--help" : arg);
     switch (arg) {
-      case "--config":
-        options.config = value(arg);
+      case "-C":
+        options.folder = value(arg);
         break;
       case "--dataset":
         options.dataset = value(arg);
@@ -172,11 +173,16 @@ function parse(argv: readonly string[]): {
         } else throw new Refusal("--allowance is a percent from 1 to 100, or off");
         break;
       }
-      case "--final":
-        options.final = true;
+      case "--concurrency": {
+        const text = value(arg);
+        if (!/^[1-9][0-9]*$/.test(text)) {
+          throw new Refusal("--concurrency is a whole number from 1");
+        }
+        options.concurrency = Number(text);
         break;
-      case "--patch":
-        options.patch = true;
+      }
+      case "--loop":
+        options.loop = value(arg);
         break;
       case "--replace":
         options.replace = true;
@@ -224,9 +230,15 @@ export async function runCases(
       stdout(commandUsage(command)!);
       return 0;
     }
-    refuseForeignFlags(command, flags, command === "case" ? names[0] : undefined);
+    refuseForeignFlags(
+      command,
+      flags,
+      command === "case" || command === "loop" ? names[0] : undefined,
+    );
+    const verbs = command === "loop" ? 2 : command === "case" ? 1 : 0;
     const context: Context = {
-      cwd: environment.cwd ?? process.cwd(),
+      command: [command, ...names.slice(0, verbs)].join(" "),
+      cwd: folderOf(environment.cwd ?? process.cwd(), options.folder),
       home: environment.home ?? homedir(),
       options,
       environment,
@@ -244,18 +256,24 @@ export async function runCases(
         }
         return (await run(context)).exit;
       case "report":
+        if (options.loop !== undefined) {
+          if (names.length > 0) {
+            throw new Refusal(`report --loop takes no run; got ${names.join(" ")}`);
+          }
+          return loopReport(context, options.loop);
+        }
         return await report(context, names);
       case "score":
         return await score(context, names);
       case "runs":
-        if (names.length > 0) throw new Refusal(`runs takes nothing; got ${names.join(" ")}`);
+        if (names.length > 0) throw new Refusal(`runs takes no words; got ${names.join(" ")}`);
         return runs(context);
       case "label":
         return label(context, names);
       case "loop":
         return await loopCommand(context, names);
       case "config":
-        if (names.length > 0) throw new Refusal(`config takes nothing; got ${names.join(" ")}`);
+        if (names.length > 0) throw new Refusal(`config takes no words; got ${names.join(" ")}`);
         return config(context);
     }
   } catch (error) {
@@ -269,6 +287,16 @@ export async function runCases(
 }
 
 const CASE_VERBS = ["new", "capture", "pin", "check"];
+
+/** `-C {folder}`: the folder the command runs as if started in, as `git -C` does. */
+function folderOf(cwd: string, given: string | undefined): string {
+  if (given === undefined) return cwd;
+  const folder = resolve(cwd, given);
+  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+    throw new Refusal(`-C ${given}: no such folder`);
+  }
+  return realpathSync(folder);
+}
 
 async function caseCommand(context: Context, names: readonly string[]): Promise<number> {
   const [verb, ...rest] = names;
@@ -287,7 +315,7 @@ async function caseCommand(context: Context, names: readonly string[]): Promise<
       `case new takes one {dataset}/{case}; got ${extra.length + 1} words: ${[address, ...extra].join(" ")}`,
     );
   }
-  const found = findEvals(context.cwd, context.options.config);
+  const found = findEvals(context.cwd);
   const evals = found ?? join(gitTop(context.cwd) ?? context.cwd, "evals");
   const made = newCase(evals, address, found ? workspaceOf(context) : undefined);
   const shown = (file: string) => relative(context.cwd, file) || file;

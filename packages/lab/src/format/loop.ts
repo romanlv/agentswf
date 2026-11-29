@@ -70,7 +70,6 @@ export const LoopSchema = Type.Object(
     trials: Type.Integer({ minimum: 1 }),
     /** Its `--param`s, sorted: every try and the final check run under them. */
     params: Type.Array(Text),
-    cap: Type.Object({ usd: Usd }, { additionalProperties: false }),
     /** The tuning cases in the seeded order every try runs them in. */
     tuning: Type.Array(Text),
     holdout: Type.Array(Text),

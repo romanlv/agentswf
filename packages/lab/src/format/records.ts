@@ -80,6 +80,8 @@ export const RunRecordSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    /** The loop that ran it, by its id: `report` and `score` never take it unasked. */
+    loop: Type.Optional(Text),
     started: Time,
     /** When it ended, or broke; none when it was killed. */
     finished: Type.Optional(Time),

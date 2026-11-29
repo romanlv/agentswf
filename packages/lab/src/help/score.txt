@@ -1,22 +1,27 @@
-usage: awf-lab [--config {file}] score [{run}] [--grader {name}]
-                                       [--tags {a,b}] [--dry-run] [--budget {usd}] [--yes] [--json]
+usage: awf-lab [-C {folder}] score [{run}] [--grader {name}] [--cases {a,b}] [--tags {a,b}]
+                                   [--concurrency {n}] [--dry-run] [--budget {usd}] [--yes]
+                                   [--json]
 
-grade the last run, or the one named, again without running a trial: each grader whose key or
-version changed, or that errored
+grade a run's kept trials again without running one: each grader whose version, settings or facts
+changed, or that errored. The run is named by its id or last 4 characters; without one, the
+newest run that no loop made. It prints the plan and an estimate, then asks on a terminal
 
-  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
-                    above
-  --tags {a,b}      grade only the trials of cases whose key lists one of these tags
+  -C {folder}       run as if started in {folder}
+  --cases {a,b}     grade only the trials of these cases of the run
+  --tags {a,b}      grade only the trials of cases whose key lists one of these tags; with --cases,
+                    those of them that do
   --grader {name}   grade with this grader alone, a manual one included: a manual grader never
                     decides a verdict, and the report gives its agreement with your labels and its
                     cost
+  --concurrency {n} trials graded at once, over the local file's concurrency; 1 by default
   --dry-run         print the plan, and grade nothing
   --budget {usd}    stop before an agent grader once the grades' estimates reach it: exit 3
-  --yes             no question before grading
-  --json            the plan and the report as JSON
+  --yes             no question before grading; there is none when the input isn't a terminal
+  --json            the report as JSON, awf.case-report/1, with what was graded; with --dry-run,
+                    the plan, awf.case-plan/1
 
 exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any
-  trial; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
+  work; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
   other trial broken, or nothing graded; 4 the lab broke, or a trial errored by the lab or was
   cancelled: its result says nothing of the workflow; 5 a trial errored by the dataset, by grading
   or by the harness, or leaked

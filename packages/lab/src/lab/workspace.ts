@@ -79,16 +79,9 @@ export function inside(dir: string, target: string): boolean {
   return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
-/**
- * The project's `evals/`: the nearest here or above, as git finds its repository; `from` names a
- * folder, or a file in it, to start from instead.
- */
-export function findEvals(cwd: string, from?: string): string | undefined {
-  let start = resolve(cwd, from ?? ".");
-  if (from !== undefined && existsSync(start) && !statSync(start).isDirectory()) {
-    start = dirname(start);
-  }
-  for (let dir = start; ; dir = dirname(dir)) {
+/** The project's `evals/`: the nearest here or above, as git finds its repository. */
+export function findEvals(cwd: string): string | undefined {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
     const evals = join(dir, "evals");
     if (existsSync(evals) && statSync(evals).isDirectory()) return evals;
     if (basename(dir) === "evals") return dir;

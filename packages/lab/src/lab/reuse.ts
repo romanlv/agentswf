@@ -8,6 +8,7 @@ import { canonical } from "./grading";
 import { trialOutcome } from "./outcome";
 import { REUSED_FILE, readableRuns, type StoredTrial, type TrialRef, trialDirOf } from "./store";
 import type { ResolvedSettings } from "./trial-settings";
+import { durationMs } from "./trial-settings";
 
 // A stored trial is reused while what it was declared and given matches (lab-config, Versions):
 // the version's major, minor and pre-release tag, the `agentswf` and lab versions, the resolved
@@ -30,7 +31,19 @@ export function reuseKey(parts: {
   settings: ResolvedSettings;
   awf: string;
 }): string {
-  return sha256(canonical({ ...parts, version: versionKey(parts.version), lab: LAB_VERSION }));
+  // A limit is its length, however written: 60s and 1m are one setting.
+  const { limits } = parts.settings;
+  const settings = {
+    ...parts.settings,
+    limits: {
+      setup: durationMs(limits.setup),
+      run: durationMs(limits.run),
+      after: durationMs(limits.after),
+    },
+  };
+  return sha256(
+    canonical({ ...parts, settings, version: versionKey(parts.version), lab: LAB_VERSION }),
+  );
 }
 
 /** A stored trial that may stand in for a new one: it ran to an end the workflow owns. */

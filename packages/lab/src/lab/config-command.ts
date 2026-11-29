@@ -1,6 +1,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { type CaseConfig, CaseConfigSchema, CONFIG_KIND } from "../format/output";
 import { LIMIT_PHASES, type TrialFile } from "../format/settings";
+import { checkSchema, describeProblems } from "../shared/validate";
 import { type Context, helperPlace, shownPath, workspaceOf } from "./command-context";
 import { type DatasetInfo, KEY_FILE, readCases, readDataset } from "./dataset";
 import {
@@ -37,9 +39,46 @@ export function config(context: Context): number {
   ) {
     throw new Refusal("config --case {name} needs --dataset {name}, of more than one dataset");
   }
+  const listing = {
+    project: shown(workspace.root),
+    config: workspace.configFile ? shown(workspace.configFile) : null,
+    local: workspace.localFile ? shown(workspace.localFile) : null,
+    datasets: workspace.datasets.map((d) => ({
+      name: d.name,
+      eval: shown(d.eval.value),
+      data: shown(d.data.value),
+      definedIn: d.definedIn.map(shown),
+    })),
+    loops: [],
+  };
+  const print = (json: CaseConfig) => {
+    const checked = checkSchema(CaseConfigSchema, json);
+    if (!checked.ok) throw new Error(describeProblems("config --json", checked.problems));
+    context.stdout(JSON.stringify(json, null, 2));
+  };
   if (options.dataset !== undefined || options.case !== undefined) {
     const info = readDataset(chooseDataset(workspace, options.dataset), place);
-    context.stdout(datasetLines(context, workspace, info, shown).join("\n"));
+    const values = datasetValues(context, workspace, info, shown);
+    if (options.json) {
+      const rows = (list: readonly Row[]) =>
+        list.map(([name, value, from]) => ({ name, value, from }));
+      print({
+        kind: CONFIG_KIND,
+        ...listing,
+        dataset: { name: info.name, values: rows(values.dataset) },
+        ...(values.case
+          ? { case: { name: values.case.name, values: rows(values.case.rows) } }
+          : {}),
+      });
+      return 0;
+    }
+    context.stdout(
+      [
+        `dataset ${info.name}`,
+        ...table(values.dataset),
+        ...(values.case ? [`case ${values.case.name}`, ...table(values.case.rows)] : []),
+      ].join("\n"),
+    );
     return 0;
   }
   // Every eval folder is loaded, a dataset's or not, so a mistake in one shows before it is used.
@@ -55,6 +94,10 @@ export function config(context: Context): number {
     const described = describeFiles(files, place);
     checkTrialFile(files.trial, described.trial);
     if (files.grading) checkGradingFile(files.grading, described.grading);
+  }
+  if (options.json) {
+    print({ kind: CONFIG_KIND, ...listing });
+    return 0;
   }
   const lines = [
     `project ${shown(workspace.root)}`,
@@ -119,12 +162,13 @@ function settingRows(trial: TrialFile, file: string): Row[] {
   ];
 }
 
-function datasetLines(
+/** One dataset's every value and the file it came from, and with `--case` one case's from its key. */
+function datasetValues(
   context: Context,
   workspace: CaseWorkspace,
   info: DatasetInfo,
   shown: (path: string) => string,
-): string[] {
+): { dataset: Row[]; case?: { name: string; rows: Row[] } } {
   const { ref, trial, grading } = info;
   const trialFile = shown(join(info.evalDir, TRIAL_FILE));
   const gradingFile = shown(join(info.evalDir, GRADING_FILE));
@@ -153,17 +197,18 @@ function datasetLines(
     ["reuse.days", String(workspace.reuseDays), shown(workspace.from.reuseDays)],
     ["ignore", workspace.ignore.join(", ") || "none", shown(workspace.from.ignore)],
   ];
-  const lines = [`dataset ${info.name}`, ...table(rows)];
   const name = context.options.case;
-  if (name !== undefined) {
-    const found = readCases(info).find((c) => c.name === name);
-    if (!found) throw new Refusal(`no case ${name} in ${info.name}`);
-    const key = shown(join(found.dir, KEY_FILE));
-    const flag = (value: true | undefined): [string, string] =>
-      value ? ["yes", key] : ["no", DEFAULT];
-    lines.push(
-      `case ${name}`,
-      ...table([
+  if (name === undefined) return { dataset: rows };
+  const found = readCases(info).find((c) => c.name === name);
+  if (!found) throw new Refusal(`no case ${name} in ${info.name}`);
+  const key = shown(join(found.dir, KEY_FILE));
+  const flag = (value: true | undefined): [string, string] =>
+    value ? ["yes", key] : ["no", DEFAULT];
+  return {
+    dataset: rows,
+    case: {
+      name,
+      rows: [
         [
           "pass",
           found.key.pass ?? grading.pass ?? "all",
@@ -173,8 +218,7 @@ function datasetLines(
         ["draft", ...flag(found.key.draft)],
         ["known-failing", ...flag(found.key["known-failing"])],
         ["tags", found.key.tags?.join(", ") ?? "none", found.key.tags ? key : DEFAULT],
-      ]),
-    );
-  }
-  return lines;
+      ],
+    },
+  };
 }

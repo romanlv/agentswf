@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { type CasePlan, PLAN_KIND } from "../format/output";
 import { type Column, type Params, RUN_KIND, type RunRecord } from "../format/records";
 import type { Limits, TrialFile } from "../format/settings";
 import { versionKey } from "../shared/version";
@@ -21,6 +22,7 @@ import {
   envOf,
   externalsOf,
   loadDataset,
+  printPlan,
   shownPath,
   tagged,
   tmpOf,
@@ -70,6 +72,10 @@ export type RunGiven = {
   started?: (id: string) => void;
   /** Off, the report is not printed: the loop prints its own line. */
   report?: boolean;
+  /** The loop's id, kept on the run's record. */
+  loop?: string;
+  /** Waits for a store another command holds, instead of being refused: a loop's later runs. */
+  waitForStore?: boolean;
 };
 
 /** How a run ended: its exit, its id once it started, and why it never did. */
@@ -183,86 +189,94 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
     paramPlan,
     columns,
     reuse,
+    ...(options.budget !== undefined ? { budget: options.budget } : {}),
   });
   if (options.dryRun) {
-    context.stdout(plan);
+    if (options.json) printPlan(context, plan.json);
+    else context.stdout(plan.text);
     return { exit: 0, unstarted: "a dry run" };
   }
   const withBudget =
     options.budget !== undefined
-      ? `${plan}\nstops starting trials once their estimates reach ${usd(options.budget)}`
-      : plan;
+      ? `${plan.text}\nstops starting trials once their estimates reach ${usd(options.budget)}`
+      : plan.text;
   if (!(await confirmPlan(context, withBudget))) {
     stderr("declined; nothing run");
     return { exit: 2, unstarted: "declined" };
   }
 
-  const ran = await withLock(workspace, async (): Promise<RunRecord | RunDone> => {
-    let record: RunRecord | undefined;
-    try {
-      const id = claimRun(workspace.store, now());
-      record = {
-        kind: RUN_KIND,
-        id,
-        dataset: info.name,
-        folders: codeFolders.map((c) => ({
-          path: c.folder.root,
-          ...c.state,
-          version: c.version,
-          ...c.settings,
-        })),
-        columns,
-        asked: selected.map((c) => ({ case: c.name, trials: trialsOf(c.name) })),
-        started: now().toISOString(),
-      };
-      writeRun(workspace.store, record);
-      given.started?.(id);
-      clearStale(tmp);
-      clearStaleTrialFiles(workspace.labHome);
-      const { runner, logs, estimate } = externalsOf(environment);
-      const lab: TrialLab = {
-        workspace,
-        dataset: info,
-        run: id,
-        runner,
-        logs,
-        ...(estimate ? { estimate } : {}),
-        tmp,
-        env: environment.env ?? process.env,
-        graders,
-        facts,
-        now,
-      };
+  const ran = await withLock(
+    context,
+    workspace,
+    async (): Promise<RunRecord | RunDone> => {
+      let record: RunRecord | undefined;
       try {
-        record = await runPasses({
-          context,
-          lab,
-          record,
-          selected,
-          trialsOf,
-          codeFolders,
-          reuse,
-          bars,
-          given,
-        });
-      } catch (error) {
-        record = { ...record, broke: (error as Error).message, finished: now().toISOString() };
+        const id = claimRun(workspace.store, now());
+        record = {
+          kind: RUN_KIND,
+          id,
+          dataset: info.name,
+          folders: codeFolders.map((c) => ({
+            path: c.folder.root,
+            ...c.state,
+            version: c.version,
+            ...c.settings,
+          })),
+          columns,
+          asked: selected.map((c) => ({ case: c.name, trials: trialsOf(c.name) })),
+          ...(given.loop ? { loop: given.loop } : {}),
+          started: now().toISOString(),
+        };
         writeRun(workspace.store, record);
-        throw new LabBroke(`the lab broke during run ${id}: ${(error as Error).message}`);
+        given.started?.(id);
+        clearStale(tmp);
+        clearStaleTrialFiles(workspace.labHome);
+        const { runner, logs, estimate } = externalsOf(environment);
+        const lab: TrialLab = {
+          workspace,
+          dataset: info,
+          run: id,
+          runner,
+          logs,
+          ...(estimate ? { estimate } : {}),
+          tmp,
+          env: environment.env ?? process.env,
+          graders,
+          facts,
+          now,
+        };
+        try {
+          record = await runPasses({
+            context,
+            lab,
+            record,
+            selected,
+            trialsOf,
+            codeFolders,
+            reuse,
+            bars,
+            given,
+          });
+        } catch (error) {
+          record = { ...record, broke: (error as Error).message, finished: now().toISOString() };
+          writeRun(workspace.store, record);
+          throw new LabBroke(`the lab broke during run ${id}: ${(error as Error).message}`);
+        }
+        record = { ...record, finished: now().toISOString() };
+        writeRun(workspace.store, record);
+        return record;
+      } catch (error) {
+        if (error instanceof LabBroke) {
+          stderr(`awf-lab: ${error.message}`);
+          return { exit: 4, ...(record ? { id: record.id } : {}) };
+        }
+        throw error;
+      } finally {
+        if (record && info.records) writeRecords(workspace.store, info.records, record.id);
       }
-      record = { ...record, finished: now().toISOString() };
-      writeRun(workspace.store, record);
-      return record;
-    } catch (error) {
-      if (error instanceof LabBroke) {
-        stderr(`awf-lab: ${error.message}`);
-        return { exit: 4, ...(record ? { id: record.id } : {}) };
-      }
-      throw error;
-    } finally {
-      if (record && info.records) writeRecords(workspace.store, info.records, record.id);
-    }
-  });
+    },
+    given.waitForStore ?? false,
+  );
   if ("exit" in ran) return ran;
   const record = ran;
   const report = await runReport(context, workspace, {
@@ -332,6 +346,8 @@ function selectCases(
   const failed = options.failed
     ? failedCases(workspace.store, info.name, workspace.root, reference, bars)
     : undefined;
+  // A known-failing case is expected to fail: --failed asks after the cases that shouldn't.
+  if (failed) for (const [name] of failed) if (bars.get(name)?.knownFailing) failed.delete(name);
   if (failed) selected = selected.filter((c) => failed.has(c.name));
   if (selected.length === 0) {
     return {
@@ -408,7 +424,7 @@ async function planReuse(args: {
   };
 }
 
-/** The plan a run asks about: its cases and trials, code, parameters, reuse and estimate. */
+/** The plan a run asks about: its cases and trials, code, parameters, reuse and estimate; as JSON too. */
 function planText(args: {
   workspace: CaseWorkspace;
   info: DatasetInfo;
@@ -418,13 +434,21 @@ function planText(args: {
   paramPlan: ParamPlan;
   columns: readonly Column[];
   reuse: Reuse;
-}): string {
+  budget?: number;
+}): { text: string; json: CasePlan } {
   const { info, selected, trialsOf, columns, reuse } = args;
   const total = selected.reduce((n, c) => n + trialsOf(c.name), 0);
   const counts = new Set(selected.map((c) => trialsOf(c.name)));
   const regrade = reuse.regrade;
   const atOnce = args.workspace.concurrency;
-  return [
+  const toRun = total * columns.length - reuse.count;
+  const earlier = earlierTrials(
+    args.workspace.store,
+    info.name,
+    selected.map((c) => c.name),
+  );
+  const estimated = estimateOf(earlier, toRun, atOnce);
+  const text = [
     `${info.name} · ${plural(selected.length, "case")} · ${counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : plural(total, "trial")}`,
     ...args.codeFolders.map(
       (c, i) =>
@@ -442,14 +466,22 @@ function planText(args: {
         ]
       : []),
     ...(atOnce > 1 ? [`runs up to ${plural(atOnce, "trial")} at once`] : []),
-    earlierEstimate(
-      args.workspace.store,
-      info.name,
-      selected.map((c) => c.name),
-      total * columns.length - reuse.count,
-      atOnce,
-    ),
+    estimateText(earlier, toRun, atOnce),
   ].join("\n");
+  const json: CasePlan = {
+    kind: PLAN_KIND,
+    command: "run",
+    dataset: info.name,
+    cases: selected.map((c) => ({ case: c.name, trials: trialsOf(c.name) })),
+    columns: columns.length,
+    trials: toRun,
+    reused: reuse.count,
+    ...(regrade ? { grades: Object.fromEntries(regrade.counts) } : {}),
+    ...(estimated ? { estimate: estimated } : {}),
+    ...(args.budget !== undefined ? { budget: args.budget } : {}),
+    concurrency: atOnce,
+  };
+  return { text, json };
 }
 
 /**
@@ -641,23 +673,24 @@ async function gradeReused(
     store,
     env: envOf(context),
     ...(budget !== undefined ? { budget } : {}),
+    atOnce: lab.workspace.concurrency,
     now: lab.now,
     progress: context.stderr,
   });
 }
 
+/** Earlier trials of some cases, each a median: its time, its cost, and its grading's cost. */
+export type Earlier = { ms: number; usd?: number; grading: number };
+
 /**
- * Earlier trials of these cases: their median time and cost, times the count, each with the
- * grading it was given as its run ran, since a judge can cost far more than the workflow it judges.
- * Trials run at once share the time.
+ * Earlier trials of these cases: their median time and cost, each with the grading it was given as
+ * its run ran, since a judge can cost far more than the workflow it judges.
  */
-function earlierEstimate(
+export function earlierTrials(
   store: string,
   dataset: string,
   names: readonly string[],
-  count: number,
-  atOnce: number,
-): string {
+): Earlier | undefined {
   const ms: number[] = [];
   const cost: number[] = [];
   const grading: number[] = [];
@@ -673,16 +706,41 @@ function earlierEstimate(
     }
   }
   const time = median(ms);
-  if (time === undefined) return "no estimate yet: no earlier trials of these cases";
+  if (time === undefined) return undefined;
   const each = median(cost);
-  const grades = median(grading) ?? 0;
+  return { ms: time, ...(each !== undefined ? { usd: each } : {}), grading: median(grading) ?? 0 };
+}
+
+/** `count` trials at `earlier`'s medians, `atOnce` sharing the time. */
+export function estimateOf(
+  earlier: Earlier | undefined,
+  count: number,
+  atOnce: number,
+): CasePlan["estimate"] | undefined {
+  if (!earlier) return undefined;
+  const priced =
+    earlier.usd !== undefined || earlier.grading > 0
+      ? { usd: ((earlier.usd ?? 0) + earlier.grading) * count }
+      : {};
+  return { ms: earlier.ms * Math.ceil(count / atOnce), ...priced };
+}
+
+/** The plan's estimate line. */
+export function estimateText(
+  earlier: Earlier | undefined,
+  count: number,
+  atOnce: number,
+  about = "about ",
+): string {
+  if (!earlier) return "no estimate yet: no earlier trials of these cases";
+  const { usd: each, grading: grades } = earlier;
   const price =
     each === undefined
       ? grades > 0
         ? `, grading est. ${usd(grades * count)}, the workflow unpriced`
         : ""
       : `, est. ${usd((each + grades) * count)}${grades > 0 ? `, grading ${usd(grades * count)} of it` : ""}`;
-  return `from earlier trials: about ${seconds(time * Math.ceil(count / atOnce))}${price}`;
+  return `from earlier trials: ${about}${seconds(earlier.ms * Math.ceil(count / atOnce))}${price}`;
 }
 
 /** The plan's lines for parameters: those every column shares, and what varies. */

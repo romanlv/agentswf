@@ -157,8 +157,9 @@ export async function runReport(
     verdicts,
     text,
     exit,
-    json: (exit: number) =>
+    json: (exit: number, scored?: CaseReport["scored"]) =>
       reportJson({
+        ...(scored ? { scored } : {}),
         run,
         rows,
         trials,
@@ -184,6 +185,7 @@ export function reportJson(args: {
   others?: readonly CaseRow[][];
   person?: PersonAgreement;
   verdicts?: readonly ColumnVerdict[];
+  scored?: CaseReport["scored"];
 }): CaseReport {
   const { run, rows, trials, exit, bars } = args;
   const own = trials.filter((t) => t.record.column === 0);
@@ -249,6 +251,7 @@ export function reportJson(args: {
         }
       : {}),
     ...(args.withTrials ? { trials: trials.map((t) => ({ ...t.record, scores: t.scores })) } : {}),
+    ...(args.scored ? { scored: args.scored } : {}),
   };
   const checked = checkSchema(CaseReportSchema, report);
   if (!checked.ok) throw new Error(describeProblems("report --json", checked.problems));

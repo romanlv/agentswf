@@ -1,21 +1,25 @@
-usage: awf-lab [--config {file}] loop {name} [--budget {usd}] [--program {file}]
+usage: awf-lab [-C {folder}] loop run {name} --budget {usd} [--program {file}]
                                       [--proposer {harness}/{model}] [--rounds {n}] [--trials {n}]
                                       [--cases {a,b}] [--param {name}={value}]
                                       [--allowance {pct|off}] [--no-spread] [--dataset {name}]
-       awf-lab [--config {file}] loop {name} --final --budget {usd}
-       awf-lab [--config {file}] loop {name} --patch
+                                      [--concurrency {n}] [--dry-run] [--json]
+       awf-lab [-C {folder}] loop final {name} --budget {usd} [--concurrency {n}] [--dry-run]
+                                        [--json]
+       awf-lab [-C {folder}] loop patch {name}
 
-loop {name}: a proposer changes a copy of the code from the tuning cases' feedback, the copy runs
+loop run: a proposer changes a copy of the code from the tuning cases' feedback, the copy runs
   against the incumbent case by case until the dataset's compare stops it, and it is kept only when
-  better; the first run names its program and its --budget, and starts from your checkout; again, it
-  resumes, each flag it was started with that is left out taken from loop.json and one that differs
-  refused
-loop {name} --final: the kept code against the start on the held-out cases, once, under the loop's
-  --param and --trials
-loop {name} --patch: the kept code against the start, as a patch
+  better; the first run names its program, and starts from your checkout; again, it goes on, each
+  flag it was started with that is left out taken from loop.json and one that differs refused.
+  The tuning cases' known good records are checked first
+loop final: the kept code against the start on the held-out cases, once, under the loop's
+  --param and --trials, their known good records checked first
+loop patch: the kept code against the start, as a patch
+loop run and loop final print their plan and an estimate from earlier trials, and never ask:
+  --budget is the answer, given up front. A loop takes the store for each run of trials and lets
+  go of it between them; when another command holds it, the loop waits
 
-  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
-                    above
+  -C {folder}       run as if started in {folder}
   --dataset {name}  the dataset: a folder of evals/ with trial.ts and cases/, or one the config or
                     the local file names; needed only when there is more than one
   --cases {a,b}     tune on only these cases
@@ -23,9 +27,9 @@ loop {name} --patch: the kept code against the start, as a patch
   --param {name}={value}
                     a parameter trial.ts declares, for every trial of the loop, which it reads as
                     trial.params; repeatable. Its final check runs under the same
-  --budget {usd}    the cap on the estimates of every trial and proposal, the start's spread
-                    included: needed to start the loop and for its final check; on a resume it sets
-                    a new cap, and without it the cap stays. At the cap the loop stops, exit 3
+  --budget {usd}    the cap on this command's estimates, its trials, grades and proposals: it stops
+                    starting work once they reach it, exit 3, and a loop run again goes on. The
+                    loop keeps no budget of its own; report --loop gives its total so far
   --program {file}  the brief the proposer reads every try: what to improve and what it may change;
                     needed to start
   --proposer {harness}/{model}
@@ -36,8 +40,12 @@ loop {name} --patch: the kept code against the start, as a patch
                     local file's allowance, or 90
   --no-spread       no run of the start twice on the tuning cases before the first try, which shows
                     how far its outcome moves on its own
-  --final           the kept code against the start on the held-out cases, once
-  --patch           the kept code against the start, as a patch
+  --concurrency {n} trials at once, over the local file's concurrency; 1 by default
+  --dry-run         print the plan, and run nothing; --budget may be left out
+  --json            the loop's report as JSON, awf.case-loop-report/1; with --dry-run, the plan,
+                    awf.case-plan/1
 
-exit: 0 done, a stall included; 1 nothing kept to patch or check; 2 refused; 3 stopped on the
-  budget, on preconditions, or with nothing to read; 4 the lab broke
+exit: 0 done, whatever was decided, a stall included; 1 loop final or loop patch: nothing kept to
+  check or patch; 2 refused: an unknown flag, a changed loop, a failing known good record, or the
+  store held when the loop starts; 3 stopped on the budget or on preconditions, or with nothing to
+  read; 4 the lab broke

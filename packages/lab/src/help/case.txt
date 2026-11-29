@@ -1,8 +1,8 @@
-usage: awf-lab [--config {file}] case new {dataset}/{case}
-       awf-lab [--config {file}] case capture {id} (--good | --needs-work "{note}")
-                                              [--dataset {name}]
-       awf-lab [--config {file}] case pin {trial id} [--replace]
-       awf-lab [--config {file}] case check [--dataset {name}] [--cases {a,b}] [--tags {a,b}]
+usage: awf-lab [-C {folder}] case new {dataset}/{case}
+       awf-lab [-C {folder}] case capture {id} (--good | --needs-work "{note}")
+                                           [--dataset {name}]
+       awf-lab [-C {folder}] case pin {trial id} [--replace]
+       awf-lab [-C {folder}] case check [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--json]
 
 case new: a case folder, its input/ and its key's marker, in the dataset's data folder; for a new
   dataset, the folder evals/{dataset}/ with stub trial.ts and grading.ts, and awf-lab.local.json in
@@ -16,10 +16,10 @@ case pin: a trial's record, by the trial's id, as the known good record of the c
 case check: every case, held out and drafts too: its key reads and carries its marker, a key with
   must or must-not has a sentences grader, and its known good record passes facts, expect and the
   code graders; no setup, workflow or agent runs, and a grader that reads the trial's files is left
-  out when none is saved beside the record
+  out when none is saved beside the record. It lists the cases that failed and those a grader was
+  left out of, then one closing line
 
-  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
-                    above
+  -C {folder}       run as if started in {folder}
   --dataset {name}  the dataset: the one case capture's case goes in, or case check checks; needed
                     only when there is more than one
   --good            the trial or run went well
@@ -28,7 +28,9 @@ case check: every case, held out and drafts too: its key reads and carries its m
   --replace         replace the case's known good record; without it, case pin refuses one that
                     has one
   --cases {a,b}     check only these cases
-  --tags {a,b}      check only the cases whose key lists one of these tags
+  --tags {a,b}      check only the cases whose key lists one of these tags; with --cases, those
+                    of them that do
+  --json            case check's result as JSON, awf.case-check/1
 
 exit: 0 done, every case checked passed; 1 case check: a key or a known good record failed;
   2 refused; 4 the lab broke

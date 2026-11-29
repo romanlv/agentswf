@@ -64,6 +64,26 @@ export const SPREAD_FILE = "spread.json";
 /** How many tries in a row that kept nothing stop a loop's command: the stall a person should look at. */
 export const STALL = 3;
 
+/**
+ * A loop's id, as `runs` lists it and `report --loop` takes it: its name and when it started, as
+ * `desk-20261129-101112`.
+ */
+export const loopIdOf = (loop: Pick<Loop, "name" | "started">) =>
+  `${loop.name}-${loop.started.replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}`;
+
+/** Every loop in the store, oldest first. */
+export function readLoops(store: string): { dir: string; loop: Loop }[] {
+  const root = join(store, "loops");
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .flatMap((name) => {
+      const dir = join(root, name);
+      const loop = existsSync(join(dir, "loop.json")) ? readLoop(dir) : undefined;
+      return loop ? [{ dir, loop }] : [];
+    })
+    .sort((a, b) => (a.loop.started < b.loop.started ? -1 : 1));
+}
+
 export function loopDirOf(store: string, name: string): string {
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) {
     throw new Refusal(`a loop is named with letters, digits, - and _, not ${name}`);
@@ -101,7 +121,13 @@ export function readTries(dir: string): Try[] {
     .sort((a, b) => a.n - b.n);
 }
 
-function readFinals(dir: string): Final[] {
+/** The start run twice before the first try, if it ran or was skipped. */
+export function readSpread(dir: string): Spread | undefined {
+  const file = join(dir, SPREAD_FILE);
+  return existsSync(file) ? readChecked<Spread>(file, SpreadSchema) : undefined;
+}
+
+export function readFinals(dir: string): Final[] {
   const root = join(dir, "finals");
   if (!existsSync(root)) return [];
   return readdirSync(root)
@@ -222,8 +248,8 @@ export type LoopRequest = {
   /** `--param`s, as `name=value`. */
   params: readonly string[];
   rounds: number;
-  /** Needed to start; a resume without it keeps the current cap. */
-  budget?: number;
+  /** This command's cap on its estimates: a loop keeps none of its own. */
+  budget: number;
   program?: string;
   proposer: string;
   from: { path: string; commit: string | null; dirty: boolean };
@@ -305,15 +331,12 @@ export function resumedFlags(
   };
 }
 
-export type LoopOutcome = { exit: 0 | 1 | 3 | 5; why: string };
+export type LoopOutcome = { exit: 0 | 1 | 3; why: string };
 
 /** What starting a loop needs, refused before anything is written or run. */
 function startable(request: LoopRequest): void {
   if (!request.program) {
     throw new Refusal(`no loop ${request.name}: start one with --program {file}`);
-  }
-  if (request.budget === undefined) {
-    throw new Refusal("a loop runs until its estimates reach a cap: --budget {usd} is required");
   }
 }
 
@@ -392,7 +415,6 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
     proposer: request.proposer,
     trials: request.trials,
     params: [...request.params].sort(),
-    cap: { usd: request.budget! },
     tuning,
     holdout: [...request.holdout].sort(),
     comparison: deps.comparison,
@@ -402,22 +424,26 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
 }
 
 /**
- * The loop's cap: `loop.json`'s, or the last a resume set. A resume's `--budget` that differs sets
- * it again, kept in `cap.jsonl` beside the loop, so a capped loop goes on.
+ * What a loop's records are estimated at so far: its spread, every try decided and one cut short,
+ * and every final check. `report --loop` gives it; a command's `--budget` counts only its own.
  */
-function capOf(dir: string, loop: Loop, budget: number | undefined, deps: LoopDeps): number {
-  const file = join(dir, "cap.jsonl");
-  const set = existsSync(file)
-    ? readFileSync(file, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => (JSON.parse(line) as { usd: number }).usd)
-    : [];
-  const current = set.at(-1) ?? loop.cap.usd;
-  if (budget === undefined || !Number.isFinite(budget) || budget === current) return current;
-  appendFileSync(file, `${JSON.stringify({ usd: budget, at: deps.now().toISOString() })}\n`);
-  deps.log(`loop ${loop.name}: the cap is now ${usd(budget)}, was ${usd(current)}`);
-  return budget;
+export function loopSpend(
+  dir: string,
+  estimatedIn: LoopDeps["estimatedIn"],
+): { spread: number; tries: number; pending?: { n: number; spend: number }; finals: number } {
+  const deps = { estimatedIn } as Pick<LoopDeps, "estimatedIn">;
+  const file = join(dir, SPREAD_FILE);
+  const spread = existsSync(file) ? readChecked<Spread>(file, SpreadSchema) : undefined;
+  const tries = readTries(dir);
+  const n = tries.length + 1;
+  const pending = tryLedger(join(dir, "tries", String(n)), deps).total();
+  return {
+    spread:
+      spread && "spend" in spread ? spread.spend : tryLedger(join(dir, "spread"), deps).total(),
+    tries: tries.reduce((sum, t) => sum + t.spend.proposer + t.spend.trials, 0),
+    ...(pending > 0 ? { pending: { n, spend: pending } } : {}),
+    finals: readFinals(dir).reduce((sum, f) => sum + f.spend, 0),
+  };
 }
 
 /**
@@ -425,7 +451,7 @@ function capOf(dir: string, loop: Loop, budget: number | undefined, deps: LoopDe
  * `runs.json`, whose trials and grades the store's records price; and each proposer run's
  * estimate, in `proposer.jsonl`. Both sit outside what the proposer's box may write.
  */
-function tryLedger(tryDir: string, deps: LoopDeps) {
+function tryLedger(tryDir: string, deps: Pick<LoopDeps, "estimatedIn">) {
   const runsFile = join(tryDir, "runs.json");
   const proposerFile = join(tryDir, "proposer.jsonl");
   const runs = (): string[] =>
@@ -484,24 +510,23 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   const tuning = loop.tuning.map((name) => byName.get(name)!);
   const evals = relative(request.top, request.workspace.evals);
   const tries = readTries(dir);
-  const cap = capOf(dir, loop, request.budget, deps);
-  if (request.resumed) {
-    deps.log(
-      `loop ${loop.name} resumes as loop.json has it${request.budget === undefined ? `, its cap ${usd(cap)}` : ""}`,
-    );
-  }
+  if (request.resumed) deps.log(`loop ${loop.name} resumes as loop.json has it`);
+  // The budget is this command's: what the loop's records already hold is counted under it, so
+  // the sums below run over the loop's whole history.
+  const spent = loopSpend(dir, deps.estimatedIn);
+  const cap = request.budget + spent.spread + spent.tries + (spent.pending?.spend ?? 0);
   let estimated = tries.reduce((sum, t) => sum + t.spend.proposer + t.spend.trials, 0);
   const capped = (what: string): LoopOutcome => ({
     exit: 3,
-    why: `the estimates reach the cap of ${usd(cap)}${what}: a larger --budget resumes it`,
+    why: `this command's estimates reach its --budget of ${usd(request.budget)}${what}: loop run ${loop.name} again goes on`,
   });
   const unready = (ran: TryRun, what: string): LoopOutcome => ({
     exit: 3,
-    why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop ${loop.name} again once it holds`,
+    why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop run ${loop.name} again once it holds`,
   });
   // A stage never entered is the dataset's, and would be again in every run: nothing decided.
   const misnamed = (ran: TryRun, what: string): LoopOutcome => ({
-    exit: 5,
+    exit: 3,
     why: `${what} ${ran.runId} stopped: ${ran.stage ?? "a stage the case named was never entered"}; nothing decided`,
   });
   const spreadFile = join(dir, SPREAD_FILE);
@@ -776,7 +801,7 @@ export async function runFinal(
   }
   if (ran.stopped === "stage") {
     return {
-      exit: 5,
+      exit: 3,
       why: `the final check's run ${ran.runId} stopped: ${ran.stage ?? "a stage the case named was never entered"}`,
     };
   }

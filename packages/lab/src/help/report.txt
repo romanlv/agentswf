@@ -1,15 +1,20 @@
-usage: awf-lab [--config {file}] report [{run}] [--case {name}] [--json | --md]
+usage: awf-lab [-C {folder}] report [{run}] [--case {name}] [--json | --md]
+       awf-lab [-C {folder}] report --loop {name or id} [--json]
 
-the last run again, or the run named by its id or last 4 characters
+a run's report again: the run named by its id or last 4 characters; without one, the newest run
+that no loop made. With --loop, a loop's report: each try, what was decided, and the total of
+the estimates so far
 
-  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
-                    above
+  -C {folder}       run as if started in {folder}
   --case {name}     one case in full: each trial, its id, facts and grades
-  --json            the report as JSON
+  --json            the report as JSON, awf.case-report/1; with --loop, awf.case-loop-report/1
   --md              the report as Markdown, to paste into a pull request or an issue
+  --loop {name or id}
+                    a loop's report: by its name, the newest loop of that name; by its id, from
+                    runs, that loop. It exits 0
 
 exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any
-  trial; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
+  work; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no
   other trial broken, or nothing graded; 4 the lab broke, or a trial errored by the lab or was
   cancelled: its result says nothing of the workflow; 5 a trial errored by the dataset, by grading
   or by the harness, or leaked

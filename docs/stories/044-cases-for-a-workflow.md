@@ -457,7 +457,7 @@ its current scope.
 - [x] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
 - [x] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
 - [x] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
-- [ ] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
+- [x] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
 - [ ] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
 - [ ] 30. Every dataset moved to the new files
 - [ ] 31. The site, the help and the changelog for the new design
@@ -657,12 +657,39 @@ tested on scripted agents, and the reference's matching section rewritten in tas
   the reference's, since a try never changes `evals/`. The resolved sandbox and limits are kept on
   each trial record (`agentReach` goes) and each run record's folder, changed in place at `/1`, so
   a kept store's older runs are left out as unreadable; the report's JSON gives each column's, and
-  its sandbox line names each column's when they differ. Limits enter the key as written, so
-  `60s` and `1m` are different settings. `case new`'s stub leaves `sandbox` out.
+  its sandbox line names each column's when they differ. Limits entered the key as written, so
+  `60s` and `1m` were different settings, until task 28. `case new`'s stub leaves `sandbox` out.
 - **28. The commands.** `case new|capture|pin|check`, `run`, `score`, `report` (with `--loop`),
   `label`, `loop run|final|patch`, `runs`, `config`; `-C {folder}` replaces `--config`; the shared
   flags mean one thing everywhere; `--budget` caps each command; a loop lets go of the store
   between runs of trials; the two exit tables. The help files in `src/help/` follow.
+
+  Built, split with 29: the loop's definition flags (`--program`, `--proposer`, `--trials`,
+  `--cases`, `--param`, `--no-spread`, `--dataset`) stay on `loop run` until its entry holds them,
+  and `loop run --new` is 29's. `loop {name}`, `loop --final` and `--patch` are `loop run|final|patch
+  {name}`; `-C {folder}` (taken anywhere on the line) replaces `--config`, and an old form is
+  refused with a one-line hint (`--config`, `--final`, `--patch`, the command `capture`). A
+  command's flags are read from its help's synopsis, picked by its verb, `report --loop` by its
+  mode, and any other is refused. `--budget` is each command's: `loop.json` keeps no cap and
+  `cap.jsonl` is gone, so a loop record from before is unreadable; a loop command counts what its
+  records held before it as spent, then caps its own estimates. `loop run` and `loop final`
+  require `--budget` but under `--dry-run`, print their plan to stderr and never ask; a misnamed
+  stage in a loop exits 3 now, as the loop's table has no 5. Each run a loop makes records the
+  loop's id (`{name}-{yyyymmdd-hhmmss}` of its start) on its run record, so `report` and `score`
+  without a run take the newest run no loop made, and `runs` lists loops in place of their runs.
+  The lock records the command holding it, which a refusal names; a loop takes it per run of
+  trials, refused at its command's first while another holds it and waiting at a later one,
+  saying so once. `--concurrency` overrides the local file's on `run`, `score` (whose grading now
+  runs that many trials at once), `loop run` and `loop final`. `score` takes `--cases`, within the
+  run. `--failed` leaves out a known-failing case; an errored case was already picked, as unclear.
+  `case check` lists only a failed check and a pass that left a grader out. The reuse key holds
+  each limit in milliseconds, so `60s` and `1m` are one setting; records keep them as written.
+  `--json`, each format published in `schema/`: `awf.case-report/1` from `run`, `score` (with
+  `scored`, what it graded; `awf.case-scored` is gone) and `report`; `awf.case-plan/1` from
+  `--dry-run --json` on `run`, `score`, `loop run` and `loop final`; `awf.case-check/1` from `case
+  check`; `awf.case-runs/1` from `runs`; `awf.case-config/1` from `config`; and
+  `awf.case-loop-report/1` from `report --loop` and from `loop run` and `loop final`, whose line
+  goes to stderr then. `label`, `case new|capture|pin` and `loop patch` print no result to format.
 - **29. Loops.** A loop's entry in the config or the local file holds its `dataset`, `brief`,
   `edit` (`allow` required, `deny`), proposer, trials, params, cases, tags and spread; the loop's
   flags for these go. `brief.md` replaces `program.md`, and `edit` is checked by code.

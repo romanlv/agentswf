@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "awf-lab case check --json",
+  "type": "object",
+  "required": ["kind", "dataset", "checked", "good", "failing", "cases"],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "const": "awf.case-check/1"
+    },
+    "dataset": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checked": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "good": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "failing": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["case", "passed", "said"],
+        "properties": {
+          "case": {
+            "type": "string",
+            "minLength": 1
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "said": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "description": "awf-lab case check --json."
+}

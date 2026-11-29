@@ -1,3 +1,5 @@
+import { type CaseCheck, CaseCheckSchema, CHECK_KIND } from "../format/output";
+import { checkSchema, describeProblems } from "../shared/validate";
 import {
   type Context,
   countedGraders,
@@ -25,10 +27,11 @@ import { type CaseWorkspace, chooseDataset } from "./workspace";
 // `expect` and the code graders. No `setup`, workflow or agent runs, so it spends nothing.
 
 export type CasesChecked = {
+  dataset: string;
   /** The cases that failed a check, by name. */
   failing: string[];
-  /** A line for each case that failed or has a known good record. */
-  lines: string[];
+  /** Each case that failed a check or has a known good record: whether it passed, and a line. */
+  cases: { case: string; passed: boolean; partial?: true; line: string }[];
   /** How many cases have a known good record. */
   good: number;
   /** How many cases were checked. */
@@ -79,11 +82,11 @@ export async function checkCases(context: Context): Promise<CasesChecked> {
     // A key that doesn't read has no tags to pick by: it is checked whatever the tags.
     read = read.filter((c) => !("info" in c) || tagged(c.info, options.tags!));
   }
-  const lines: string[] = [];
+  const lines: CasesChecked["cases"] = [];
   const failing = new Set<string>();
   const fail = (name: string, line: string) => {
     failing.add(name);
-    lines.push(`${name}: ${line}`);
+    lines.push({ case: name, passed: false, line: `${name}: ${line}` });
   };
   const cases: CaseInfo[] = [];
   const judged = judgesSentences(info);
@@ -103,13 +106,27 @@ export async function checkCases(context: Context): Promise<CasesChecked> {
   }
   const checks = await checkGoodRecords(context, workspace, info, cases);
   for (const check of checks) {
-    lines.push(check.line);
+    lines.push({
+      case: check.case,
+      passed: check.passed,
+      ...(check.partial ? { partial: true as const } : {}),
+      line: check.line,
+    });
     if (!check.passed) failing.add(check.case);
   }
-  return { failing: [...failing], lines, good: checks.length, checked: read.length };
+  return {
+    dataset: info.name,
+    failing: [...failing],
+    cases: lines,
+    good: checks.length,
+    checked: read.length,
+  };
 }
 
-/** `case check`, printed: a line for each case that failed or has a known good record, then the count. */
+/**
+ * `case check`, printed: a line for each check that failed or left a grader out, then the count;
+ * with `--json`, every case that failed or has a known good record.
+ */
 export async function caseCheck(context: Context, names: readonly string[]): Promise<number> {
   if (names.length > 0) {
     throw new Refusal(
@@ -117,8 +134,23 @@ export async function caseCheck(context: Context, names: readonly string[]): Pro
     );
   }
   const checked = await checkCases(context);
-  const { failing, lines, good, checked: n } = checked;
-  const closing = `checked ${plural(n, "case")}, ${good} with a known good record: ${failing.length === 0 ? "every one passed" : `${failing.length} failed`}`;
-  context.stdout([...lines, closing].join("\n"));
+  const { failing, cases, good, checked: n } = checked;
+  if (context.options.json) {
+    const json: CaseCheck = {
+      kind: CHECK_KIND,
+      dataset: checked.dataset,
+      checked: n,
+      good,
+      failing,
+      cases: cases.map((c) => ({ case: c.case, passed: c.passed, said: c.line })),
+    };
+    const valid = checkSchema(CaseCheckSchema, json);
+    if (!valid.ok) throw new Error(describeProblems("case check --json", valid.problems));
+    context.stdout(JSON.stringify(json, null, 2));
+  } else {
+    const closing = `checked ${plural(n, "case")}, ${good} with a known good record: ${failing.length === 0 ? "every one passed" : `${failing.length} failed`}`;
+    const shown = cases.filter((c) => !c.passed || c.partial).map((c) => c.line);
+    context.stdout([...shown, closing].join("\n"));
+  }
   return failing.length > 0 ? 1 : 0;
 }

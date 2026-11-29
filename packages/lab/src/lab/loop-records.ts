@@ -13,8 +13,8 @@ import type { CaseWorkspace } from "./workspace";
 
 /** The loop's own files, relative to its folder: never its code, bundles or proposer's runs. */
 function ownFiles(dir: string): string[] {
-  const files = ["loop.json", "program.md", "cap.jsonl", SPREAD_FILE, "spread/runs.json"].filter(
-    (f) => existsSync(join(dir, f)),
+  const files = ["loop.json", "program.md", SPREAD_FILE, "spread/runs.json"].filter((f) =>
+    existsSync(join(dir, f)),
   );
   const tries = join(dir, "tries");
   if (existsSync(tries)) {

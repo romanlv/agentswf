@@ -1,10 +1,9 @@
-usage: awf-lab [--config {file}] label {trial id} (--good | --needs-work "{note}" | --clear)
+usage: awf-lab [-C {folder}] label {trial id} (--good | --needs-work "{note}" | --clear)
 
 the person's verdict on a trial, by its id (report --case lists them); the report gives the lab's
 agreement with it
 
-  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
-                    above
+  -C {folder}       run as if started in {folder}
   --good            the trial went well
   --needs-work "{note}"
                     the trial needed work, and what

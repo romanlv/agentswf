@@ -107,9 +107,18 @@ export function alive(pid: number): boolean {
 
 /** The pid a lock file holds; undefined when it holds none this lab wrote. */
 function lockHolder(file: string): number | undefined {
+  return lockOf(file)?.pid;
+}
+
+/** What a lock file holds: the pid, and the command, as `loop run desk`. */
+function lockOf(file: string): { pid: number; command?: string } | undefined {
   try {
-    const pid = (JSON.parse(readFileSync(file, "utf8")) as { pid?: unknown }).pid;
-    return typeof pid === "number" ? pid : undefined;
+    const { pid, command } = JSON.parse(readFileSync(file, "utf8")) as {
+      pid?: unknown;
+      command?: unknown;
+    };
+    if (typeof pid !== "number") return undefined;
+    return { pid, ...(typeof command === "string" ? { command } : {}) };
   } catch {
     return undefined;
   }
@@ -123,11 +132,18 @@ function lockHolder(file: string): number | undefined {
  * and only when it still holds the pid found dead. Returns the release, or who holds it: a pid,
  * or `undefined` for a lock this lab can't read, which it never removes.
  */
-export function takeLock(store: string): { release: () => void } | { heldBy: number | undefined } {
+export function takeLock(
+  store: string,
+  command?: string,
+): { release: () => void } | { heldBy: number | undefined; command?: string } {
   mkdirSync(store, { recursive: true });
   const file = join(store, "lock");
   const mine = join(store, `lock.${process.pid}-${randomUUID()}`);
-  writeFileSync(mine, JSON.stringify({ pid: process.pid }));
+  writeFileSync(mine, JSON.stringify({ pid: process.pid, ...(command ? { command } : {}) }));
+  const held = () => {
+    const lock = lockOf(file);
+    return { heldBy: lock?.pid, ...(lock?.command ? { command: lock.command } : {}) };
+  };
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -141,7 +157,7 @@ export function takeLock(store: string): { release: () => void } | { heldBy: num
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       }
       const pid = lockHolder(file);
-      if (pid === undefined || alive(pid)) return { heldBy: pid };
+      if (pid === undefined || alive(pid)) return held();
       const aside = join(store, `lock.stale-${randomUUID()}`);
       try {
         renameSync(file, aside);
@@ -155,7 +171,7 @@ export function takeLock(store: string): { release: () => void } | { heldBy: num
           linkSync(aside, file);
         } catch {}
         rmSync(aside, { force: true });
-        return { heldBy: lockHolder(file) };
+        return held();
       }
     }
     throw new Error(`could not take the lock ${file}`);

@@ -277,6 +277,8 @@ export async function runScore(args: {
   store: string;
   env: Record<string, string>;
   budget?: number;
+  /** Trials graded at once; 1 unless the local file or `--concurrency` says. */
+  atOnce?: number;
   now: () => Date;
   progress?: (line: string) => void;
 }): Promise<ScoreDone> {
@@ -285,7 +287,7 @@ export async function runScore(args: {
   let estimated = 0;
   let stopped = false;
   const cost = (entries: readonly GraderEntry[]) => gradingSpend([{ entries }]);
-  for (const item of args.plan.items) {
+  const gradeOne = async (item: ScorePlan["items"][number]): Promise<void> => {
     const { trial, info } = item;
     const newest = new Map(newestEntries(trial.scores).map((e) => [e.grader, e]));
     const graders = item.graders;
@@ -302,7 +304,7 @@ export async function runScore(args: {
       });
       add(errored, "facts");
       args.progress?.(`  ${trial.record.case} ${trial.record.trial}: facts errored: ${reason}`);
-      continue;
+      return;
     }
     const facts = item.facts.facts;
     const work = makeTrialFolders(args.tmp, args.run).parent;
@@ -347,7 +349,7 @@ export async function runScore(args: {
         args.progress?.(
           `  ${trial.record.case} ${trial.record.trial}: expect errored: ${result.errored.reason}`,
         );
-        continue;
+        return;
       }
       // A grader skipped again over a skip says nothing new.
       const entries = result.entries.filter((e) => !(e.skipped && newest.get(e.grader)?.skipped));
@@ -367,13 +369,28 @@ export async function runScore(args: {
       args.progress?.(
         `  ${trial.record.case} ${trial.record.trial}: ${said.join(", ") || "nothing new"}`,
       );
-      if ("stopped" in result && result.stopped) {
-        stopped = true;
-        break;
-      }
+      if ("stopped" in result && result.stopped) stopped = true;
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  };
+  // Stops starting trials once the budget stopped one; the ones grading finish.
+  const atOnce = args.atOnce ?? 1;
+  const items = [...args.plan.items];
+  const running = new Set<Promise<void>>();
+  let failure: { error: unknown } | undefined;
+  for (;;) {
+    while (!failure && !stopped && running.size < atOnce && items.length > 0) {
+      const grading: Promise<void> = gradeOne(items.shift()!)
+        .catch((error) => {
+          failure ??= { error };
+        })
+        .finally(() => running.delete(grading));
+      running.add(grading);
+    }
+    if (running.size === 0) break;
+    await Promise.race(running);
   }
+  if (failure) throw failure.error;
   return { graded, errored, estimate: estimated, stopped };
 }
