@@ -26,7 +26,7 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 | | |
 | --- | --- |
 | **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 19, 21). Live on the mail triage (captured cases too), refund-desk, air-1, workday-web's builds and x-cli's builds |
-| **Next** | the person's review (R8 under "Human review"); task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
+| **Next** | tasks 22 to 31: the lab's files and commands as [[lab-config]] designs them (R8, settled); then task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
 | **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser; task 20, how the lab is installed |
 
 The point of tasks 12 and 14 to 19 is the hill-climb itself, for any workflow: the datasets are
@@ -451,8 +451,18 @@ its current scope.
 - [x] 19. The loop says before its first try when no try could be kept
 - [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
+- [ ] 22. Eval folders and data folders: `trial.ts`, `grading.ts`, `evals/awf-lab.config.ts`, `evals/awf-lab.local.json`, and `awf-lab config`
+- [ ] 23. Explicit versions on the trial and every grader, and reuse by version
+- [ ] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
+- [ ] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
+- [ ] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
+- [ ] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
+- [ ] 28. The command grammar: noun and verb, shared flags, the plan, the store's lock, exit codes, help
+- [ ] 29. Loops defined by their entry: `dataset`, `brief`, `edit` with `allow` and `deny`
+- [ ] 30. Every dataset moved to the new files
+- [ ] 31. The site, the help and the changelog for the new design
 
-Order from here: 6's check on a fresh x-cli build; 18's browser half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
+Order from here: 22 to 31, in order; 6's check on a fresh x-cli build; 18's browser half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
 held-out third).
 
 ## Open questions
@@ -520,6 +530,56 @@ person and don't block the rest.
 ## Task details
 
 Done tasks are in the commits; only what is open, and the evidence behind 14 to 21, is listed.
+
+### 22 to 31: the lab's files and commands
+
+[[lab-config]] (draft 8, `docs/design/lab-config.md`) is the target, designed as if nothing
+existed yet; it settles R8. Beta, so each task replaces what it changes, with no shim or
+converter, and the datasets move in task 30. Until then the branch's datasets may not run; the
+lab's own tests move with each task. Each task's done-when is its section of the design, built,
+tested on scripted agents, and the reference's matching section rewritten in task 31.
+
+- **22. The files.** `defineTrial` in `trial.ts` and `defineGrading` in `grading.ts` replace
+  `env.ts` and `graders.ts`; `defineLab` in `evals/awf-lab.config.ts` and the git-ignored
+  `evals/awf-lab.local.json` replace `awf-lab.json` and `dataset.json`. A folder in `evals/` with
+  a `trial.ts` is an eval folder, and with `cases/` a dataset; other datasets are entries naming
+  an eval folder and a data folder; a local entry adds to a config entry field by field. The
+  local file is refused unless `git check-ignore` passes. Holdout, tags, `pass` and `draft` move
+  into `key.md`. `awf-lab config` checks every file and shows where each value came from.
+- **23. Versions.** `version` is required semver on `defineTrial` and on every grader, matched
+  on major, minor and pre-release tag. A trial is reused by its version, the `agentswf` and lab
+  versions, the resolved settings and the case's input by content; no code digest. Two columns
+  with the same version and settings are refused; a loop versions by its own ids.
+- **24. The record.** `setup` returns `argv`, `stubStages`, `stopAfterStage` and `evidence`; the
+  record gains `stubbedStages`, `calls` (by the mock's name), `requests` and `evidence`'s `files`
+  and `values`. `facts(record)` in `grading.ts` replaces `observe`, so `score` reads facts again
+  without a trial, and a kept agent grade is reused only while its facts are the same. A stage
+  named but never entered errors the trial and stops the run. `trial.mock` takes a name first.
+- **25. Known good records.** `key/good/record.json` replaces `key/answer/` and `answer`.
+  `case pin {trial id}` keeps a trial's record there and labels it good; `case capture --good`
+  does the same for a new case; `case check` and the loop's check grade them with `facts`,
+  `expect` and the code graders, running no `setup`.
+- **26. Graders.** `graders` is one list, run in order after `expect`, stopping at the first that
+  fails. `sentences` is the judge as a grader with a version; a key's `must` needs one. `manual`
+  graders run only under `score --grader`, and replace `score --judge` and `--voters`.
+- **27. The sandbox.** `sandbox: { by, provider, network }`, `by` defaulting to `"lab"`, replaces
+  today's separate fields; `limits: { setup, run, after }` replaces the timeouts. Defaults stay as
+  today's values.
+- **28. The commands.** `case new|capture|pin|check`, `run`, `score`, `report` (with `--loop`),
+  `label`, `loop run|final|patch`, `runs`, `config`; `-C {folder}` replaces `--config`; the shared
+  flags mean one thing everywhere; `--budget` caps each command; a loop lets go of the store
+  between runs of trials; the two exit tables. The help files in `src/help/` follow.
+- **29. Loops.** A loop's entry in the config or the local file holds its `dataset`, `brief`,
+  `edit` (`allow` required, `deny`), proposer, trials, params, cases, tags and spread; the loop's
+  flags for these go. `brief.md` replaces `program.md`, and `edit` is checked by code.
+- **30. The datasets.** refund-desk's three (`decide`, `tricky`, `refunds`), autoresearch's
+  review datasets (the public one in its config, the private ones in each researcher's local
+  file), the mail triage's, workday-web's builds and x-cli's builds, each run once on scripted
+  agents and once live on its cheapest case. `tricky`'s known answers become known good records
+  by `case pin` from passing trials.
+- **31. The docs.** `site/reference/awf-lab.md`, `site/guide/evals.md` and
+  `site/guide/autoresearch.md` rewritten for the new files and commands; the help text; a
+  CHANGELOG line under Unreleased; the design doc's status set to built.
 
 ### 1. Whether a judge agrees with the person
 
@@ -846,11 +906,11 @@ R9 and R10 are settled (2026-11-28):
   imported module so the fakes are typed, and the lab holds the spies for the never-called
   report. The reference now says it in those terms.
 
-To talk through (no change decided):
-
-- **R8. The settings files.** Show which files configure what; `awf-lab.json` beside
-  `dataset.json` reads as confusing. Consider other layouts. A draft from scratch:
-  [[lab-config]].
+- **R8. The settings files** (settled 2026-11-29). `awf-lab.json` beside `dataset.json` read as
+  confusing. [[lab-config]] redesigns the files and the commands from scratch, reviewed to
+  convergence and settled with the person: eval folders and data folders, code pointing at data,
+  private datasets in a git-ignored local file, explicit versions, a trial ending in a record that
+  grading reads, known good records, and one command grammar. Tasks 22 to 31 build it.
 
 - [ ] Every task is complete and story-level verification passes (but the person's: 1, 3, 6, Q16, task 20).
 - [x] Set the story status to `awaiting-human-review` and present the outcome, decisions, review

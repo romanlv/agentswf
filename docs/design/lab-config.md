@@ -8,7 +8,7 @@ status: draft
 
 What a person writes to evaluate a workflow with `awf-lab`, and the commands that use it, designed
 as if nothing existed yet.
-**Draft 7, 2026-11-28. Nothing here is built.** It describes the
+**Draft 8, 2026-11-29. Nothing here is built.** It describes the
 target, not a migration. Moving today's datasets to it is a task in
 [[044-cases-for-a-workflow|story 044]].
 
@@ -24,7 +24,7 @@ Before any file format, these are the facts only the person knows:
 2. **Where the cases are.** Any number of folders, in this repository or outside it. Some of
    them are private.
 3. **How a case becomes a run.** Which workflow, what a case's input turns into (files, fakes,
-   arguments), where the run stops, and which facts are read off it.
+   arguments), where the run stops, and what evidence is gathered from it.
 4. **What else shapes a run.** The sandbox, its network, time limits, parameters.
 5. **How a run is graded.** Facts against values, rules written once, sentences an agent judges,
    and how many trials must pass.
@@ -86,7 +86,8 @@ my-project/
         day-30/
           input/              what the trial is given
           key.md              everything about the case the trial must not see
-          key/                optional: files graders need; key/answer/ is a known right result
+          key/                optional: files graders need
+            good/record.json  optional: the known good record
     review/                   an eval folder with no cases/: only datasets that name it use it
       trial.ts
       grading.ts
@@ -111,33 +112,39 @@ judged by the same rules.
 Everything that shapes a trial.
 
 ```ts
+import { $ } from "bun";
 import { defineTrial, required } from "@agentswf/lab";
 
 export default defineTrial({
   version: "3.2.0",
   workflow: () => import("../../workflow"),
 
-  params: { model: "claude-haiku-5-5", helpdesk: required() },
+  params: { model: "claude-haiku-5-5", helpdesk: required<string>() },
   sandbox: {
     by: "lab",                             // the default; "workflow" trusts the workflow's own sandboxes
     provider: "srt",
     network: { agents: [], code: [], webSearch: false, sockets: [] },
   },
   limits: { setup: "2m", run: "5m", after: "2m" },  // the defaults are 10m, 30m, 10m
-  save: ["findings.json"],
 
   async setup(trial) {
     const ticket = await trial.readJson("ticket.json");
     return {
       argv: [ticket.id, "--model", trial.params.model],
-      stages: { read: () => ticket },
+      stubStages: { read: () => ticket },
       stopAfterStage: "decide",
-      observe: (_result, { stages }) => ({ action: stages.decide.action }),
-      answer: (known) => ({ result: known.json("decision.json") }),
+      evidence: async () => ({
+        files: ["findings.json"],
+        values: { testsPass: (await $`bun test`.cwd(trial.scratch).nothrow()).exitCode === 0 },
+      }),
     };
   },
 });
 ```
+
+A trial runs in three steps: `setup` builds the case's world, the workflow runs in it, and
+`evidence` gathers what grading needs before the world is deleted. The lab then writes the trial's
+[trial record](#the-trial-record). Nothing after that touches the world.
 
 - **`version`** says when kept trials go stale. Bump it when a change to the workflow, `setup`, a
   fake or anything else a trial runs should rerun trials. [How versions work](#versions).
@@ -155,32 +162,86 @@ export default defineTrial({
     is where the workflow's code may go unfaked. `webSearch` and `sockets` are the agents' too.
     All are closed by default, so reaching further errors the trial.
 - **`limits`** names each phase it limits: `setup`, the workflow's `run`, and `after` for
-  `observe` and cleanup.
-- **`save`** lists files copied out of the trial's folder when it ends, before the folder is
-  deleted. A grader that reads the trial, rather than only its facts, grades those copies, so
-  `score` can grade it again a week later. Today it's called `keep`.
-- **`stages`** fakes stages: each returns the value given instead of running.
-  **`stopAfterStage`** ends the run once that stage returns, so the stages after it never run, and
-  `observe`'s `result` is `null`. Together they test one stage on its own. Today it's called
-  `until`.
-- **A stage named in `stages` or `stopAfterStage` that the run never enters errors the trial**, as
-  the dataset's mistake (exit 5), instead of being noted "never reached". A workflow's stages
-  are named only as it runs, so the lab can't check them before a trial starts. A case whose
-  workflow should end before that stage leaves it out of what `setup` returns for that case.
-- **`setup`**, `trial.mockFetch`, `trial.mock`, preconditions, `observe` and `answer` otherwise
-  work as they do today. `answer(known)` stands in for the workflow under `case check`, and
-  `observe` reads the facts after it.
+  `evidence` and cleanup.
+- **`setup`** builds the case's world: it reads the case's input, starts the fakes and checks
+  preconditions. It returns what the run needs: `argv`, `stubStages`, `stopAfterStage` and
+  `evidence`.
+- **`stubStages`** gives stages a value in place of their work: each returns the value given
+  instead of running. It's a stub, in the usual testing sense: a fixed answer in place of the
+  real work. Today it's called `stages`.
+- **`stopAfterStage`** ends the run once that stage returns, so the stages after it never run, and
+  the workflow returns no result. With `stubStages`, it tests one stage on its own. Today it's
+  called `until`.
+- **A stage named in `stubStages` or `stopAfterStage` that the run never enters errors the
+  trial**, as the dataset's mistake (exit 5), instead of being noted "never reached". This
+  applies when the workflow ended without an error; a workflow that throws first is the
+  workflow's failure. The run stops at the first such error, since it's nearly always a misspelt
+  stage and would repeat in every case. A workflow's stages are
+  named only as it runs, so the lab can't check them before a trial starts. A case whose workflow
+  should end before that stage leaves it out of what `setup` returns for that case.
+- **Fakes are named.** `trial.mock("shop", shop, { … })` takes the name first, and the record
+  keeps the fake's calls under it. A name used twice is refused. `trial.mockFetch` works as
+  today, and the record keeps the requests it saw.
+- **`evidence({ result, stages })`** runs once, in the world, after the workflow ends: it
+  returned, stopped after a stage, or threw. `result` is `undefined` unless it returned, and
+  `stages` holds only what the workflow's own stages returned. It returns what grading needs that only the world can tell, and
+  both parts are optional:
+  - `files` are paths in `trial.scratch`, copied out. A grader with `reads: "trial"` grades those
+    copies, so `score` can grade it again a week later. The list can depend on the result, such as
+    a report whose path the workflow returned. Today it's `keep`.
+  - `values` is raw JSON, such as whether the tests pass after a fix, or what a stateful fake
+    holds at the end.
+
+  It's returned by `setup`, so it can use anything `setup` built. It gathers and never grades:
+  return raw values, and read them in `facts`. Anything judged here can be fixed only by running
+  the trial again.
+- **When something throws.** A workflow that throws or runs past `limits.run` fails the trial as
+  the workflow's, as today: the trial record keeps the error, `evidence` still runs, and neither
+  `facts` nor any grader runs. An `evidence` that throws or runs past `limits.after` errors the
+  trial as the dataset's mistake (exit 5), and no trial record is kept.
+
+### The trial record
+
+What the lab writes when a trial ends. It's all that grading reads:
+
+```jsonc
+{
+  "result": { "ticket": "t-7", "action": "refund", "refunded": 24 },  // what the workflow returned
+  "stages": { "decide": { "action": "refund", "amount": 24, "reply": "…" } },  // what the workflow's own stages returned
+  "stubbedStages": { "read": { … } },                                   // the values the case gave
+  "calls": { "shop": { "refund": [["o-1", 24]], "findOrder": [["o-1"]] } },
+  "requests": [{ "method": "POST", "url": "https://helpdesk.example/…/replies", "body": "…" }],
+  "values": { "testsPass": true },                                    // from evidence
+  "files": ["findings.json"]                                          // from evidence
+}
+```
+
+- **A run stopped by `stopAfterStage`** has `"stoppedAfter": "decide"` and no `result`.
+- **A workflow that threw** has `"error"` in place of `result`, and is never graded.
+- **A stubbed stage is never in `stages`.** Its value is the case's, not the workflow's work, so
+  it's kept apart under `stubbedStages`. Reading `stages.read` for a stubbed `read` gives
+  `undefined`, which errors, so a case's own input can't be graded as the workflow's by mistake.
+- **`calls`** is `calls.{mock's name}.{function}`, each call's arguments as JSON. An argument that
+  JSON can't hold, such as a function, is gathered in `evidence` instead.
+- The lab's own run facts (`_turns…`) are added to the facts, as today, and cost and timings
+  sit beside the trial record.
 
 ### grading.ts
 
-Everything that decides a grade. A change here reruns no trial: `awf-lab score` grades the kept
-trials again, with each grader whose version or settings changed, or that errored.
+Everything that decides a grade, from reading the trial record to the verdict. A change here
+reruns no trial: `awf-lab score` grades the kept trial records again.
 
 ```ts
 import { better, defineGrading, sentences, workflowGrader } from "@agentswf/lab";
+import type { Decision } from "../../workflow";
 import { amountNamed } from "./graders/amount";
+import type trial from "./trial";
 
-export default defineGrading({
+export default defineGrading<typeof trial>({
+  facts: (record) => {
+    const decision = record.stages.decide as Decision;
+    return { action: decision.action, amount: decision.amount };
+  },
   graders: [
     amountNamed,
     workflowGrader(() => import("./graders/tone"), { name: "tone", version: "2.0.0", reads: "trial" }),
@@ -190,6 +251,18 @@ export default defineGrading({
   compare: better.paired({ primary: "passed", guards: [{ metric: "cost", margin: 0.01 }] }),
 });
 ```
+
+**`facts`** turns a record into flat values: strings, numbers, booleans or `null`. The key's
+`expect` checks them, and graders read them. It's a plain function of the record, run outside the
+trial, in the checkout that ran the command, so it can be fixed and run again on old records. A
+fact that comes out `undefined`, or a `facts` that throws, errors the trial as the dataset's
+mistake (`facts-missing`, as today). It replaces today's `observe`.
+
+What's typed: `import type` of the trial gives `record.result` the workflow's result type, or
+`undefined` for a run that stopped, and `record.values` the type `evidence` returns. The import is
+type-only, so grading never loads the trial or the workflow. The values in `record.stages` and
+`record.stubbedStages`, and the arguments in `record.calls`, are `unknown` and are cast, because a
+workflow doesn't declare its stages and the calls went through JSON.
 
 A trial is graded by the key's `expect` first, and then by `graders`, in the order listed. Once
 one fails the trial, the graders after it don't run, so list the cheap ones first.
@@ -205,8 +278,8 @@ There are three kinds of grader, and each says what it is once, where it's made:
   order with the others, and gives it a version like theirs. A key with sentences in a dataset
   that lists no `sentences`, other than a `manual` one, is refused.
 
-Each takes a `version`, a `name`, `reads` (`"facts"` if it grades from the record alone,
-`"trial"` if it needs the saved files), and `manual: true` if it runs only when asked. A code
+Each takes a `version`, a `name`, `reads` (`"facts"` if it grades from the facts alone,
+`"trial"` if it also needs the files `evidence` saved), and `manual: true` if it runs only when asked. A code
 grader and a grader workflow must be given a `name`. A `sentences` grader is named `sentences`
 unless given one, and a second `sentences` in a dataset must be given its own:
 
@@ -235,7 +308,7 @@ Delivered exactly 30 days ago, the last day the policy allows. Day 30 counts.
 - **`input/`** is the case's input, and with `shared/` it's all `setup` reads. Values a single
   case needs, such as a ticket id, go here as files too.
 - **`key.md`** holds what the trial must not see:
-  - its answer: `expect`, `must` and `must-not`;
+  - what's right: `expect`, `must` and `must-not`;
   - how it's graded: `pass`, which overrides `grading.ts`'s, and `known-failing`, a case expected
     to fail whose verdict doesn't change the exit code;
   - how it's picked: `holdout`, `tags` and `draft`;
@@ -243,13 +316,26 @@ Delivered exactly 30 days ago, the last day the policy allows. Day 30 counts.
 
   The body is notes for people, and the lab never reads it. Editing a key grades again and reruns
   no trial.
-- **`key/`** holds files graders need. `key/answer/` is a known right result, which `case check`
-  grades with no agent running.
+- **`key/`** holds files graders need.
+- **`key/good/record.json`** is the case's **known good record**: a record a person vouches for,
+  in a trial's record shape, with saved files beside it. Only the parts `facts` and the code
+  graders read need to be there:
+
+  ```json
+  { "stoppedAfter": "decide", "stages": { "decide": { "action": "refund", "amount": 15, "reply": "…" } } }
+  ```
+
+  `case check` grades it to prove the key and the grading are right before anything is spent. The
+  usual way to get one is `case pin` on a trial a person judged right, so its shape is the
+  workflow's own. One written by hand is allowed, for before any trial exists. With no saved files
+  beside it, `case check` skips the graders with `reads: "trial"`, and says so. It replaces today's `key/answer/` and
+  the `answer` function that applied it.
 - **With `by: "lab"`, a trial sees only its own case's `input/` and the dataset's
   `shared/`.** The sandbox hides every other data folder and case, every key, the grading files of
   every eval folder, the config and local files, `ignore`, and every repository's history. The
-  marker and copies of `key/` files are still looked for in each trial's folders. With
-  `by: "workflow"` none of this is enforced, and the marker check is all that remains.
+  marker and copies of `key/` files, other than `key/good/`, are still looked for in each
+  trial's folders. With `by: "workflow"` none of this is enforced, and the marker check is all
+  that remains.
 
 ### awf-lab.config.ts
 
@@ -410,19 +496,21 @@ first eval has nothing to set.
 
 - the trial's version, as above;
 - the versions of `agentswf` and `@agentswf/lab`, matched exactly, so an upgrade reruns trials;
-- the resolved trial settings, as values: params, `sandbox`, `limits` and `save`, wherever they
-  were written;
+- the resolved trial settings, as values: params, `sandbox` and `limits`, wherever they were
+  written. `setup`, the fakes and `evidence` are code, and the version covers them;
 - the case's input, its `input/` and the dataset's `shared/`, by their content. A case is data,
   with no one to version it, and an edited input is a different case.
 
 Nothing else is checked. The lab doesn't look at the code to second-guess the version. A change
 the person didn't version reuses the trials, and `--fresh` runs them again.
 
-**What a kept grade is reused by**: the grader's version, and its settings as values. So a
-`sentences` grader with another `agent` or `voters` grades again without a bump.
+**What a kept grade is reused by**: the grader's version, its settings as values, the facts it
+was given, and the parts of the key it reads, such as a `sentences` grader's sentences. So a
+`sentences` grader with another `agent` or `voters` grades again without a bump, and so does an
+agent grader whose facts changed because `facts` did. Editing `expect` pays no voter again.
 
-The key and `compare` are in neither. Editing a key grades again, and a new `compare` only decides
-again. `compare` keeps the version it has today, which is shown beside every verdict, so two
+**Facts are never kept.** They're read off the trial record each time grading runs, so they can't
+go stale and need no version. `compare` is in neither: a new `compare` only decides again. `compare` keeps the version it has today, which is shown beside every verdict, so two
 verdicts can be told apart.
 
 **Columns.** Two columns in one command with the same version and the same resolved settings are
@@ -478,7 +566,8 @@ awf-lab [-C {folder}] {command}
 Write cases
   case new {dataset}/{case}                       a case folder and its key; the first time, the eval folder's stubs
   case capture {id} (--good | --needs-work "…")   a case from a trial, or from a real run through capture.ts
-  case check                                      every case's key, and its known answer, with no agent
+  case pin {trial id}                             that trial's record as its case's known good record
+  case check                                      every case's key, and its known good record, with no agent
 Run and grade
   run                                             the workflow on the cases, graded
   score [{run}]                                   a run's kept trials graded again, with no trial run
@@ -504,11 +593,12 @@ A flag means the same thing on every command that takes it:
 
 | Flags | On | Meaning |
 | --- | --- | --- |
-| `--dataset {name}` | `run`, `case check`, `case capture`, `runs`, `config` | which dataset, needed only when there's more than one. `loop` never takes it, because its entry names the dataset, and `score`, `report` and `label` take it from the run or trial they're given |
+| `--dataset {name}` | `run`, `case check`, `case capture`, `runs`, `config` | which dataset, needed only when there's more than one. `loop` never takes it, because its entry names the dataset, and `score`, `report`, `label` and `case pin` take it from the run or trial they're given |
 | `--cases {a,b}`, `--tags {a,b}` | `run`, `score`, `case check` | only these cases. On `score` they pick within the run |
 | `--failed`, `--holdout` | `run` | `--failed`: only the cases whose newest verdict was failed, flaky, unclear or errored, with that run's trial count and none reused. A `known-failing` case is never picked. `--holdout`: only the held-out cases, which `run` otherwise leaves out |
 | `--trials {n}`, `--param {name}={value}`, `--fresh`, `--limit {phase}={duration}` | `run` | how this run's trials run |
-| `--dry-run`, `--budget {usd}`, `--concurrency {n}` | `run`, `score`, `loop run`, `loop final` | the plan before paid work |
+| `--dry-run`, `--budget {usd}` | `run`, `score`, `loop run`, `loop final` | the plan before paid work |
+| `--concurrency {n}` | `run`, `score`, `loop run`, `loop final` | how many trials or grader workflows run at once |
 | `--yes` | `run`, `score` | no question before the work |
 | `--json` | every command that prints a result | the result as JSON: a run's report is `awf.case-report/1`, and with `--dry-run` it's the plan |
 | `--good`, `--needs-work "{note}"` | `label`, `case capture` | a person's verdict, given the same way wherever one is asked for |
@@ -540,18 +630,24 @@ Every command's `--json` has its own format, named in its help.
   `grading.ts` stubs at `1.0.0`, and the ignore line for the local file.
 - **`case capture {id}`** turns a trial, or a real `awf run` through the dataset's `capture.ts`,
   into a new case. Its key is a `draft: true`, with `expect` drafted from the facts and the note
-  of `--needs-work` in its body. A draft is never graded until a person removes that line.
+  of `--needs-work` in its body. A draft is never graded until a person removes that line. With
+  `--good`, a case made from a trial also gets that trial's record as its known good record.
+- **`case pin {trial id}`** keeps a trial's record as the known good record of the case it ran:
+  `key/good/record.json`, with the files its `evidence` saved beside it. It labels the trial good.
+  It takes a trial that failed, since that's how a wrong key is found: the person vouches for the
+  trial, and `case check` then fails on the key. It refuses a trial that errored or leaked, or whose
+  workflow threw, and replacing a known good record without `--replace`.
 - **`case check`** checks the cases, not the workflow, and every case, held-out and drafts
   included:
   - each key parses and carries its marker;
   - a key with `must` or `must-not` belongs to a dataset whose `grading.ts` lists a `sentences`
     grader that isn't `manual`;
-  - each case with a `key/answer/` gets that answer graded by `expect` and the code graders, with
-    no agent running. A failure is the case's to fix.
+  - each case with a known good record gets it graded by `facts`, `expect` and the code graders.
+    No `setup`, workflow or agent runs, so it takes milliseconds whatever `setup` costs. A failure
+    is the case's to fix.
 
   It exits 1 if a case failed a check, and 0 when every case passed, including when no case has
-  an answer. It spends nothing, so it has no plan. This is today's `run --answer`, which was a
-  mode of `run` that ran no workflow.
+  a known good record. It spends nothing, so it has no plan.
 
 ### Running and grading
 
@@ -562,8 +658,8 @@ Every command's `--json` has its own format, named in its help.
 
   Your checkout, under each `--vary`'s first value, is the reference. The exit code and `--failed`
   follow it.
-- **`score [{run}]`** grades a run's kept trials again, with each grader whose version or settings
-  changed, or that errored. `--grader {name}` grades with that grader alone, a `manual` one
+- **`score [{run}]`** grades a run's kept records again: `facts`, the key, and each grader whose
+  version, settings or facts changed, or that errored. No `setup` or workflow runs. `--grader {name}` grades with that grader alone, a `manual` one
   included.
 - **Trying another grader** is a second grader in `grading.ts`, marked `manual`, such as a second
   `sentences` with another agent and its own `name`. Adding a manual grader makes no
@@ -585,11 +681,11 @@ parameters and cases. The commands only act on it:
 
 - **`loop run {name}`** starts the loop, or goes on with the newest one, for up to `--rounds`
   tries, 1 by default. `--new` starts a new loop from the entry as it is now, and keeps the old
-  one's record. Every `loop run`, a resume included, first checks the tuning cases' known answers,
-  as `case check` does, and is refused while one fails.
+  one's record. Every `loop run`, a resume included, first checks the tuning cases' known good
+  records, as `case check` does, and is refused while one fails.
 - **`loop final {name}`** runs the kept code against the start, once, on the held-out cases,
-  under the loop's parameters and trials. It first checks the held-out cases' known answers in
-  the same way.
+  under the loop's parameters and trials. It first checks the held-out cases' known good
+  records in the same way.
 - **`loop patch {name}`** prints the kept code's difference from the start, as a patch.
   `loop final` and `loop patch` act on the newest loop from the entry, since `--new` supersedes the
   one before it. An older loop is still read with `report --loop {id}`. It spends
@@ -619,7 +715,7 @@ The commands that judge cases share one table: `run`, `score`, `report` and `cas
 | Code | Means |
 | --- | --- |
 | 0 | every case that must pass passed |
-| 1 | a case that must pass failed. For `case check`, a key or a known answer failed |
+| 1 | a case that must pass failed. For `case check`, a key or a known good record failed |
 | 2 | refused before any work |
 | 3 | not settled: a flaky or unclear case, a stop on the budget or on preconditions, a partial run, or nothing graded |
 | 4 | the lab broke, or a trial errored for the lab's reasons. It says nothing about the workflow |
@@ -631,11 +727,11 @@ The loop's commands have their own:
 | --- | --- |
 | 0 | done, whatever was decided. A try whose cases failed, a stall, and a `final` that was worse or undecided are all results |
 | 1 | `loop final` or `loop patch`: nothing kept, so nothing to check or patch. A `loop run` that kept nothing exits 0 |
-| 2 | refused: an unknown flag, a changed entry, a failing known answer |
+| 2 | refused: an unknown flag, a changed entry, a failing known good record |
 | 3 | stopped on the budget or on preconditions, or with nothing to read, when no trial was the workflow's |
 | 4 | the lab broke |
 
-The other commands, `case new`, `case capture`, `label`, `runs` and `config`, exit 0 when done, 2
+The other commands, `case new`, `case capture`, `case pin`, `label`, `runs` and `config`, exit 0 when done, 2
 when refused, and 4 when the lab broke.
 
 ### From today's commands
@@ -645,7 +741,11 @@ when refused, and 4 when the lab broke.
 | `--config {file}` | `-C {folder}`, since the config has one place |
 | `case new` | `case new`, which also writes the version stubs |
 | `capture` | `case capture` |
-| `run --answer` | `case check`, which also checks every key. Its `--dry-run` and `--yes` are dropped, since it spends nothing |
+| `run --answer` | `case check`, which also checks every key, and runs no `setup`. Its `--dry-run` and `--yes` are dropped, since it spends nothing |
+| `env.ts`'s `observe` | `facts` in `grading.ts`, reading the record |
+| `env.ts`'s `answer` and `key/answer/` | `key/good/record.json`, usually from `case pin` |
+| `stages`, `until`, `keep` | `stubStages`, `stopAfterStage`, `evidence`'s `files` |
+| `trial.mock(module, fakes)` | `trial.mock("name", module, fakes)` |
 | `run`'s flags | the same, plus `--limit` and `--concurrency`. `--failed` now also picks errored cases |
 | `score --judge`, `--voters` | a `manual` grader in `grading.ts`, then `score --grader` |
 | `score --tags` | `--cases` and `--tags` |
@@ -657,14 +757,14 @@ when refused, and 4 when the lab broke.
 | `loop --rounds`, `--allowance` | the same, on `loop run` |
 | `loop --program`, `--proposer`, `--trials`, `--cases`, `--param`, `--no-spread`, `--dataset` | fields of the loop's entry |
 | `loop --budget` as the loop's own cap, kept across resumes | `--budget` for each command |
-| none | `config`, and `loop run --new` |
+| none | `config`, `case pin`, `evidence`'s `values`, and `loop run --new` |
 
 ## What stays as it is
 
 Labels, and the check of agent graders against them; capture from a trial or a real run;
 `--against` and `--vary`; budgets and estimates, except that a loop's cap is now per command;
-preconditions; numeric grades; and the records'
-own format. This document changes where things are written and when a kept trial is reused, not
+preconditions; and numeric grades. The trial record gains `stubbedStages`, `calls`, `requests`,
+`values` and `files`. Beyond that and reuse, this document changes where things are written, not
 what the lab does with them.
 
 ## What this keeps private
@@ -703,6 +803,14 @@ dataset points at it from the code side.
   wants it.
 - **One file for both running and grading.** They version separately, and in a comparison they
   come from different checkouts.
+- **`observe` and `answer` as functions `setup` returns.** They only work while the world exists,
+  so checking a known answer had to run `setup`, and fixing how facts are read reran every trial.
+  `answer` was also a hand-written stand-in for the workflow that nothing checked.
+- **Workflows declaring their stages up front**, such as
+  `defineWorkflow({ stages: { read: READ, decide: DECISION } })`. It would type `stubStages`,
+  `stopAfterStage` and `record.stages`, make a misspelt stage a type error, and check a
+  hand-written known good record. It is the only complete fix, but it changes the workflow
+  contract, a published type, so it's left for its own decision.
 - **A judge set apart from the graders.** It's a grader that reads the key's sentences.
 - **JSON or YAML for anything that names code**, such as a grader named by its export's string.
 - **Variants as a cross product in the config.** A comparison is a command, and the run records
@@ -726,8 +834,12 @@ dataset points at it from the code side.
 - **A version is required** on the trial and on every grader. `case new` writes `1.0.0`.
 - **Reuse follows the version, never the code**: a semver version, with no checksum of the code
   and no branch name.
-- **`stopAfterStage`** replaces `until`, and a stage named in `stages` or `stopAfterStage` that
-  the run never enters errors the trial.
+- **`stopAfterStage`** replaces `until`, and a stage named in `stubStages` or `stopAfterStage`
+  that the run never enters errors the trial.
+- **`stubStages`** replaces `stages`: a stub, in the usual testing sense.
+- **A trial ends in a trial record, and grading reads only that.** `setup` returns `evidence`,
+  which gathers what only the world can tell. `facts` in `grading.ts` replaces `observe`, and a
+  known good record in `key/good/` replaces `answer` and `key/answer/`.
 - **A case's input is matched by its content**, with no version. A case is data, and the key,
   the one place a version could go, must never shape the trial.
 
