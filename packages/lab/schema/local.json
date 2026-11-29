@@ -9,7 +9,7 @@
     "store": {
       "type": "string",
       "minLength": 1,
-      "description": "Where every run, trial, label and loop of the project is kept, in place of ~/.awf/lab/{project}; never inside the repository."
+      "description": "Where every run, trial, label and loop of the project is kept, in place of ~/.awf/lab/{main checkout's folder}-{first commit}; never inside the repository."
     },
     "concurrency": {
       "type": "integer",

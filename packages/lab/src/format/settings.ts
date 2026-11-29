@@ -365,7 +365,7 @@ const Loops = Type.Record(Type.String({ pattern: GRADER_NAME_PATTERN }), LoopEnt
 const StoreSchema = Type.String({
   minLength: 1,
   description:
-    "Where every run, trial, label and loop of the project is kept, in place of ~/.awf/lab/{project}; never inside the repository.",
+    "Where every run, trial, label and loop of the project is kept, in place of ~/.awf/lab/{main checkout's folder}-{first commit}; never inside the repository.",
 });
 
 /** `evals/awf-lab.config.ts`'s `defineLab`: the project's settings. */

@@ -73,7 +73,7 @@ export type CaseWorkspace = {
   /** `evals/awf-lab.local.json`, when this machine has one. */
   localFile?: string;
   /**
-   * Where runs are kept: one store per project, `~/.awf/lab/{project}`, shared by every checkout
+   * Where runs are kept: one store per project, `~/.awf/lab/{main checkout's folder}-{first commit}`, shared by every checkout
    * of it.
    */
   store: string;
@@ -87,7 +87,7 @@ export type CaseWorkspace = {
   from: Record<"store" | "ignore" | "reuseDays" | "concurrency" | "allowance", string>;
   datasets: DatasetRef[];
   loops: LoopRef[];
-  /** Where the lock and the trial files live, whatever `store` says: `~/.awf/lab`. */
+  /** `~/.awf/lab`: where the default store and the trial files live, whatever `store` says. */
   labHome: string;
 };
 

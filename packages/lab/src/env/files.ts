@@ -197,7 +197,7 @@ export function defineGrading<T = TrialDefinition>(spec: GradingSpec<T>): Gradin
 }
 
 export type LabSpec = {
-  /** Where every run of the project is kept, in place of `~/.awf/lab/{project}`. */
+  /** Where every run of the project is kept, in place of `~/.awf/lab/{main checkout's folder}-{first commit}`. */
   store?: string;
   reuse?: { days: number };
   /** Globs of files that aren't code under test, relative to the project. */
