@@ -15,8 +15,10 @@ import {
   type CaseInfo,
   filesUnder,
   gitEntriesUnder,
+  INPUT_DIR,
   type KeyFile,
   refuseLinks,
+  SHARED_DIR,
   sha256,
 } from "./dataset";
 import { blobIdOf, blobIds, historyHolds } from "./git";
@@ -60,16 +62,14 @@ export function clearStale(tmp: string): number {
 }
 
 /**
- * The built case folder: the dataset's shared `files/` and the case's own merged at its root, the
- * case's winning, plus `input.json`. Never `key.md` or `key/`.
+ * The built case folder: the data folder's `shared/` and the case's `input/` merged at its root,
+ * the case's winning. Never `key.md` or `key/`.
  */
-export function buildCase(datasetDir: string, info: CaseInfo, target: string): void {
-  for (const from of [join(datasetDir, "files"), join(info.dir, "files")]) {
+export function buildCase(dataDir: string, info: CaseInfo, target: string): void {
+  for (const from of [join(dataDir, SHARED_DIR), join(info.dir, INPUT_DIR)]) {
     refuseLinks(from);
     if (existsSync(from)) cpSync(from, target, { recursive: true, force: true });
   }
-  const input = join(info.dir, "input.json");
-  if (existsSync(input)) cpSync(input, join(target, "input.json"));
 }
 
 export type Needle = { marker: string; keyFiles: readonly KeyFile[] };

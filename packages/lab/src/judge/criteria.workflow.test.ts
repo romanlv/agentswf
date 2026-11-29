@@ -43,7 +43,6 @@ function gradeFolder(previous?: object): void {
         dir: caseDir,
         input: {},
         key: {
-          kind: "awf.case-key/0",
           expect: { secret: SECRET_FACT },
           must: [MUST],
           "must-not": [MUST_NOT],

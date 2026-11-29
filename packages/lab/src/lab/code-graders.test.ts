@@ -10,20 +10,22 @@ afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-// The helper checks the export's kind, not where `defineGrader` came from, so these files need
+// The helper checks each grader's kind, not where `defineGrader` came from, so this file needs
 // no linked lab.
 const GRADERS = `
 const kind = "awf.case-grader/0";
-export const sees = {
+const sees = {
   kind,
+  name: "sees",
   readsFacts: false,
   grade: (input) => ({
     verdict: "passed",
     reasons: [{ about: "input", text: JSON.stringify(Object.keys(input).sort()) + " " + input.case.name + " " + process.cwd() }],
   }),
 };
-export const facts = {
+const facts = {
   kind,
+  name: "facts",
   readsFacts: true,
   grade: ({ facts, stages }) => ({
     verdict: facts.n === 2 ? "passed" : "failed",
@@ -31,24 +33,26 @@ export const facts = {
     reasons: [{ about: "stages", text: JSON.stringify(stages) }],
   }),
 };
-export const skips = { kind, readsFacts: false, grade: () => ({ notApplies: "no refund" }) };
-export const throws = { kind, readsFacts: false, grade: () => { throw new Error("no order.json"); } };
-export const wrong = { kind, readsFacts: false, grade: () => ({ verdict: "maybe" }) };
-export const slow = { kind, readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };
-export const plain = () => ({ verdict: "passed" });
-export const versioned = { kind, version: "1.2.0", readsFacts: false, grade: () => ({ verdict: "passed" }) };
-export const throwsVersioned = { kind, version: "2.0.1", readsFacts: false, grade: () => { throw new Error("broke"); } };
-export const badVersion = { kind, version: "1.2", readsFacts: false, grade: () => ({ verdict: "passed" }) };
-export const forgot = { kind, readsFacts: false, grade: () => {} };
-export const both = { kind, readsFacts: false, grade: () => ({ verdict: "failed", notApplies: "n/a" }) };
-export const lingers = {
+const skips = { kind, name: "skips", readsFacts: false, grade: () => ({ notApplies: "no refund" }) };
+const throws = { kind, name: "throws", readsFacts: false, grade: () => { throw new Error("no order.json"); } };
+const wrong = { kind, name: "wrong", readsFacts: false, grade: () => ({ verdict: "maybe" }) };
+const slow = { kind, name: "slow", readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };
+const plain = () => ({ verdict: "passed" });
+const versioned = { kind, name: "versioned", version: "1.2.0", readsFacts: false, grade: () => ({ verdict: "passed" }) };
+const throwsVersioned = { kind, name: "throwsVersioned", version: "2.0.1", readsFacts: false, grade: () => { throw new Error("broke"); } };
+const badVersion = { kind, name: "badVersion", version: "1.2", readsFacts: false, grade: () => ({ verdict: "passed" }) };
+const forgot = { kind, name: "forgot", readsFacts: false, grade: () => {} };
+const both = { kind, name: "both", readsFacts: false, grade: () => ({ verdict: "failed", notApplies: "n/a" }) };
+const lingers = {
   kind,
+  name: "lingers",
   readsFacts: false,
   grade: () => {
     Bun.spawn(["sleep", "20"], { stderr: "inherit", stdout: "inherit" });
     return new Promise(() => setInterval(() => {}, 1000));
   },
 };
+export default { kind: "awf.case-grading/0", graders: [sees, facts, skips, throws, wrong, slow, plain, versioned, throwsVersioned, badVersion, forgot, both, lingers] };
 `;
 
 function setup(names: string[]) {
@@ -56,14 +60,22 @@ function setup(names: string[]) {
   roots.push(root);
   const dir = join(root, "evals", "set");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "graders.ts"), GRADERS);
+  writeFileSync(join(dir, "grading.ts"), GRADERS);
   const trial = join(root, "trial");
   mkdirSync(join(trial, "scratch"), { recursive: true });
   mkdirSync(join(trial, "case"), { recursive: true });
   const dataset = {
     name: "set",
-    dir,
-    dataset: { graders: names },
+    evalDir: dir,
+    grading: {
+      graders: names.map((name) => ({
+        grader: "code",
+        name,
+        version: "1.0.0",
+        readsFacts: false,
+        manual: false,
+      })),
+    },
   } as unknown as DatasetInfo;
   return { root, dataset, trial };
 }
@@ -73,7 +85,7 @@ const input = (trial: string) => ({
     name: "one",
     dir: join(trial, "case"),
     input: {},
-    key: { kind: "awf.case-key/0" as const },
+    key: {},
   },
   facts: { n: 2 },
   stages: { read: { ok: true } },
@@ -131,8 +143,8 @@ describe("a dataset's own graders, run in a process of their own", () => {
     );
     expect(reasons[0]).toBe("no order.json");
     expect(reasons[1]).toContain("grader wrong's answer");
-    expect(reasons[2]).toContain("exports no grader absent");
-    expect(reasons[3]).toContain("exports no grader plain");
+    expect(reasons[2]).toContain("lists no code grader absent");
+    expect(reasons[3]).toContain("lists no code grader plain");
     expect(reasons[4]).toBe("grader slow took longer than 2s");
     expect(reasons[5]).toContain("gave no verdict, numbers or notApplies");
     expect(reasons[6]).toContain("notApplies with a verdict or numbers");

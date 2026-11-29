@@ -42,8 +42,138 @@ function git(cwd: string, ...args: string[]) {
   if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
 }
 
-/** Never loaded: the runner here is scripted, so any filled-in env.ts will do. */
-const ENV_TS = "export default {};\n";
+// The project's sources, spelled so the boundary checker never reads them as this file's imports.
+const lazy = (spec: string) => `${"import"}(${JSON.stringify(spec)})`;
+
+const LAB_ENTRY = JSON.stringify(join(import.meta.dir, "../env/index.ts"));
+const IMPORTS = `import { better, defineGrader, defineGrading, defineLab, defineTrial, required, sentences, workflowGrader } from ${LAB_ENTRY};\n`;
+
+/**
+ * A `trial.ts` the lab reads for its settings. The runner here is scripted, so its workflow and
+ * setup never run.
+ */
+function trialTs(settings: object = {}, params = "") {
+  const spec = { sandbox: "workflow", agentReach: { network: [] }, ...settings };
+  return `${IMPORTS}export default defineTrial({
+  ...${JSON.stringify(spec)},${params ? `\n  params: ${params},` : ""}
+  workflow: async () => ({ default: { run: async () => null } }),
+  setup: () => ({ observe: () => ({}) }),
+} as never);
+`;
+}
+
+/** A dataset's settings, as the tests give them: each goes to the file that holds it now. */
+type DatasetSpec = {
+  sandbox?: unknown;
+  agentReach?: unknown;
+  timeout?: string;
+  setupTimeout?: string;
+  realHosts?: string[];
+  keep?: string[];
+  /** `trial.ts`'s `params`, as TypeScript. */
+  params?: string;
+  pass?: string;
+  /**
+   * `grading.ts`'s graders: a grader `code` defines, by its name there, or a grader workflow in
+   * the eval folder's `graders/`, named for its file.
+   */
+  graders?: (
+    | string
+    | { workflow: string; readsFacts?: boolean; onDemand?: boolean; timeout?: string }
+  )[];
+  /** TypeScript defining the code graders `graders` names. */
+  code?: string;
+  /** `grading.ts`'s compare, as TypeScript. */
+  compare?: string;
+  /** The `sentences` grader's agent. */
+  judgeAgent?: { harness: string; model: string; voters?: number };
+  /** Cases whose keys say `holdout: true`. */
+  holdout?: string[];
+  /** The local file's. */
+  concurrency?: number;
+  /** The config's `reuse.days`. */
+  reuseDays?: number;
+};
+
+/** `trial.ts`'s params for a test that varies the model: no default, so each run names one. */
+const MODEL = "{ model: required() }";
+
+const TRIAL_FIELDS = ["sandbox", "agentReach", "timeout", "setupTimeout", "realHosts", "keep"];
+
+/** `grading.ts`'s source for a dataset's settings. */
+function gradingTs(spec: DatasetSpec = {}) {
+  const graders = [
+    ...(spec.graders ?? []).map((g) =>
+      typeof g === "string"
+        ? g
+        : `workflowGrader(() => ${lazy(`./${g.workflow}`)}, ${JSON.stringify({
+            name: g.workflow.replace(/^graders\//, "").replace(/\.ts$/, ""),
+            ...(g.readsFacts ? { readsFacts: true } : {}),
+            ...(g.onDemand ? { manual: true } : {}),
+            ...(g.timeout ? { timeout: g.timeout } : {}),
+          })})`,
+    ),
+    ...(spec.judgeAgent
+      ? [
+          `sentences(${JSON.stringify({
+            agent: `${spec.judgeAgent.harness}/${spec.judgeAgent.model}`,
+            ...(spec.judgeAgent.voters ? { voters: spec.judgeAgent.voters } : {}),
+          })})`,
+        ]
+      : []),
+  ];
+  const fields = [
+    ...(graders.length > 0 ? [`graders: [${graders.join(", ")}]`] : []),
+    ...(spec.pass ? [`pass: ${JSON.stringify(spec.pass)}`] : []),
+    ...(spec.compare ? [`compare: ${spec.compare}`] : []),
+  ];
+  return `${IMPORTS}${spec.code ?? ""}\nexport default defineGrading({ ${fields.join(", ")} });\n`;
+}
+
+/** Each dataset folder's settings as last written, for `writeCode` to add to. */
+const specs = new Map<string, DatasetSpec>();
+
+/** Writes a dataset's `trial.ts` and `grading.ts` from its settings. */
+function writeDataset(ds: string, spec: DatasetSpec = {}) {
+  specs.set(ds, spec);
+  const trial = Object.fromEntries(
+    Object.entries(spec).filter(([field]) => TRIAL_FIELDS.includes(field)),
+  );
+  writeFileSync(join(ds, "trial.ts"), trialTs(trial, spec.params));
+  writeFileSync(join(ds, "grading.ts"), gradingTs(spec));
+}
+
+/**
+ * Gives a dataset's `grading.ts` the code its `graders` names, as `const {name} = …`; an
+ * `export const compare` becomes its compare.
+ */
+function writeCode(ds: string, code: string) {
+  const compare = /export const compare\b/.test(code);
+  writeDataset(ds, {
+    ...specs.get(ds),
+    code: code.replace(/export const /g, "const "),
+    ...(compare ? { compare: "compare" } : {}),
+  });
+}
+
+/** Gives a dataset's `grading.ts` a `sentences` grader of this agent. */
+function writeJudge(ds: string, judgeAgent: NonNullable<DatasetSpec["judgeAgent"]>) {
+  writeDataset(ds, { ...specs.get(ds), judgeAgent });
+}
+
+/** Writes `evals/awf-lab.config.ts`. */
+function writeConfig(evals: string, config: object) {
+  writeFileSync(
+    join(evals, "awf-lab.config.ts"),
+    `${IMPORTS}export default defineLab(${JSON.stringify(config)});\n`,
+  );
+}
+
+/** Writes `evals/awf-lab.local.json`, which git must ignore. */
+function writeLocal(evals: string, local: object) {
+  writeFileSync(join(evals, ".gitignore"), "awf-lab.local.json\n");
+  writeFileSync(join(evals, "awf-lab.local.json"), JSON.stringify(local));
+}
 
 type CaseSpec = {
   key?: string;
@@ -51,26 +181,26 @@ type CaseSpec = {
   keyFiles?: Record<string, string>;
 };
 
-/** A project outside the repository: evals/awf-lab.json and one dataset `ds`. */
-function project(cases: Record<string, CaseSpec>, dataset: object = {}) {
+/** A project outside the repository: evals/ with one dataset `ds`, a folder of its own. */
+function project(cases: Record<string, CaseSpec>, dataset: DatasetSpec = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-cases-test-")));
   roots.push(top);
   const root = join(top, "project");
   const evals = join(root, "evals");
   const ds = join(evals, "ds");
-  mkdirSync(ds, { recursive: true });
-  writeFileSync(join(evals, "awf-lab.json"), JSON.stringify({ kind: "awf.lab-workspace/1" }));
-  writeFileSync(
-    join(ds, "dataset.json"),
-    JSON.stringify({
-      kind: "awf.case-dataset/0",
-      sandbox: "workflow",
-      agentReach: { network: [] },
-      ...dataset,
-    }),
-  );
-  writeFileSync(join(ds, "env.ts"), ENV_TS);
-  for (const [name, spec] of Object.entries(cases)) addCase(ds, name, spec);
+  mkdirSync(join(ds, "cases"), { recursive: true });
+  writeDataset(ds, dataset);
+  if (dataset.concurrency !== undefined) writeLocal(evals, { concurrency: dataset.concurrency });
+  if (dataset.reuseDays !== undefined) writeConfig(evals, { reuse: { days: dataset.reuseDays } });
+  for (const [name, spec] of Object.entries(cases)) {
+    const key = spec.key ?? expectOk;
+    const held = dataset.holdout?.includes(name);
+    addCase(
+      ds,
+      name,
+      held ? { ...spec, key: key.replace(/^---\n/, "---\nholdout: true\n") } : spec,
+    );
+  }
   git(root, "init", "-q", "-b", "main");
   git(root, "add", "-A");
   git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
@@ -82,18 +212,17 @@ function project(cases: Record<string, CaseSpec>, dataset: object = {}) {
 }
 
 const MARKER = "lantern-copper-walrus-tangerine";
-const keyMd = (front: string) =>
-  `---\nkind: awf.case-key/0\nmarker: ${MARKER}\n${front}---\n\nWhy.\n`;
+const keyMd = (front: string) => `---\nmarker: ${MARKER}\n${front}---\n\nWhy.\n`;
 const expectOk = keyMd("expect:\n  ok: true\n");
 
 function addCase(ds: string, name: string, spec: CaseSpec) {
   const dir = join(ds, "cases", name);
-  mkdirSync(join(dir, "files"), { recursive: true });
+  mkdirSync(join(dir, "input"), { recursive: true });
   writeFileSync(join(dir, "key.md"), spec.key ?? expectOk);
-  writeFileSync(join(dir, "files", "name.txt"), name);
+  writeFileSync(join(dir, "input", "name.txt"), name);
   for (const [path, text] of Object.entries(spec.files ?? {})) {
-    mkdirSync(dirname(join(dir, "files", path)), { recursive: true });
-    writeFileSync(join(dir, "files", path), text);
+    mkdirSync(dirname(join(dir, "input", path)), { recursive: true });
+    writeFileSync(join(dir, "input", path), text);
   }
   for (const [path, text] of Object.entries(spec.keyFiles ?? {})) {
     mkdirSync(dirname(join(dir, "key", path)), { recursive: true });
@@ -340,6 +469,16 @@ function scripted(
   return { runner, calls, seen, graded };
 }
 
+/** Where a dataset's `records` folder keeps this project's: named by its first commit. */
+const recordsIn = (folder: string, root: string) =>
+  join(
+    folder,
+    Bun.spawnSync(["git", "rev-list", "--max-parents=0", "HEAD"], { cwd: root })
+      .stdout.toString()
+      .trim()
+      .slice(0, 12),
+  );
+
 /** The store a project's runs went to, under its home. */
 /** The store's nth run, from 1, oldest first. */
 const nthRun = (store: string, n: number) => runIds(store)[n - 1]!;
@@ -384,7 +523,7 @@ async function run(
   plays: Record<string, Behaviour[]>,
   trials = 1,
   extra: CasesEnvironment = {},
-  dataset: object = {},
+  dataset: DatasetSpec = {},
 ) {
   const where = project(cases, dataset);
   const fake = scripted(plays);
@@ -497,11 +636,11 @@ describe("a case's verdict and the exit code, through the command line", () => {
     expect(out).toContain("by grading");
   });
 
-  test("a dataset's own grader in graders.ts fails a trial expect passed: 1, with its reason", async () => {
+  test("a dataset's own grader in grading.ts fails a trial expect passed: 1, with its reason", async () => {
     const where = project({ a: {} }, { graders: ["strict"] });
-    writeFileSync(
-      join(where.ds, "graders.ts"),
-      `export const strict = { kind: "awf.case-grader/0", readsFacts: true,
+    writeCode(
+      where.ds,
+      `export const strict = { kind: "awf.case-grader/0", name: "strict", readsFacts: true,
         grade: ({ facts }) => ({ verdict: "failed", reasons: [{ about: "ok", text: "ok is " + facts.ok + ", and strict wants more" }] }) };`,
     );
     const fake = scripted({});
@@ -515,11 +654,11 @@ describe("a case's verdict and the exit code, through the command line", () => {
       { a: { key: keyMd("expect:\n  ok: false\n") } },
       { graders: ["counts", "slow"], setupTimeout: "1s" },
     );
-    writeFileSync(
-      join(where.ds, "graders.ts"),
+    writeCode(
+      where.ds,
       `const kind = "awf.case-grader/0";
-      export const counts = { kind, readsFacts: false, grade: () => ({ numbers: { hits: { count: 1, of: 2 } } }) };
-      export const slow = { kind, readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };`,
+      export const counts = { kind, name: "counts", readsFacts: false, grade: () => ({ numbers: { hits: { count: 1, of: 2 } } }) };
+      export const slow = { kind, name: "slow", readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };`,
     );
     const { code } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(5);
@@ -973,7 +1112,7 @@ describe("preconditions", () => {
 
   test("one case failing one in both columns stays its own: 5, the run goes on", async () => {
     for (const concurrency of [1, 2]) {
-      const where = project({ a: {}, b: {}, c: {} }, { concurrency });
+      const where = project({ a: {}, b: {}, c: {} }, { concurrency, params: MODEL });
       const fake = scripted({ a: [unmet()] });
       const { code } = await lab(where, ["run", "--yes", "--vary", "model=x,y"], {
         runner: fake.runner,
@@ -985,7 +1124,7 @@ describe("preconditions", () => {
   });
 
   test("two cases in a row under concurrency stop the run", async () => {
-    const where = project({ a: {}, b: {}, c: {} }, { concurrency: 2 });
+    const where = project({ a: {}, b: {}, c: {} }, { concurrency: 2, params: MODEL });
     const fake = scripted({ a: [unmet()], b: [unmet()] });
     const { code } = await lab(where, ["run", "--yes", "--vary", "model=x,y"], {
       runner: fake.runner,
@@ -1095,10 +1234,7 @@ describe("the code folder", () => {
     const app = join(where.root, "app");
     mkdirSync(join(app, "node_modules", "agentswf"), { recursive: true });
     renameSync(where.evals, join(app, "evals"));
-    writeFileSync(
-      join(app, "evals", "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", store: "../../runs" }),
-    );
+    writeConfig(join(app, "evals"), { store: "../../runs" });
     const { code, err } = await lab({ ...where, root: app }, ["run", "--yes"], {
       runner: scripted({}).runner,
     });
@@ -1200,17 +1336,39 @@ describe("the checks of a folder before the first trial: exit 2", () => {
 });
 
 describe("refusals before any trial: exit 2", () => {
-  test("a workspace of another kind, or with a field it doesn't have, is refused", async () => {
-    const cases: [object, string][] = [
-      [{ kind: "awf.lab-workspace/0" }, 'needs "kind": "awf.lab-workspace/1"'],
-      [{}, 'needs "kind": "awf.lab-workspace/1"'],
-      [{ kind: "awf.lab-workspace/1", clones: "x" }, "clones"],
+  test("the files they replaced, a config field it doesn't have, and a local file git doesn't ignore are refused", async () => {
+    const cases: [(where: ReturnType<typeof project>) => void, string][] = [
+      [
+        (where) => writeFileSync(join(where.evals, "awf-lab.json"), "{}"),
+        "awf-lab.json is replaced by evals/awf-lab.config.ts",
+      ],
+      [
+        (where) => writeFileSync(join(where.ds, "dataset.json"), "{}"),
+        "dataset.json, env.ts and graders.ts are replaced by trial.ts",
+      ],
+      [(where) => writeConfig(where.evals, { clones: "x" }), "clones"],
+      [(where) => writeConfig(where.evals, { reuse: { days: -1 } }), "reuse/days"],
+      [
+        (where) => writeFileSync(join(where.evals, "awf-lab.local.json"), "{}"),
+        "awf-lab.local.json is not ignored by git",
+      ],
+      [(where) => writeLocal(where.evals, { store: "x", kind: "y" }), "kind"],
+      [(where) => writeLocal(where.evals, { concurrency: 0 }), "concurrency"],
+      [
+        (where) => writeLocal(where.evals, { datasets: { ds: { params: { model: "x" } } } }),
+        "gives parameter model, which",
+      ],
+      [
+        (where) => writeLocal(where.evals, { datasets: { other: { eval: "./ds" } } }),
+        "dataset other names no data folder",
+      ],
     ];
-    for (const [config, said] of cases) {
+    for (const [make, said] of cases) {
       const where = project({ a: {} });
-      writeFileSync(join(where.evals, "awf-lab.json"), JSON.stringify(config));
+      if (said.startsWith("dataset.json")) rmSync(join(where.ds, "trial.ts"));
+      make(where);
       const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
-      expect(code).toBe(2);
+      expect({ said, code }).toEqual({ said, code: 2 });
       expect(err).toContain(said);
     }
   });
@@ -1232,24 +1390,33 @@ describe("refusals before any trial: exit 2", () => {
     expect(fake.calls).toHaveLength(0);
   });
 
-  test("graders a dataset can't have: no graders.ts, a missing export or workflow, the lab's own names", async () => {
-    const cases: [unknown[], string][] = [
-      [["accuracy"], "has no graders.ts"],
-      [["missing"], "exports no grader missing"],
-      [[{ workflow: "graders/judge.ts" }], "graders/judge.ts doesn't exist"],
-      [[{ workflow: "graders/../env.ts" }], "outside the dataset's graders/"],
-      [[{ workflow: "judge.ts" }], "graders/"],
-      [["expect"], "expect is the lab's own"],
-      [["criteria"], "criteria is the lab's own"],
-      [["a-b"], "a-b is no export name of graders.ts"],
-      [["x", "x"], "x is named twice"],
+  test("graders a dataset can't have: one not defined, a missing or outside workflow, the lab's own names", async () => {
+    const grader = (name: string) =>
+      `const ${name.replace(/\W/g, "_")} = defineGrader({ name: ${JSON.stringify(name)}, grade: () => ({}) });\n`;
+    const cases: [DatasetSpec, string][] = [
+      [{ graders: ["missing"] }, "missing is not defined"],
+      [{ graders: [{ workflow: "graders/judge.ts" }] }, "does not resolve"],
+      [
+        { graders: [`workflowGrader(() => ${lazy("../outside.ts")}, { name: "outside" })`] },
+        "is outside the eval folder",
+      ],
+      [{ graders: ["expect"], code: grader("expect") }, "expect is the lab's own"],
+      [{ graders: ["criteria"], code: grader("criteria") }, "criteria is the lab's own"],
+      [{ graders: ["a_b"], code: grader("a.b") }, 'name "a.b" is letters'],
+      [{ graders: ["x", "x"], code: grader("x") }, "x is named twice"],
+      [{ graders: ["{}"] }, "graders[0] is no grader"],
+      [
+        { graders: [`workflowGrader((at = "./graders/x") => ${"import"}(at), { name: "x" })`] },
+        "a literal path",
+      ],
+      [{ graders: ["x"], code: grader("x"), pass: "3/2" }, "pass 3/2 is more than all"],
     ];
-    for (const [graders, said] of cases) {
-      const where = project({ a: {} }, { graders });
-      if (graders[0] !== "accuracy") writeFileSync(join(where.ds, "graders.ts"), "");
+    for (const [spec, said] of cases) {
+      const where = project({ a: {} }, spec);
+      writeFileSync(join(where.evals, "outside.ts"), "export default {};\n");
       const fake = scripted({});
       const { code, err } = await lab(where, ["run", "--yes"], { runner: fake.runner });
-      expect(code).toBe(2);
+      expect({ said, code }).toEqual({ said, code: 2 });
       expect(err).toContain(said);
       expect(fake.calls).toHaveLength(0);
     }
@@ -1262,16 +1429,16 @@ describe("refusals before any trial: exit 2", () => {
     expect(err).toContain("keep ../outside.txt reaches outside the scratch folder");
   });
 
-  test("a symlink in a case's files/ or key/, or the dataset's files/", async () => {
-    for (const where of ["case files", "case key", "dataset files"] as const) {
+  test("a symlink in a case's input/ or key/, or the data folder's shared/", async () => {
+    for (const where of ["case input", "case key", "shared"] as const) {
       const at = project({ a: {} });
       const caseDir = join(at.ds, "cases", "a");
       const dir =
-        where === "case files"
-          ? join(caseDir, "files")
+        where === "case input"
+          ? join(caseDir, "input")
           : where === "case key"
             ? join(caseDir, "key")
-            : join(at.ds, "files");
+            : join(at.ds, "shared");
       mkdirSync(dir, { recursive: true });
       // A case's file that is a link to its own key: copied as a link, the workflow reads the key.
       symlinkSync(join(caseDir, "key.md"), join(dir, "notes.md"));
@@ -1283,13 +1450,18 @@ describe("refusals before any trial: exit 2", () => {
     }
   });
 
-  test("a missing env.ts", async () => {
+  test("a missing grading.ts, or a trial.ts whose default export is no trial", async () => {
     const where = project({ a: {} });
-    rmSync(join(where.ds, "env.ts"));
+    rmSync(join(where.ds, "grading.ts"));
     const fake = scripted({});
-    const { code, err } = await lab(where, ["run", "--yes"], { runner: fake.runner });
-    expect(code).toBe(2);
-    expect(err).toContain("env.ts is missing");
+    const missing = await lab(where, ["run", "--yes"], { runner: fake.runner });
+    expect(missing.code).toBe(2);
+    expect(missing.err).toContain("has no grading.ts");
+    writeDataset(where.ds);
+    writeFileSync(join(where.ds, "trial.ts"), "export default { sandbox: 'workflow' };\n");
+    const none = await lab(where, ["run", "--yes"], { runner: fake.runner });
+    expect(none.code).toBe(2);
+    expect(none.err).toContain("has no trial as its default export: export default defineTrial");
     expect(fake.calls).toHaveLength(0);
   });
 
@@ -1324,11 +1496,11 @@ describe("refusals before any trial: exit 2", () => {
     expect(err).toContain("is empty");
   });
 
-  test("keys with criteria and no judgeAgent", async () => {
+  test("keys with criteria and no sentences grader", async () => {
     const where = project({ a: { key: keyMd("must:\n  - says hello\n") } });
     const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(2);
-    expect(err).toContain("judgeAgent");
+    expect(err).toContain("list sentences(");
   });
 
   test("a declined plan runs nothing", async () => {
@@ -1341,7 +1513,7 @@ describe("refusals before any trial: exit 2", () => {
 });
 
 describe("case new", () => {
-  test("writes awf-lab.json, dataset.json, a stub env.ts and the case; run refuses the stub, then runs", async () => {
+  test("writes stub trial.ts and grading.ts, the case and the ignore line; run refuses the stub, then runs", async () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-new-test-")));
     roots.push(top);
     const root = join(top, "project");
@@ -1354,26 +1526,26 @@ describe("case new", () => {
     const where = { root, home, tmp, evals: join(root, "evals") };
     const made = await lab(where, ["case", "new", "ds/first"]);
     expect(made.code).toBe(0);
-    for (const file of ["awf-lab.json", "ds/dataset.json", "ds/env.ts", "ds/cases/first/key.md"]) {
+    for (const file of ["ds/trial.ts", "ds/grading.ts", "ds/cases/first/key.md", ".gitignore"]) {
       expect(existsSync(join(root, "evals", file))).toBe(true);
     }
-    expect(JSON.parse(readFileSync(join(root, "evals/ds/dataset.json"), "utf8"))).toEqual({
-      kind: "awf.case-dataset/0",
-      sandbox: "workflow",
-      agentReach: { network: [] },
-    });
+    expect(existsSync(join(root, "evals/ds/cases/first/input"))).toBe(true);
+    expect(readFileSync(join(root, "evals/.gitignore"), "utf8")).toBe("awf-lab.local.json\n");
     const key = readFileSync(join(root, "evals/ds/cases/first/key.md"), "utf8");
-    expect(key).toMatch(/marker: [a-z]+(-[a-z]+){3}\n/);
+    expect(key).toMatch(/^---\nmarker: [a-z]+(-[a-z]+){3}\n/);
 
     const fake = scripted({});
     const refused = await lab(where, ["run", "--yes"], { runner: fake.runner });
     expect(refused.code).toBe(2);
-    expect(refused.err).toContain("env.ts");
+    expect(refused.err).toContain("trial.ts");
     expect(refused.err).toContain("stub");
     expect(fake.calls).toHaveLength(0);
 
-    writeFileSync(join(root, "evals/ds/env.ts"), ENV_TS);
-    writeFileSync(join(root, "evals/ds/cases/first/files/name.txt"), "first");
+    // The stub's own imports resolve where @agentswf/lab is linked: here it is the lab's path.
+    const stub = readFileSync(join(root, "evals/ds/trial.ts"), "utf8");
+    expect(stub).toContain(`import { defineTrial } ${"from"} "@agentswf/lab";`);
+    writeDataset(join(root, "evals/ds"));
+    writeFileSync(join(root, "evals/ds/cases/first/input/name.txt"), "first");
     writeFileSync(
       join(root, "evals/ds/cases/first/key.md"),
       key.replace("# expect:\n#   done: true", "expect:\n  ok: true"),
@@ -1383,12 +1555,24 @@ describe("case new", () => {
     expect(fake.calls).toHaveLength(1);
 
     expect(made.out).toContain(
-      "next: fill evals/ds/env.ts and delete its first line, then the case's input.json and its key's expect",
+      "next: fill evals/ds/trial.ts and delete its first line, then the case's input/ and its key's expect",
     );
     const second = await lab(where, ["case", "new", "second"]);
     expect(second.code).toBe(0);
-    expect(second.out).toContain("case evals/ds/cases/second: write its key.md and files/");
+    expect(second.out).toContain("case evals/ds/cases/second: write its key.md and input/");
+    expect(second.out).not.toContain(".gitignore");
     expect(existsSync(join(root, "evals/ds/cases/second/key.md"))).toBe(true);
+  });
+
+  test("a case of a dataset whose data is elsewhere goes to its data folder", async () => {
+    const where = project({ a: {} });
+    const data = join(where.top, "data");
+    mkdirSync(join(data, "cases"), { recursive: true });
+    writeConfig(where.evals, { datasets: { far: { eval: "./ds", data: "../../data" } } });
+    const made = await lab(where, ["case", "new", "far/x"]);
+    expect(made.code).toBe(0);
+    expect(existsSync(join(data, "cases/x/key.md"))).toBe(true);
+    expect(made.out).not.toContain("trial.ts");
   });
 });
 
@@ -1631,7 +1815,7 @@ describe("grader workflows and score", () => {
     expect(code).toBe(0);
     const [{ input, files, request }] = fake.graded as [(typeof fake.graded)[number]];
     expect(input.case.name).toBe("a");
-    expect(input.case.key).toEqual({ kind: "awf.case-key/0", expect: { ok: true } });
+    expect(input.case.key).toEqual({ expect: { ok: true } });
     expect(answer).toBe('{"n":1}');
     expect(input.facts).toEqual({ ok: true });
     expect(input.result).toEqual({ done: true });
@@ -1689,9 +1873,9 @@ describe("grader workflows and score", () => {
 
   test("score --grader names a grader workflow, and a trial a cheap grader fails still skips it", async () => {
     const where = project({ a: {} }, { graders: ["strict", { workflow: "graders/judge.ts" }] });
-    writeFileSync(
-      join(where.ds, "graders.ts"),
-      `export const strict = { kind: "awf.case-grader/0", readsFacts: false,
+    writeCode(
+      where.ds,
+      `export const strict = { kind: "awf.case-grader/0", name: "strict", readsFacts: false,
         grade: () => ({ verdict: "failed", reasons: [{ about: "ok", text: "strict wants more" }] }) };`,
     );
     graderWorkflow(where, "judge");
@@ -1761,7 +1945,7 @@ describe("grader workflows and score", () => {
     for (const name of ["a", "b", "c", "d"]) {
       writeFileSync(join(where.ds, "cases", name, "key/answer.json"), '{"n":9}');
     }
-    writeFileSync(join(where.ds, "cases/d/files/name.txt"), "d, changed");
+    writeFileSync(join(where.ds, "cases/d/input/name.txt"), "d, changed");
     const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
     expect(fake.graded.map((g) => g.input.case.name)).toEqual(["a", "d", "a"]);
     expect(scored.err).toContain(
@@ -1775,9 +1959,9 @@ describe("grader workflows and score", () => {
       { graders: ["first", { workflow: "graders/second.ts", onDemand: true }] },
     );
     graderWorkflow(where, "second");
-    writeFileSync(
-      join(where.ds, "graders.ts"),
-      `export const first = { kind: "awf.case-grader/0", version: "1.0.0", readsFacts: false, grade: () => ({ verdict: "passed" }) };`,
+    writeCode(
+      where.ds,
+      `export const first = { kind: "awf.case-grader/0", name: "first", version: "1.0.0", readsFacts: false, grade: () => ({ verdict: "passed" }) };`,
     );
     const fake = scripted({}, judged("failed"));
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(0);
@@ -1801,10 +1985,10 @@ describe("grader workflows and score", () => {
 
   test("a grader that throws leaves the trial errored by grading, and score grades it again", async () => {
     const where = project({ a: {} }, { graders: ["flaky"] });
-    writeFileSync(
-      join(where.ds, "graders.ts"),
+    writeCode(
+      where.ds,
       `import { existsSync } from "node:fs";
-      export const flaky = { kind: "awf.case-grader/0", version: "1.0.0", readsFacts: false,
+      export const flaky = { kind: "awf.case-grader/0", name: "flaky", version: "1.0.0", readsFacts: false,
         grade: () => { if (existsSync(${JSON.stringify(join(where.ds, "broken"))})) throw new Error("no order.json"); return { verdict: "passed" }; } };`,
     );
     writeFileSync(join(where.ds, "broken"), "");
@@ -1821,9 +2005,9 @@ describe("grader workflows and score", () => {
 
   test("pooled numbers leave out trials the workflow failed, and say how many", async () => {
     const where = project({ a: {} }, { graders: ["counts"] });
-    writeFileSync(
-      join(where.ds, "graders.ts"),
-      `export const counts = { kind: "awf.case-grader/0", version: "1.0.0", readsFacts: false,
+    writeCode(
+      where.ds,
+      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", readsFacts: false,
         grade: () => ({ numbers: { hits: { count: 1, of: 2 }, words: { value: 40 } } }) };`,
     );
     const { out } = await run({ a: {} }, {}, 1, {}, {});
@@ -1867,31 +2051,27 @@ describe("grader workflows and score", () => {
     expect(capped.out).toContain("stopped at the budget, $0.20");
   });
 
-  test("only the graders dataset.json and the key name now decide: one removed, made onDemand, or an expect taken out", async () => {
-    const where = project({ a: { key: keyMd("expect:\n  ok: false\n") } }, { graders: ["g"] });
-    writeFileSync(
-      join(where.ds, "graders.ts"),
-      `export const g = { kind: "awf.case-grader/0", version: "1.0.0", readsFacts: false,
-        grade: () => ({ verdict: "failed", reasons: [{ about: "x", text: "no" }] }) };`,
+  test("only the graders grading.ts and the key name now decide: one removed, made manual, or an expect taken out", async () => {
+    const g = (manual: boolean) =>
+      `const g = defineGrader({ name: "g", manual: ${manual},
+        grade: () => ({ verdict: "failed", reasons: [{ about: "x", text: "no" }] }) });`;
+    const where = project(
+      { a: { key: keyMd("expect:\n  ok: false\n") } },
+      { graders: ["g"], code: g(false) },
     );
     const fake = scripted({});
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(1);
     // expect taken out of the key: its old failed grade is shown, never deciding.
     writeFileSync(join(where.ds, "cases/a/key.md"), keyMd(""));
     expect((await lab(where, ["report"])).code).toBe(1);
-    const datasetFile = join(where.ds, "dataset.json");
-    const dataset = JSON.parse(readFileSync(datasetFile, "utf8"));
-    writeFileSync(
-      datasetFile,
-      JSON.stringify({ ...dataset, graders: [{ grader: "g", onDemand: true }] }),
-    );
+    writeDataset(where.ds, { graders: ["g"], code: g(true) });
     const aside = await lab(where, ["report"]);
     expect(aside.code).toBe(3);
     expect(aside.out).toContain("no case was graded");
-    writeFileSync(datasetFile, JSON.stringify({ ...dataset, graders: [] }));
+    writeDataset(where.ds, {});
     expect((await lab(where, ["report"])).code).toBe(3);
     // Back as a deciding grader, its grade decides again without grading.
-    writeFileSync(datasetFile, JSON.stringify(dataset));
+    writeDataset(where.ds, { graders: ["g"], code: g(false) });
     expect((await lab(where, ["report"])).code).toBe(1);
   });
 
@@ -1957,33 +2137,18 @@ describe("grader workflows and score", () => {
       report: { kind: "awf.case-report/0", exit: 0 },
     });
   });
-
-  test("a grader workflow and a graders.ts export of one name are refused", async () => {
-    const where = project({ a: {} }, { graders: [{ workflow: "graders/recall.ts" }] });
-    graderWorkflow(where, "recall");
-    writeFileSync(
-      join(where.ds, "graders.ts"),
-      `export const recall = { kind: "awf.case-grader/0", version: "1.0.0", readsFacts: false, grade: () => ({ verdict: "passed" }) };`,
-    );
-    const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
-    expect(code).toBe(2);
-    expect(err).toContain("share the name");
-  });
 });
 
 describe("the criteria judge, through the command line", () => {
   const JUDGE = { harness: "claude", model: "claude-haiku-5-5" };
-  /** A project whose awf-lab.json names a judge, and a key with `expect` and criteria. */
+  /** A project whose grading.ts names a judge, and a key with `expect` and criteria. */
   function judged(expectOk = "true", must = ["the reply is short"]) {
     const where = project({
       a: {
         key: keyMd(`expect:\n  ok: ${expectOk}\nmust:\n${must.map((m) => `  - ${m}\n`).join("")}`),
       },
     });
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", judgeAgent: JUDGE }),
-    );
+    writeJudge(where.ds, JUDGE);
     return where;
   }
   /** The judge, scripted: every criterion met, all three voters agreeing. */
@@ -2105,7 +2270,7 @@ describe("the criteria judge, through the command line", () => {
     expect(entry).toMatchObject({ version: "1.0.0", agent: JUDGE, verdict: "passed" });
     expect(out).toContain("criteria judged 1\n");
     // Its grade folder holds the criteria alone: no expect, no key/.
-    expect(input.case.key).toEqual({ kind: "awf.case-key/0", must: ["the reply is short"] });
+    expect(input.case.key).toEqual({ must: ["the reply is short"] });
     expect(input.case.keyDir).toBeUndefined();
     expect(out).toContain("judge: claude/claude-haiku-5-5 ×3, not checked against a person");
   });
@@ -2162,10 +2327,7 @@ describe("the criteria judge, through the command line", () => {
     const fake = scripted({}, judge);
     await lab(where, ["run", "--yes"], { runner: fake.runner });
     const other = { harness: "codex", model: "gpt-6-luna" };
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", judgeAgent: other }),
-    );
+    writeJudge(where.ds, other);
     expect((await lab(where, ["report"])).out).toContain("1 grade out of date");
     await lab(where, ["score", "--yes"], { runner: fake.runner });
     expect(fake.graded).toHaveLength(2);
@@ -2212,12 +2374,8 @@ describe("--against: the same cases on code in another folder", () => {
     writeFileSync(join(other, "evals/ds/cases/a/key.md"), "not a key");
     addCase(join(other, "evals/ds"), "only-there", {});
     writeFileSync(
-      join(other, "evals/ds/dataset.json"),
-      JSON.stringify({ kind: "awf.case-dataset/0", graders: ["missing"] }),
-    );
-    writeFileSync(
-      join(other, "evals/ds/graders.ts"),
-      "throw new Error('the other graders.ts loaded');",
+      join(other, "evals/ds/grading.ts"),
+      "throw new Error('the other grading.ts loaded');",
     );
     const fake = scripted({ b: [fail], c: [fail] }, undefined, {
       [other]: { a: [fail], c: [fail] },
@@ -2252,20 +2410,20 @@ describe("--against: the same cases on code in another folder", () => {
     ]);
   });
 
-  test("each folder's trials run on its own awf, started there, on its own env.ts", async () => {
+  test("each folder's trials run on its own awf, started there, on its own trial.ts", async () => {
     const { where, other } = twoFolders({ a: {} });
-    writeFileSync(join(other, "evals/ds/env.ts"), "export default { other: true };\n");
+    writeFileSync(join(other, "evals/ds/trial.ts"), "export default { other: true };\n");
     const fake = scripted({});
     await lab(where, ["run", "--yes", "--against", other], { runner: fake.runner, inspect });
     const theirs = fake.calls.find((c) => c.awf?.dir === other)!;
-    expect(theirs.workflow).toBe(join(other, "evals/ds/env.ts"));
+    expect(theirs.workflow).toBe(join(other, "evals/ds/trial.ts"));
     expect(theirs.env?.[TRIAL_ENV.root]).toBe(other);
     const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     expect(trials.map((t) => [t.record.column, t.record.awf.version])).toEqual([
       [0, "0.1.1"],
       [1, "0.1.2"],
     ]);
-    expect((await lab(where, ["report"])).out).toContain(", env.ts differs");
+    expect((await lab(where, ["report"])).out).toContain(", trial.ts differs");
   });
 
   test("a case failing in the other folder alone leaves the exit code 0", async () => {
@@ -2303,8 +2461,8 @@ describe("--against: the same cases on code in another folder", () => {
         },
       }),
     ).toContain("@agentswf/lab does not resolve");
-    rmSync(join(other, "evals/ds/env.ts"));
-    expect(await refused(["--against", other])).toContain("no evals/ds/env.ts there");
+    rmSync(join(other, "evals/ds/trial.ts"));
+    expect(await refused(["--against", other])).toContain("no evals/ds/trial.ts there");
   });
 });
 
@@ -2323,7 +2481,7 @@ test("the plan's estimate counts the grading earlier trials were given", async (
 });
 
 describe("--against, its report and refusals", () => {
-  function twoFolders(cases: Record<string, CaseSpec>, dataset: object = {}) {
+  function twoFolders(cases: Record<string, CaseSpec>, dataset: DatasetSpec = {}) {
     const where = project(cases, dataset);
     const other = join(where.top, "other");
     git(where.top, "clone", "-q", where.root, other);
@@ -2349,9 +2507,9 @@ describe("--against, its report and refusals", () => {
 
   test("the cases that came out differently, largest difference first; per-column numbers, time and case tallies; score on two columns", async () => {
     const { where, other } = twoFolders({ x: {}, y: {} }, { graders: ["counts"] });
-    writeFileSync(
-      join(where.ds, "graders.ts"),
-      `export const counts = { kind: "awf.case-grader/0", version: "1.0.0", readsFacts: true,
+    writeCode(
+      where.ds,
+      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", readsFacts: true,
         grade: ({ facts }) => ({ numbers: { hits: { count: facts.ok ? 1 : 0, of: 1 } } }) };`,
     );
     const fake = scripted({}, undefined, {
@@ -2368,7 +2526,7 @@ describe("--against, its report and refusals", () => {
     expect(ran.out).toContain("numbers, against 1: counts hits 2/6 (33%)");
     expect(ran.out).toContain("numbers: counts hits 6/6 (100%)");
     expect(ran.out).toContain("time, median");
-    expect(ran.out).toContain("No compare in graders.ts says which is better. Read the cases.");
+    expect(ran.out).toContain("No compare in grading.ts says which is better. Read the cases.");
     const one = await lab(where, ["report", "--case", "x"]);
     expect(one.out).toMatch(/x · run \S+ · passed 3\/3\nagainst 1: failed 0\/3/);
     expect(one.out).toContain("trial 1 (against 1): failed");
@@ -2428,8 +2586,9 @@ test("each stage's time, recorded per trial and shown as a median; a given stage
 
 describe("capture: a past run becomes a case", () => {
   test("a trial's run is captured from its case without capture.ts; a taken name gets a number; the key is a draft no grader runs on", async () => {
-    const where = project({ a: { files: { "ticket.md": "a broken lid" } } });
-    writeFileSync(join(where.ds, "cases/a/input.json"), '{"day":3}');
+    const where = project({
+      a: { files: { "ticket.md": "a broken lid", "input.json": '{"day":3}' } },
+    });
     const prose =
       "Thank you for writing: we refunded the chipped lid, and we're sorry it arrived so.";
     const fake = scripted({ a: [{ facts: { ok: true, error: null, words: 12, reply: prose } }] });
@@ -2439,8 +2598,8 @@ describe("capture: a past run becomes a case", () => {
     expect(good.code).toBe(0);
     expect(good.out).toMatch(/evals\/ds\/cases\/a-2, from trial 1 of case a in run \S+/);
     const made = join(where.ds, "cases/a-2");
-    expect(readFileSync(join(made, "files/ticket.md"), "utf8")).toBe("a broken lid");
-    expect(readFileSync(join(made, "input.json"), "utf8")).toContain('"day": 3');
+    expect(readFileSync(join(made, "input/ticket.md"), "utf8")).toBe("a broken lid");
+    expect(readFileSync(join(made, "input/input.json"), "utf8")).toBe('{"day":3}');
     const key = readFileSync(join(made, "key.md"), "utf8");
     expect(key).toContain("draft: true");
     expect(key).toContain(`run: "${runId}"`);
@@ -2498,7 +2657,7 @@ describe("capture: a past run becomes a case", () => {
     expect(code).toBe(0);
     expect(out).toContain("cases/a-2, from mail-triage's run R-7");
     expect(out).toContain("cases/m2, from mail-triage's run R-7");
-    expect(readFileSync(join(where.ds, "cases/m2/files/email.md"), "utf8")).toBe("mail m2");
+    expect(readFileSync(join(where.ds, "cases/m2/input/email.md"), "utf8")).toBe("mail m2");
     expect(readFileSync(join(where.ds, "cases/m2/key.md"), "utf8")).toContain(
       "expect:\n  short: false",
     );
@@ -2586,7 +2745,7 @@ describe("capture, what it refuses and keeps whole", () => {
     );
     const dot = await lab(where, ["capture", "R-3", "--good"]);
     expect(dot.code).toBe(2);
-    expect(dot.err).toContain("is no file inside its files/");
+    expect(dot.err).toContain("is no file inside its input/");
     // Nothing half-made is left among the cases.
     expect(readdirSync(join(where.ds, "cases")).sort()).toEqual(["a", "c"]);
     expect(readdirSync(where.ds).filter((n) => n.startsWith(".capture-"))).toEqual([]);
@@ -2598,7 +2757,10 @@ describe("--param and --vary: a column per combination of parameters", () => {
     calls.map((c) => JSON.parse(c.env?.[TRIAL_ENV.params] ?? "null"));
 
   test("--vary runs every combination, each trial and grader given its parameters; the reference column decides the exit code", async () => {
-    const where = project({ a: {}, b: {} });
+    const where = project(
+      { a: {}, b: {} },
+      { params: "{ tz: required(), model: required(), effort: required() }" },
+    );
     const given: Record<string, string>[] = [];
     const sees: LabGrader = {
       name: "sees",
@@ -2667,7 +2829,7 @@ describe("--param and --vary: a column per combination of parameters", () => {
   });
 
   test("a failure in the reference column alone sets the exit code; another column's never does", async () => {
-    const where = project({ a: {} });
+    const where = project({ a: {} }, { params: MODEL });
     const fake = scripted({}, undefined, {}, { "model=a": { a: [fail] } });
     const { code } = await lab(where, ["run", "--yes", "--vary", "model=b,a"], {
       runner: fake.runner,
@@ -2680,7 +2842,7 @@ describe("--param and --vary: a column per combination of parameters", () => {
   });
 
   test("--vary with --against: each folder under each combination, the folders outermost", async () => {
-    const where = project({ a: {} });
+    const where = project({ a: {} }, { params: MODEL });
     const other = join(where.top, "other");
     git(where.top, "clone", "-q", where.root, other);
     mkdirSync(join(other, "node_modules", "agentswf"), { recursive: true });
@@ -2707,7 +2869,7 @@ describe("--param and --vary: a column per combination of parameters", () => {
   });
 
   test("history and --failed follow the reference column: your checkout under the same parameters", async () => {
-    const where = project({ a: {}, b: {} });
+    const where = project({ a: {}, b: {} }, { params: MODEL });
     // model=a fails a; model=b fails b.
     const plays = { "model=a": { a: [fail] }, "model=b": { b: [fail] } };
     await lab(where, ["run", "--yes", "--fresh", "--vary", "model=a,b"], {
@@ -2723,10 +2885,10 @@ describe("--param and --vary: a column per combination of parameters", () => {
     const b = JSON.parse(shown.out).cases.find((c: { name: string }) => c.name === "b");
     expect(b.history).toEqual(["failed"]);
     const none = scripted({});
-    const plain = await lab(where, ["run", "--yes", "--fresh", "--failed"], {
+    const plain = await lab(where, ["run", "--yes", "--fresh", "--failed", "--param", "model=c"], {
       runner: none.runner,
     });
-    // Without parameters, no earlier run had that column: nothing to run again.
+    // No earlier run had that column: nothing to run again.
     expect(none.calls).toHaveLength(0);
     expect(plain.out).toContain("nothing to run");
   });
@@ -2747,6 +2909,43 @@ describe("--param and --vary: a column per combination of parameters", () => {
     expect(await refused(["--vary", "m=a"])).toContain("one is --param m=a");
     expect(await refused(["--vary", "m=a,,b"])).toContain("none empty");
     expect(await refused(["--vary", "m=a,a"])).toContain("each value once");
+    // trial.ts declares no params, so none is taken.
+    expect(await refused(["--param", "m=a"])).toContain(
+      "parameter m is not one evals/ds/trial.ts declares; it declares no params",
+    );
+  });
+
+  test("trial.ts's defaults, under the config's entry, under the local file's, under --param", async () => {
+    const where = project(
+      { a: {} },
+      { params: '{ model: "base", effort: required(), tz: "utc" }' },
+    );
+    const given = async (argv: string[] = []) => {
+      const fake = scripted({});
+      const { code, err } = await lab(where, ["run", "--yes", "--fresh", ...argv], {
+        runner: fake.runner,
+      });
+      return code === 0 ? paramsOf(fake.calls)[0] : err;
+    };
+    expect(await given()).toContain(
+      "evals/ds/trial.ts requires parameter effort: give --param effort={value}",
+    );
+    writeConfig(where.evals, { datasets: { ds: { params: { effort: "low", model: "config" } } } });
+    expect(await given()).toEqual({ model: "config", effort: "low", tz: "utc" });
+    writeLocal(where.evals, { datasets: { ds: { params: { model: "local" } } } });
+    expect(await given()).toEqual({ model: "local", effort: "low", tz: "utc" });
+    expect(await given(["--param", "model=flag"])).toEqual({
+      model: "flag",
+      effort: "low",
+      tz: "utc",
+    });
+    expect(await given(["--param", "other=x"])).toContain(
+      "parameter other is not one evals/ds/trial.ts declares (it declares model, effort, tz)",
+    );
+    const shown = await lab(where, ["config", "--dataset", "ds"]);
+    expect(shown.out).toMatch(/params\.model\s+local\s+evals\/awf-lab\.local\.json/);
+    expect(shown.out).toMatch(/params\.effort\s+low\s+evals\/awf-lab\.config\.ts/);
+    expect(shown.out).toMatch(/params\.tz\s+utc\s+evals\/ds\/trial\.ts/);
   });
 });
 
@@ -2794,15 +2993,12 @@ describe("one store per project, run ids, and records to commit", () => {
     expect(existsSync(join(trial.dir, "input"))).toBe(false);
   });
 
-  test("records: each run's records are written into evals/, and a fresh clone elsewhere reads and grades them", async () => {
+  test("records: each run's records are written under the project's first commit, and a fresh clone elsewhere reads and grades them", async () => {
     const where = project({ a: {} });
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", records: "records" }),
-    );
+    writeConfig(where.evals, { datasets: { ds: { records: "records" } } });
     await lab(where, ["run", "--yes", "--trials", "2"], { runner: scripted({}).runner });
     const id = nthRun(storeOf(where), 1);
-    const recorded = join(where.evals, "records/runs", id);
+    const recorded = join(recordsIn(join(where.evals, "records"), where.root), "runs", id);
     expect(existsSync(join(recorded, "run.json"))).toBe(true);
     expect(readdirSync(join(recorded, "trials/a")).sort()).toEqual(["0-1", "0-2"]);
     // Each grade is a file of its own in the records: two branches that grade never conflict.
@@ -2857,27 +3053,28 @@ describe("one store per project, run ids, and records to commit", () => {
     expect(store.scores).toHaveLength(3);
   });
 
-  test("records must be a folder inside evals/", async () => {
+  test("a dataset's records may be anywhere: kept under the project's first commit", async () => {
     const where = project({ a: {} });
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", records: "../outside" }),
-    );
-    const { code, err } = await lab(where, ["runs"]);
-    expect(code).toBe(2);
-    expect(err).toContain("must be a folder inside");
+    const data = join(where.top, "data-repo");
+    writeConfig(where.evals, { datasets: { ds: { records: "../../data-repo/records" } } });
+    await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
+    const id = nthRun(storeOf(where), 1);
+    expect(existsSync(join(recordsIn(join(data, "records"), where.root), "runs", id))).toBe(true);
   });
 
-  test("hide names paths inside the code folder only", async () => {
+  test("ignore names globs inside the project only, and never one that takes in a trial.ts", async () => {
     const where = project({ a: {} });
-    for (const path of ["../elsewhere", "/etc", "."]) {
-      writeFileSync(
-        join(where.evals, "awf-lab.json"),
-        JSON.stringify({ kind: "awf.lab-workspace/1", hide: [path] }),
-      );
+    for (const [glob, said] of [
+      ["../elsewhere", "must be a glob inside the project"],
+      ["/etc", "must be a glob inside the project"],
+      [".", "must be a glob inside the project"],
+      ["evals/**", "takes in evals/ds/trial.ts"],
+      ["**/*.ts", "takes in evals/ds/trial.ts"],
+    ] as const) {
+      writeConfig(where.evals, { ignore: [glob] });
       const { code, err } = await lab(where, ["runs"]);
-      expect(code).toBe(2);
-      expect(err).toContain(`hide ${path} must be a path inside the code folder`);
+      expect({ glob, code }).toEqual({ glob, code: 2 });
+      expect(err).toContain(`ignore ${glob} ${said}`);
     }
   });
 });
@@ -2911,11 +3108,14 @@ describe("trials reused when nothing that shaped them changed", () => {
     expect(fresh.calls).toHaveLength(2);
   });
 
-  test("a change to what shapes a trial runs it again: the code, env.ts, a parameter, the case, the trial settings", async () => {
-    const where = project({ a: {}, b: {} });
+  test("a change to what shapes a trial runs it again: the code, trial.ts, a parameter, the case, the trial settings", async () => {
+    const where = project({ a: {}, b: {} }, { params: '{ model: "a" }' });
     const runs = async (argv: string[] = []) => {
       const fake = scripted({});
-      await lab(where, ["run", "--yes", ...argv], { runner: fake.runner });
+      const { code } = await lab(where, ["run", "--yes", "--dataset", "ds", ...argv], {
+        runner: fake.runner,
+      });
+      expect(code).toBe(0);
       return fake.seen.map((s) => s.name).sort();
     };
     expect(await runs()).toEqual(["a", "b"]);
@@ -2924,20 +3124,30 @@ describe("trials reused when nothing that shaped them changed", () => {
     expect(await runs()).toEqual(["a", "b"]);
     commit(where.root);
     expect(await runs()).toEqual([]);
-    writeFileSync(join(where.ds, "env.ts"), "export default { changed: true };\n");
+    writeFileSync(
+      join(where.ds, "trial.ts"),
+      `${readFileSync(join(where.ds, "trial.ts"), "utf8")}// changed\n`,
+    );
     expect(await runs()).toEqual(["a", "b"]);
     expect(await runs(["--param", "model=b"])).toEqual(["a", "b"]);
     expect(await runs(["--param", "model=b"])).toEqual([]);
-    writeFileSync(join(where.ds, "cases/a/files/more.txt"), "more");
+    // The default named as a flag is the same trial.
+    expect(await runs(["--param", "model=a"])).toEqual([]);
+    writeFileSync(join(where.ds, "cases/a/input/more.txt"), "more");
     expect(await runs()).toEqual(["a"]);
-    const dataset = JSON.parse(readFileSync(join(where.ds, "dataset.json"), "utf8"));
-    writeFileSync(join(where.ds, "dataset.json"), JSON.stringify({ ...dataset, timeout: "5m" }));
+    writeFileSync(join(where.ds, "shared.txt"), "not input: shared/ is");
+    mkdirSync(join(where.ds, "shared"));
+    writeFileSync(join(where.ds, "shared/policy.md"), "30 days");
     expect(await runs()).toEqual(["a", "b"]);
-    // What only grades is not: the bar, and a dataset's graders.
+    writeDataset(where.ds, { params: '{ model: "a" }', timeout: "5m" });
+    expect(await runs()).toEqual(["a", "b"]);
+    // What only grades is not: the bar and the graders in grading.ts, and the config's datasets.
+    writeDataset(where.ds, { params: '{ model: "a" }', timeout: "5m", pass: "2/3" });
     writeFileSync(
-      join(where.ds, "dataset.json"),
-      JSON.stringify({ ...dataset, timeout: "5m", pass: "all" }),
+      join(where.ds, "grading.ts"),
+      `${readFileSync(join(where.ds, "grading.ts"), "utf8")}// changed\n`,
     );
+    writeConfig(where.evals, { datasets: { other: { eval: "./ds", data: "./ds" } } });
     expect(await runs()).toEqual([]);
   });
 
@@ -2955,7 +3165,7 @@ describe("trials reused when nothing that shaped them changed", () => {
     expect(trial.scores).toHaveLength(2);
   });
 
-  test("never an errored or leaked trial, nor one older than reuseDays; 0 never reuses", async () => {
+  test("never an errored or leaked trial, nor one older than reuse.days; 0 never reuses", async () => {
     const where = project({ a: {}, b: {} }, { reuseDays: 3 });
     const at = new Date("2026-11-10T12:00:00Z");
     await lab(where, ["run", "--yes"], {
@@ -2974,8 +3184,7 @@ describe("trials reused when nothing that shaped them changed", () => {
       now: () => new Date("2026-11-20T12:00:00Z"),
     });
     expect(past.seen.map((s) => s.name).sort()).toEqual(["a", "b"]);
-    const dataset = JSON.parse(readFileSync(join(where.ds, "dataset.json"), "utf8"));
-    writeFileSync(join(where.ds, "dataset.json"), JSON.stringify({ ...dataset, reuseDays: 0 }));
+    writeConfig(where.evals, { reuse: { days: 0 } });
     const never = scripted({});
     await lab(where, ["run", "--yes"], {
       runner: never.runner,
@@ -3036,15 +3245,12 @@ describe("the person's labels", () => {
 
   test("capture of a trial labels it; labels go to the records folder and come back", async () => {
     const where = project({ a: {} });
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", records: "records" }),
-    );
+    writeConfig(where.evals, { datasets: { ds: { records: "records" } } });
     await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     const id = runIdOf(where, 1, "a");
     await lab(where, ["capture", id, "--needs-work", "too long"]);
     // Each label is a file of its own in the records: two branches that label never conflict.
-    const dir = join(where.evals, "records/labels/ds");
+    const dir = join(recordsIn(join(where.evals, "records"), where.root), "labels/ds");
     const files = readdirSync(dir);
     expect(files).toHaveLength(1);
     const label = readFileSync(join(dir, files[0]!), "utf8");
@@ -3122,7 +3328,7 @@ describe("tags and rates in the report", () => {
   });
 
   test("columns give each one's rates and its paired difference from the reference", async () => {
-    const where = project({ a: {}, b: {}, c: {} });
+    const where = project({ a: {}, b: {}, c: {} }, { params: MODEL });
     const fake = scripted({}, undefined, {}, { "model=b": { a: [fail], b: [fail], c: [fail] } });
     const { out } = await lab(where, ["run", "--yes", "--vary", "model=a,b"], {
       runner: fake.runner,
@@ -3137,12 +3343,12 @@ describe("tags and rates in the report", () => {
   });
 });
 
-describe("compare: a verdict per column, from graders.ts", () => {
+describe("compare: a verdict per column, from grading.ts", () => {
   test("the dataset's compare judges each column against the reference; run still runs every trial", async () => {
-    const where = project({ a: {}, b: {} });
+    const where = project({ a: {}, b: {} }, { params: MODEL });
     // As defineComparison makes it; it sees the reference's and the column's trials.
-    writeFileSync(
-      join(where.ds, "graders.ts"),
+    writeCode(
+      where.ds,
       `export const compare = {
   kind: "awf.case-comparison/0",
   version: "1.2.0",
@@ -3161,7 +3367,7 @@ describe("compare: a verdict per column, from graders.ts", () => {
     });
     expect(fake.calls).toHaveLength(8);
     expect(out).toContain("compare 1.2.0, model=b: better · 4 and 4 trials of 2 cases");
-    expect(out).not.toContain("No compare in graders.ts");
+    expect(out).not.toContain("No compare in grading.ts");
     const json = JSON.parse((await lab(where, ["report", "--json"])).out);
     expect(json.columns[0].compare).toMatchObject({
       version: "1.2.0",
@@ -3169,21 +3375,22 @@ describe("compare: a verdict per column, from graders.ts", () => {
     });
   });
 
-  test("a compare that is not a comparison is reported, not a stop", async () => {
-    const where = project({ a: {} });
-    writeFileSync(join(where.ds, "graders.ts"), "export const compare = 7;\n");
-    const { code, out } = await lab(where, ["run", "--yes", "--vary", "model=a,b"], {
-      runner: scripted({}).runner,
+  test("a compare that is not a comparison is refused before any trial", async () => {
+    const where = project({ a: {} }, { params: MODEL });
+    writeCode(where.ds, "export const compare = 7;\n");
+    const fake = scripted({});
+    const { code, err } = await lab(where, ["run", "--yes", "--vary", "model=a,b"], {
+      runner: fake.runner,
     });
-    expect(code).toBe(0);
-    expect(out).toContain("compare, model=b: could not tell:");
-    expect(out).toContain("is not a comparison");
+    expect(code).toBe(2);
+    expect(err).toContain("compare is not a comparison");
+    expect(fake.calls).toHaveLength(0);
   });
 });
 
 describe("run --dry-run, --budget and --json; report --md", () => {
   test("--dry-run prints the plan and runs nothing", async () => {
-    const where = project({ a: {}, b: {} });
+    const where = project({ a: {}, b: {} }, { params: MODEL });
     const fake = scripted({});
     const { code, out } = await lab(where, ["run", "--dry-run", "--vary", "model=a,b"], {
       runner: fake.runner,
@@ -3210,7 +3417,7 @@ describe("run --dry-run, --budget and --json; report --md", () => {
   });
 
   test("run --json prints the report's JSON; report --md a table to paste", async () => {
-    const where = project({ a: {}, b: {} });
+    const where = project({ a: {}, b: {} }, { params: MODEL });
     const ran = await lab(where, ["run", "--yes", "--json", "--vary", "model=a,b"], {
       runner: scripted({}, undefined, {}, { "model=b": { b: [fail] } }).runner,
     });
@@ -3258,10 +3465,7 @@ describe("reuse, history, and which run is newest", () => {
     const where = project({ a: {} });
     await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     mkdirSync(join(where.root, "old"));
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", hide: ["old"] }),
-    );
+    writeConfig(where.evals, { ignore: ["old"] });
     const again = scripted({});
     await lab(where, ["run", "--yes"], { runner: again.runner });
     expect(again.seen.map((t) => t.name)).toEqual(["a"]);
@@ -3396,10 +3600,10 @@ describe("holdouts: cases set aside for a final check", () => {
     expect(final.code).toBe(0);
     // The held-out run reports and scores with its own case.
     expect((await lab(where, ["report"])).out).toContain("ds · 1 case");
-    const bad = project({ a: {} }, { holdout: ["nope"] });
-    expect((await lab(bad, ["run", "--yes"], { runner: plain.runner })).err).toContain(
-      "holdout names no case nope",
-    );
+    const none = project({ a: {} });
+    expect(
+      (await lab(none, ["run", "--yes", "--holdout"], { runner: plain.runner })).err,
+    ).toContain("ds holds out no case: a key sets holdout: true");
   });
 });
 
@@ -3418,19 +3622,16 @@ describe("the loop: a proposer's copy kept only when better", () => {
 `;
 
   /** A project whose workflow.ts says how good it is: the higher its `quality`, the more pass. */
-  function loopProject(quality: number, dataset: object = {}, compare = COMPARE) {
+  function loopProject(quality: number, dataset: DatasetSpec = {}, compare = COMPARE) {
     const where = project(
       { a: {}, b: {}, c: {}, h: {} },
       { sandbox: { lab: "srt" }, holdout: ["h"], ...dataset },
     );
     writeFileSync(join(where.root, "workflow.ts"), `export const quality = ${quality};\n`);
-    writeFileSync(join(where.ds, "graders.ts"), compare);
+    writeCode(where.ds, compare);
     mkdirSync(join(where.root, "old-keys"));
     writeFileSync(join(where.root, "old-keys", "key.json"), "{}\n");
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", hide: ["old-keys"] }),
-    );
+    writeConfig(where.evals, { ignore: ["old-keys"] });
     writeFileSync(join(where.root, ".gitignore"), "node_modules/\n");
     mkdirSync(join(where.root, "node_modules", "agentswf"), { recursive: true });
     git(where.root, "add", "-A");
@@ -3473,7 +3674,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
             .join("\n"),
         );
         const code = join(request.cwd, "code");
-        if (proposal === "evals") writeFileSync(join(code, "evals/ds/env.ts"), "// changed\n");
+        if (proposal === "evals") writeFileSync(join(code, "evals/ds/trial.ts"), "// changed\n");
         else if (proposal === "copy") writeFileSync(join(code, "notes.ts"), `// ${MARKER}\n`);
         else if (proposal === "vendored") {
           // Code where git doesn't look, beside a change it does see.
@@ -3543,9 +3744,9 @@ describe("the loop: a proposer's copy kept only when better", () => {
     ]);
     expect(tries[0].changed).toEqual(["workflow.ts"]);
     // The held-out case is never run by a try, nor in what the proposer reads.
-    expect(fake.ran.some((r) => r.name === "h")).toBe(false);
+    expect(fake.ran.filter((r) => r.name === "h")).toEqual([]);
     for (const text of fake.shown) expect(text).not.toContain('"h"');
-    // The copies hold no case, nor what hide names.
+    // The copies hold no case, nor what ignore names.
     expect(existsSync(join(dir, "start", "evals/ds/cases"))).toBe(false);
     expect(existsSync(join(dir, "start", "old-keys"))).toBe(false);
     expect(existsSync(join(dir, "start", "workflow.ts"))).toBe(true);
@@ -3605,7 +3806,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
   });
 
   test("a final check runs under the loop's own parameters and trials, and takes no --param", async () => {
-    const { where, program } = loopProject(1);
+    const { where, program } = loopProject(1, { params: '{ m: "0" }' });
     const fake = loopRunner([3]);
     const args = [
       "l",
@@ -3637,7 +3838,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
   });
 
   test("a resume takes the flags it isn't given from loop.json, and they reach its trials", async () => {
-    const { where, program } = loopProject(1);
+    const { where, program } = loopProject(1, { params: '{ m: "0" }' });
     const fake = loopRunner([2, 3]);
     const proposers: string[] = [];
     const runner: Runner = async (request) => {
@@ -3692,7 +3893,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
   });
 
   test("a resume is refused a flag that differs from loop.json, named, and a tuning case gone", async () => {
-    const { where, program } = loopProject(1);
+    const { where, program } = loopProject(1, { params: '{ m: "0", n: "0" }' });
     const fake = loopRunner([2]);
     await loop(
       where,
@@ -3727,11 +3928,8 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(await refused(["--proposer", "codex/gpt-5.5"])).toContain(
       `loop l was started with --proposer ${DEFAULT_PROPOSER}, not --proposer codex/gpt-5.5`,
     );
-    mkdirSync(join(where.evals, "other"));
-    writeFileSync(
-      join(where.evals, "other", "dataset.json"),
-      JSON.stringify({ kind: "awf.case-dataset/0" }),
-    );
+    mkdirSync(join(where.evals, "other", "cases"), { recursive: true });
+    writeDataset(join(where.evals, "other"));
     expect(await refused(["--dataset", "other"])).toContain(
       "loop l was started with --dataset ds, not --dataset other",
     );
@@ -3772,10 +3970,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
 
   test("a loop's own records reach the records folder, and a clone goes on from them", async () => {
     const { where, program } = loopProject(1);
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", hide: ["old-keys"], records: "records" }),
-    );
+    writeConfig(where.evals, { ignore: ["old-keys"], datasets: { ds: { records: "records" } } });
     commitAll(where.root, "records");
     const first = await loop(
       where,
@@ -3784,7 +3979,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     );
     expect(first.err).toContain("try 1: kept");
     expect(first.err).toContain("try 2: discarded");
-    const recorded = join(where.evals, "records/loops/l");
+    const recorded = join(recordsIn(join(where.evals, "records"), where.root), "loops/l");
     expect(readFileSync(join(recorded, "tries/1/change.patch"), "utf8")).toContain(
       "+export const quality = 2;",
     );
@@ -3814,7 +4009,10 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(on.err).toContain("try 3: kept");
     // It ran against try 1, its code built again from its change; try 2's was never needed.
     const third = JSON.parse(
-      readFileSync(join(clone, "evals/records/loops/l/tries/3/try.json"), "utf8"),
+      readFileSync(
+        join(recordsIn(join(clone, "evals/records"), clone), "loops/l/tries/3/try.json"),
+        "utf8",
+      ),
     );
     expect(third.parent).toBe(1);
     expect(goes.ran.every((r) => !r.root.includes("tries/2/"))).toBe(true);
@@ -3822,13 +4020,10 @@ describe("the loop: a proposer's copy kept only when better", () => {
 
   test("a loop of the same name started elsewhere is refused, never merged", async () => {
     const { where, program } = loopProject(1);
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", hide: ["old-keys"], records: "records" }),
-    );
+    writeConfig(where.evals, { ignore: ["old-keys"], datasets: { ds: { records: "records" } } });
     commitAll(where.root, "records");
     await loop(where, ["l", "--budget", "5", "--program", program], loopRunner([2]).runner);
-    const loopJson = join(where.evals, "records/loops/l/loop.json");
+    const loopJson = join(recordsIn(join(where.evals, "records"), where.root), "loops/l/loop.json");
     const elsewhere = JSON.parse(readFileSync(loopJson, "utf8"));
     writeFileSync(loopJson, JSON.stringify({ ...elsewhere, started: "2026-01-01T00:00:00.000Z" }));
     const refused = await loop(where, ["l", "--budget", "5"], loopRunner([3]).runner);
@@ -3867,7 +4062,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       ["l", "--budget", "5", "--program", program, "--rounds", "2"],
       fake.runner,
     );
-    expect(err).toContain("try 1: refused: evals/ds/env.ts: under evals/");
+    expect(err).toContain("try 1: refused: evals/ds/trial.ts: under evals/");
     expect(err).toContain("try 2: refused: notes.ts: holds a tuning key's marker");
     const vendored = await loop(
       where,
@@ -3993,13 +4188,11 @@ describe("the loop: a proposer's copy kept only when better", () => {
     );
     expect(decided.spend.trials).toBeCloseTo(0.006, 6);
     writeFileSync(
-      join(where.ds, "dataset.json"),
-      JSON.stringify({
-        kind: "awf.case-dataset/0",
-        sandbox: { lab: "srt" },
-        agentReach: { network: [] },
-        holdout: ["c"],
-      }),
+      join(where.ds, "cases/c/key.md"),
+      readFileSync(join(where.ds, "cases/c/key.md"), "utf8").replace(
+        /^---\n/,
+        "---\nholdout: true\n",
+      ),
     );
     const refused = await loop(where, ["l", "--budget", "5"], fake.runner);
     expect(refused.code).toBe(2);
@@ -4152,14 +4345,14 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect((await loop(where, ["l", "--program", program], fake.runner)).err).toContain(
       "--budget {usd} is required",
     );
-    rmSync(join(where.ds, "graders.ts"));
+    writeDataset(where.ds, { sandbox: { lab: "srt" } });
     expect(
       (await loop(where, ["l", "--budget", "1", "--program", program], fake.runner)).err,
-    ).toContain("needs compare in graders.ts");
+    ).toContain("needs compare in grading.ts");
     const plain = project({ a: {} });
     expect(
       (await loop(plain, ["l", "--budget", "1", "--program", program], fake.runner)).err,
-    ).toContain('"sandbox": { "lab": "srt" }');
+    ).toContain('sandbox: { lab: "srt" }');
   });
 
   test("a tuning case whose known answer fails refuses the loop, 2, before any proposer", async () => {
@@ -4396,7 +4589,7 @@ describe("the command line says what is wrong, and what to do", () => {
     const cases: [string[], string][] = [
       [
         ["run", "--case", "a"],
-        "--case is not an option of run: --case is report's; run takes --cases {a,b}",
+        "--case is not an option of run: --case is report's and config's; run takes --cases {a,b}",
       ],
       [
         ["report", "--cases", "a"],
@@ -4410,7 +4603,7 @@ describe("the command line says what is wrong, and what to do", () => {
       ],
       [
         ["label", "x", "--dataset", "ds", "--good"],
-        "--dataset is not an option of label: it is run's, capture's and loop's",
+        "--dataset is not an option of label: it is run's, capture's, loop's and config's",
       ],
     ];
     for (const [argv, said] of cases) {
@@ -4438,7 +4631,7 @@ describe("the command line says what is wrong, and what to do", () => {
     for (const line of full.out.split("\n")) expect(line.length).toBeLessThanOrEqual(100);
     const compare = await lab(where, ["compare"]);
     expect(compare.code).toBe(2);
-    expect(compare.err).toContain("compare is graders.ts's export, not a command: run --against");
+    expect(compare.err).toContain("compare is grading.ts's, not a command: run --against");
     const verdicts = Object.entries(EXITS).map(([code, meaning]) => `${code} ${meaning}`);
     expect(
       usageProblems((name) => (["run", "report", "score"].includes(name) ? verdicts : [])),
@@ -4540,7 +4733,7 @@ describe("the command line says what is wrong, and what to do", () => {
     );
     const dataset = project({ a: {} }, { pass: "4/3" });
     expect((await lab(dataset, ["run", "--yes"], { runner: scripted({}).runner })).err).toContain(
-      "dataset.json: pass 4/3 is more than all",
+      "grading.ts: pass 4/3 is more than all",
     );
   });
 
@@ -4620,17 +4813,18 @@ describe("the command line says what is wrong, and what to do", () => {
     expect((await lab(where, ["report"])).out).toContain("all trials $0.00, partly unpriced");
   });
 
-  test("dataset.json's problems in words, its path relative to where the lab runs", async () => {
-    const where = project({ a: {} }, { timeout: "30 min", extra: 1 });
+  test("trial.ts's problems in words, its path relative to where the lab runs", async () => {
+    const where = project({ a: {} });
+    writeFileSync(join(where.ds, "trial.ts"), trialTs({ timeout: "30 min", extra: 1 }));
     const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(2);
-    expect(err).toContain("awf-lab: evals/ds/dataset.json is not valid:");
+    expect(err).toContain("awf-lab: evals/ds/trial.ts is not valid:");
     expect(err).toContain('timeout is a number and a unit, such as 30m or 90s, not "30 min"');
-    expect(err).toContain("unknown field extra; dataset.json's fields: $schema, kind, sandbox");
+    expect(err).toContain("unknown field extra; defineTrial's fields: workflow, setup, params");
   });
 });
 
-describe("trials at once: dataset.json's concurrency", () => {
+describe("trials at once: the local file's concurrency", () => {
   /** Holds each trial until another starts, or 100ms pass; counts the most that ran together. */
   function together(runner: Runner) {
     let live = 0;
@@ -4651,7 +4845,7 @@ describe("trials at once: dataset.json's concurrency", () => {
   }
 
   test("two trials run at once, across cases and columns; the records come out whole, in order", async () => {
-    const where = project({ a: {}, b: {}, c: {} }, { concurrency: 2 });
+    const where = project({ a: {}, b: {}, c: {} }, { params: MODEL, concurrency: 2 });
     const fake = scripted({}, undefined, {}, { "model=y": { b: [fail] } });
     const held = together(fake.runner);
     const { code, out, err } = await lab(where, ["run", "--yes", "--vary", "model=x,y"], {
@@ -4899,10 +5093,7 @@ describe("a case checked on its known answer: run --answer", () => {
 
   test("an answer run stays in the store: never mirrored into the records", async () => {
     const where = answered();
-    writeFileSync(
-      join(where.evals, "awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", records: "records" }),
-    );
+    writeConfig(where.evals, { datasets: { ds: { records: "records" } } });
     const { code } = await lab(where, ["run", "--answer", "--yes"], {
       runner: scripted({}).runner,
     });
@@ -4974,5 +5165,93 @@ describe("a case checked on its known answer: run --answer", () => {
     const scored = await lab(where, ["score", "--dry-run"], { runner: fake.runner });
     expect(scored.out).toContain("to grade again");
     expect(scored.out).toContain("nothing in run");
+  });
+});
+
+describe("datasets named in the config and the local file, and awf-lab config", () => {
+  /** `ds` of its own, an eval folder with no cases, and two data folders outside the project. */
+  function named() {
+    const where = project({ a: {} }, { timeout: "5m" });
+    const review = join(where.evals, "review");
+    mkdirSync(review);
+    writeDataset(review, { sandbox: { lab: "srt" }, pass: "2/3" });
+    for (const [folder, names] of [
+      ["bench", ["b1", "b2"]],
+      ["private", ["p1"]],
+    ] as const) {
+      const data = join(where.top, folder);
+      mkdirSync(join(data, "cases"), { recursive: true });
+      for (const name of names) addCase(data, name, {});
+      mkdirSync(join(data, "shared"), { recursive: true });
+      writeFileSync(join(data, "shared", "policy.md"), `${folder}'s policy`);
+    }
+    writeConfig(where.evals, {
+      datasets: { bench: { eval: "./review", data: "../../bench" } },
+    });
+    writeLocal(where.evals, {
+      concurrency: 2,
+      datasets: {
+        private: { eval: "./review", data: "../../private", records: "../../private-records" },
+        bench: { data: "../../private" },
+      },
+    });
+    return where;
+  }
+
+  test("an entry runs its eval folder on its data folder, shared/ under each case's input", async () => {
+    const where = named();
+    const fake = scripted({});
+    const { code } = await lab(where, ["run", "--yes", "--dataset", "private"], {
+      runner: fake.runner,
+    });
+    expect(code).toBe(0);
+    expect(fake.seen.map((s) => s.name)).toEqual(["p1"]);
+    expect(fake.seen[0]!.caseFiles.sort()).toEqual(["name.txt", "policy.md"]);
+    expect(fake.calls[0]!.workflow).toBe(join(where.evals, "review/trial.ts"));
+    // The local file's data over the config's: field by field, its eval kept.
+    const bench = scripted({});
+    await lab(where, ["run", "--yes", "--dataset", "bench"], { runner: bench.runner });
+    expect(bench.seen.map((s) => s.name)).toEqual(["p1"]);
+    expect(existsSync(recordsIn(join(where.top, "private-records"), where.root))).toBe(true);
+  });
+
+  test("config lists every dataset and the files that define it; --dataset and --case trace each value", async () => {
+    const where = named();
+    const listed = await lab(where, ["config"]);
+    expect(listed.code).toBe(0);
+    expect(listed.out).toContain("config  evals/awf-lab.config.ts");
+    expect(listed.out).toContain("local   evals/awf-lab.local.json");
+    expect(listed.out).toMatch(
+      /bench\s+eval evals\/review · data \S+\/private\s+evals\/awf-lab\.config\.ts, evals\/awf-lab\.local\.json/,
+    );
+    expect(listed.out).toMatch(/\n {2}ds\s+evals\/ds\s+evals\/ds\n/);
+    const traced = (await lab(where, ["config", "--dataset", "bench"])).out;
+    expect(traced).toMatch(/eval\s+evals\/review\s+evals\/awf-lab\.config\.ts/);
+    expect(traced).toMatch(/data\s+\S+\/private\s+evals\/awf-lab\.local\.json/);
+    expect(traced).toMatch(/pass\s+2\/3\s+evals\/review\/grading\.ts/);
+    expect(traced).toMatch(/timeout\s+30m\s+default/);
+    expect(traced).toMatch(/concurrency\s+2\s+evals\/awf-lab\.local\.json/);
+    expect(traced).toMatch(/reuse\.days\s+14\s+default/);
+    const own = (await lab(where, ["config", "--dataset", "ds"])).out;
+    expect(own).toMatch(/timeout\s+5m\s+evals\/ds\/trial\.ts/);
+    writeFileSync(
+      join(where.ds, "cases/a/key.md"),
+      keyMd("expect:\n  ok: true\npass: 1/2\nholdout: true\ntags: [x]\n"),
+    );
+    const one = (await lab(where, ["config", "--dataset", "ds", "--case", "a"])).out;
+    expect(one).toMatch(/pass\s+1\/2\s+evals\/ds\/cases\/a\/key\.md/);
+    expect(one).toMatch(/holdout\s+yes\s+evals\/ds\/cases\/a\/key\.md/);
+    expect(one).toMatch(/draft\s+no\s+default/);
+  });
+
+  test("config checks every eval folder, a dataset's or not, and refuses with 2", async () => {
+    const where = named();
+    const spare = join(where.evals, "spare");
+    mkdirSync(spare);
+    writeFileSync(join(spare, "trial.ts"), trialTs({ sandbox: "nowhere" }));
+    writeFileSync(join(spare, "grading.ts"), gradingTs());
+    const { code, err } = await lab(where, ["config"]);
+    expect(code).toBe(2);
+    expect(err).toContain("evals/spare/trial.ts is not valid");
   });
 });

@@ -401,7 +401,7 @@ function columnLines(
   if (run.asked.every((a) => a.trials === 1)) {
     lines.push("One trial each: these are examples, not rates.");
   } else if (!verdicts) {
-    lines.push("No compare in graders.ts says which is better. Read the cases.");
+    lines.push("No compare in grading.ts says which is better. Read the cases.");
   }
   return lines;
 }
@@ -486,8 +486,8 @@ export function renderRun({
           ? []
           : [
               followsPlan
-                ? `against ${i + 1}: env.ts differs`
-                : `against ${i + 1}: ${describeFolder(folder)}${envDiffers(folder) ? ", env.ts differs" : ""}`,
+                ? `against ${i + 1}: trial.ts differs`
+                : `against ${i + 1}: ${describeFolder(folder)}${envDiffers(folder) ? ", trial.ts differs" : ""}`,
             ],
       ),
     ...(sharedParams(run).length > 0 && !followsPlan

@@ -183,7 +183,7 @@ export type LoopDeps = {
   }): Promise<{ hypothesis?: Hypothesis; why?: string; spend: number; runId?: string }>;
   /** Waits while a plan window the loop draws on is nearly used. */
   waitForAllowance(): Promise<void>;
-  /** The comparison's version, from `graders.ts`, as a loop records it. */
+  /** The comparison's version, from `grading.ts`, as a loop records it. */
   comparison: string;
   log(line: string): void;
   now(): Date;

@@ -1,0 +1,11 @@
+usage: awf-lab [--config {file}] config [--dataset {name}] [--case {name}]
+
+loads and checks every file the lab reads: evals/awf-lab.config.ts, evals/awf-lab.local.json, and
+each eval folder's trial.ts and grading.ts; then lists every dataset and the files that define it
+
+  --dataset {name}  every value of one dataset, and the file it came from
+  --case {name}     one case's values from its key too
+  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
+                    above
+
+exit: 0 done, 2 refused, 4 the lab broke

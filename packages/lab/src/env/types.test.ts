@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // A project whose installed `agentswf` and its `@agentswf/*` packages are copies of their own, of
-// the same name and version as the lab's, with this lab linked in as `bun link` would: its env.ts
+// the same name and version as the lab's, with this lab linked in as `bun link` would: its trial.ts
 // must type-check against its own workflow, by its own `tsc`, and so must its workflow's test. A
 // lab importing `agentswf` would bring its own copy into the project's check, where TypeScript,
 // taking packages of one name and version for one, mixes the two copies' types.
@@ -36,7 +36,7 @@ function copyPackage(name: string, to: string) {
   }
 }
 
-test("an env.ts type-checks in a project whose agentswf is another copy than the lab's", async () => {
+test("a trial.ts type-checks in a project whose agentswf is another copy than the lab's", async () => {
   const modules = join(top, "node_modules");
   mkdirSync(join(modules, "@agentswf"), { recursive: true });
   mkdirSync(join(modules, "@types"), { recursive: true });
@@ -59,7 +59,7 @@ test("an env.ts type-checks in a project whose agentswf is another copy than the
         skipLibCheck: true,
         allowImportingTsExtensions: true,
       },
-      // env.ts is read first, as where `evals/` sorts before the workflow's folder: what it
+      // trial.ts is read first, as where `evals/` sorts before the workflow's folder: what it
       // imports then stands for every file of that name and version.
       include: ["evals", "triage"],
     }),
@@ -84,10 +84,12 @@ test("an env.ts type-checks in a project whose agentswf is another copy than the
       "});",
       "",
     ].join("\n"),
-    "evals/ds/env.ts": [
-      `import { defineEnv } ${from("@agentswf/lab")};`,
+    "evals/ds/trial.ts": [
+      `import { defineTrial } ${from("@agentswf/lab")};`,
       "",
-      "export default defineEnv({",
+      "export default defineTrial({",
+      '  sandbox: "workflow",',
+      "  agentReach: { network: [] },",
       `  workflow: () => ${lazy("../../triage/workflow")},`,
       "  setup(trial) {",
       "    const input: { n: number } = trial.input;",

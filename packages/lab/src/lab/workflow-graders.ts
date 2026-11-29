@@ -78,7 +78,7 @@ export type GraderRun = Pick<WorkflowSpec, "name" | "file" | "readsFacts" | "onD
 function workflowGrader(lab: WorkflowGraderLab, spec: WorkflowSpec): LabGrader {
   return graderWorkflow(
     { runner: lab.runner, runRoot: lab.runRoot, now: lab.now, awf: lab.awf },
-    { ...spec, timeout: spec.timeout ?? lab.dataset.dataset.timeout ?? "30m" },
+    { ...spec, timeout: spec.timeout ?? lab.dataset.trial.timeout ?? "30m" },
   );
 }
 

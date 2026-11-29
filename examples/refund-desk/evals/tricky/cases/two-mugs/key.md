@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: amber-heron-quartz-plum
 expect:
   action: "refund"

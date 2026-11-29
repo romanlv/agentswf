@@ -30,9 +30,9 @@ describe("symlinks", () => {
   test("buildCase refuses a case file that is a symlink, as to the case's own key", () => {
     const dir = folder();
     const caseDir = join(dir, "ds/cases/c1");
-    mkdirSync(join(caseDir, "files"), { recursive: true });
+    mkdirSync(join(caseDir, "input"), { recursive: true });
     writeFileSync(join(caseDir, "key.md"), `marker: ${MARKER}`);
-    symlinkSync(join(caseDir, "key.md"), join(caseDir, "files/notes.md"));
+    symlinkSync(join(caseDir, "key.md"), join(caseDir, "input/notes.md"));
     const info = { name: "c1", dir: caseDir } as CaseInfo;
     expect(() => buildCase(join(dir, "ds"), info, join(dir, "target"))).toThrow("a symlink");
     expect(existsSync(join(dir, "target/notes.md"))).toBe(false);

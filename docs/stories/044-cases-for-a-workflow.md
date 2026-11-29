@@ -451,7 +451,7 @@ its current scope.
 - [x] 19. The loop says before its first try when no try could be kept
 - [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
-- [ ] 22. Eval folders and data folders: `trial.ts`, `grading.ts`, `evals/awf-lab.config.ts`, `evals/awf-lab.local.json`, and `awf-lab config`
+- [x] 22. Eval folders and data folders: `trial.ts`, `grading.ts`, `evals/awf-lab.config.ts`, `evals/awf-lab.local.json`, and `awf-lab config`
 - [ ] 23. Explicit versions on the trial and every grader, and reuse by version
 - [ ] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
 - [ ] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
@@ -546,6 +546,14 @@ tested on scripted agents, and the reference's matching section rewritten in tas
   an eval folder and a data folder; a local entry adds to a config entry field by field. The
   local file is refused unless `git check-ignore` passes. Holdout, tags, `pass` and `draft` move
   into `key.md`. `awf-lab config` checks every file and shows where each value came from.
+
+  Built: the lab reads the TypeScript files in its grade helper, which runs nothing they define,
+  and checks what comes back against their schemas. Until 24 and 27, `trial.ts` holds today's
+  `sandbox`, `agentReach`, `timeout`, `setupTimeout`, `realHosts` and `keep`; `grading.ts`'s
+  `graders` take today's `readsFacts` and run in today's order, with `sentences` for the judge
+  and `manual` for `onDemand`. A record folder is `{records}/{first commit}`, since a clone's
+  folder name differs. Until 23, `ignore` stays out of the code digest, as `reuseIgnore` was.
+  `--config` names `evals/` or a file in it, until 28's `-C`.
 - **23. Versions.** `version` is required semver on `defineTrial` and on every grader, matched
   on major, minor and pre-release tag. A trial is reused by its version, the `agentswf` and lab
   versions, the resolved settings and the case's input by content; no code digest. Two columns

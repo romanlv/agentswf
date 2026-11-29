@@ -198,7 +198,7 @@ export const CaseReportSchema = Type.Object(
             commit: Type.Union([Text, Type.Null()]),
             dirty: Type.Boolean(),
             params: ParamsSchema,
-            /** Its `env.ts` is not your checkout's. */
+            /** Its `trial.ts` is not your checkout's. */
             envDiffers: Type.Boolean(),
             numbers: Type.Record(Text, Type.Record(Text, PooledSchema)),
             numbersLeftOut: Type.Integer({ minimum: 0 }),

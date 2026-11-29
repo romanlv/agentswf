@@ -11,9 +11,9 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import Type from "typebox";
-import { FactSchema, KEY_KIND } from "../format/settings";
+import { FactSchema } from "../format/settings";
 import { checkSchema, describeProblems } from "../shared/validate";
-import { type DatasetInfo, KEY_FILE } from "./dataset";
+import { type DatasetInfo, INPUT_DIR, KEY_FILE } from "./dataset";
 import { newMarker } from "./marker";
 import { Refusal } from "./refusal";
 import { readableRuns, type StoredTrial } from "./store";
@@ -124,7 +124,7 @@ export function readRealRun(dir: string): {
   };
 }
 
-/** `capture.ts`'s answer, checked: every name a case folder's, every file inside `files/`. */
+/** `capture.ts`'s answer, checked: every name a case folder's, every file inside `input/`. */
 export function checkCaptured(file: string, answer: unknown): CapturedCase[] {
   const checked = checkSchema(CasesSchema, answer);
   if (!checked.ok) throw new Refusal(describeProblems(`${file}'s cases`, checked.problems));
@@ -132,7 +132,7 @@ export function checkCaptured(file: string, answer: unknown): CapturedCase[] {
     const paths = Object.keys(each.files ?? {}).map((p) => normalize(p));
     for (const path of paths) {
       if (isAbsolute(path) || path === "." || path.split(/[\\/]/).includes("..")) {
-        throw new Refusal(`${file}: case ${each.name}: ${path} is no file inside its files/`);
+        throw new Refusal(`${file}: case ${each.name}: ${path} is no file inside its input/`);
       }
       if (paths.some((other) => other.startsWith(`${path}/`))) {
         throw new Refusal(`${file}: case ${each.name}: ${path} is a file and a folder`);
@@ -148,7 +148,7 @@ export function freeName(
   name: string,
   taken: Set<string> = new Set(),
 ): string {
-  const used = (n: string) => taken.has(n) || existsSync(join(dataset.dir, "cases", n));
+  const used = (n: string) => taken.has(n) || existsSync(join(dataset.dataDir, "cases", n));
   if (!used(name)) return name;
   for (let n = 2; ; n++) if (!used(`${name}-${n}`)) return `${name}-${n}`;
 }
@@ -172,7 +172,6 @@ export function capturedKey(
   const prose = expect.filter(isProse);
   const lines = [
     "---",
-    `kind: ${KEY_KIND}`,
     `marker: ${newMarker()}`,
     "draft: true",
     "captured:",
@@ -203,29 +202,30 @@ export function capturedKey(
   return lines.join("\n");
 }
 
-/** Writes a case folder: its `files/`, its `input.json`, its draft key. */
+/** Writes a case folder: its `input/`, a capture's `input.json` in it, its draft key. */
 export function writeCase(
   dataset: DatasetInfo,
   name: string,
   parts: { files?: Record<string, string>; filesFrom?: string; input?: unknown; key: string },
 ): string {
-  const dir = join(dataset.dir, "cases", name);
+  const dir = join(dataset.dataDir, "cases", name);
   // Built whole beside the cases, then moved into place: a case is never there without its key.
-  const building = mkdtempSync(join(dataset.dir, ".capture-"));
+  const building = mkdtempSync(join(dataset.dataDir, ".capture-"));
+  const input = join(building, INPUT_DIR);
   try {
-    mkdirSync(join(building, "files"));
+    mkdirSync(input);
     if (parts.filesFrom && existsSync(parts.filesFrom)) {
-      cpSync(parts.filesFrom, join(building, "files"), { recursive: true });
+      cpSync(parts.filesFrom, input, { recursive: true });
     }
     for (const [path, text] of Object.entries(parts.files ?? {})) {
-      mkdirSync(dirname(join(building, "files", path)), { recursive: true });
-      writeFileSync(join(building, "files", path), text);
+      mkdirSync(dirname(join(input, path)), { recursive: true });
+      writeFileSync(join(input, path), text);
     }
     if (parts.input !== undefined) {
-      writeFileSync(join(building, "input.json"), `${JSON.stringify(parts.input, null, 2)}\n`);
+      writeFileSync(join(input, "input.json"), `${JSON.stringify(parts.input, null, 2)}\n`);
     }
     writeFileSync(join(building, KEY_FILE), parts.key);
-    mkdirSync(join(dataset.dir, "cases"), { recursive: true });
+    mkdirSync(join(dataset.dataDir, "cases"), { recursive: true });
     renameSync(building, dir);
   } finally {
     rmSync(building, { recursive: true, force: true });

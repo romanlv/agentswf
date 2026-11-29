@@ -1,5 +1,5 @@
-import type { Dataset } from "../format/settings";
 import type { TrialSettings } from "../format/trial-env";
+import type { DatasetInfo } from "./dataset";
 
 /**
  * The hosts the engine reaches itself from the trial's process: its decision provider,
@@ -17,13 +17,14 @@ export function durationMs(text: string): number {
   return Number(match[1]) * UNIT[match[2] as keyof typeof UNIT];
 }
 
-export function trialSettingsOf(name: string, dataset: Dataset, dir?: string): TrialSettings {
+export function trialSettingsOf(info: DatasetInfo): TrialSettings {
+  const { trial } = info;
   return {
-    dataset: name,
-    ...(dir ? { datasetDir: dir } : {}),
-    timeoutMs: durationMs(dataset.timeout ?? "30m"),
-    setupTimeoutMs: durationMs(dataset.setupTimeout ?? "10m"),
-    realHosts: [...new Set([...(dataset.realHosts ?? []), ...ENGINE_HOSTS])],
+    dataset: info.name,
+    datasetDir: info.evalDir,
+    timeoutMs: durationMs(trial.timeout ?? "30m"),
+    setupTimeoutMs: durationMs(trial.setupTimeout ?? "10m"),
+    realHosts: [...new Set([...(trial.realHosts ?? []), ...ENGINE_HOSTS])],
   };
 }
 

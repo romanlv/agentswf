@@ -20,11 +20,12 @@ export type CapturedRun = {
   dir: string;
 };
 
-/** One case a run gives: its folder's name, its `input.json`, its `files/`, and what it did. */
+/** One case a run gives: its folder's name, its input, and what it did. */
 export type CapturedCase = {
   name: string;
+  /** Written as `input/input.json`, which `trial.input` reads. */
   input?: unknown;
-  /** Paths inside the case's `files/`, each to its contents. */
+  /** Paths inside the case's `input/`, each to its contents. */
   files?: Record<string, string>;
   /** What `observe` would have returned, read off this case's share of the result. */
   facts?: Record<string, Fact>;

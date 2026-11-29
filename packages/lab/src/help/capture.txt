@@ -4,10 +4,10 @@ usage: awf-lab [--config {file}] capture {trial id} (--good | --needs-work "{not
 a case from a trial, by its id, from the case it ran; or from a real run, by its awf run id, through
 the dataset's capture.ts; its key a draft to finish
 
-  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
-                    there
-  --dataset {name}  the dataset the case goes in: a folder beside awf-lab.json holding a
-                    dataset.json; needed only when evals/ holds more than one
+  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
+                    above
+  --dataset {name}  the dataset the case goes in, in its data folder; needed only when there is
+                    more than one
   --good            the trial or run went well
   --needs-work "{note}"
                     it needed work, and what

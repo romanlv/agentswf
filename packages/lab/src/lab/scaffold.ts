@@ -1,16 +1,16 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DATASET_KIND, KEY_KIND } from "../format/settings";
-import { CONFIG_FILE, WORKSPACE_KIND } from "../shared/config";
-import { DATASET_FILE, discoverDatasets, ENV_FILE, KEY_FILE, STUB_LINE } from "./dataset";
-import STUB_BODY from "./env-stub.txt" with { type: "text" };
+import { KEY_FILE } from "./dataset";
+import { GRADING_FILE, LOCAL_FILE, STUB_LINE, TRIAL_FILE } from "./eval-files";
+import GRADING_STUB from "./grading-stub.txt" with { type: "text" };
 import { newMarker } from "./marker";
 import { Refusal } from "./refusal";
+import STUB_BODY from "./trial-stub.txt" with { type: "text" };
+import { type CaseWorkspace, folderDatasets } from "./workspace";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 const key = (marker: string) => `---
-kind: ${KEY_KIND}
 marker: ${marker}
 # expect:
 #   done: true
@@ -26,24 +26,33 @@ Why this case exists.
 export type Made = { written: string[]; caseDir: string };
 
 /**
- * `case new {dataset}/{case}`: the case folder and its key's marker; the first time, also
- * `awf-lab.json`, the dataset's `dataset.json`, reaching nothing outside, and a stub `env.ts`.
+ * `case new {dataset}/{case}`: the case folder, its `input/` and its key's marker, in the
+ * dataset's data folder; for a dataset not yet there, the folder `evals/{dataset}/` with stub
+ * `trial.ts` and `grading.ts`, and the line in `evals/.gitignore` that keeps the local file out
+ * of git.
  */
-export function newCase(evals: string, address: string): Made {
+export function newCase(
+  evals: string,
+  address: string,
+  /** The project, when `evals/` is one: its datasets, wherever their data is. */
+  workspace?: CaseWorkspace,
+): Made {
+  const known =
+    workspace?.datasets.map((d) => ({ name: d.name, data: d.data.value })) ??
+    folderDatasets(evals).map((d) => ({ name: d.name, data: d.dir }));
   const parts = address.split("/");
   let datasetName: string;
   let caseName: string;
   if (parts.length === 2) [datasetName, caseName] = parts as [string, string];
   else if (parts.length === 1) {
-    const found = discoverDatasets(evals);
-    if (found.length !== 1) {
+    if (known.length !== 1) {
       throw new Refusal(
-        found.length === 0
+        known.length === 0
           ? "case new takes {dataset}/{case} for the first case of a dataset"
-          : `more than one dataset: case new takes {dataset}/{case} (${found.map((d) => d.name).join(", ")})`,
+          : `more than one dataset: case new takes {dataset}/{case} (${known.map((d) => d.name).join(", ")})`,
       );
     }
-    datasetName = found[0]!.name;
+    datasetName = known[0]!.name;
     caseName = parts[0]!;
   } else throw new Refusal(`case new takes {dataset}/{case}, not ${address}`);
   for (const name of [datasetName, caseName]) {
@@ -53,8 +62,8 @@ export function newCase(evals: string, address: string): Made {
       );
     }
   }
-  const datasetDir = join(evals, datasetName);
-  const caseDir = join(datasetDir, "cases", caseName);
+  const dataDir = known.find((d) => d.name === datasetName)?.data ?? join(evals, datasetName);
+  const caseDir = join(dataDir, "cases", caseName);
   if (existsSync(caseDir))
     throw new Refusal(`case ${datasetName}/${caseName} is already there: ${caseDir}`);
   const written: string[] = [];
@@ -62,20 +71,21 @@ export function newCase(evals: string, address: string): Made {
     writeFileSync(file, text, { flag: "wx" });
     written.push(file);
   };
-  mkdirSync(evals, { recursive: true });
-  const config = join(evals, CONFIG_FILE);
-  if (!existsSync(config)) write(config, `${JSON.stringify({ kind: WORKSPACE_KIND }, null, 2)}\n`);
-  mkdirSync(datasetDir, { recursive: true });
-  const datasetFile = join(datasetDir, DATASET_FILE);
-  if (!existsSync(datasetFile)) {
-    write(
-      datasetFile,
-      `${JSON.stringify({ kind: DATASET_KIND, sandbox: "workflow", agentReach: { network: [] } }, null, 2)}\n`,
-    );
+  if (!known.some((d) => d.name === datasetName)) {
+    mkdirSync(dataDir, { recursive: true });
+    const trialFile = join(dataDir, TRIAL_FILE);
+    if (!existsSync(trialFile)) write(trialFile, `${STUB_LINE} ${STUB_BODY}`);
+    const gradingFile = join(dataDir, GRADING_FILE);
+    if (!existsSync(gradingFile)) write(gradingFile, GRADING_STUB);
   }
-  const envFile = join(datasetDir, ENV_FILE);
-  if (!existsSync(envFile)) write(envFile, `${STUB_LINE} ${STUB_BODY}`);
-  mkdirSync(join(caseDir, "files"), { recursive: true });
+  const ignore = join(evals, ".gitignore");
+  const lines = existsSync(ignore) ? readFileSync(ignore, "utf8").split("\n") : [];
+  if (!lines.some((line) => line.trim() === LOCAL_FILE || line.trim() === `/${LOCAL_FILE}`)) {
+    const before = lines.length > 0 && lines.at(-1) !== "" ? "\n" : "";
+    appendFileSync(ignore, `${before}${LOCAL_FILE}\n`);
+    written.push(ignore);
+  }
+  mkdirSync(join(caseDir, "input"), { recursive: true });
   write(join(caseDir, KEY_FILE), key(newMarker()));
   return { written, caseDir };
 }

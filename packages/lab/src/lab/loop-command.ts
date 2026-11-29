@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { HypothesisSchema } from "../format/loop";
 import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
@@ -17,9 +17,9 @@ import {
   workspaceOf,
 } from "./command-context";
 import { roomOf } from "./compare";
-import { type DatasetInfo, fileDigest } from "./dataset";
+import { comparingFile, type DatasetInfo, fileDigest } from "./dataset";
 import { gitState } from "./git";
-import { checkEnvFile, inspectFolder } from "./inspect";
+import { checkTrialScript, inspectFolder } from "./inspect";
 import {
   codeOf,
   incumbentOf,
@@ -44,12 +44,9 @@ import { columnVerdicts } from "./run-report";
 import { barsOf, type CaseBar, rowsOf } from "./runs";
 import { awfRunsOf, newRunId, readRunRecord, readTrials, runSpan, type StoredTrial } from "./store";
 import { trialSettingsOf } from "./trial-settings";
-import type { CaseWorkspace } from "./workspace";
+import { type CaseWorkspace, recordsFolders, recordsOf } from "./workspace";
 
 export const PROPOSER = join(import.meta.dir, "../loop/propose.workflow.ts");
-
-/** The share of a plan window at which a loop waits, unless `--allowance` says. */
-const DEFAULT_ALLOWANCE = 90;
 
 /** `loop {name}`: tries, `--final` or `--patch`. */
 export async function loopCommand(context: Context, names: readonly string[]): Promise<number> {
@@ -63,9 +60,13 @@ export async function loopCommand(context: Context, names: readonly string[]): P
   const dir = loopDirOf(workspace.store, name);
   const top = workspace.repository ?? workspace.root;
   // A loop run elsewhere, as its committed records have it, goes on here.
-  if (workspace.records) readLoopRecords(dir, workspace.records, name, top, workspace);
+  for (const records of recordsFolders(workspace)) {
+    readLoopRecords(dir, records, name, top, workspace);
+  }
   const recorded = <T>(outcome: T): T => {
-    if (workspace.records) writeLoopRecords(dir, workspace.records, name);
+    const dataset = readLoop(dir)?.dataset;
+    const records = dataset === undefined ? undefined : recordsOf(workspace, dataset);
+    if (records) writeLoopRecords(dir, records, name);
     return outcome;
   };
   if (options.patch) {
@@ -90,18 +91,17 @@ export async function loopCommand(context: Context, names: readonly string[]): P
           ...(options.proposer ? { proposer: options.proposer } : {}),
         })
       : undefined;
-  const { info, cases } = loadDataset(workspace, started?.dataset ?? options.dataset);
-  const { cases: held } = loadDataset(workspace, info.name, true);
-  const sandbox = info.dataset.sandbox;
+  const { info, cases } = loadDataset(context, workspace, started?.dataset ?? options.dataset);
+  const { cases: held } = loadDataset(context, workspace, info.name, true);
+  const sandbox = info.trial.sandbox;
   if (typeof sandbox !== "object" || !("lab" in sandbox)) {
     throw new Refusal(
-      `a loop runs code no person wrote: ${info.name}'s dataset.json needs "sandbox": { "lab": "srt" }`,
+      `a loop runs code no person wrote: ${info.name}'s trial.ts needs sandbox: { lab: "srt" }`,
     );
   }
-  const graders = join(info.dir, "graders.ts");
-  if (!existsSync(graders)) {
+  if (!info.grading.compare) {
     throw new Refusal(
-      `a loop keeps a try only when better: ${info.name} needs compare in graders.ts`,
+      `a loop keeps a try only when better: ${info.name} needs compare in grading.ts`,
     );
   }
   const bars = barsOf(info, [...cases, ...held], await countedGraders(context, workspace, info));
@@ -115,7 +115,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     bars,
     top,
     dir,
-    comparison: `graders.ts ${fileDigest(graders).slice(0, 19)}`,
+    comparison: `grading.ts ${fileDigest(comparingFile(info)!).slice(0, 19)}`,
   });
 
   if (options.final) {
@@ -179,7 +179,8 @@ function loopDeps(
   const { options, environment } = context;
   const { workspace, info, bars } = at;
   const { runner, estimate, allowance } = externalsOf(environment);
-  const limit = options.allowance ?? DEFAULT_ALLOWANCE;
+  // The share of a plan window at which a loop waits: `--allowance`, the local file's, or 90.
+  const limit = options.allowance ?? workspace.allowance;
   // The agents a loop draws on, as far as it can name them: the proposer, and any parameter
   // value that is a harness/model.
   const named = () => [
@@ -228,11 +229,11 @@ function loopDeps(
         trials: readTrials(workspace.store, runId),
         bars,
         planned: run.asked.length,
-        datasetDir: info.dir,
+        gradingFile: comparingFile(info),
         root: workspace.root,
         tmp: tmpOf(context),
         env: envOf(context),
-        timeoutMs: trialSettingsOf(info.name, info.dataset).setupTimeoutMs,
+        timeoutMs: trialSettingsOf(info).setupTimeoutMs,
       });
     },
     differed(runId) {
@@ -373,7 +374,7 @@ function loopDeps(
       const copyRoot = join(code, relative(at.top, workspace.root));
       const folder = await (environment.inspect ?? inspectFolder)(
         copyRoot,
-        checkEnvFile(join(copyRoot, relative(workspace.root, info.dir))),
+        checkTrialScript(join(copyRoot, relative(workspace.root, info.evalDir))),
       );
       const id = newRunId((environment.now ?? (() => new Date()))());
       const own = join(tryDir, "proposer");

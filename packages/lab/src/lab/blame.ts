@@ -130,7 +130,7 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
   }
   if (workflowError) return { ...base, workflowError: workflowError.reason, erred: "body" };
   if (lines.length === 0 && ending.outcome !== "completed") {
-    // Died before defineEnv wrote anything: env.ts or what it imports statically, the fix is there.
+    // Died before defineTrial wrote anything: trial.ts or what it imports statically, the fix is there.
     const said = tail(ending.stderr) || ending.reason || "awf run printed nothing";
     return dataset("setup", "threw", said);
   }

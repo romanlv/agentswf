@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: spruce-thistle-topaz-umber
 expect:
   action: "refund"

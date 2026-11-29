@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { AgentReach } from "../format/settings";
-import { type CaseWorkspace, inside } from "./workspace";
+import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
-// The "lab" box: a whole trial, `awf run --in` with env.ts, the workflow's code and its agents
+// The "lab" box: a whole trial, `awf run --in` with trial.ts, the workflow's code and its agents
 // inside, so code an agent wrote reads no key. awf makes the box and carries the logins in; the
 // lab decides only what it reaches: these paths, and the hosts the case's code reaches.
 
@@ -56,7 +56,7 @@ export function boxNetwork(reach: AgentReach, realHosts: readonly string[]): str
 
 /**
  * What the box hides inside the code folder it lets the trial read: `.git` (a committed key is in
- * its history), every dataset's keys, the records folder, `hide`'s paths, and the store and the
+ * its history), every dataset's keys, the records folders, `ignore`'s files, and the store and the
  * lab's home but `keep`, the box's own folder there, such as a loop's copy of the code. The home
  * folder is denied whole by the box.
  */
@@ -71,34 +71,57 @@ export function hiddenOf(
     ...hiddenAround(realOf(workspace.labHome), kept),
     ...hiddenAround(realOf(workspace.store), kept),
   ];
-  if (workspace.records) hidden.push(workspace.records);
+  const records = recordsFolders(workspace);
+  hidden.push(...records);
   // The code folder's, and the workspace's checkout's wherever it is: another folder of code, such
   // as a loop's copy, may reach the checkout through a read the box was given.
   const roots = [...new Set([root, workspace.root])];
-  // The records folder as each root holds it: an `--against` worktree commits its own.
-  const records =
-    workspace.records && inside(workspace.root, workspace.records)
-      ? relative(workspace.root, workspace.records)
-      : undefined;
+  // A folder inside your checkout as each root holds it: an `--against` worktree has its own.
+  const inEach = (path: string) =>
+    inside(workspace.root, path)
+      ? roots.map((at) => join(at, relative(workspace.root, path)))
+      : [path];
   for (const at of roots) {
-    hidden.push(join(at, ".git"), ...ignoredOf(at));
-    for (const path of [...(workspace.hide ?? []), ...(workspace.reuseIgnore ?? [])]) {
-      hidden.push(join(at, path));
-    }
-    if (records) hidden.push(join(at, records));
+    hidden.push(join(at, ".git"), ...ignoredOf(at), ...ignoredFiles(at, workspace.ignore));
   }
-  const ownEvals = (at: string) => join(at, workspace.evals.slice(workspace.root.length));
-  for (const evals of new Set(roots.map(ownEvals))) {
+  for (const folder of records) hidden.push(...inEach(folder));
+  const data = new Set(workspace.datasets.flatMap((d) => inEach(d.data.value)));
+  // Every eval folder in evals/ too, whose cases no dataset of this checkout may name.
+  for (const at of roots) {
+    const evals = join(at, relative(workspace.root, workspace.evals));
     if (!existsSync(evals)) continue;
-    for (const dataset of readdirSync(evals)) {
-      const cases = join(evals, dataset, "cases");
-      if (!existsSync(cases)) continue;
-      for (const name of readdirSync(cases)) {
-        hidden.push(join(cases, name, "key.md"), join(cases, name, "key"));
-      }
+    for (const name of readdirSync(evals)) data.add(join(evals, name));
+  }
+  for (const dir of data) {
+    const cases = join(dir, "cases");
+    if (!existsSync(cases)) continue;
+    for (const name of readdirSync(cases)) {
+      hidden.push(join(cases, name, "key.md"), join(cases, name, "key"));
     }
   }
   return hidden;
+}
+
+/** The files of a code folder `ignore` names, and each folder it names whole. */
+function ignoredFiles(root: string, globs: readonly string[]): string[] {
+  if (globs.length === 0) return [];
+  const folders = globs.flatMap((glob) => {
+    const folder = glob.replace(/\/\*\*$/, "").replace(/\/+$/, "");
+    return /[*?[\]{}]/.test(folder) ? [] : [join(root, folder)];
+  });
+  const listed = Bun.spawnSync(
+    ["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
+  );
+  const files =
+    listed.exitCode === 0
+      ? listed.stdout
+          .toString()
+          .split("\0")
+          .filter((path) => path && ignored(globs, path))
+          .map((path) => join(root, path))
+      : [];
+  return [...new Set([...folders, ...files])];
 }
 
 /**

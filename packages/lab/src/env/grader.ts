@@ -1,6 +1,7 @@
 import type { Part } from "../format/records";
 import type { Key } from "../format/settings";
 import { checkVersion, DEFAULT_VERSION } from "../shared/version";
+import { checkGraderName, refuseUnknown } from "./files";
 import type { Fact } from "./index";
 
 /** What a code grader's export carries, checked by the helper that loads `graders.ts`. */
@@ -29,7 +30,7 @@ export type GradeInput<R = unknown> = {
    * trial: a grader that needs one rebuilds it from the case.
    */
   scratch: string | null;
-  /** Where the dataset's `keep` paths were saved from the scratch folder. */
+  /** Where `trial.ts`'s `keep` paths were saved from the scratch folder. */
   kept: string;
   /** The trial's parameters. */
   params: Record<string, string>;
@@ -59,37 +60,61 @@ export type Grade = {
 
 export type CodeGrader = {
   readonly kind: typeof GRADER_KIND;
+  readonly name: string;
   readonly version: string;
   readonly readsFacts: boolean;
+  readonly manual: boolean;
   grade(input: GradeInput & Partial<FactsInput>): Grade | Promise<Grade>;
 };
 
+type GraderOptions = {
+  /** How `score --grader` and the report name it. */
+  name: string;
+  version?: string;
+  /** Run only by `score --grader`; never decides a verdict. */
+  manual?: boolean;
+};
+
 /**
- * A dataset's own grader, a named export of its `graders.ts`, listed by name in `dataset.json`'s
- * `graders`. It runs after `expect`, in a process of its own in your checkout. `readsFacts: true`
- * gives it the facts `observe` returned and the stages' values.
+ * A code grader, listed in `grading.ts`'s `graders`: a rule that holds for every case. It runs
+ * after `expect`, in a process of its own in your checkout. `readsFacts: true` gives it the facts
+ * `observe` returned and the stages' values.
  *
  * `version`, semver, `1.0.0` when left out, is stored on every grade: bump its minor when the
  * grader judges differently, so its grades are told apart; a patch says it judges the same.
  */
-export function defineGrader<R = unknown>(spec: {
-  version?: string;
-  readsFacts: true;
-  grade(input: GradeInput<R> & FactsInput): Grade | Promise<Grade>;
-}): CodeGrader;
-export function defineGrader<R = unknown>(spec: {
-  version?: string;
-  readsFacts?: false;
-  grade(input: GradeInput<R>): Grade | Promise<Grade>;
-}): CodeGrader;
-export function defineGrader(spec: {
-  version?: string;
-  readsFacts?: boolean;
-  // biome-ignore lint/suspicious/noExplicitAny: either overload's input.
-  grade(input: any): Grade | Promise<Grade>;
-}): CodeGrader {
+export function defineGrader<R = unknown>(
+  spec: GraderOptions & {
+    readsFacts: true;
+    grade(input: GradeInput<R> & FactsInput): Grade | Promise<Grade>;
+  },
+): CodeGrader;
+export function defineGrader<R = unknown>(
+  spec: GraderOptions & {
+    readsFacts?: false;
+    grade(input: GradeInput<R>): Grade | Promise<Grade>;
+  },
+): CodeGrader;
+export function defineGrader(
+  spec: GraderOptions & {
+    readsFacts?: boolean;
+    // biome-ignore lint/suspicious/noExplicitAny: either overload's input.
+    grade(input: any): Grade | Promise<Grade>;
+  },
+): CodeGrader {
+  refuseUnknown("defineGrader", spec, ["name", "version", "readsFacts", "manual", "grade"]);
+  const name = checkGraderName("defineGrader", spec.name);
   const version = spec.version ?? DEFAULT_VERSION;
   const bad = checkVersion(version);
-  if (bad) throw new Error(`defineGrader: ${bad}`);
-  return { kind: GRADER_KIND, version, readsFacts: spec.readsFacts === true, grade: spec.grade };
+  if (bad) throw new Error(`defineGrader ${name}: ${bad}`);
+  if (typeof spec.grade !== "function")
+    throw new Error(`defineGrader ${name}: grade is a function`);
+  return {
+    kind: GRADER_KIND,
+    name,
+    version,
+    readsFacts: spec.readsFacts === true,
+    manual: spec.manual === true,
+    grade: spec.grade,
+  };
 }

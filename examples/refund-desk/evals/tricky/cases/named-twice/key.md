@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: birch-comet-ginger-otter
 expect:
   action: "refund"

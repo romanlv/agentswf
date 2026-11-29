@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: nutmeg-orchid-pepper-sorrel
 expect:
   action: "ask"

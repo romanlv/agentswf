@@ -35,10 +35,10 @@ function project() {
   writeFileSync(join(root, ".gitignore"), ".env\nnode_modules/\n");
   writeFileSync(join(root, ".env"), "SECRET=1\n");
   writeFileSync(join(root, "node_modules/dep/index.js"), "module.exports = 1;\n");
-  writeFileSync(join(evals, "ds/dataset.json"), "{}\n");
+  writeFileSync(join(evals, "ds/trial.ts"), "export default {};\n");
   writeFileSync(join(caseDir, "key.md"), "the key\n");
   writeFileSync(join(caseDir, "key/answer.txt"), "the answer\n");
-  // An older lab's fixtures, tracked, holding a key: hidden only by `hide`.
+  // An older lab's fixtures, tracked, holding a key: hidden only by `ignore`.
   mkdirSync(join(root, "datasets/old"), { recursive: true });
   writeFileSync(join(root, "datasets/old/key.json"), "the old key\n");
   git(root, "init", "-q");
@@ -47,20 +47,38 @@ function project() {
   const store = join(top, "store");
   mkdirSync(store);
   writeFileSync(join(store, "record.json"), "{}\n");
+  const ds = join(evals, "ds");
   const workspace: CaseWorkspace = {
-    config: join(evals, "awf-lab.json"),
     evals,
     root,
     store,
     labHome: join(top, "lab-home"),
-    hide: ["datasets"],
-    reuseIgnore: ["docs"],
+    ignore: ["datasets", "docs/**"],
+    reuseDays: 14,
+    concurrency: 1,
+    allowance: 90,
+    from: {
+      store: "default",
+      ignore: "default",
+      reuseDays: "default",
+      concurrency: "default",
+      allowance: "default",
+    },
+    datasets: [
+      {
+        name: "ds",
+        eval: { value: ds, from: ds },
+        data: { value: ds, from: ds },
+        params: {},
+        definedIn: [ds],
+      },
+    ],
   };
   return { top, root, evals, caseDir, store, workspace };
 }
 
 describe("the lab's box", () => {
-  test("hides keys, git history, ignored files, `hide`'s and `reuseIgnore`'s paths and the store; never node_modules", () => {
+  test("hides keys, git history, ignored files, `ignore`'s paths and the store; never node_modules", () => {
     const { root, caseDir, store, workspace } = project();
     const hidden = hiddenOf(root, workspace);
     for (const path of [
@@ -110,7 +128,11 @@ describe("the lab's box", () => {
     const worktree = join(top, "worktree");
     mkdirSync(join(worktree, "evals/records"), { recursive: true });
     const records = join(root, "evals/records");
-    const hidden = hiddenOf(worktree, { ...workspace, records });
+    const [ds] = workspace.datasets;
+    const hidden = hiddenOf(worktree, {
+      ...workspace,
+      datasets: [{ ...ds!, records: { value: records, from: "config" } }],
+    });
     expect(hidden).toContain(records);
     expect(hidden).toContain(join(worktree, "evals/records"));
   });

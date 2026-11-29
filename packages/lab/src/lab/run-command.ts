@@ -1,7 +1,14 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { type Column, type Params, RUN_KIND, type RunRecord } from "../format/records";
-import { columnLabel, columnsOf, combinations, type ParamPlan, readParams } from "./columns";
+import {
+  columnLabel,
+  columnsOf,
+  combinations,
+  type ParamPlan,
+  readParams,
+  withDeclared,
+} from "./columns";
 import {
   budgetExit,
   type Context,
@@ -17,18 +24,18 @@ import {
   withLock,
   workspaceOf,
 } from "./command-context";
-import { type CaseInfo, type DatasetInfo, ENV_FILE, fileDigest } from "./dataset";
+import { type CaseInfo, type DatasetInfo, fileDigest, judgeAgentOf } from "./dataset";
+import { TRIAL_FILE } from "./eval-files";
 import { clearStale } from "./folders";
 import { gitState } from "./git";
 import type { LabGrader } from "./grading";
-import { checkEnvFile, type FolderSetup, inspectFolder } from "./inspect";
+import { checkTrialScript, type FolderSetup, inspectFolder } from "./inspect";
 import { failedPrecondition, gradingSpend, scoresInRun, trialOutcome, trialSpend } from "./outcome";
 import { writeRecords } from "./record-copies";
 import { Refusal } from "./refusal";
 import {
   caseDigests,
   codeDigest,
-  REUSE_DAYS,
   reusableTrials,
   reuseKey,
   reuseTrial,
@@ -72,8 +79,8 @@ export type RunDone = { exit: number; id?: string; unstarted?: string };
 /** The lab broke during a run: exit 4. */
 class LabBroke extends Error {}
 
-/** A folder of code, its `env.ts` and its git state. */
-type CodeFolder = { folder: FolderSetup; envFile: string; state: ReturnType<typeof gitState> };
+/** A folder of code, its `trial.ts` and its git state. */
+type CodeFolder = { folder: FolderSetup; trialScript: string; state: ReturnType<typeof gitState> };
 
 /** The trials kept from earlier runs that stand in for new ones, and what they need graded again. */
 type Reuse = {
@@ -91,32 +98,32 @@ const slotOf = (name: string, column: number) => `${name}\0${column}`;
 export async function run(context: Context, given: RunGiven = {}): Promise<RunDone> {
   const { options, environment, stderr } = context;
   const workspace = workspaceOf(context);
-  const { info, cases } = loadDataset(workspace, options.dataset, options.holdout);
+  const { info, cases } = loadDataset(context, workspace, options.dataset, options.holdout);
   if (options.holdout && cases.length === 0) {
-    throw new Refusal(`${info.name} holds out no case: name them in dataset.json's holdout`);
+    throw new Refusal(`${info.name} holds out no case: a key sets holdout: true`);
   }
   const now = environment.now ?? (() => new Date());
-  let checkedEnv: string | undefined;
-  const envFileOf = () => (checkedEnv ??= checkEnvFile(info.dir));
-  const folderOf = checkoutFolder(context, workspace, envFileOf);
+  let checkedTrial: string | undefined;
+  const trialScriptOf = () => (checkedTrial ??= checkTrialScript(info.evalDir));
+  const folderOf = checkoutFolder(context, workspace, trialScriptOf);
   const graders = await datasetGraders(context, workspace, info, folderOf, now);
   const bars = barsOf(info, cases, graders);
   const paramPlan = readParams(options.param, options.vary);
-  const combos = combinations(paramPlan);
+  const combos = withDeclared(info, combinations(paramPlan));
   const chosen = selectCases(context, workspace, info, cases, bars, combos[0]!, given);
   if ("nothing" in chosen) {
     context.stdout(chosen.nothing);
     return { exit: chosen.exit, unstarted: chosen.nothing };
   }
   const { selected, trialsOf } = chosen;
-  const envFile = envFileOf();
+  const trialScript = trialScriptOf();
   const criteria = criteriaCount(
     selected,
     selected.map((c) => c.name),
   );
-  if (criteria > 0 && !info.dataset.judgeAgent && !workspace.judgeAgent) {
+  if (criteria > 0 && !judgeAgentOf(info)) {
     throw new Refusal(
-      `keys in ${info.name} have criteria: name a judgeAgent ({ "harness", "model" }) in awf-lab.json or dataset.json`,
+      `keys in ${info.name} have must or must-not: list sentences({ agent: "{harness}/{model}" }) in grading.ts's graders`,
     );
   }
   const codeFolders: CodeFolder[] = [];
@@ -126,7 +133,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
       codeFolders.push(await againstFolder(context, workspace, info, dir, []));
     }
   } else {
-    codeFolders.push({ folder: await folderOf(), envFile, state: gitState(workspace.root) });
+    codeFolders.push({ folder: await folderOf(), trialScript, state: gitState(workspace.root) });
     for (const dir of options.against) {
       codeFolders.push(await againstFolder(context, workspace, info, dir, codeFolders));
     }
@@ -180,7 +187,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
         folders: codeFolders.map((c) => ({
           path: c.folder.root,
           ...c.state,
-          env: fileDigest(c.envFile),
+          env: fileDigest(c.trialScript),
         })),
         columns,
         asked: selected.map((c) => ({ case: c.name, trials: trialsOf(c.name) })),
@@ -194,7 +201,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
       const lab: TrialLab = {
         workspace,
         dataset: info,
-        envFile,
+        trialScript,
         run: id,
         runner,
         logs,
@@ -231,7 +238,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
       }
       throw error;
     } finally {
-      if (record && workspace.records) writeRecords(workspace.store, workspace.records, record.id);
+      if (record && info.records) writeRecords(workspace.store, info.records, record.id);
     }
   });
   if ("exit" in ran) return ran;
@@ -280,7 +287,7 @@ function selectCases(
       : [...cases];
   if (selected.length === 0) {
     return {
-      nothing: `no cases in ${shownPath(context, info.dir)}; awf-lab case new ${info.name}/{case} makes one`,
+      nothing: `no cases in ${shownPath(context, info.dataDir)}; awf-lab case new ${info.name}/{case} makes one`,
       exit: 2,
     };
   }
@@ -332,12 +339,12 @@ function planReuse(args: {
 }): Reuse {
   const { options } = args.context;
   const { workspace, info, columns, codeFolders } = args;
-  const days = options.fresh || options.failed ? 0 : (info.dataset.reuseDays ?? REUSE_DAYS);
+  const days = options.fresh || options.failed ? 0 : workspace.reuseDays;
   const codes = codeFolders.map((c) =>
     days > 0 ? codeDigest(c.folder.root, workspace) : undefined,
   );
-  const settings = trialShaping(info.dataset, workspace.hide);
-  const inputs = caseDigests(info.dir, args.selected, args.tmp);
+  const settings = trialShaping(info.trial, workspace.ignore);
+  const inputs = caseDigests(info.dataDir, args.selected, args.tmp);
   const keyOf = (n: number, input: string) => {
     const { folder, params } = columns[n]!;
     const code = codes[folder];
@@ -400,7 +407,7 @@ function planText(args: {
   const total = selected.reduce((n, c) => n + trialsOf(c.name), 0);
   const counts = new Set(selected.map((c) => trialsOf(c.name)));
   const regrade = reuse.regrade;
-  const atOnce = info.dataset.concurrency ?? 1;
+  const atOnce = args.workspace.concurrency;
   return [
     `${info.name} · ${plural(selected.length, "case")} · ${counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : plural(total, "trial")}`,
     ...args.codeFolders.map(
@@ -410,7 +417,7 @@ function planText(args: {
     ...paramLines(args.paramPlan, columns.length),
     ...(reuse.count > 0
       ? [
-          `reuses ${reuse.count} of ${plural(total * columns.length, "trial")}: nothing that shaped them changed${args.workspace.reuseIgnore ? ` (${args.workspace.reuseIgnore.join(", ")} left out)` : ""}; --fresh runs new ones`,
+          `reuses ${reuse.count} of ${plural(total * columns.length, "trial")}: nothing that shaped them changed${args.workspace.ignore.length > 0 ? ` (${args.workspace.ignore.join(", ")} left out)` : ""}; --fresh runs new ones`,
         ]
       : []),
     ...(regrade
@@ -464,7 +471,7 @@ async function runPasses(args: {
   const trialIn = (n: number, info: CaseInfo, trial: number) => {
     const column = columns[n]!;
     const code = codeFolders[column.folder]!;
-    return runTrial(lab, code.folder, info, n, trial, code.envFile, column.params, (input) =>
+    return runTrial(lab, code.folder, info, n, trial, code.trialScript, column.params, (input) =>
       reuse.keyOf(n, input),
     );
   };
@@ -553,7 +560,7 @@ async function runPasses(args: {
     checks = checks.then(checkWhole);
     await checks;
   };
-  const atOnce = lab.dataset.dataset.concurrency ?? 1;
+  const atOnce = lab.workspace.concurrency;
   const running = new Set<Promise<void>>();
   let failure: { error: unknown } | undefined;
   await checks;
@@ -668,7 +675,7 @@ function paramLines(plan: ParamPlan, columns: number): string[] {
 
 /**
  * A folder `--against` names: another checkout of the project, holding the dataset at the same
- * path as yours. Only its `env.ts`, its code and its `awf` are used; its cases, keys and graders
+ * path as yours. Only its `trial.ts`, its code and its `awf` are used; its cases, keys and grading
  * are never read. Checked as your checkout is before the first trial.
  */
 async function againstFolder(
@@ -682,11 +689,11 @@ async function againstFolder(
   if (!existsSync(at)) throw new Refusal(`--against ${given}: no such folder`);
   const dir = realpathSync(at);
   const top = workspace.repository ?? workspace.root;
-  const datasetDir = join(dir, relative(top, info.dir));
+  const evalDir = join(dir, relative(top, info.evalDir));
   const evals = join(dir, relative(top, workspace.evals));
-  if (!existsSync(join(datasetDir, ENV_FILE))) {
+  if (!existsSync(join(evalDir, TRIAL_FILE))) {
     throw new Refusal(
-      `--against ${given}: no ${relative(top, join(info.dir, ENV_FILE))} there; it names another checkout of this project, holding the dataset at the same path`,
+      `--against ${given}: no ${relative(top, join(info.evalDir, TRIAL_FILE))} there; it names another checkout of this project, holding the eval folder at the same path`,
     );
   }
   if (dir === workspace.root || dir === workspace.repository) {
@@ -702,14 +709,14 @@ async function againstFolder(
   if (taken.some((c) => c.folder.root === root)) {
     throw new Refusal(`--against ${given}: ${root} is named twice`);
   }
-  let envFile: string;
+  let trialScript: string;
   try {
-    envFile = checkEnvFile(datasetDir);
+    trialScript = checkTrialScript(evalDir);
   } catch (error) {
     throw new Refusal(`--against ${given}: ${(error as Error).message}`);
   }
-  const folder = await (context.environment.inspect ?? inspectFolder)(root, envFile);
-  return { folder, envFile, state: gitState(root) };
+  const folder = await (context.environment.inspect ?? inspectFolder)(root, trialScript);
+  return { folder, trialScript, state: gitState(root) };
 }
 
 function progress(

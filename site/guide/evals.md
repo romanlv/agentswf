@@ -25,26 +25,22 @@ pays and replies. Its `decide` dataset checks the decision:
 
 ```text
 evals/
-  awf-lab.json                    marks the folder as the lab's
   decide/                         a dataset: a set of cases run the same way
-    dataset.json                  settings for every case
-    env.ts                        how to run the workflow on a case
+    trial.ts                      how to run the workflow on a case
+    grading.ts                    how a trial is graded
     cases/
       day-30/                     a case
-        files/ticket.md           the customer's ticket
-        files/order.json          what the shop knows about the order
+        input/ticket.md           the customer's ticket
+        input/order.json          what the shop knows about the order
         key.md                    the right answer
 ```
 
 `bunx awf-lab case new decide/day-30` writes this layout: the case's folder and its key, and, the
-first time, `awf-lab.json`, `dataset.json` and a stub `env.ts` for you to fill in. The
-`dataset.json` here is short:
+first time, a stub `trial.ts` and `grading.ts` for you to fill in.
 
-<<< @/../examples/refund-desk/evals/decide/dataset.json
-
-`"sandbox": "workflow"` runs the agents in whatever sandbox the workflow gives them.
-`agentReach` lists what the agents may reach besides their model, here nothing; a trial whose
-agents reached further errors. [Every field](/reference/awf-lab#dataset-json).
+In `trial.ts` below, `sandbox: "workflow"` runs the agents in whatever sandbox the workflow gives
+them. `agentReach` lists what the agents may reach besides their model, here nothing; a trial
+whose agents reached further errors.
 
 The case `day-30` is a broken kettle delivered exactly 30 days ago, the last day the policy
 allows. Its key says what a right decision looks like:
@@ -55,9 +51,9 @@ allows. Its key says what a right decision looks like:
 `case new` puts in the key. The lab searches the trial's folders for them before and after the
 run: if they turn up, the agent could have read the key, and the trial doesn't count.
 
-`env.ts` connects the case to the workflow:
+`trial.ts` connects the case to the workflow:
 
-<<< @/../examples/refund-desk/evals/decide/env.ts
+<<< @/../examples/refund-desk/evals/decide/trial.ts
 
 - **`workflow`** loads the workflow, as it ships.
 - **`setup(trial)`** runs before the workflow. `trial` is this one run of the case: `trial.readJson(name)` and
@@ -111,10 +107,10 @@ flowchart LR
 ## Faking the world
 
 `refunds`, refund-desk's second dataset, runs the whole workflow: it fetches the ticket, decides,
-pays the refund and replies. Its `env.ts` fakes the helpdesk and the shop, so no money moves and
+pays the refund and replies. Its `trial.ts` fakes the helpdesk and the shop, so no money moves and
 no reply is sent:
 
-<<< @/../examples/refund-desk/evals/refunds/env.ts#fakes
+<<< @/../examples/refund-desk/evals/refunds/trial.ts#fakes
 
 - **`trial.mockFetch`** answers the workflow's `fetch` calls by method and URL, and records them in
   `trial.mockFetch.requests`.
@@ -186,10 +182,10 @@ parameter, `trial.params.model`, and `env.ts` decides what it changes. Your chec
 value, is the **reference** that every other column is compared with.
 
 Agents vary, so a column that passed one more case may not be better. What counts as better is
-yours to say, in the dataset's `graders.ts`. This is the one in `tricky`, refund-desk's dataset of
+yours to say, in the dataset's `grading.ts`. This is the one in `tricky`, refund-desk's dataset of
 twelve hard tickets:
 
-<<< @/../examples/refund-desk/evals/tricky/graders.ts
+<<< @/../examples/refund-desk/evals/tricky/grading.ts
 
 This one reads: more cases passed, compared case by case, as long as the cost of a trial doesn't
 go up by more than a cent. The report then compares each column with the reference. This is a

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { LABEL_KIND, type Mark as LabelMark } from "../format/records";
 import {
@@ -22,20 +22,20 @@ import {
   withLock,
   workspaceOf,
 } from "./command-context";
-import { type DatasetInfo, folderDigest, readCases } from "./dataset";
+import { type DatasetInfo, folderDigest, INPUT_DIR, readCases } from "./dataset";
 import { buildCase } from "./folders";
 import { appendLabel } from "./labels";
 import { writeLabels } from "./record-copies";
 import { Refusal } from "./refusal";
 import type { StoredTrial } from "./store";
 import { trialSettingsOf } from "./trial-settings";
-import type { CaseWorkspace } from "./workspace";
+import { type CaseWorkspace, recordsOf } from "./workspace";
 
 // `capture` and `label`: a person's verdict on a trial, and a case made from a trial or a real run.
 
 /**
  * `capture {run id}`: a case from a past run of the workflow. A trial's run has its case: its own
- * `files/` and `input.json` are copied, and `--good` drafts `expect` from the trial's facts. A real
+ * `input/` is copied, and `--good` drafts `expect` from the trial's facts. A real
  * run, from the project's `.awf/runs`, becomes cases through the dataset's `capture.ts`. Every key
  * is a draft, so no grader runs on it until the person finishes it.
  */
@@ -62,7 +62,7 @@ export async function captureCommand(context: Context, names: readonly string[])
     : { mark: "needs-work", note: options.needsWork! };
   const workspace = workspaceOf(context);
   refuseLabRun(workspace, given, "capture");
-  const { info } = loadDataset(workspace, options.dataset);
+  const { info } = loadDataset(context, workspace, options.dataset);
   return withLock(workspace, () => captureLocked(context, workspace, info, given, mark));
 }
 
@@ -86,13 +86,11 @@ async function captureLocked(
         `trial ${given} is of dataset ${trial.record.dataset}: --dataset ${trial.record.dataset}`,
       );
     }
-    const source = join(info.dir, "cases", trial.record.case);
+    const source = join(info.dataDir, "cases", trial.record.case);
     if (!existsSync(source))
       throw new Refusal(`case ${trial.record.case} is no longer in ${info.name}`);
-    const inputFile = join(source, "input.json");
     const dir = writeCase(info, freeName(info, trial.record.case), {
-      filesFrom: join(source, "files"),
-      ...(existsSync(inputFile) ? { input: JSON.parse(readFileSync(inputFile, "utf8")) } : {}),
+      filesFrom: join(source, INPUT_DIR),
       key: capturedKey(given, mark, trial.record.facts),
     });
     say(
@@ -124,7 +122,7 @@ async function captureLocked(
       `no trial or run ${given}: neither a trial in ${workspace.store} nor a run in ${join(workspace.root, ".awf/runs")}`,
     );
   }
-  const file = join(info.dir, CAPTURE_FILE);
+  const file = join(info.evalDir, CAPTURE_FILE);
   if (!existsSync(file)) {
     throw new Refusal(
       `run ${given} is a real run: ${relative(context.cwd, file) || file} turns one into cases, and ${info.name} has none`,
@@ -139,7 +137,7 @@ async function captureLocked(
         root: workspace.root,
         work,
         env: envOf(context),
-        timeoutMs: trialSettingsOf(info.name, info.dataset).setupTimeoutMs,
+        timeoutMs: trialSettingsOf(info).setupTimeoutMs,
         name: "capture",
       },
     )) as typeof answer;
@@ -173,7 +171,7 @@ function folderDigestOfCase(info: DatasetInfo, name: string, under: string): str
   try {
     const found = readCases(info).find((c) => c.name === name);
     if (!found) return undefined;
-    buildCase(info.dir, found, tmp);
+    buildCase(info.dataDir, found, tmp);
     return folderDigest(tmp);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -249,5 +247,6 @@ function labelTrial(
     ...(note ? { note } : {}),
     at: now().toISOString(),
   });
-  if (workspace.records) writeLabels(workspace.store, workspace.records);
+  const records = recordsOf(workspace, trial.record.dataset);
+  if (records) writeLabels(workspace.store, records);
 }

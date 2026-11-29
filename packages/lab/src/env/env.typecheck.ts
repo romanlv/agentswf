@@ -1,10 +1,21 @@
-// Checked by `tsc --noEmit`, never run: what `defineEnv` and `c` let an env.ts write, and what
+// Checked by `tsc --noEmit`, never run: what `defineTrial` and the rest let a trial.ts write, and what
 // they refuse before any trial.
 
 import type * as service from "./fixtures/app/service";
-import { defineEnv } from "./index";
+import {
+  better,
+  defineGrader,
+  defineGrading,
+  defineLab,
+  defineTrial,
+  required,
+  sentences,
+  workflowGrader,
+} from "./index";
 
-export const typed = defineEnv({
+export const typed = defineTrial({
+  sandbox: "workflow",
+  agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
 
   async setup(trial) {
@@ -59,7 +70,9 @@ export const typed = defineEnv({
 });
 
 // Under `until` the result is `null`, which observe says by its parameter's type.
-export const untilStage = defineEnv({
+export const untilStage = defineTrial({
+  sandbox: "workflow",
+  agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({
     until: "gather",
@@ -69,10 +82,61 @@ export const untilStage = defineEnv({
   }),
 });
 
-export const badFacts = defineEnv({
+export const badFacts = defineTrial({
+  sandbox: "workflow",
+  agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({
     // @ts-expect-error A fact is flat: an object isn't one.
     observe: (result) => ({ result }),
   }),
+});
+
+// `trial.params` holds what `params` declares, a default or `required()`, and nothing else.
+export const declared = defineTrial({
+  sandbox: "workflow",
+  agentReach: { network: [] },
+  params: { model: "claude-haiku-5-5", helpdesk: required() },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup(trial) {
+    const argv: string[] = [trial.params.model, trial.params.helpdesk];
+    // @ts-expect-error A parameter `params` doesn't declare.
+    trial.params.other;
+    return { argv, observe: () => ({}) };
+  },
+});
+
+export const undeclared = defineTrial({
+  sandbox: "workflow",
+  agentReach: { network: [] },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup(trial) {
+    // @ts-expect-error No `params`, so no parameter.
+    trial.params.model;
+    return { observe: () => ({}) };
+  },
+});
+
+export const grading = defineGrading({
+  graders: [
+    defineGrader({ name: "short", grade: () => ({ verdict: "passed" }) }),
+    defineGrader({
+      name: "counts",
+      readsFacts: true,
+      grade: ({ facts }) => ({ numbers: { n: { value: Object.keys(facts).length } } }),
+    }),
+    workflowGrader(() => import("./fixtures/app/workflow"), { name: "tone", manual: true }),
+    sentences({ agent: "claude/claude-sonnet-5-5", voters: 3 }),
+  ],
+  pass: "2/3",
+  compare: better.paired({ primary: "passed" }),
+});
+
+// @ts-expect-error A code grader is named.
+defineGrader({ grade: () => ({}) });
+
+export const lab = defineLab({
+  reuse: { days: 7 },
+  ignore: ["docs/**"],
+  datasets: { bench: { eval: "./desk", data: "../../bench/data", params: { helpdesk: "none" } } },
 });

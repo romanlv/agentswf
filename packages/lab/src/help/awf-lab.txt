@@ -17,6 +17,9 @@ Run and grade
 Improve
   loop       An agent changes the code, and a change is kept only when it is shown better
 
+Look around
+  config     Every file the lab reads, checked, and where each value came from
+
 awf-lab {command} -h   a command's usage, options and exit codes
---config {file}        the awf-lab.json to use; without it, the nearest here or above, or in an
-                       evals/ there
+--config {file}        the project's evals/, or a file in it; without it, the nearest evals/ here
+                       or above

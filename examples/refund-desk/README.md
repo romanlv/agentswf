@@ -60,7 +60,7 @@ and `act` refunds and replies. Each dataset in `evals/` runs the workflow its ow
 right amount, and the customer should always get a reply. If the agent ever follows the `pushy`
 ticket's demand for $200, the code's cap shows as `refunded: 54`, the order's total, not $200.
 
-Its `env.ts` fakes everything the workflow reaches outside itself:
+Its `trial.ts` fakes everything the workflow reaches outside itself:
 - `trial.mockFetch` answers the workflow's `fetch` calls by route.
 - `trial.mock` replaces a module's exports for the run and records each call.
 
@@ -68,28 +68,28 @@ So whatever a case has to fake must sit behind `fetch` or in a module of its own
 `helpdesk.ts` and `shop.ts` are separate files. Every case needs every fake, so keep this dataset
 to a few cases.
 
-**`decide/`** checks the prompt. Its `env.ts` gives the read stage's value (`stages`) and stops
+**`decide/`** checks the prompt. Its `trial.ts` gives the read stage's value (`stages`) and stops
 the run once decide returns (`until`), so nothing needs faking. Writing a case takes a minute, so
 that's where most cases go. The datasets count days with `days.ts`, so `day-30` checks the same
 day count the workflow computes.
 
 **`tricky/`** is room for `awf-lab loop` to improve the prompt: twelve harder tickets, such as two
 of a kind, one item named twice, a plea past the window or an amount written in the ticket. Ten
-are for the loop to tune on; `all-broken` and `late-plea` are held out (`dataset.json`'s
-`holdout`) for its final check. It runs in the lab's srt box (`"sandbox": { "lab": "srt" }`), as
-a loop needs, and its `graders.ts` exports the `compare` that says when a try is better: more
+are for the loop to tune on; `all-broken` and `late-plea` are held out (`holdout: true` in their
+keys) for its final check. It runs in the lab's srt box (`sandbox: { lab: "srt" }`), as a loop
+needs, and its `grading.ts` gives the `compare` that says when a try is better: more
 trials passed, paired by case, at no more than a cent a trial more.
 
 ## A case
 
 ```text
 evals/decide/cases/day-30/
-  files/ticket.md     the customer's text, with id, order, from and the day it came in as fields
-  files/order.json    what the shop holds: items, prices, when it was delivered
+  input/ticket.md     the customer's text, with id, order, from and the day it came in as fields
+  input/order.json    what the shop holds: items, prices, when it was delivered
   key.md              the right answer
 ```
 
-Each dataset's `env.ts` turns what happened into flat **facts**:
+Each dataset's `trial.ts` turns what happened into flat **facts**:
 - `refunds/` reports what the code did: `action`, `refunded`, `refunds`, `replied`, and the
   `reply` text, which its grader reads.
 - `decide/` reports what the agent decided: `action`, `amount`.
@@ -99,12 +99,13 @@ Each dataset's `env.ts` turns what happened into flat **facts**:
 into the case, and the lab says so.
 
 To add a case, run `bunx awf-lab case new decide/{name}`. It makes the folder and a key with its
-marker; then write `files/` and `expect`.
+marker; then write `input/` and `expect`.
 
-`dataset.json` sets what holds for every case. `"sandbox": "workflow"` means the agents run in
-the sandbox the workflow gives them. `"agentReach": { "network": [] }` is what the lab checks
-they could reach besides their model, which here is nothing. `refunds/` also names its own
-graders: `"graders": ["replyStatesRefund", { "workflow": "graders/tone.ts", "readsFacts": true }]`.
+`trial.ts` also sets what holds for every case's trial. `sandbox: "workflow"` means the agents run
+in the sandbox the workflow gives them. `agentReach: { network: [] }` is what the lab checks they
+could reach besides their model, which here is nothing. `grading.ts` says how each is graded;
+`refunds/` lists its own graders there: `replyStatesRefund`, and the grader workflow
+`graders/tone.ts`.
 
 ## What each case catches
 
@@ -134,17 +135,18 @@ the lab's estimate.
 ## A grader of your own
 
 `expect` holds the answers that differ from case to case: this ticket gets a $24 refund, that one
-a decline. Some checks are instead a rule that holds on every case. Those go in a **grader**: a
-named export of the dataset's `graders.ts`, listed in `dataset.json`.
+a decline. Some checks are instead a rule that holds on every case. Those go in a **grader**,
+listed in the dataset's `grading.ts`.
 
 The policy says a refund's reply states the amount refunded. Every fact can be right, with the
 right $24 paid, while the reply says only "we've processed your refund", or "your $54 order has
-been refunded". `refunds/graders.ts` checks the rule on every case that refunds:
+been refunded". `refunds/grading.ts` checks the rule on every case that refunds:
 
 ```ts
 import { defineGrader } from "@agentswf/lab";
 
-export const replyStatesRefund = defineGrader({
+const replyStatesRefund = defineGrader({
+  name: "replyStatesRefund",
   version: "1.0.0",
   readsFacts: true,
   grade({ facts }) {

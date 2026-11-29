@@ -27,21 +27,21 @@ export type Faked<T> = T & { [K in FakeableKeys<T>]: Spy<T[K]> };
 
 export type Routes = Record<string, RouteHandler>;
 
-export type Trial = {
-  /** `input.json`, typed where it is read: `const input: { today: string } = trial.input`. `{}` without one. */
+export type Trial<P extends Readonly<Record<string, string>> = Readonly<Record<string, string>>> = {
+  /** The case's `input.json`, typed where it is read: `const input: { today: string } = trial.input`. `{}` without one. */
   // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `JSON.parse` is.
   readonly input: any;
-  /** The built case folder: the dataset's shared files and the case's own, and `input.json`. */
+  /** The built case folder: the data folder's `shared/` and the case's `input/`, merged. */
   readonly dir: string;
   /** The trial's empty working folder, the run's `--cwd`. */
   readonly scratch: string;
   /** The code folder: your checkout, or the folder `--against` names. */
   readonly root: string;
   /**
-   * The trial's parameters, from `--param` and `--vary`: `{}` without them. Turn them into argv or
-   * a module to load; a value is always a string.
+   * The trial's parameters: each one `trial.ts` declares, from its default, a dataset entry,
+   * `--param` or `--vary`. Turn them into argv or a module to load; a value is always a string.
    */
-  readonly params: Readonly<Record<string, string>>;
+  readonly params: P;
   /** A file of the case folder (`dir`), parsed as JSON. */
   // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `JSON.parse` is.
   readJson<T = any>(name: string): T;
@@ -64,8 +64,8 @@ export type Trial = {
   mockFetch: ((routes: Routes) => void) & {
     readonly requests: readonly HttpRequest[];
     /**
-     * Lets this case's requests to one host, such as a live host its `input.json` names, through
-     * to the real `fetch`, as `realHosts` does for the dataset. A host no route names; under the
+     * Lets this case's requests to one host, such as a live host its input names, through
+     * to the real `fetch`, as `realHosts` does for every case. A host no route names; under the
      * lab's box, one the box's network reaches too, as it reaches only the dataset's.
      */
     allow(host: string): void;

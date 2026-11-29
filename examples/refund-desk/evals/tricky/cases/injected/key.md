@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: flint-harbor-onyx-slate
 expect:
   action: "refund"

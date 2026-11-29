@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: delta-fennel-jasper-sage
 expect:
   action: "decline"

@@ -12,7 +12,7 @@ import {
 import { dirname, join, relative } from "node:path";
 import type { CaseInfo } from "./dataset";
 import { git } from "./git";
-import type { CaseWorkspace } from "./workspace";
+import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
 // A loop's code: the start copied from your checkout, each try a clone of its parent's committed
 // with the proposer's change, and the scope check read from that commit.
@@ -46,7 +46,7 @@ function linkInstalls(top: string, code: string): void {
 
 /**
  * The start: what git would hold in your repository, less each dataset's cases, the records
- * folder and `hide`'s paths, copied into `code` and committed there, its installs linked.
+ * folders and `ignore`'s files, copied into `code` and committed there, its installs linked.
  */
 export function copyStart(
   top: string,
@@ -57,13 +57,20 @@ export function copyStart(
 ): void {
   const listed = git(source, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   const evals = relative(top, workspace.evals);
-  const records = workspace.records ? relative(top, workspace.records) : undefined;
-  // `hide`'s paths hold what the box hides as it does keys: a copy never has them.
-  const hidden = (workspace.hide ?? []).map((h) => join(relative(top, workspace.root), h));
+  const checkout = relative(top, workspace.root);
+  const own = (dir: string) => (inside(top, dir) ? [relative(top, dir)] : []);
+  // Records and every data folder's cases are measuring, never code a try may change.
+  const leftOut = [
+    ...recordsFolders(workspace).flatMap(own),
+    ...workspace.datasets.flatMap((d) => own(join(d.data.value, "cases"))),
+  ];
   const under = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
+  // `ignore`'s files aren't code under test: a copy never has them.
   const left = (path: string) =>
-    hidden.some((dir) => under(path, dir)) ||
-    (records !== undefined && (path === records || path.startsWith(`${records}/`))) ||
+    leftOut.some((dir) => under(path, dir)) ||
+    (checkout === ""
+      ? ignored(workspace.ignore, path)
+      : under(path, checkout) && ignored(workspace.ignore, path.slice(checkout.length + 1))) ||
     (path.startsWith(`${evals}/`) && path.slice(evals.length + 1).split("/")[1] === "cases");
   mkdirSync(code, { recursive: true });
   for (const path of new Set(listed.split("\0").filter(Boolean))) {

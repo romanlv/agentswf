@@ -1,6 +1,7 @@
 import top from "../help/awf-lab.txt" with { type: "text" };
 import capture from "../help/capture.txt" with { type: "text" };
 import caseHelp from "../help/case.txt" with { type: "text" };
+import configHelp from "../help/config.txt" with { type: "text" };
 import label from "../help/label.txt" with { type: "text" };
 import loop from "../help/loop.txt" with { type: "text" };
 import report from "../help/report.txt" with { type: "text" };
@@ -20,7 +21,8 @@ export type CommandName =
   | "capture"
   | "label"
   | "loop"
-  | "runs";
+  | "runs"
+  | "config";
 
 type Synopsis = {
   /** After `awf-lab [--config {file}] `, as `loop {name} --final --budget {usd}`. */
@@ -40,6 +42,7 @@ const HELP: Record<CommandName, string> = {
   label,
   loop,
   runs,
+  config: configHelp,
 };
 
 const PREFIX = /^(usage: | {7})awf-lab \[--config \{file\}\] /;
@@ -86,7 +89,7 @@ const COMMANDS: Command[] = (Object.keys(HELP) as CommandName[]).map((name) => (
 /** Words that read as a command but are not one, and what to run instead. */
 const NOT_COMMANDS: Record<string, string> = {
   compare:
-    "compare is graders.ts's export, not a command: run --against {folder} or --vary {name}={a,b} makes the columns it compares",
+    "compare is grading.ts's, not a command: run --against {folder} or --vary {name}={a,b} makes the columns it compares",
 };
 
 /** Flags that are another flag's near miss, each naming the other. */

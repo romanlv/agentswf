@@ -26,7 +26,7 @@ export const FolderSchema = Type.Object(
     branch: Type.Union([Text, Type.Null()]),
     commit: Type.Union([Text, Type.Null()]),
     dirty: Type.Boolean(),
-    /** The digest of the dataset's `env.ts` in this folder. */
+    /** The digest of the eval folder's `trial.ts` in this folder. */
     env: Digest,
   },
   { additionalProperties: false },
@@ -34,7 +34,7 @@ export const FolderSchema = Type.Object(
 export type Folder = Type.Static<typeof FolderSchema>;
 
 /**
- * A parameter's name: plain words a dataset's `env.ts` reads as `trial.params`. A dot is kept for the
+ * A parameter's name: plain words a `trial.ts` declares and reads as `trial.params`. A dot is kept for the
  * lab's own parameters.
  */
 export const PARAM_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -164,7 +164,7 @@ export const TrialRecordSchema = Type.Object(
     /** The column's index in the run's `columns`. */
     column: Type.Integer({ minimum: 0 }),
     trial: Type.Integer({ minimum: 1 }),
-    /** The column's parameters, as `env.ts` and the graders were given them. */
+    /** The column's parameters, as `trial.ts` and the graders were given them. */
     params: ParamsSchema,
     /**
      * What shaped the trial, as one digest: the code, the parameters, the built case, the trial

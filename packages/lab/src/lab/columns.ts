@@ -1,4 +1,6 @@
 import { type Column, PARAM_NAME, type Params, type RunRecord } from "../format/records";
+import { type DatasetInfo, declaredList } from "./dataset";
+import { TRIAL_FILE } from "./eval-files";
 import { Refusal } from "./refusal";
 
 /** `--param` and `--vary`, read: the values every column shares, and each varied name's values. */
@@ -49,6 +51,36 @@ export function combinations({ fixed, varied }: ParamPlan): Params[] {
     combos = combos.flatMap((combo) => values.map((value) => ({ ...combo, [name]: value })));
   }
   return combos;
+}
+
+/**
+ * Each combination over the dataset's parameters: `trial.ts`'s defaults under its entries' values,
+ * under the flags'. A name `trial.ts` doesn't declare is refused, and so is a required one that
+ * nothing gives.
+ */
+export function withDeclared(info: DatasetInfo, combos: readonly Params[]): Params[] {
+  const file = `${info.evalDir}/${TRIAL_FILE}`;
+  return combos.map((combo) => {
+    const params: Params = {};
+    for (const [name, { value }] of Object.entries(info.params)) {
+      if (value !== undefined) params[name] = value;
+    }
+    for (const [name, value] of Object.entries(combo)) {
+      if (!(name in info.params)) {
+        throw new Refusal(
+          `parameter ${name} is not one ${file} declares${declaredList(info.params)}: declare it in defineTrial's params`,
+        );
+      }
+      params[name] = value;
+    }
+    const missing = Object.keys(info.params).filter((name) => params[name] === undefined);
+    if (missing.length > 0) {
+      throw new Refusal(
+        `${file} requires parameter ${missing.join(", ")}: give --param ${missing[0]}={value}, or a value in the dataset's entry`,
+      );
+    }
+    return params;
+  });
 }
 
 /**

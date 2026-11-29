@@ -1,12 +1,15 @@
 // The whole workflow on one ticket: the helpdesk answers from the case's ticket, the shop from its
 // order and day. The agent is real; no money moves and no reply is sent.
 
-import { defineEnv } from "@agentswf/lab";
+import { defineTrial } from "@agentswf/lab";
 import * as shop from "../../shop";
 import { readCase } from "../case-files";
 
-export default defineEnv({
+export default defineTrial({
   workflow: () => import("../../workflow"),
+  sandbox: "workflow",
+  agentReach: { network: [] },
+  timeout: "5m",
 
   async setup(trial) {
     const { ticket, order, today } = await readCase(trial);
@@ -40,7 +43,7 @@ export default defineEnv({
         refunded: shopSpies.refund.mock.calls.reduce((sum, [, amount]) => sum + amount, 0),
         refunds: shopSpies.refund.mock.calls.length,
         replied: replies().some((text) => text.trim() !== ""),
-        /** What the customer was told: no key expects it, and `graders.ts` reads it. */
+        /** What the customer was told: no key expects it, and `grading.ts`'s graders read it. */
         reply: replies().join("\n\n"),
       }),
     };

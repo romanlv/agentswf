@@ -2,8 +2,8 @@ usage: awf-lab [--config {file}] report [{run}] [--case {name}] [--json | --md]
 
 the last run again, or the run named by its id or last 4 characters
 
-  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
-                    there
+  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
+                    above
   --case {name}     one case in full: each trial, its id, facts and grades
   --json            the report as JSON
   --md              the report as Markdown, to paste into a pull request or an issue

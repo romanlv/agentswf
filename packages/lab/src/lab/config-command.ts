@@ -1,0 +1,151 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { type Context, helperPlace, shownPath, workspaceOf } from "./command-context";
+import { type DatasetInfo, KEY_FILE, readCases, readDataset } from "./dataset";
+import {
+  checkGradingFile,
+  checkTrialFile,
+  describeFiles,
+  GRADING_FILE,
+  TRIAL_FILE,
+} from "./eval-files";
+import { Refusal } from "./refusal";
+import { type CaseWorkspace, chooseDataset, DEFAULT } from "./workspace";
+
+// `config`: every file the lab reads, loaded and checked, and where each value came from, as
+// `git config --show-origin` shows it.
+
+type Row = [name: string, value: string, from: string];
+
+const json = (value: unknown) => JSON.stringify(value);
+
+function table(rows: readonly Row[]): string[] {
+  const width = (i: 0 | 1) => Math.max(...rows.map((row) => row[i].length));
+  const [name, value] = [width(0), width(1)];
+  return rows.map(([n, v, f]) => `  ${n.padEnd(name)}  ${v.padEnd(value)}  ${f}`.trimEnd());
+}
+
+export function config(context: Context): number {
+  const { options } = context;
+  const workspace = workspaceOf(context);
+  const place = helperPlace(context, workspace);
+  const shown = (path: string) => (path === DEFAULT ? DEFAULT : shownPath(context, path));
+  if (
+    options.case !== undefined &&
+    options.dataset === undefined &&
+    workspace.datasets.length > 1
+  ) {
+    throw new Refusal("config --case {name} needs --dataset {name}, of more than one dataset");
+  }
+  if (options.dataset !== undefined || options.case !== undefined) {
+    const info = readDataset(chooseDataset(workspace, options.dataset), place);
+    context.stdout(datasetLines(context, workspace, info, shown).join("\n"));
+    return 0;
+  }
+  // Every eval folder is loaded, a dataset's or not, so a mistake in one shows before it is used.
+  const used = new Set(workspace.datasets.map((d) => d.eval.value));
+  for (const dataset of workspace.datasets) readDataset(dataset, place);
+  for (const name of existsSync(workspace.evals) ? readdirSync(workspace.evals) : []) {
+    const dir = join(workspace.evals, name);
+    if (used.has(dir) || !existsSync(join(dir, TRIAL_FILE))) continue;
+    const files = {
+      trial: join(dir, TRIAL_FILE),
+      ...(existsSync(join(dir, GRADING_FILE)) ? { grading: join(dir, GRADING_FILE) } : {}),
+    };
+    const described = describeFiles(files, place);
+    checkTrialFile(files.trial, described.trial);
+    if (files.grading) checkGradingFile(files.grading, described.grading);
+  }
+  const lines = [
+    `project ${shown(workspace.root)}`,
+    ...table([
+      ["config", workspace.configFile ? shown(workspace.configFile) : "none", ""],
+      ["local", workspace.localFile ? shown(workspace.localFile) : "none", ""],
+    ]),
+    "datasets",
+    ...(workspace.datasets.length > 0
+      ? table(
+          workspace.datasets.map((d) => [
+            d.name,
+            d.eval.value === d.data.value
+              ? shown(d.eval.value)
+              : `eval ${shown(d.eval.value)} · data ${shown(d.data.value)}`,
+            d.definedIn.map(shown).join(", "),
+          ]),
+        )
+      : ["  none: awf-lab case new {dataset}/{case} makes one"]),
+    "loops",
+    "  none",
+  ];
+  context.stdout(lines.join("\n"));
+  return 0;
+}
+
+function datasetLines(
+  context: Context,
+  workspace: CaseWorkspace,
+  info: DatasetInfo,
+  shown: (path: string) => string,
+): string[] {
+  const { ref, trial, grading } = info;
+  const trialFile = shown(join(info.evalDir, TRIAL_FILE));
+  const gradingFile = shown(join(info.evalDir, GRADING_FILE));
+  const inTrial = (value: unknown, otherwise: string): [string, string] =>
+    value === undefined
+      ? [otherwise, DEFAULT]
+      : [typeof value === "string" ? value : json(value), trialFile];
+  const graders = (grading.graders ?? []).map(
+    (g) =>
+      `${g.name} (${g.grader === "code" ? "code" : g.grader === "workflow" ? shown(g.file) : `sentences, ${g.agent}`}${"manual" in g && g.manual ? ", manual" : ""})`,
+  );
+  const rows: Row[] = [
+    ["eval", shown(ref.eval.value), shown(ref.eval.from)],
+    ["data", shown(ref.data.value), shown(ref.data.from)],
+    [
+      "records",
+      ref.records ? shown(ref.records.value) : "none",
+      ref.records ? shown(ref.records.from) : "",
+    ],
+    ...Object.entries(info.params).map(
+      ([name, p]): Row => [`params.${name}`, p.value ?? "required, no value", shown(p.from)],
+    ),
+    ["sandbox", ...inTrial(trial.sandbox, "")],
+    ["agentReach", ...inTrial(trial.agentReach, "")],
+    ["timeout", ...inTrial(trial.timeout, "30m")],
+    ["setupTimeout", ...inTrial(trial.setupTimeout, "10m")],
+    ["realHosts", ...inTrial(trial.realHosts, "none")],
+    ["keep", ...inTrial(trial.keep, "none")],
+    ["pass", grading.pass ?? "all", grading.pass ? gradingFile : DEFAULT],
+    ["graders", graders.join(", ") || "none", gradingFile],
+    ["compare", grading.compare ? grading.compare.version : "none", gradingFile],
+    ["store", shown(workspace.store), shown(workspace.from.store)],
+    ["concurrency", String(workspace.concurrency), shown(workspace.from.concurrency)],
+    ["allowance", `${workspace.allowance}%`, shown(workspace.from.allowance)],
+    ["reuse.days", String(workspace.reuseDays), shown(workspace.from.reuseDays)],
+    ["ignore", workspace.ignore.join(", ") || "none", shown(workspace.from.ignore)],
+  ];
+  const lines = [`dataset ${info.name}`, ...table(rows)];
+  const name = context.options.case;
+  if (name !== undefined) {
+    const found = readCases(info).find((c) => c.name === name);
+    if (!found) throw new Refusal(`no case ${name} in ${info.name}`);
+    const key = shown(join(found.dir, KEY_FILE));
+    const flag = (value: true | undefined): [string, string] =>
+      value ? ["yes", key] : ["no", DEFAULT];
+    lines.push(
+      `case ${name}`,
+      ...table([
+        [
+          "pass",
+          found.key.pass ?? grading.pass ?? "all",
+          found.key.pass ? key : grading.pass ? gradingFile : DEFAULT,
+        ],
+        ["holdout", ...flag(found.key.holdout)],
+        ["draft", ...flag(found.key.draft)],
+        ["known-failing", ...flag(found.key["known-failing"])],
+        ["tags", found.key.tags?.join(", ") ?? "none", found.key.tags ? key : DEFAULT],
+      ]),
+    );
+  }
+  return lines;
+}

@@ -1,5 +1,5 @@
 ---
-kind: awf.case-key/0
+holdout: true
 marker: garnet-iris-kelp-quill
 expect:
   action: "refund"

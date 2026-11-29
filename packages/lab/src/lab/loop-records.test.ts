@@ -26,12 +26,22 @@ function project() {
   const records = join(top, "evals", "records");
   const store = join(scratch, `store-${count}`);
   const workspace: CaseWorkspace = {
-    config: join(top, "evals", "awf-lab.json"),
     evals: join(top, "evals"),
     root: top,
     repository: top,
     store,
-    records,
+    ignore: [],
+    reuseDays: 14,
+    concurrency: 1,
+    allowance: 90,
+    from: {
+      store: "default",
+      ignore: "default",
+      reuseDays: "default",
+      concurrency: "default",
+      allowance: "default",
+    },
+    datasets: [],
     labHome: join(scratch, `home-${count}`),
   };
   const loop: Loop = {

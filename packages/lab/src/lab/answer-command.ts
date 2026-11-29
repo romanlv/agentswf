@@ -1,4 +1,11 @@
-import { type Errored, type Outcome, RUN_KIND, type RunRecord } from "../format/records";
+import {
+  type Errored,
+  type Outcome,
+  type Params,
+  RUN_KIND,
+  type RunRecord,
+} from "../format/records";
+import { withDeclared } from "./columns";
 import {
   type Context,
   checkoutFolder,
@@ -14,7 +21,7 @@ import {
 import { fileDigest } from "./dataset";
 import { clearStale } from "./folders";
 import { gitState } from "./git";
-import { checkEnvFile } from "./inspect";
+import { checkTrialScript } from "./inspect";
 import { trialOutcome, whyNot } from "./outcome";
 import { Refusal } from "./refusal";
 import { runReport } from "./run-report";
@@ -60,7 +67,7 @@ export async function runAnswers(
 ): Promise<AnswersDone> {
   const { options, environment, stderr } = context;
   const workspace = workspaceOf(context);
-  const { info, cases } = loadDataset(workspace, options.dataset, "all");
+  const { info, cases } = loadDataset(context, workspace, options.dataset, "all");
   const names = given.cases ?? options.cases;
   for (const name of names ?? []) {
     if (!cases.some((c) => c.name === name)) {
@@ -85,15 +92,16 @@ export async function runAnswers(
   if (answered.length === 0) {
     return { exit: 3, checks: [], failing: [], lines: withoutLine };
   }
+  const [params] = withDeclared(info, [{}]) as [Params];
   const now = environment.now ?? (() => new Date());
-  const envFile = checkEnvFile(info.dir);
-  const folderOf = checkoutFolder(context, workspace, () => envFile);
+  const trialScript = checkTrialScript(info.evalDir);
+  const folderOf = checkoutFolder(context, workspace, () => trialScript);
   // The free graders: no judge, no grader workflow.
   const graders = (await datasetGraders(context, workspace, info, folderOf, now)).filter(
     (g) => !g.costly && !g.onDemand,
   );
   const bars = barsOf(info, answered, graders);
-  const atOnce = info.dataset.concurrency ?? 1;
+  const atOnce = workspace.concurrency;
   const plan = [
     `${info.name} · ${plural(answered.length, "known answer")} · this checkout, no agents`,
     ...(atOnce > 1 ? [`runs up to ${plural(atOnce, "trial")} at once`] : []),
@@ -114,8 +122,8 @@ export async function runAnswers(
       kind: RUN_KIND,
       id,
       dataset: info.name,
-      folders: [{ path: folder.root, ...gitState(workspace.root), env: fileDigest(envFile) }],
-      columns: [{ folder: 0, params: {} }],
+      folders: [{ path: folder.root, ...gitState(workspace.root), env: fileDigest(trialScript) }],
+      columns: [{ folder: 0, params }],
       asked: answered.map((c) => ({ case: c.name, trials: 1 })),
       started: now().toISOString(),
       answer: true,
@@ -128,7 +136,7 @@ export async function runAnswers(
     const lab: TrialLab = {
       workspace,
       dataset: info,
-      envFile,
+      trialScript,
       run: id,
       runner,
       logs,
@@ -142,7 +150,7 @@ export async function runAnswers(
     const queue = [...answered];
     const play = async (): Promise<void> => {
       for (let next = queue.shift(); next; next = queue.shift()) {
-        await runTrial(lab, folder, next, 0, 1, envFile);
+        await runTrial(lab, folder, next, 0, 1, trialScript, params);
       }
     };
     try {

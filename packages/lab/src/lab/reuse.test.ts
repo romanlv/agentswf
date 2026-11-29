@@ -16,33 +16,37 @@ describe("the lab's side of the reuse key", () => {
   });
 });
 
-describe("reuseIgnore", () => {
+describe("ignore, in the reuse key until versions decide it", () => {
   const roots: string[] = [];
   afterAll(() => {
     for (const root of roots) rmSync(root, { recursive: true, force: true });
   });
 
-  /** A project in git with code, docs, a docs-like sibling, and an evals/ with awf-lab.json. */
+  /** A project in git with code, docs, a docs-like sibling, and an evals/ with a config. */
   function project(config: Record<string, unknown> = {}) {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-reuse-")));
     roots.push(top);
     const root = join(top, "project");
-    for (const dir of ["docs", "docs-extra", "evals"])
+    for (const dir of ["docs", "docs-extra", "evals/ds/cases"])
       mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, "workflow.ts"), "export const code = 1;\n");
     writeFileSync(join(root, "docs/notes.md"), "round 1\n");
     writeFileSync(join(root, "docs-extra/x.md"), "x\n");
+    writeFileSync(join(root, "evals/ds/trial.ts"), "export default {};\n");
+    writeFileSync(join(root, "evals/ds/grading.ts"), "export default {};\n");
     writeFileSync(
-      join(root, "evals/awf-lab.json"),
-      JSON.stringify({ kind: "awf.lab-workspace/1", store: join(top, "store"), ...config }),
+      join(root, "evals/awf-lab.config.ts"),
+      `import { defineLab } from ${JSON.stringify(join(import.meta.dir, "../env/index.ts"))};
+export default defineLab(${JSON.stringify({ store: join(top, "store"), ...config })});\n`,
     );
     Bun.spawnSync(["git", "init", "-q"], { cwd: root });
-    const workspace = () => openCaseWorkspace(join(root, "evals/awf-lab.json"), join(top, "home"));
+    const place = { env: { PATH: process.env.PATH ?? "" }, tmp: top };
+    const workspace = () => openCaseWorkspace(join(root, "evals"), join(top, "home"), place);
     return { root, workspace };
   }
 
-  test("a change under an ignored path keeps the digest; one beside it or outside changes it", () => {
-    const { root, workspace } = project({ reuseIgnore: ["docs/"] });
+  test("a change under an ignored folder keeps the digest; one beside it or outside changes it", () => {
+    const { root, workspace } = project({ ignore: ["docs/**"] });
     const before = codeDigest(root, workspace());
     writeFileSync(join(root, "docs/notes.md"), "round 2\n");
     expect(codeDigest(root, workspace())).toBe(before);
@@ -53,17 +57,15 @@ describe("reuseIgnore", () => {
     expect(codeDigest(root, workspace())).not.toBe(sibling);
   });
 
-  test("without it, a change to docs changes the digest", () => {
+  test("without it, a change to docs changes the digest; grading.ts never does, trial.ts always", () => {
     const { root, workspace } = project();
     const before = codeDigest(root, workspace());
+    writeFileSync(join(root, "evals/ds/grading.ts"), "export default { changed: true };\n");
+    expect(codeDigest(root, workspace())).toBe(before);
     writeFileSync(join(root, "docs/notes.md"), "round 2\n");
-    expect(codeDigest(root, workspace())).not.toBe(before);
-  });
-
-  test("refuses a path outside the code folder, the folder itself, and evals/ or a path around it", () => {
-    for (const path of ["/abs", "../up", ".", "evals", "evals/ds", "./"]) {
-      const { workspace } = project({ reuseIgnore: [path] });
-      expect(workspace).toThrow(/reuseIgnore/);
-    }
+    const docs = codeDigest(root, workspace());
+    expect(docs).not.toBe(before);
+    writeFileSync(join(root, "evals/ds/trial.ts"), "export default { changed: true };\n");
+    expect(codeDigest(root, workspace())).not.toBe(docs);
   });
 });

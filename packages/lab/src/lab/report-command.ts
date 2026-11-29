@@ -56,7 +56,7 @@ export async function report(context: Context, names: readonly string[]): Promis
   let info: DatasetInfo | undefined;
   let cases: CaseInfo[] = [];
   try {
-    ({ info, cases } = loadDataset(workspace, run.dataset, "all"));
+    ({ info, cases } = loadDataset(context, workspace, run.dataset, "all"));
   } catch (error) {
     // A dataset since removed or broken: its run still reads, at the default bar, every grade
     // deciding.

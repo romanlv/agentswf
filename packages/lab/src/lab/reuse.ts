@@ -11,26 +11,30 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import type { Params, TrialRecord } from "../format/records";
-import type { Dataset } from "../format/settings";
-import { type CaseInfo, folderDigest } from "./dataset";
+import type { TrialFile } from "../format/settings";
+import { CAPTURE_FILE } from "./capture";
+import { type CaseInfo, folderDigest, SHARED_DIR } from "./dataset";
+import { CONFIG_FILE, GRADING_FILE, TRIAL_FILE } from "./eval-files";
 import { buildCase } from "./folders";
 import { trialOutcome } from "./outcome";
 import { REUSED_FILE, readableRuns, type StoredTrial, type TrialRef, trialDirOf } from "./store";
-import type { CaseWorkspace } from "./workspace";
+import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
-// A stored trial is reused when nothing that shaped it changed: the code, the parameters, the
-// built case, the trial settings of dataset.json, and the awf and lab it ran on. What only grades
-// it (keys, graders, bars, tags) is left out, so editing them grades again and runs nothing.
+// A stored trial is reused when nothing that shaped it changed: the code, `trial.ts` among it, the
+// parameters, the built case, the trial settings, and the awf and lab it ran on. What only grades
+// it (keys, `grading.ts`, graders, bars, tags) is left out, so editing them grades again and runs
+// nothing.
 
-export const REUSE_DAYS = 14;
+export { REUSE_DAYS } from "./workspace";
 
 const sha = () => createHash("sha256");
 
 /**
  * The code a folder's trials run: every file git would hold there (tracked, or new and not
- * ignored), less what only grades or records: each dataset's cases, `dataset.json`, graders and
- * `capture.ts`, `awf-lab.json`, the records folder, and `reuseIgnore`'s paths, which the box hides
- * so a trial can't read them. `env.ts` and what it imports stay in.
+ * ignored), less what only grades or records: each eval folder's `grading.ts`, `graders/` and
+ * `capture.ts`, each data folder's cases and shared input (digested with the built case), the
+ * config, the records folders, and `ignore`'s files, which the box hides so a trial can't read
+ * them. `trial.ts` and what it imports stay in.
  * Undefined outside git: such a folder's trials are never reused.
  */
 export function codeDigest(root: string, workspace: CaseWorkspace): string | undefined {
@@ -39,29 +43,32 @@ export function codeDigest(root: string, workspace: CaseWorkspace): string | und
     { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
   );
   if (listed.exitCode !== 0) return undefined;
-  const evals = relative(workspace.root, workspace.evals);
-  const records = workspace.records ? relative(workspace.root, workspace.records) : undefined;
-  const datasets = existsSync(workspace.evals)
-    ? readdirSync(workspace.evals).filter((name) =>
-        existsSync(join(workspace.evals, name, "dataset.json")),
-      )
-    : [];
-  const ignored = workspace.reuseIgnore ?? [];
-  const left = (path: string) => {
-    if (path === join(evals, "awf-lab.json")) return true;
-    if (ignored.some((each) => path === each || path.startsWith(`${each}/`))) return true;
-    if (records && (path === records || path.startsWith(`${records}/`))) return true;
-    return datasets.some((name) => {
-      const at = join(evals, name);
-      return (
-        path === join(at, "dataset.json") ||
-        path === join(at, "graders.ts") ||
-        path === join(at, "capture.ts") ||
-        path.startsWith(`${join(at, "cases")}/`) ||
-        path.startsWith(`${join(at, "graders")}/`)
-      );
-    });
-  };
+  const own = (path: string) =>
+    inside(workspace.root, path) ? relative(workspace.root, path) : undefined;
+  const evalFolders = [
+    ...new Set([
+      ...workspace.datasets.map((d) => d.eval.value),
+      ...(existsSync(workspace.evals)
+        ? readdirSync(workspace.evals)
+            .map((name) => join(workspace.evals, name))
+            .filter((dir) => existsSync(join(dir, TRIAL_FILE)))
+        : []),
+    ]),
+  ].flatMap((dir) => own(dir) ?? []);
+  const dataFolders = workspace.datasets.flatMap((d) => own(d.data.value) ?? []);
+  const files = [
+    own(join(workspace.evals, CONFIG_FILE)),
+    ...evalFolders.flatMap((at) => [join(at, GRADING_FILE), join(at, CAPTURE_FILE)]),
+  ].filter((path): path is string => path !== undefined);
+  const folders = [
+    ...recordsFolders(workspace).flatMap((dir) => own(dir) ?? []),
+    ...evalFolders.map((at) => join(at, "graders")),
+    ...dataFolders.flatMap((at) => [join(at, "cases"), join(at, SHARED_DIR)]),
+  ];
+  const left = (path: string) =>
+    files.includes(path) ||
+    folders.some((dir) => path === dir || path.startsWith(`${dir}/`)) ||
+    ignored(workspace.ignore, path);
   const hash = sha();
   const paths = [...new Set(listed.stdout.toString().split("\0").filter(Boolean))].sort();
   for (const path of paths) {
@@ -119,17 +126,17 @@ function labSideDigest(): string {
   return labDigest;
 }
 
-/** The settings of `dataset.json` that shape a trial, not its grading. */
-export function trialShaping(dataset: Dataset, hide: readonly string[] = []): object {
+/** The settings of `trial.ts` that shape a trial, not its grading, and what the box hides. */
+export function trialShaping(trial: TrialFile, ignore: readonly string[] = []): object {
   return {
-    // What the box hides: a path added after a leak is found makes earlier trials run again.
-    hide: [...hide].sort(),
-    sandbox: dataset.sandbox,
-    agentReach: dataset.agentReach,
-    timeout: dataset.timeout ?? null,
-    setupTimeout: dataset.setupTimeout ?? null,
-    realHosts: dataset.realHosts ?? [],
-    keep: dataset.keep ?? [],
+    // What the box hides: a glob added after a leak is found makes earlier trials run again.
+    ignore: [...ignore].sort(),
+    sandbox: trial.sandbox,
+    agentReach: trial.agentReach,
+    timeout: trial.timeout ?? null,
+    setupTimeout: trial.setupTimeout ?? null,
+    realHosts: trial.realHosts ?? [],
+    keep: trial.keep ?? [],
   };
 }
 
@@ -198,7 +205,7 @@ export function reuseTrial(
 
 /** Each case built once, as a trial would see it, for its digest. */
 export function caseDigests(
-  datasetDir: string,
+  dataDir: string,
   cases: readonly CaseInfo[],
   tmp: string,
 ): Map<string, string> {
@@ -208,7 +215,7 @@ export function caseDigests(
     for (const [i, info] of cases.entries()) {
       const built = join(scratch, String(i));
       mkdirSync(built);
-      buildCase(datasetDir, info, built);
+      buildCase(dataDir, info, built);
       digests.set(info.name, folderDigest(built));
     }
   } finally {

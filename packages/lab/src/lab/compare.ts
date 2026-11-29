@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ComparedTrial, Room } from "../env/compare";
 import type { RunRecord } from "../format/records";
@@ -40,21 +40,22 @@ export function comparedTrial(
 }
 
 /**
- * Each column but the reference, judged against it by the dataset's `compare` in `graders.ts`,
+ * Each column but the reference, judged against it by the dataset's `compare` in `grading.ts`,
  * run in the helper process in your checkout. Undefined when the dataset says no `compare`.
  */
 export async function compareColumns(args: {
   run: RunRecord;
   trials: readonly StoredTrial[];
   bars: ReadonlyMap<string, CaseBar>;
-  datasetDir: string;
+  /** `grading.ts`, when it has a `compare`. */
+  gradingFile: string | undefined;
   root: string;
   tmp: string;
   env: Record<string, string>;
   timeoutMs: number;
 }): Promise<ColumnVerdict[] | undefined> {
-  const file = join(args.datasetDir, "graders.ts");
-  if (args.run.columns.length < 2 || !existsSync(file)) return undefined;
+  const file = args.gradingFile;
+  if (args.run.columns.length < 2 || file === undefined) return undefined;
   const of = (column: number) =>
     args.trials
       .filter((t) => t.record.column === column)
@@ -96,14 +97,15 @@ export async function roomOf(args: {
   trials: readonly StoredTrial[];
   bars: ReadonlyMap<string, CaseBar>;
   planned: number;
-  datasetDir: string;
+  /** `grading.ts`, when it has a `compare`. */
+  gradingFile: string | undefined;
   root: string;
   tmp: string;
   env: Record<string, string>;
   timeoutMs: number;
 }): Promise<Room | undefined> {
-  const file = join(args.datasetDir, "graders.ts");
-  if (!existsSync(file)) return undefined;
+  const file = args.gradingFile;
+  if (file === undefined) return undefined;
   const reference = args.trials.flatMap(
     (t) => comparedTrial(t, args.bars.get(t.record.case)?.deciders) ?? [],
   );

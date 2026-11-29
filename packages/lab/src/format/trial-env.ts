@@ -6,9 +6,9 @@ import type { Refused } from "./trial-file";
 
 /** The environment variables the lab sets for a trial's `awf run`. */
 export const TRIAL_ENV = {
-  /** The built case folder: the shared and the case's own files, and `input.json`. No key. */
+  /** The built case folder: the data folder's `shared/` and the case's `input/`. No key. */
   case: "AWF_LAB_CASE",
-  /** The trial file `defineEnv` appends to. */
+  /** The trial file `defineTrial` appends to. */
   trial: "AWF_LAB_TRIAL",
   /** The trial's empty scratch folder, also the run's `--cwd`. */
   scratch: "AWF_LAB_SCRATCH",
@@ -43,10 +43,10 @@ export const GRADE_FILES = {
   previous: "previous.json",
 } as const;
 
-/** From `dataset.json`, resolved by the lab. */
+/** From `trial.ts`, resolved by the lab. */
 export type TrialSettings = {
   dataset: string;
-  /** The dataset's folder, whose files are never the workflow's source. */
+  /** The eval folder, whose files are never the workflow's source. */
   datasetDir?: string;
   /** The body's limit, in ms. */
   timeoutMs: number;

@@ -2,12 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "awf-lab case key, its frontmatter",
   "type": "object",
-  "required": ["kind", "marker"],
+  "required": ["marker"],
   "properties": {
-    "kind": {
-      "type": "string",
-      "const": "awf.case-key/0"
-    },
     "marker": {
       "type": "string",
       "pattern": "^[a-z]+(-[a-z]+){2,}$"
@@ -73,6 +69,11 @@
     "draft": {
       "type": "boolean",
       "const": true
+    },
+    "holdout": {
+      "type": "boolean",
+      "const": true,
+      "description": "Set aside for a final check: run, --failed and history leave it out, run --holdout runs it alone, and a loop's proposer never sees it."
     },
     "tags": {
       "type": "array",

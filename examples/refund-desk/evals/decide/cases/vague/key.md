@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: orchard-signal-velvet-reed
 expect:
   action: "ask"

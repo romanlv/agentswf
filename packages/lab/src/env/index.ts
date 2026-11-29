@@ -1,5 +1,6 @@
 import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-env";
 import type { DatasetError, Phase } from "../format/trial-file";
+import { describing, type RequiredParam, TRIAL_SPEC } from "./files";
 import { fileOf, Mocks } from "./mock";
 import { copiedModule } from "./sources";
 import { shared, trialParams, trialSettings, writeLine } from "./state";
@@ -22,6 +23,21 @@ export {
   type RoomCall,
   type Verdict,
 } from "./compare";
+export {
+  defineGrading,
+  defineLab,
+  type Grader,
+  type Grading,
+  type GradingSpec,
+  type Lab,
+  type LabSpec,
+  type RequiredParam,
+  required,
+  type SentencesGrader,
+  sentences,
+  type WorkflowGrader,
+  workflowGrader,
+} from "./files";
 export { type GradeCase, gradeCase } from "./grade-case";
 export {
   type CodeGrader,
@@ -86,33 +102,63 @@ type WorkflowModule = { default: { run(...args: any[]): Promise<unknown> } };
 // biome-ignore lint/suspicious/noExplicitAny: any workflow's `run`, whatever its context and args.
 type ResultOf<M> = M extends { default: { run(...args: any[]): Promise<infer R> } } ? R : unknown;
 
-export type EnvSpec<M extends WorkflowModule> = {
+/** The declared parameters: each a default, or `required()`. */
+export type ParamsSpec = Record<string, string | RequiredParam>;
+/** The values a trial gets for its declared parameters. */
+export type ParamValues<P extends ParamsSpec> = { readonly [K in keyof P]: string };
+
+type Duration = `${number}${"ms" | "s" | "m" | "h"}`;
+
+export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec> = {
   /** The workflow as it ships, imported lazily so the mocks exist before it loads. */
-  workflow: (trial: Trial) => Promise<M>;
+  workflow: (trial: Trial<ParamValues<P>>) => Promise<M>;
   /** Builds the case's world, and returns what the run needs. */
-  setup: (trial: Trial) => Setup<ResultOf<M>> | Promise<Setup<ResultOf<M>>>;
+  setup: (trial: Trial<ParamValues<P>>) => Setup<ResultOf<M>> | Promise<Setup<ResultOf<M>>>;
+  /** Every parameter, with its default or `required()`; one not declared here is refused. */
+  params?: P;
+  /** `"workflow"`: the agents run in the sandboxes the workflow opens. `{ lab: "srt" }`: each whole trial runs in the lab's box. */
+  sandbox: "workflow" | { lab: "srt" };
+  /** What agents may reach beyond their model. */
+  agentReach: { network: readonly string[]; webSearch?: boolean; sockets?: boolean };
+  /** The workflow's limit; `30m` unless set. */
+  timeout?: Duration;
+  /** `setup`'s limit, and again `observe`'s with teardown; `10m` unless set. */
+  setupTimeout?: Duration;
+  /** Hosts the workflow's own code may `fetch` for real. */
+  realHosts?: readonly string[];
+  /** Paths saved from the trial's scratch folder after it, for graders. */
+  keep?: readonly string[];
 };
 
-/** The workflow `defineEnv` makes, which `awf run` loads; opaque to `env.ts`. */
-export type CaseEnv = { readonly kind: string; readonly meta: { readonly name: string } };
+/** The workflow `defineTrial` makes, which `awf run` loads; opaque to `trial.ts`. */
+export type TrialDefinition = {
+  readonly kind: string;
+  readonly meta: { readonly name: string };
+};
 
-const NOT_IN_A_TRIAL = `this is a case environment, run by awf-lab: \`awf-lab run\` in the project runs its cases, and sets ${TRIAL_ENV.case} and the rest for each trial`;
+const NOT_IN_A_TRIAL = `this is a trial, run by awf-lab: \`awf-lab run\` in the project runs its cases, and sets ${TRIAL_ENV.case} and the rest for each trial`;
 
-/** A case's world for one workflow, as `env.ts`'s default export. */
-export function defineEnv<M extends WorkflowModule>(spec: EnvSpec<M>): CaseEnv {
-  const dataset = trialSettings()?.dataset;
-  return defineWorkflow({
-    meta: {
-      name: dataset ? `case-env-${dataset}` : "case-env",
-      description: "Runs a workflow on one case of an awf-lab dataset.",
-    },
-    prepare: () => {
-      if (!process.env[TRIAL_ENV.case] || !trialSettings()) throw new Error(NOT_IN_A_TRIAL);
-      return null;
-    },
-    // biome-ignore lint/suspicious/noExplicitAny: the engine's context, typed structurally here.
-    run: async (wf: any) => (await runInTrial(spec, wf)) as never,
-  }) as CaseEnv;
+/** How a case becomes a run of one workflow, as `trial.ts`'s default export. */
+export function defineTrial<
+  M extends WorkflowModule,
+  const P extends ParamsSpec = Record<never, never>,
+>(spec: TrialSpec<M, P>): TrialDefinition {
+  const made = describing()
+    ? {}
+    : defineWorkflow({
+        meta: {
+          name: trialSettings()?.dataset ? `case-env-${trialSettings()?.dataset}` : "case-env",
+          description: "Runs a workflow on one case of an awf-lab dataset.",
+        },
+        prepare: () => {
+          if (!process.env[TRIAL_ENV.case] || !trialSettings()) throw new Error(NOT_IN_A_TRIAL);
+          return null;
+        },
+        // biome-ignore lint/suspicious/noExplicitAny: the engine's context, typed structurally here.
+        run: async (wf: any) => (await runInTrial(spec as TrialSpec<M, ParamsSpec>, wf)) as never,
+      });
+  Object.defineProperty(made, TRIAL_SPEC, { value: spec });
+  return made as TrialDefinition;
 }
 
 /**
@@ -308,7 +354,7 @@ async function runCleanups(cleanups: readonly (() => unknown)[]): Promise<void> 
 }
 
 async function runInTrial<M extends WorkflowModule>(
-  spec: EnvSpec<M>,
+  spec: TrialSpec<M, ParamsSpec>,
   wf: EngineContext,
 ): Promise<EnvValue> {
   const settings = trialSettings();
@@ -488,7 +534,7 @@ async function runInTrial<M extends WorkflowModule>(
   if (file && loadedBefore.has(file)) {
     return refuse(
       "workflow-loaded-early",
-      `${file} was loaded before setup, so mocks missed what it took as it loaded: env.ts reaches the workflow only through its lazy workflow import, and imports its types with import type`,
+      `${file} was loaded before setup, so mocks missed what it took as it loaded: trial.ts reaches the workflow only through its lazy workflow import, and imports its types with import type`,
     );
   }
   if (inner.events !== undefined) {

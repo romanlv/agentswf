@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: saffron-glacier-pebble-loom
 expect:
   action: "refund"

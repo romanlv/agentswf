@@ -79,7 +79,7 @@ export function regradePlan(args: {
     if (digest === undefined) {
       const built = join(scratch, String(inputs.size));
       mkdirSync(built);
-      buildCase(args.info.dir, info, built);
+      buildCase(args.info.dataDir, info, built);
       digest = folderDigest(built);
       // A run read from committed records has no built case yet: this one is it, if unchanged.
       keepInput(args.store, digest, built);

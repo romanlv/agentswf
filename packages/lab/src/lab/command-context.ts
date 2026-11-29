@@ -4,7 +4,6 @@ import { isAbsolute, join, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { RunRecord } from "../format/records";
 import { type AllowanceSource, awfAllowance } from "../shared/allowance";
-import { findConfigFile } from "../shared/config-file";
 import {
   awfLogs,
   awfRunEstimate,
@@ -14,7 +13,15 @@ import {
 } from "../shared/runner";
 import { codeGraders, graderVersions } from "./code-graders";
 import { criteriaJudge } from "./criteria";
-import { type CaseInfo, type DatasetInfo, graderSpecs, readCases, readDataset } from "./dataset";
+import {
+  type CaseInfo,
+  type DatasetInfo,
+  graderSpecs,
+  judgeAgentOf,
+  readCases,
+  readDataset,
+} from "./dataset";
+import type { HelperPlace } from "./eval-files";
 import type { LabGrader } from "./grading";
 import { type FolderSetup, inspectFolder } from "./inspect";
 import { readRecords } from "./record-copies";
@@ -23,7 +30,13 @@ import { awfRunsOf, RUN_ID, readRunRecord, runIds, takeLock, UnreadableRecord } 
 import { definedOf, type TrialLab } from "./trial";
 import { trialSettingsOf } from "./trial-settings";
 import { workflowGraders } from "./workflow-graders";
-import { type CaseWorkspace, chooseDataset, openCaseWorkspace } from "./workspace";
+import {
+  type CaseWorkspace,
+  chooseDataset,
+  findEvals,
+  openCaseWorkspace,
+  recordsFolders,
+} from "./workspace";
 
 // What the commands share: the options and environment they run under, the workspace and dataset
 // they open, and the graders they grade with.
@@ -49,7 +62,7 @@ export type CasesEnvironment = {
   /** The environment trials start from. */
   env?: Readonly<Record<string, string | undefined>>;
   /** The checks of a folder before the first trial; absent, the real ones. */
-  inspect?: (root: string, envFile: string) => Promise<FolderSetup>;
+  inspect?: (root: string, trialScript: string) => Promise<FolderSetup>;
   /** `awf allowance --json`, for a loop's wait; absent, the operator's, unless the runner is scripted. */
   allowance?: AllowanceSource;
   /** Graders a test adds after `expect`, before the dataset's own. */
@@ -150,15 +163,25 @@ export const envOf = (context: Context) =>
 /** Where trial folders and the lab's other scratch folders are made. */
 export const tmpOf = (context: Context) => realpathSync(context.environment.tmp ?? tmpdir());
 
+/** Where the grade helper reads the project's files: your checkout, the lab's environment. */
+export const helperPlace = (context: Context, workspace: CaseWorkspace): HelperPlace => ({
+  root: workspace.root,
+  env: envOf(context),
+  tmp: tmpOf(context),
+});
+
 export function workspaceOf(context: Context): CaseWorkspace {
-  const config = findConfigFile(context.cwd, context.options.config);
-  if (!config) {
+  const evals = findEvals(context.cwd, context.options.config);
+  if (!evals) {
     throw new Refusal(
-      `no awf-lab.json here or above ${context.cwd}; awf-lab case new {dataset}/{case} makes one`,
+      `no evals/ here or above ${context.cwd}; awf-lab case new {dataset}/{case} makes one`,
     );
   }
-  const workspace = openCaseWorkspace(config, context.home);
-  if (workspace.records) readRecords(workspace.store, workspace.records);
+  const workspace = openCaseWorkspace(evals, context.home, {
+    env: envOf(context),
+    tmp: tmpOf(context),
+  });
+  for (const records of recordsFolders(workspace)) readRecords(workspace.store, records);
   return workspace;
 }
 
@@ -167,22 +190,17 @@ export function workspaceOf(context: Context): CaseWorkspace {
  * nothing tuned on the rest ever sees them unasked.
  */
 export function loadDataset(
+  context: Context,
   workspace: CaseWorkspace,
   name?: string,
   /** `all` for a kept run's report or score: its cases are whichever it ran. */
   holdout: boolean | "all" = false,
 ): { info: DatasetInfo; cases: CaseInfo[] } {
-  const chosen = chooseDataset(workspace, name);
-  const info = readDataset(chosen.name, chosen.dir);
+  const info = readDataset(chooseDataset(workspace, name), helperPlace(context, workspace));
   const all = readCases(info);
-  const held = new Set(info.dataset.holdout ?? []);
-  const unknown = [...held].filter((name) => !all.some((c) => c.name === name));
-  if (unknown.length > 0) {
-    throw new Refusal(`${info.name}'s holdout names no case ${unknown.join(", ")}`);
-  }
   return {
     info,
-    cases: holdout === "all" ? all : all.filter((c) => held.has(c.name) === holdout),
+    cases: holdout === "all" ? all : all.filter((c) => (c.key.holdout === true) === holdout),
   };
 }
 
@@ -249,11 +267,11 @@ export const budgetExit = (stopped: boolean, exit: number) => (stopped && exit =
 export function checkoutFolder(
   context: Context,
   workspace: CaseWorkspace,
-  envFile: () => string,
+  trialScript: () => string,
 ): () => Promise<FolderSetup> {
   let inspected: Promise<FolderSetup> | undefined;
   return () =>
-    (inspected ??= (context.environment.inspect ?? inspectFolder)(workspace.root, envFile()));
+    (inspected ??= (context.environment.inspect ?? inspectFolder)(workspace.root, trialScript()));
 }
 
 /** A trial's id, its workflow run's: `20261119T054028Z-c13b6e75`. */
@@ -343,7 +361,7 @@ export async function datasetGraders(
   const { environment } = context;
   const { runner } = externalsOf(environment);
   const specs = graderSpecs(info);
-  const settings = trialSettingsOf(info.name, info.dataset);
+  const settings = trialSettingsOf(info);
   let versions = new Map<string, string>();
   if (specs.length > 0) {
     const work = mkdtempSync(join(tmpOf(context), "awf-lab-versions-"));
@@ -365,7 +383,7 @@ export async function datasetGraders(
     { dataset: info, awf: async () => (await folder()).awf, runner, runRoot, now },
     specs,
   );
-  const judgeAgent = info.dataset.judgeAgent ?? workspace.judgeAgent;
+  const judgeAgent = judgeAgentOf(info);
   const judge = judgeAgent ? [criteriaJudge({ runner, runRoot, now }, judgeAgent)] : [];
   return [
     ...(environment.graders ?? []),

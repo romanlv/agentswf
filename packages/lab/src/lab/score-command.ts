@@ -18,7 +18,7 @@ import {
 import { criteriaJudge } from "./criteria";
 import { clearStale } from "./folders";
 import type { LabGrader } from "./grading";
-import { checkEnvFile } from "./inspect";
+import { checkTrialScript } from "./inspect";
 import { writeRecords } from "./record-copies";
 import { Refusal } from "./refusal";
 import { runReport } from "./run-report";
@@ -28,20 +28,20 @@ import { awfRunsOf, readTrials } from "./store";
 import { usd } from "./text";
 
 /**
- * Grades a kept run again, without running a trial: never `env.ts`, the workflow or `observe`.
+ * Grades a kept run again, without running a trial: never `trial.ts`, the workflow or `observe`.
  * Cheap graders first; a grader workflow is skipped again when the trial still fails a cheap one.
  */
 export async function score(context: Context, names: readonly string[]): Promise<number> {
   const { options, environment, stderr } = context;
   const workspace = workspaceOf(context);
   const run = chooseRun(workspace, names, "score");
-  const { info, cases } = loadDataset(workspace, run.dataset, "all");
+  const { info, cases } = loadDataset(context, workspace, run.dataset, "all");
   const now = environment.now ?? (() => new Date());
   const graders = await datasetGraders(
     context,
     workspace,
     info,
-    checkoutFolder(context, workspace, () => checkEnvFile(info.dir)),
+    checkoutFolder(context, workspace, () => checkTrialScript(info.evalDir)),
     now,
   );
   let chosen: LabGrader[];
@@ -136,9 +136,7 @@ export async function score(context: Context, names: readonly string[]): Promise
           progress: stderr,
         });
       } finally {
-        if (workspace.records && !run.answer) {
-          writeRecords(workspace.store, workspace.records, run.id);
-        }
+        if (info.records && !run.answer) writeRecords(workspace.store, info.records, run.id);
       }
     });
   } else stderr(described);

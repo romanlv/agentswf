@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: walnut-harbor-quiet-ember
 expect:
   action: "decline"

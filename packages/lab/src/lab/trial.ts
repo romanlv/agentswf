@@ -41,7 +41,7 @@ import type { CaseWorkspace } from "./workspace";
 export type TrialLab = {
   workspace: CaseWorkspace;
   dataset: DatasetInfo;
-  envFile: string;
+  trialScript: string;
   run: string;
   runner: Runner;
   /** Everything `awf logs` has for a trial's run, or why it couldn't be read whole. */
@@ -75,7 +75,7 @@ export type TrialDone = { record: TrialRecord; score?: ScoreRecord; dir: string 
 
 /**
  * One trial: the case folder built without the key, the marker looked for, the folder's own `awf`
- * run on `env.ts`, its ending blamed, its agents' reach checked, the marker looked for again, the
+ * run on `trial.ts`, its ending blamed, its agents' reach checked, the marker looked for again, the
  * facts graded; then both folders deleted.
  */
 export async function runTrial(
@@ -84,8 +84,8 @@ export async function runTrial(
   info: CaseInfo,
   column: number,
   trial: number,
-  /** The column's `env.ts`: your checkout's, or the same file in a folder `--against` names. */
-  envFile: string = lab.envFile,
+  /** The column's `trial.ts`: your checkout's, or the same file in a folder `--against` names. */
+  trialScript: string = lab.trialScript,
   /** The column's parameters. */
   params: Params = {},
   /** The trial's reuse key, from its built case's digest; absent, never reused. */
@@ -99,13 +99,13 @@ export async function runTrial(
   const folders = makeTrialFolders(lab.tmp, lab.run);
   // In the lab's box, everything the trial's process writes is in its own folder: the box denies
   // the home folder, so `~/.awf/lab` too.
-  const boxed = dataset.dataset.sandbox !== "workflow";
+  const boxed = dataset.trial.sandbox !== "workflow";
   const trialFile = boxed
     ? join(folders.parent, "trial", "trial.jsonl")
     : trialFileOf(workspace.labHome);
   const answer = lab.answers && info.answer ? join(folders.parent, "answer") : undefined;
   try {
-    buildCase(dataset.dir, info, folders.dir);
+    buildCase(dataset.dataDir, info, folders.dir);
     if (answer && info.answer) cpSync(info.answer.dir, answer, { recursive: true });
     const input = folderDigest(folders.dir);
     keepInput(workspace.store, input, folders.dir);
@@ -124,7 +124,7 @@ export async function runTrial(
       awf: { bin: folder.awf.bin, version: folder.version },
       input,
       sandbox: boxed ? "lab" : "workflow",
-      agentReach: dataset.dataset.agentReach,
+      agentReach: dataset.trial.agentReach,
       models: [],
       at: lab.now().toISOString(),
       ms: 0,
@@ -141,7 +141,7 @@ export async function runTrial(
 
     mkdirSync(dirname(trialFile), { recursive: true });
     writeFileSync(trialFile, "");
-    const settings = trialSettingsOf(dataset.name, dataset.dataset, dataset.dir);
+    const settings = trialSettingsOf(dataset);
     const id = newRunId(lab.now());
     const storeRuns = awfRunsOf(workspace.store);
     const path = [folder.bin, lab.env.PATH].filter(Boolean).join(":");
@@ -152,8 +152,8 @@ export async function runTrial(
           read: [folder.root, folders.dir, ...(answer ? [answer] : [])],
           write: [".", dirname(trialFile)],
           hide: hiddenOf(folder.root, workspace),
-          network: boxNetwork(dataset.dataset.agentReach, settings.realHosts),
-          webSearch: dataset.dataset.agentReach.webSearch === true,
+          network: boxNetwork(dataset.trial.agentReach, settings.realHosts),
+          webSearch: dataset.trial.agentReach.webSearch === true,
         })
       : undefined;
     // Unset unless this is an answer trial: one inherited never makes a trial apply an answer.
@@ -169,7 +169,7 @@ export async function runTrial(
       [TRIAL_ENV.answer]: answer,
     };
     const result = await lab.runner({
-      workflow: envFile,
+      workflow: trialScript,
       cwd: folders.scratch,
       timeout: backstopOf(settings),
       argv: [],
@@ -210,11 +210,11 @@ export async function runTrial(
         ? checkReach({
             ...readAgents(runDir),
             sandboxes: sandboxesOf(runDir, run?.sandboxes),
-            agentReach: dataset.dataset.agentReach,
+            agentReach: dataset.trial.agentReach,
           })
         : undefined;
 
-    const kept = keepFiles(folders.scratch, dataset.dataset.keep ?? [], join(dir, "kept"));
+    const kept = keepFiles(folders.scratch, dataset.trial.keep ?? [], join(dir, "kept"));
     const ref = run?.ref ?? (run ? `${run.workflow.name}/${run.runId}` : undefined);
     const shown = JSON.stringify({
       value: run?.outcome === "completed" ? run.value : null,

@@ -30,7 +30,7 @@ export function barsOf(
     cases.map((c) => [
       c.name,
       {
-        pass: c.key.pass ?? dataset?.dataset.pass ?? "all",
+        pass: c.key.pass ?? dataset?.grading.pass ?? "all",
         knownFailing: c.key["known-failing"] === true,
         tags: c.key.tags ?? [],
         ...(graders ? { deciders: decidersOf(c.key, graders) } : {}),

@@ -14,15 +14,15 @@ loop {name} --final: the kept code against the start on the held-out cases, once
   --param and --trials
 loop {name} --patch: the kept code against the start, as a patch
 
-  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
-                    there
-  --dataset {name}  the dataset: a folder beside awf-lab.json holding a dataset.json; needed only
-                    when evals/ holds more than one
+  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
+                    above
+  --dataset {name}  the dataset: a folder of evals/ with trial.ts and cases/, or one the config or
+                    the local file names; needed only when there is more than one
   --cases {a,b}     tune on only these cases
   --trials {n}      trials per case in each try's run; 1 by default
   --param {name}={value}
-                    a parameter for every trial of the loop, which env.ts reads as trial.params;
-                    repeatable. Its final check runs under the same
+                    a parameter trial.ts declares, for every trial of the loop, which it reads as
+                    trial.params; repeatable. Its final check runs under the same
   --budget {usd}    the cap on the estimates of every trial and proposal, the start's spread
                     included: needed to start the loop and for its final check; on a resume it sets
                     a new cap, and without it the cap stays. At the cap the loop stops, exit 3
@@ -32,8 +32,8 @@ loop {name} --patch: the kept code against the start, as a patch
                     the loop's proposer; claude/claude-sonnet-5-5 by default
   --rounds {n}      the tries this command makes; 1 by default
   --allowance {pct|off}
-                    wait while a plan window the loop's agents draw on is this far used; 90 by
-                    default
+                    wait while a plan window the loop's agents draw on is this far used; the
+                    local file's allowance, or 90
   --no-spread       no run of the start twice on the tuning cases before the first try, which shows
                     how far its outcome moves on its own
   --final           the kept code against the start on the held-out cases, once

@@ -1,4 +1,4 @@
-import { defineGrader } from "@agentswf/lab";
+import { defineGrader, defineGrading, workflowGrader } from "@agentswf/lab";
 
 /** The dollar amounts a text names: "$24", "$ 24.00", "$1,024". */
 function dollars(text: string): number[] {
@@ -13,7 +13,8 @@ function dollars(text: string): number[] {
  * been refunded". It checks that the amount paid is named, not that no other is: a reply may
  * mention the $200 it declines.
  */
-export const replyStatesRefund = defineGrader({
+const replyStatesRefund = defineGrader({
+  name: "replyStatesRefund",
   version: "1.0.0",
   readsFacts: true,
   grade({ facts }) {
@@ -34,4 +35,11 @@ export const replyStatesRefund = defineGrader({
       reasons: [{ about: "reply", text: `$${refunded} was refunded, and ${said}` }],
     };
   },
+});
+
+export default defineGrading({
+  graders: [
+    replyStatesRefund,
+    workflowGrader(() => import("./graders/tone"), { name: "tone", readsFacts: true }),
+  ],
 });

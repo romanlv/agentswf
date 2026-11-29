@@ -16,7 +16,7 @@ import { readTrials, runIds } from "../packages/lab/src/lab/store";
 /**
  * A tool handler calling a mocked module, live (story 044): awf-lab runs one case of a project
  * whose workflow gives a real agent a `lookup` tool. Its handler calls `directory.find`, whose real
- * export throws; the case's `env.ts` mocks it to return {@link FAKE}. The agent must call the tool
+ * export throws; the case's `trial.ts` mocks it to return {@link FAKE}. The agent must call the tool
  * and answer with what it got, so the handler ran in the trial's process, where the mocks are.
  */
 const REPO = join(import.meta.dir, "..");
@@ -75,19 +75,21 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
     "});",
     "",
   ].join("\n"),
-  "evals/awf-lab.json": JSON.stringify({ kind: "awf.lab-workspace/1" }),
-  "evals/lookup/dataset.json": JSON.stringify({
-    kind: "awf.case-dataset/0",
-    sandbox: box ? { lab: "srt" } : "workflow",
-    agentReach: { network: [] },
-    timeout: "5m",
-    setupTimeout: "1m",
-  }),
-  "evals/lookup/env.ts": [
-    `import { defineEnv } ${from("@agentswf/lab")};`,
+  "evals/lookup/grading.ts": [
+    `import { defineGrading } ${from("@agentswf/lab")};`,
+    "",
+    "export default defineGrading({});",
+    "",
+  ].join("\n"),
+  "evals/lookup/trial.ts": [
+    `import { defineTrial } ${from("@agentswf/lab")};`,
     `import * as directory ${from("../../app/directory")};`,
     "",
-    "export default defineEnv({",
+    "export default defineTrial({",
+    `  sandbox: ${JSON.stringify(box ? { lab: "srt" } : "workflow")},`,
+    "  agentReach: { network: [] },",
+    '  timeout: "5m",',
+    '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/workflow")},`,
     "  setup(trial) {",
     `    const spies = trial.mock(directory, { find: () => "${FAKE}" });`,
@@ -102,10 +104,9 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
     "});",
     "",
   ].join("\n"),
-  "evals/lookup/cases/ada/input.json": "{}",
+  "evals/lookup/cases/ada/input/input.json": "{}",
   "evals/lookup/cases/ada/key.md": [
     "---",
-    "kind: awf.case-key/0",
     "marker: harbor-violet-pepper-anvil",
     "expect:",
     `  room: "${FAKE}"`,

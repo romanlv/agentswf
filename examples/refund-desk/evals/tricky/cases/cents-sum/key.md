@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: indigo-juniper-nectar-reef
 expect:
   action: "refund"

@@ -1,4 +1,3 @@
-import { WorkspaceSchema } from "../shared/config";
 import { FinalSchema, LoopSchema, ProposalSchema, SpreadSchema, TrySchema } from "./loop";
 import { CaseReportSchema, ScoredSchema } from "./output";
 import {
@@ -9,14 +8,13 @@ import {
   ScoreRecordSchema,
   TrialRecordSchema,
 } from "./records";
-import { DatasetSchema, KeySchema } from "./settings";
+import { KeySchema, LocalFileSchema } from "./settings";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
 
 /** The case kind's published JSON Schemas, by file name under `packages/lab/schema/`. */
 export const CASE_SCHEMA_FILES = {
-  "awf-lab.schema.json": { title: "awf-lab workspace", schema: WorkspaceSchema },
-  "case-dataset.schema.json": { title: "awf-lab dataset of cases", schema: DatasetSchema },
+  "local.json": { title: "awf-lab's evals/awf-lab.local.json", schema: LocalFileSchema },
   "case-key.schema.json": { title: "awf-lab case key, its frontmatter", schema: KeySchema },
   "case-run.schema.json": { title: "awf-lab run of cases", schema: RunRecordSchema },
   "case-trial.schema.json": { title: "awf-lab case trial", schema: TrialRecordSchema },

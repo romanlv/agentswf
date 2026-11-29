@@ -6,7 +6,7 @@ import { minorOf } from "../shared/version";
 import { columnLabel } from "./columns";
 import { type Context, envOf, tmpOf } from "./command-context";
 import { type ColumnVerdict, compareColumns } from "./compare";
-import type { DatasetInfo } from "./dataset";
+import { comparingFile, type DatasetInfo } from "./dataset";
 import type { LabGrader } from "./grading";
 import { agreementOf, judgeLabeled, type PersonAgreement, readLabels } from "./labels";
 import { type CaseRow, newestEntries } from "./outcome";
@@ -42,11 +42,11 @@ export async function columnVerdicts(
     run,
     trials,
     bars,
-    datasetDir: info.dir,
+    gradingFile: comparingFile(info),
     root: workspace.root,
     tmp: tmpOf(context),
     env: envOf(context),
-    timeoutMs: trialSettingsOf(info.name, info.dataset).setupTimeoutMs,
+    timeoutMs: trialSettingsOf(info).setupTimeoutMs,
   });
 }
 

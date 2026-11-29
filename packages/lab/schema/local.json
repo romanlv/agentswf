@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "awf-lab's evals/awf-lab.local.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "store": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where every run, trial, label and loop of the project is kept, in place of ~/.awf/lab/{project}; never inside the repository."
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many trials of a run may run at once, across its cases and columns; 1 when absent."
+    },
+    "allowance": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "How full the plan's usage window may get, in percent, before a loop pauses; 90 when absent."
+    },
+    "datasets": {
+      "type": "object",
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._-]*$": {
+          "type": "object",
+          "properties": {
+            "eval": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The eval folder, holding trial.ts and grading.ts, relative to evals/; the folder of the dataset's name when absent."
+            },
+            "data": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The data folder, holding cases/ and optionally shared/, relative to evals/; the folder of the dataset's name when absent."
+            },
+            "params": {
+              "type": "object",
+              "patternProperties": {
+                "^[A-Za-z][A-Za-z0-9_-]*$": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "description": "Values over trial.ts's defaults, each a parameter it declares."
+            },
+            "records": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A folder, usually in the data's repository, holding a copy of the dataset's records under {records}/{the project's first commit}/, so another clone reuses its trials."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "additionalProperties": false,
+  "description": "This machine's awf-lab settings, datasets included; git-ignored."
+}

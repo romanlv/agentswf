@@ -1,9 +1,10 @@
 usage: awf-lab [--config {file}] case new {dataset}/{case}
 
-a case folder and its key's marker; the first time, also awf-lab.json, the dataset's dataset.json
-and a stub env.ts
+a case folder, its input/ and its key's marker, in the dataset's data folder; for a new dataset,
+the folder evals/{dataset}/ with stub trial.ts and grading.ts, and awf-lab.local.json in
+evals/.gitignore
 
-  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
-                    there
+  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
+                    above
 
 exit: 0 done, 2 refused, 4 the lab broke

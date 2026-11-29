@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: copper-meadow-lantern-fig
 expect:
   action: "refund"

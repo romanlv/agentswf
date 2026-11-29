@@ -1,17 +1,20 @@
 import type { TurnRecord } from "@agentswf/contract/records";
 import Type from "typebox";
-import { AgentSchema } from "../shared/config";
 
-// The files a person writes and commits: `dataset.json` and a case's `key.md`. They start at `/0`;
-// their next incompatible change makes them `/1`, with a converter in the lab.
-
-export const DATASET_KIND = "awf.case-dataset/0";
-export const KEY_KIND = "awf.case-key/0";
+// The files a person writes: `trial.ts`, `grading.ts`, `awf-lab.config.ts` and a case's `key.md`,
+// with no format marker (story 044, principle 8), and the one JSON file, `awf-lab.local.json`,
+// checked by its `$schema`. The TypeScript files are loaded in a helper process in your checkout,
+// which hands their values over as JSON: a function as `{ "$function": true }`, a `required()`
+// parameter as `{ "$required": true }`, and each grader as what made it.
 
 const Text = Type.String({ minLength: 1 });
 
 const DURATION_PATTERN = "^[1-9][0-9]*(ms|s|m|h)$";
 const PASS_PATTERN = "^(all|[1-9][0-9]*/[1-9][0-9]*)$";
+const PARAM_PATTERN = "^[A-Za-z][A-Za-z0-9_-]*$";
+const NAME_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]*$";
+const GRADER_NAME_PATTERN = "^[A-Za-z0-9][A-Za-z0-9_-]*$";
+const AGENT_PATTERN = "^[^/\\s]+/[^/\\s]+$";
 
 /** `"30m"`, `"90s"`, `"2h"`: a duration as `awf run --timeout` takes it. */
 export const DurationSchema = Type.String({ pattern: DURATION_PATTERN });
@@ -42,26 +45,51 @@ export const AgentReachSchema = Type.Object(
 
 export type AgentReach = Type.Static<typeof AgentReachSchema>;
 
-export const DatasetSchema = Type.Object(
-  {
-    $schema: Type.Optional(Type.String()),
-    kind: Type.Literal(DATASET_KIND),
-    sandbox: Type.Union(
-      [
-        Type.Literal("workflow", {
-          description: "Trust the sandboxes the workflow opens itself.",
-        }),
-        Type.Object(
-          { lab: Type.Literal("srt") },
-          {
-            additionalProperties: false,
-            description:
-              "The lab's box: the whole trial (awf run, env.ts, the workflow and its agents) in one srt sandbox that reads no key, the workflow's own sandboxes set aside.",
-          },
-        ),
-      ],
-      { description: "Where a trial runs: the workflow's own sandboxes, or the lab's box." },
+/** A function of a TypeScript file, as the helper hands it over. */
+const FunctionSchema = Type.Object(
+  { $function: Type.Literal(true) },
+  { additionalProperties: false, description: "a function" },
+);
+
+/** A dataset's or eval folder's name, and a case's. */
+export const NameSchema = Type.String({ pattern: NAME_PATTERN });
+
+export const SandboxSchema = Type.Union(
+  [
+    Type.Literal("workflow", {
+      description: "Trust the sandboxes the workflow opens itself.",
+    }),
+    Type.Object(
+      { lab: Type.Literal("srt") },
+      {
+        additionalProperties: false,
+        description:
+          "The lab's box: the whole trial (awf run, trial.ts, the workflow and its agents) in one srt sandbox that reads no key, the workflow's own sandboxes set aside.",
+      },
     ),
+  ],
+  { description: "Where a trial runs: the workflow's own sandboxes, or the lab's box." },
+);
+
+/** `trial.ts`'s `defineTrial`: everything that shapes a trial. */
+export const TrialFileSchema = Type.Object(
+  {
+    workflow: FunctionSchema,
+    setup: FunctionSchema,
+    params: Type.Optional(
+      Type.Record(
+        Type.String({ pattern: PARAM_PATTERN }),
+        Type.Union([
+          Type.String({ minLength: 1 }),
+          Type.Object({ $required: Type.Literal(true) }, { additionalProperties: false }),
+        ]),
+        {
+          description:
+            "Every parameter a trial takes, each with its default, or required() for none.",
+        },
+      ),
+    ),
+    sandbox: SandboxSchema,
     agentReach: AgentReachSchema,
     timeout: Type.Optional({
       ...DurationSchema,
@@ -76,21 +104,148 @@ export const DatasetSchema = Type.Object(
         description: "Hosts the workflow's own code may reach for real, beyond the engine's.",
       }),
     ),
+    keep: Type.Optional(
+      Type.Array(Text, { description: "Paths saved from the scratch folder after a trial." }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+export type TrialFile = Type.Static<typeof TrialFileSchema>;
+
+const ReadsFacts = Type.Boolean();
+const GraderName = Type.String({ pattern: GRADER_NAME_PATTERN });
+
+/** A grader of `grading.ts`, as what made it says: `defineGrader`, `workflowGrader` or `sentences`. */
+export const GraderEntrySchema = Type.Union([
+  Type.Object(
+    {
+      grader: Type.Literal("code"),
+      name: GraderName,
+      version: Type.String(),
+      readsFacts: ReadsFacts,
+      manual: Type.Boolean(),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      grader: Type.Literal("workflow"),
+      name: GraderName,
+      /** The workflow's file, as its import resolved. */
+      file: Text,
+      readsFacts: ReadsFacts,
+      manual: Type.Boolean(),
+      timeout: Type.Optional(DurationSchema),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      grader: Type.Literal("sentences"),
+      name: GraderName,
+      /** `{harness}/{model}`. */
+      agent: Type.String({ pattern: AGENT_PATTERN }),
+      voters: Type.Optional(Type.Integer({ minimum: 1, maximum: 9 })),
+    },
+    { additionalProperties: false },
+  ),
+]);
+
+export type GraderEntry = Type.Static<typeof GraderEntrySchema>;
+
+/** `grading.ts`'s `defineGrading`: everything that decides a grade. */
+export const GradingFileSchema = Type.Object(
+  {
+    graders: Type.Optional(Type.Array(GraderEntrySchema)),
     pass: Type.Optional(PassSchema),
-    holdout: Type.Optional(
+    compare: Type.Optional(
+      Type.Object({ version: Type.String() }, { additionalProperties: false }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+export type GradingFile = Type.Static<typeof GradingFileSchema>;
+
+/** A dataset named in the config or the local file: an eval folder and a data folder. */
+export const DatasetEntrySchema = Type.Object(
+  {
+    eval: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          "The eval folder, holding trial.ts and grading.ts, relative to evals/; the folder of the dataset's name when absent.",
+      }),
+    ),
+    data: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          "The data folder, holding cases/ and optionally shared/, relative to evals/; the folder of the dataset's name when absent.",
+      }),
+    ),
+    params: Type.Optional(
+      Type.Record(Type.String({ pattern: PARAM_PATTERN }), Type.String({ minLength: 1 }), {
+        description: "Values over trial.ts's defaults, each a parameter it declares.",
+      }),
+    ),
+    records: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          "A folder, usually in the data's repository, holding a copy of the dataset's records under {records}/{the project's first commit}/, so another clone reuses its trials.",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+export type DatasetEntry = Type.Static<typeof DatasetEntrySchema>;
+
+const Datasets = Type.Record(Type.String({ pattern: NAME_PATTERN }), DatasetEntrySchema);
+
+const StoreSchema = Type.String({
+  minLength: 1,
+  description:
+    "Where every run, trial, label and loop of the project is kept, in place of ~/.awf/lab/{project}; never inside the repository.",
+});
+
+/** `evals/awf-lab.config.ts`'s `defineLab`: the project's settings. */
+export const LabConfigSchema = Type.Object(
+  {
+    store: Type.Optional(StoreSchema),
+    reuse: Type.Optional(
+      Type.Object(
+        {
+          days: Type.Integer({
+            minimum: 0,
+            description:
+              "How many days a kept trial may stand in for a new one; 14 when absent, 0 never.",
+          }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    ignore: Type.Optional(
       Type.Array(Text, {
         uniqueItems: true,
         description:
-          "Cases set aside for a final check: run, --failed and history leave them out, run --holdout runs them alone, and a loop's proposer never sees them.",
+          "Globs of files that aren't code under test, such as docs/**, relative to the project: the lab's box hides them and a loop's copy leaves them out.",
       }),
     ),
-    reuseDays: Type.Optional(
-      Type.Integer({
-        minimum: 0,
-        description:
-          "How many days a stored trial may stand in for a new one when nothing that shaped it changed; 14 when absent, 0 never.",
-      }),
-    ),
+    datasets: Type.Optional(Datasets),
+  },
+  { additionalProperties: false },
+);
+
+export type LabConfig = Type.Static<typeof LabConfigSchema>;
+
+/** `evals/awf-lab.local.json`: this machine's settings and datasets; read only while git ignores it. */
+export const LocalFileSchema = Type.Object(
+  {
+    $schema: Type.Optional(Type.String()),
+    store: Type.Optional(StoreSchema),
     concurrency: Type.Optional(
       Type.Integer({
         minimum: 1,
@@ -98,46 +253,23 @@ export const DatasetSchema = Type.Object(
           "How many trials of a run may run at once, across its cases and columns; 1 when absent.",
       }),
     ),
-    keep: Type.Optional(
-      Type.Array(Text, { description: "Paths saved from the scratch folder after a trial." }),
+    allowance: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        maximum: 100,
+        description:
+          "How full the plan's usage window may get, in percent, before a loop pauses; 90 when absent.",
+      }),
     ),
-    graders: Type.Optional(
-      Type.Array(
-        Type.Union([
-          Text,
-          Type.Object(
-            { grader: Text, onDemand: Type.Optional(Type.Boolean()) },
-            { additionalProperties: false },
-          ),
-          Type.Object(
-            {
-              workflow: Type.String({
-                pattern: "^graders/.+\\.ts$",
-                description: "A grader workflow in the dataset's graders/ folder.",
-              }),
-              readsFacts: Type.Optional(Type.Boolean()),
-              onDemand: Type.Optional(
-                Type.Boolean({
-                  description: "Run only by score --grader; never decides a verdict.",
-                }),
-              ),
-              timeout: Type.Optional({
-                ...DurationSchema,
-                description: "Its run's limit; the dataset's timeout when absent.",
-              }),
-            },
-            { additionalProperties: false },
-          ),
-        ]),
-        { description: "The dataset's own graders; exempt from /0 for now." },
-      ),
-    ),
-    judgeAgent: Type.Optional(AgentSchema),
+    datasets: Type.Optional(Datasets),
   },
-  { additionalProperties: false, description: "A dataset of cases for one workflow." },
+  {
+    additionalProperties: false,
+    description: "This machine's awf-lab settings, datasets included; git-ignored.",
+  },
 );
 
-export type Dataset = Type.Static<typeof DatasetSchema>;
+export type LocalFile = Type.Static<typeof LocalFileSchema>;
 
 /** A fact's value: flat, so a key compares it exactly. */
 export const FactSchema = Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()]);
@@ -202,7 +334,6 @@ const FACT_NAME_PATTERN = "^[A-Za-z][A-Za-z0-9_]*$";
 
 export const KeySchema = Type.Object(
   {
-    kind: Type.Literal(KEY_KIND),
     marker: Type.String({ pattern: MARKER_PATTERN }),
     expect: Type.Optional(Type.Record(Type.String({ pattern: FACT_NAME_PATTERN }), ExpectedSchema)),
     must: Type.Optional(Type.Array(Criterion, { minItems: 1 })),
@@ -210,6 +341,12 @@ export const KeySchema = Type.Object(
     "known-failing": Type.Optional(Type.Literal(true)),
     pass: Type.Optional(PassSchema),
     draft: Type.Optional(Type.Literal(true)),
+    holdout: Type.Optional(
+      Type.Literal(true, {
+        description:
+          "Set aside for a final check: run, --failed and history leave it out, run --holdout runs it alone, and a loop's proposer never sees it.",
+      }),
+    ),
     tags: Type.Optional(
       Type.Array(Type.String({ pattern: TAG_PATTERN }), {
         minItems: 1,
@@ -248,5 +385,9 @@ export const SETTINGS_PATTERNS: Readonly<Record<string, string>> = {
   [PASS_PATTERN]: "all, or the share of trials that must pass, such as 2/3",
   [MARKER_PATTERN]: "three or more lowercase words joined by hyphens",
   [TAG_PATTERN]: "lowercase letters, digits and hyphens",
+  [PARAM_PATTERN]: "a letter, then letters, digits, - or _",
+  [NAME_PATTERN]: "letters, digits, '.', '_' and '-', starting with a letter or digit",
+  [GRADER_NAME_PATTERN]: "letters, digits, '_' and '-', starting with a letter or digit",
+  [AGENT_PATTERN]: "{harness}/{model}, such as claude/claude-sonnet-5-5",
   [FACT_NAME_PATTERN]: "a letter, then letters, digits or _",
 };

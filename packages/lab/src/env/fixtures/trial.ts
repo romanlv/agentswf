@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineEnv } from "../index";
+import { defineTrial } from "../index";
 import * as service from "./app/service";
 
 // One environment for the end-to-end tests: `input.json` names the scenario.
@@ -15,7 +15,9 @@ type Input = {
   facts?: "null" | "undefined" | "object" | "reserved";
 };
 
-export default defineEnv({
+export default defineTrial({
+  sandbox: "workflow",
+  agentReach: { network: [] },
   workflow: () => import("./app/workflow"),
 
   async setup(trial) {

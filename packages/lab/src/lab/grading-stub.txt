@@ -1,0 +1,4 @@
+import { defineGrading } from "@agentswf/lab";
+
+// The key's expect grades every case; list graders here for rules that hold for every case.
+export default defineGrading({});

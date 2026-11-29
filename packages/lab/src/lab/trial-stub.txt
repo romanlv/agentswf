@@ -1,12 +1,15 @@
 Fill in workflow and observe, then delete this line: run refuses the file until then.
-import { defineEnv } from "@agentswf/lab/cases";
+import { defineTrial } from "@agentswf/lab";
 
-export default defineEnv({
+export default defineTrial({
   // The workflow as it ships, imported lazily so the mocks setup makes exist before it loads.
   workflow: () => import("../../path/to/workflow"),
+  // "workflow": its agents run in the sandboxes the workflow opens; { lab: "srt" }: the lab's box.
+  sandbox: "workflow",
+  agentReach: { network: [] },
 
   setup(trial) {
-    // Build the case's world from trial.readJson(...), trial.readText(...) and trial.input with trial.mock, trial.fake and trial.mockFetch.
+    // Build the case's world from trial.readJson(...) and trial.readText(...), the case's input/, with trial.mock, trial.fake and trial.mockFetch.
     return {
       // The facts the key's expect checks, read from the result and what the mocks recorded.
       observe: (result) => ({ done: result !== undefined }),

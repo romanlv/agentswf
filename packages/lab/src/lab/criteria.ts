@@ -53,7 +53,6 @@ export function criteriaJudge(
       // it, so nothing there may be more than what they are shown anyway.
       const { keyDir: _, ...shown } = call.case;
       const key = {
-        kind: call.case.key.kind,
         ...(call.case.key.must ? { must: call.case.key.must } : {}),
         ...(call.case.key["must-not"] ? { "must-not": call.case.key["must-not"] } : {}),
       };

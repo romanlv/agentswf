@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { checkVersion, DEFAULT_VERSION } from "../shared/version";
 import { checkAnswer } from "./answer";
-import { type DatasetInfo, GRADERS_FILE, graderSpecs } from "./dataset";
+import { type DatasetInfo, graderSpecs } from "./dataset";
+import { GRADING_FILE } from "./eval-files";
 import type { LabGrader } from "./grading";
 
 const HELPER = join(import.meta.dir, "../env/grade-helper.ts");
@@ -59,10 +60,10 @@ export async function runHelper(
 
 /**
  * The dataset's own code graders, each run in a Bun process started in `root`, your checkout, so
- * `graders.ts` resolves its imports there and never loads into the lab's process.
+ * `grading.ts` resolves its imports there and never loads into the lab's process.
  */
 export function codeGraders(dataset: DatasetInfo, root: string, timeoutMs: number): LabGrader[] {
-  const file = join(dataset.dir, GRADERS_FILE);
+  const file = join(dataset.evalDir, GRADING_FILE);
   return graderSpecs(dataset)
     .filter((spec) => spec.kind === "code")
     .map(({ name, onDemand }) => ({
@@ -119,11 +120,10 @@ export async function graderVersions(
   const workflows = Object.fromEntries(
     specs.flatMap((s) => (s.kind === "workflow" ? [[s.name, s.file] as const] : [])),
   );
-  const gradersFile = join(dataset.dir, GRADERS_FILE);
   const answer = (await runHelper(
     {
       mode: "versions",
-      ...(existsSync(gradersFile) ? { code: { file: gradersFile, names: code } } : {}),
+      code: { file: join(dataset.evalDir, GRADING_FILE), names: code },
       workflows,
     },
     { ...options, name: "versions" },

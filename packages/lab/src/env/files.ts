@@ -1,0 +1,162 @@
+import type { DatasetEntry } from "../format/settings";
+import type { CaseComparison } from "./compare";
+import type { CodeGrader } from "./grader";
+
+// What `grading.ts` and `evals/awf-lab.config.ts` export, and what marks each value the lab's
+// helper hands over. The marks live in code, never in the files a person writes.
+
+/** The spec `defineTrial` was given, on what it returns: what the lab reads of `trial.ts`. */
+export const TRIAL_SPEC = Symbol.for("agentswf.lab.trial");
+const REQUIRED = Symbol.for("agentswf.lab.required");
+const DESCRIBING = Symbol.for("agentswf.lab.describing");
+
+export const GRADING_KIND = "awf.case-grading/0";
+export const LAB_KIND = "awf.case-lab/0";
+export const WORKFLOW_GRADER_KIND = "awf.case-workflow-grader/0";
+export const SENTENCES_KIND = "awf.case-sentences/0";
+
+/**
+ * Whether these files are being read by the lab's helper, rather than run: `defineTrial` then
+ * makes no workflow, and loads no engine.
+ */
+export function describing(): boolean {
+  return (globalThis as { [DESCRIBING]?: boolean })[DESCRIBING] === true;
+}
+
+export function startDescribing(): void {
+  (globalThis as { [DESCRIBING]?: boolean })[DESCRIBING] = true;
+}
+
+/** A parameter `trial.ts` declares with no default: a run is refused until it is given a value. */
+export type RequiredParam<T extends string = string> = {
+  readonly [REQUIRED]: true;
+  /** Never set: carries the value's type. */
+  readonly value?: T;
+};
+
+/** A parameter with no default, in `defineTrial`'s `params`. */
+export function required<T extends string = string>(): RequiredParam<T> {
+  return { [REQUIRED]: true };
+}
+
+export const isRequired = (value: unknown): value is RequiredParam =>
+  typeof value === "object" && value !== null && (value as RequiredParam)[REQUIRED] === true;
+
+/** Refuses a field a spec doesn't take: an unknown field is a mistake, never ignored. */
+export function refuseUnknown(what: string, spec: object, fields: readonly string[]): void {
+  const unknown = Object.keys(spec).filter((field) => !fields.includes(field));
+  if (unknown.length > 0) {
+    throw new Error(`${what}: unknown field ${unknown.join(", ")}; it takes ${fields.join(", ")}`);
+  }
+}
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/** Checks a grader's name, which `score --grader` and a metric's `{grader}.{name}` use. */
+export function checkGraderName(what: string, name: unknown): string {
+  if (typeof name !== "string" || !NAME.test(name)) {
+    throw new Error(
+      `${what}: name ${JSON.stringify(name)} is letters, digits, _ and -, starting with a letter or digit`,
+    );
+  }
+  if (name === "expect" || name === "criteria") {
+    throw new Error(`${what}: ${name} is the lab's own; name your grader otherwise`);
+  }
+  return name;
+}
+
+/** A grader workflow: a workflow whose agents decide what code can't. */
+export type WorkflowGrader = {
+  readonly kind: typeof WORKFLOW_GRADER_KIND;
+  readonly name: string;
+  /** Loads the workflow; its file is read from the import, so write it as `() => import("./graders/x")`. */
+  readonly load: () => Promise<unknown>;
+  readonly readsFacts: boolean;
+  readonly manual: boolean;
+  readonly timeout?: string;
+};
+
+/**
+ * A grader workflow of the eval folder, run with `awf run`: `load` is `() => import("./graders/x")`,
+ * a literal path, which the lab reads to find the file. `readsFacts` gives it the facts and the
+ * stages' values; `manual` runs it only under `score --grader`, and it never decides a verdict.
+ */
+export function workflowGrader(
+  load: () => Promise<unknown>,
+  options: { name: string; readsFacts?: boolean; manual?: boolean; timeout?: string },
+): WorkflowGrader {
+  refuseUnknown("workflowGrader", options, ["name", "readsFacts", "manual", "timeout"]);
+  if (typeof load !== "function") {
+    throw new Error('workflowGrader takes its workflow as () => import("./graders/x")');
+  }
+  return {
+    kind: WORKFLOW_GRADER_KIND,
+    name: checkGraderName("workflowGrader", options.name),
+    load,
+    readsFacts: options.readsFacts === true,
+    manual: options.manual === true,
+    ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
+  };
+}
+
+/** The lab's grader for a key's `must` and `must-not` sentences. */
+export type SentencesGrader = {
+  readonly kind: typeof SENTENCES_KIND;
+  readonly name: string;
+  /** `{harness}/{model}`. */
+  readonly agent: string;
+  readonly voters?: number;
+};
+
+/**
+ * The key's `must` and `must-not` sentences, each put to `voters` agents (3 unless set, odd), the
+ * majority deciding. A key with sentences needs one.
+ */
+export function sentences(options: {
+  agent: string;
+  voters?: number;
+  name?: string;
+}): SentencesGrader {
+  refuseUnknown("sentences", options, ["agent", "voters", "name"]);
+  return {
+    kind: SENTENCES_KIND,
+    name: options.name === undefined ? "sentences" : checkGraderName("sentences", options.name),
+    agent: options.agent,
+    ...(options.voters !== undefined ? { voters: options.voters } : {}),
+  };
+}
+
+export type Grader = CodeGrader | WorkflowGrader | SentencesGrader;
+
+export type GradingSpec = {
+  /** Graders, after the key's `expect`. */
+  graders?: readonly Grader[];
+  /** The bar for every case: `"all"` unless set, or a fraction such as `"2/3"`; a key's wins. */
+  pass?: string;
+  /** What "better" means when two versions are compared. */
+  compare?: CaseComparison;
+};
+
+export type Grading = GradingSpec & { readonly kind: typeof GRADING_KIND };
+
+/** `grading.ts`'s default export: everything that decides a grade. */
+export function defineGrading(spec: GradingSpec): Grading {
+  return { ...spec, kind: GRADING_KIND };
+}
+
+export type LabSpec = {
+  /** Where every run of the project is kept, in place of `~/.awf/lab/{project}`. */
+  store?: string;
+  reuse?: { days: number };
+  /** Globs of files that aren't code under test, relative to the project. */
+  ignore?: readonly string[];
+  /** Datasets whose data is elsewhere, or settings over a folder's, by name. */
+  datasets?: Record<string, DatasetEntry>;
+};
+
+export type Lab = LabSpec & { readonly kind: typeof LAB_KIND };
+
+/** `evals/awf-lab.config.ts`'s default export: the project's settings and datasets. */
+export function defineLab(spec: LabSpec): Lab {
+  return { ...spec, kind: LAB_KIND };
+}

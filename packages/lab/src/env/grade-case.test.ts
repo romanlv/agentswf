@@ -25,7 +25,7 @@ test("gradeCase() reads back what the lab wrote, facts only for a grader that re
         name: "one",
         dir: join(root, "nowhere"),
         input: {},
-        key: { kind: "awf.case-key/0" as const },
+        key: {},
       },
       facts: { ok: true },
       stages: { read: 1 },

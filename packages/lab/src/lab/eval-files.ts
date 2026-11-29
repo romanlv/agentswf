@@ -1,0 +1,157 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type Type from "typebox";
+import {
+  type GradingFile,
+  GradingFileSchema,
+  type LabConfig,
+  LabConfigSchema,
+  type LocalFile,
+  LocalFileSchema,
+  passProblem,
+  SETTINGS_PATTERNS,
+  type TrialFile,
+  TrialFileSchema,
+} from "../format/settings";
+import { checkSchema, describeProblems, explainProblems } from "../shared/validate";
+import { Refusal } from "./refusal";
+
+// The files a person writes for the lab: `trial.ts` and `grading.ts` in an eval folder,
+// `evals/awf-lab.config.ts`, and the one JSON file, `evals/awf-lab.local.json`. The TypeScript ones
+// are read in the grade helper, in your checkout, which runs nothing they define; each comes back
+// as JSON and is checked here, strictly.
+
+export const TRIAL_FILE = "trial.ts";
+export const GRADING_FILE = "grading.ts";
+export const CONFIG_FILE = "awf-lab.config.ts";
+export const LOCAL_FILE = "awf-lab.local.json";
+/** The line `case new` writes into a stub `trial.ts`; `run` refuses the file while it is there. */
+export const STUB_LINE = "// awf-lab: a stub.";
+
+/** Refuses the stub `case new` wrote, before anything loads it. */
+export function refuseStub(file: string): void {
+  if (readFileSync(file, "utf8").includes(STUB_LINE)) {
+    throw new Refusal(
+      `${file} is the stub awf-lab case new wrote: fill in its workflow and observe, then delete its first line`,
+    );
+  }
+}
+
+const HELPER = join(import.meta.dir, "../env/grade-helper.ts");
+/** How long the helper may take to load the files: they define, and should run nothing. */
+const DESCRIBE_MS = 120_000;
+
+/** Where the helper runs: your checkout, its environment, and a folder for its request. */
+export type HelperPlace = { root: string; env: Record<string, string>; tmp: string };
+
+type Described = { trial?: unknown; grading?: unknown; lab?: unknown };
+
+/** Loads the TypeScript files in the helper, as JSON; refused naming the first that doesn't load. */
+export function describeFiles(
+  files: { trial?: string; grading?: string; lab?: string },
+  place: HelperPlace,
+): Described {
+  const work = mkdtempSync(join(place.tmp, "awf-lab-describe-"));
+  try {
+    const request = join(work, "request.json");
+    const out = join(work, "out.json");
+    writeFileSync(request, JSON.stringify({ mode: "describe", files, out }));
+    const child = Bun.spawnSync([process.execPath, HELPER, request], {
+      cwd: place.root,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "pipe",
+      env: place.env,
+      timeout: DESCRIBE_MS,
+    });
+    if (!existsSync(out)) {
+      const said = child.stderr.toString().trim().split("\n").at(-1);
+      const named = Object.values(files).join(", ");
+      throw new Refusal(
+        child.signalCode
+          ? `${named} took longer than ${DESCRIBE_MS / 1000}s to load: a file the lab reads should define, not run`
+          : `${named} did not load${said ? `: ${said}` : ""}`,
+      );
+    }
+    const answer = JSON.parse(readFileSync(out, "utf8")) as Described & { error?: string };
+    if (answer.error !== undefined) throw new Refusal(answer.error);
+    return answer;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function checked<S extends Type.TSchema>(
+  schema: S,
+  file: string,
+  noun: string,
+  raw: unknown,
+): Type.Static<S> {
+  const result = checkSchema(schema, raw);
+  if (!result.ok) {
+    const problems = explainProblems(result.problems, {
+      schema,
+      value: raw,
+      noun,
+      patterns: SETTINGS_PATTERNS,
+    });
+    throw new Refusal(describeProblems(file, problems));
+  }
+  return result.value;
+}
+
+export function checkTrialFile(file: string, raw: unknown): TrialFile {
+  const trial = checked(TrialFileSchema, file, "defineTrial", raw);
+  for (const pattern of trial.keep ?? []) {
+    if (pattern.startsWith("/") || pattern.split(/[\\/]/).includes("..")) {
+      throw new Refusal(`${file}: keep ${pattern} reaches outside the scratch folder`);
+    }
+  }
+  return trial;
+}
+
+export function checkGradingFile(file: string, raw: unknown): GradingFile {
+  const grading = checked(GradingFileSchema, file, "defineGrading", raw);
+  const pass = passProblem(grading.pass);
+  if (pass) throw new Refusal(`${file}: ${pass}`);
+  const seen = new Set<string>();
+  for (const grader of grading.graders ?? []) {
+    if (seen.has(grader.name)) {
+      throw new Refusal(`${file}: graders: ${grader.name} is named twice; give each its own name`);
+    }
+    seen.add(grader.name);
+  }
+  if ((grading.graders ?? []).filter((g) => g.grader === "sentences").length > 1) {
+    throw new Refusal(`${file}: graders: one sentences grader decides a key's must and must-not`);
+  }
+  return grading;
+}
+
+export function checkLabConfig(file: string, raw: unknown): LabConfig {
+  return checked(LabConfigSchema, file, "defineLab", raw);
+}
+
+/**
+ * The local file, read only while git ignores it: it holds private names and paths, and an
+ * untracked file isn't enough, since `git add -A` would commit it.
+ */
+export function readLocalFile(file: string): LocalFile {
+  const ignored = Bun.spawnSync(["git", "check-ignore", "-q", file], {
+    cwd: join(file, ".."),
+    stdout: "ignore",
+    stderr: "ignore",
+    stdin: "ignore",
+  });
+  if (ignored.exitCode !== 0) {
+    throw new Refusal(
+      `${file} is not ignored by git, and the lab reads it only then: add ${LOCAL_FILE} to evals/.gitignore`,
+    );
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Refusal(`${file}: ${(error as Error).message}`);
+  }
+  return checked(LocalFileSchema, file, LOCAL_FILE, raw);
+}

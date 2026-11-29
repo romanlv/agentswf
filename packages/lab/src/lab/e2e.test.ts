@@ -53,7 +53,14 @@ function write(files: Record<string, string>) {
 }
 
 const key = (want: number) =>
-  `---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  answer: ${want}\n---\n\nWhy.\n`;
+  `---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  answer: ${want}\n---\n\nWhy.\n`;
+
+const GRADING = [
+  `import { defineGrading } ${from("@agentswf/lab")};`,
+  "",
+  "export default defineGrading({});",
+  "",
+].join("\n");
 
 write({
   "tsconfig.json": JSON.stringify({ extends: "../../../tsconfig.base.json" }),
@@ -67,18 +74,15 @@ write({
     "});",
     "",
   ].join("\n"),
-  "evals/awf-lab.json": JSON.stringify({ kind: "awf.lab-workspace/1" }),
-  "evals/tiny/dataset.json": JSON.stringify({
-    kind: "awf.case-dataset/0",
-    sandbox: "workflow",
-    agentReach: { network: [] },
-    timeout: "1m",
-    setupTimeout: "1m",
-  }),
-  "evals/tiny/env.ts": [
-    `import { defineEnv } ${from("@agentswf/lab")};`,
+  "evals/tiny/grading.ts": GRADING,
+  "evals/tiny/trial.ts": [
+    `import { defineTrial } ${from("@agentswf/lab")};`,
     "",
-    "export default defineEnv({",
+    "export default defineTrial({",
+    '  sandbox: "workflow",',
+    "  agentReach: { network: [] },",
+    '  timeout: "1m",',
+    '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/workflow")},`,
     "  setup(trial) {",
     "    const input: { n: number } = trial.input;",
@@ -90,9 +94,9 @@ write({
     "});",
     "",
   ].join("\n"),
-  "evals/tiny/cases/right/input.json": JSON.stringify({ n: 41 }),
+  "evals/tiny/cases/right/input/input.json": JSON.stringify({ n: 41 }),
   "evals/tiny/cases/right/key.md": key(42),
-  "evals/tiny/cases/wrong/input.json": JSON.stringify({ n: 1 }),
+  "evals/tiny/cases/wrong/input/input.json": JSON.stringify({ n: 1 }),
   "evals/tiny/cases/wrong/key.md": key(3),
   // A workflow that opens a sandbox of its own, and no agent: the reach check reads its records.
   "app/boxed.ts": [
@@ -107,17 +111,15 @@ write({
     "});",
     "",
   ].join("\n"),
-  "evals/boxed/dataset.json": JSON.stringify({
-    kind: "awf.case-dataset/0",
-    sandbox: "workflow",
-    agentReach: { network: ["example.com"] },
-    timeout: "2m",
-    setupTimeout: "1m",
-  }),
-  "evals/boxed/env.ts": [
-    `import { defineEnv } ${from("@agentswf/lab")};`,
+  "evals/boxed/grading.ts": GRADING,
+  "evals/boxed/trial.ts": [
+    `import { defineTrial } ${from("@agentswf/lab")};`,
     "",
-    "export default defineEnv({",
+    "export default defineTrial({",
+    '  sandbox: "workflow",',
+    '  agentReach: { network: ["example.com"] },',
+    '  timeout: "2m",',
+    '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/boxed")},`,
     "  setup: () => ({ observe: (result) => ({ box: result.box }) }),",
     "});",
@@ -153,19 +155,17 @@ write({
     "});",
     "",
   ].join("\n"),
-  "evals/spy/dataset.json": JSON.stringify({
-    kind: "awf.case-dataset/0",
-    sandbox: { lab: "srt" },
-    agentReach: { network: [] },
-    timeout: "2m",
-    setupTimeout: "1m",
-  }),
-  "evals/spy/env.ts": [
+  "evals/spy/grading.ts": GRADING,
+  "evals/spy/trial.ts": [
     `import { mkdirSync, writeFileSync } ${from("node:fs")};`,
     `import { join } ${from("node:path")};`,
-    `import { defineEnv } ${from("@agentswf/lab")};`,
+    `import { defineTrial } ${from("@agentswf/lab")};`,
     "",
-    "export default defineEnv({",
+    "export default defineTrial({",
+    '  sandbox: { lab: "srt" },',
+    "  agentReach: { network: [] },",
+    '  timeout: "2m",',
+    '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/spy")},`,
     // A review's setup restores a checkout into the scratch folder, as git does.
     "  setup(trial) {",
@@ -179,9 +179,9 @@ write({
     "});",
     "",
   ].join("\n"),
-  "evals/spy/cases/look/input.json": "{}",
+  "evals/spy/cases/look/input/input.json": "{}",
   "evals/spy/cases/look/key.md":
-    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  key: "denied"\n  git: "denied"\n  canary: "denied"\n  code: "read"\n---\n\nWhy.\n',
+    '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  key: "denied"\n  git: "denied"\n  canary: "denied"\n  code: "read"\n---\n\nWhy.\n',
   // A workflow that must never load in an answer trial: its known answer stands in for it.
   "app/never.ts": [
     `import { defineWorkflow } ${from("agentswf/workflow")};`,
@@ -194,19 +194,17 @@ write({
     "});",
     "",
   ].join("\n"),
-  "evals/answered/dataset.json": JSON.stringify({
-    kind: "awf.case-dataset/0",
-    sandbox: "workflow",
-    agentReach: { network: [] },
-    timeout: "1m",
-    setupTimeout: "1m",
-  }),
-  "evals/answered/env.ts": [
+  "evals/answered/grading.ts": GRADING,
+  "evals/answered/trial.ts": [
     `import { copyFileSync, existsSync, readFileSync } ${from("node:fs")};`,
     `import { join } ${from("node:path")};`,
-    `import { defineEnv } ${from("@agentswf/lab")};`,
+    `import { defineTrial } ${from("@agentswf/lab")};`,
     "",
-    "export default defineEnv({",
+    "export default defineTrial({",
+    '  sandbox: "workflow",',
+    "  agentReach: { network: [] },",
+    '  timeout: "1m",',
+    '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/never")},`,
     "  setup(trial) {",
     '    const built = join(trial.scratch, "op.ts");',
@@ -224,34 +222,32 @@ write({
     "",
   ].join("\n"),
   "evals/answered/cases/good/key.md":
-    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "jobs find"\n---\n\nWhy.\n',
+    '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "jobs find"\n---\n\nWhy.\n',
   "evals/answered/cases/good/key/answer/op.ts": "jobs find\n",
   // The key names a fact observe never gives: the case's to fix, before any round.
   "evals/answered/cases/renamed/key.md":
-    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  operation: "jobs find"\n---\n\nWhy.\n',
+    '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  operation: "jobs find"\n---\n\nWhy.\n',
   "evals/answered/cases/renamed/key/answer/op.ts": "jobs find\n",
-  "evals/unanswered/dataset.json": JSON.stringify({
-    kind: "awf.case-dataset/0",
-    sandbox: "workflow",
-    agentReach: { network: [] },
-    timeout: "1m",
-    setupTimeout: "1m",
-  }),
-  "evals/unanswered/env.ts": [
-    `import { defineEnv } ${from("@agentswf/lab")};`,
+  "evals/unanswered/grading.ts": GRADING,
+  "evals/unanswered/trial.ts": [
+    `import { defineTrial } ${from("@agentswf/lab")};`,
     "",
-    "export default defineEnv({",
+    "export default defineTrial({",
+    '  sandbox: "workflow",',
+    "  agentReach: { network: [] },",
+    '  timeout: "1m",',
+    '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/never")},`,
     "  setup: () => ({ observe: (result) => ({ op: result.op }) }),",
     "});",
     "",
   ].join("\n"),
   "evals/unanswered/cases/x/key.md":
-    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "built"\n---\n\nWhy.\n',
+    '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "built"\n---\n\nWhy.\n',
   "evals/unanswered/cases/x/key/answer/op.ts": "built\n",
-  "evals/boxed/cases/open/input.json": "{}",
+  "evals/boxed/cases/open/input/input.json": "{}",
   "evals/boxed/cases/open/key.md":
-    '---\nkind: awf.case-key/0\nmarker: harbor-violet-pepper-anvil\nexpect:\n  box: "open"\n---\n\nWhy.\n',
+    '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  box: "open"\n---\n\nWhy.\n',
 });
 git(project, "init", "-q", "-b", "main");
 git(project, "add", "-A");
@@ -475,14 +471,16 @@ test("an AWF_LAB_ANSWER the lab inherits never makes a trial an answer trial: ru
   expect(code).toBe(1);
 }, 180_000);
 
-test("a type error in env.ts stops run with exit 2 before any trial", async () => {
+test("a type error in trial.ts stops run with exit 2 before any trial", async () => {
   const home = join(outside, "home2");
   mkdirSync(home);
   writeFileSync(
-    join(project, "evals/tiny/env.ts"),
+    join(project, "evals/tiny/trial.ts"),
     [
-      `import { defineEnv } ${from("@agentswf/lab")};`,
-      "export default defineEnv({",
+      `import { defineTrial } ${from("@agentswf/lab")};`,
+      "export default defineTrial({",
+      '  sandbox: "workflow",',
+      "  agentReach: { network: [] },",
       `  workflow: () => ${lazy("../../app/workflow")},`,
       "  setup: () => ({ observe: (result) => ({ answer: result.missing }) }),",
       "});",
@@ -499,6 +497,6 @@ test("a type error in env.ts stops run with exit 2 before any trial", async () =
     stderr: (t) => err.push(t),
   });
   expect(code).toBe(2);
-  expect(err.join("\n")).toMatch(/type error: evals\/tiny\/env\.ts\(\d+,\d+\): TS\d+:/);
+  expect(err.join("\n")).toMatch(/type error: evals\/tiny\/trial\.ts\(\d+,\d+\): TS\d+:/);
   expect(existsSync(join(home, ".awf/lab"))).toBe(false);
 }, 180_000);

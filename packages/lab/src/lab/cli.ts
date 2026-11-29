@@ -1,6 +1,5 @@
 import { homedir } from "node:os";
 import { basename, join, relative } from "node:path";
-import { findConfigFile } from "../shared/config-file";
 import { answerCommand } from "./answer-command";
 import { captureCommand, label } from "./capture-command";
 import {
@@ -8,8 +7,10 @@ import {
   type Context,
   type Options,
   relativePaths,
+  workspaceOf,
 } from "./command-context";
-import { ENV_FILE } from "./dataset";
+import { config } from "./config-command";
+import { TRIAL_FILE } from "./eval-files";
 import { gitTop } from "./git";
 import { loopCommand } from "./loop-command";
 import { Refusal } from "./refusal";
@@ -26,6 +27,7 @@ import {
   refuseNotCommand,
   refuseUnknownFlag,
 } from "./usage";
+import { findEvals } from "./workspace";
 
 function parse(argv: readonly string[]): {
   command?: string;
@@ -260,6 +262,9 @@ export async function runCases(
         return label(context, names);
       case "loop":
         return await loopCommand(context, names);
+      case "config":
+        if (names.length > 0) throw new Refusal(`config takes nothing; got ${names.join(" ")}`);
+        return config(context);
     }
   } catch (error) {
     if (error instanceof Refusal) {
@@ -282,16 +287,16 @@ function caseCommand(context: Context, names: readonly string[]): number {
       `case new takes one {dataset}/{case}; got ${extra.length + 1} words: ${[address, ...extra].join(" ")}`,
     );
   }
-  const config = findConfigFile(context.cwd, context.options.config);
-  const evals = config ? join(config, "..") : join(gitTop(context.cwd) ?? context.cwd, "evals");
-  const made = newCase(evals, address);
+  const found = findEvals(context.cwd, context.options.config);
+  const evals = found ?? join(gitTop(context.cwd) ?? context.cwd, "evals");
+  const made = newCase(evals, address, found ? workspaceOf(context) : undefined);
   const shown = (file: string) => relative(context.cwd, file) || file;
   for (const file of made.written) context.stdout(`wrote ${shown(file)}`);
-  const envFile = made.written.find((file) => basename(file) === ENV_FILE);
+  const trialScript = made.written.find((file) => basename(file) === TRIAL_FILE);
   context.stdout(
-    envFile
-      ? `next: fill ${shown(envFile)} and delete its first line, then the case's input.json and its key's expect`
-      : `case ${shown(made.caseDir)}: write its key.md and files/`,
+    trialScript
+      ? `next: fill ${shown(trialScript)} and delete its first line, then the case's input/ and its key's expect`
+      : `case ${shown(made.caseDir)}: write its key.md and input/`,
   );
   return 0;
 }

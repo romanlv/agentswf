@@ -1,5 +1,5 @@
 ---
-kind: awf.case-key/0
+holdout: true
 marker: hazel-lagoon-marble-tundra
 expect:
   action: "decline"

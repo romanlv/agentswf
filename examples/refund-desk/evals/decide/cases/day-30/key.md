@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: juniper-canyon-tinsel-oak
 expect:
   action: "refund"

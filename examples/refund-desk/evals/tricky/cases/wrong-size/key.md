@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: ember-glacier-lotus-pine
 expect:
   action: "refund"

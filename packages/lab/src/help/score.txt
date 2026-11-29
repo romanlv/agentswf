@@ -5,8 +5,8 @@ usage: awf-lab [--config {file}] score [{run}]
 grade the last run, or the one named, again without running a trial: each grader whose key or
 version changed, or that errored
 
-  --config {file}   the awf-lab.json to use; without it, the nearest here or above, or in an evals/
-                    there
+  --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or
+                    above
   --tags {a,b}      grade only the trials of cases whose key lists one of these tags
   --grader {name}   grade with this grader alone, one marked onDemand included
   --judge {harness}/{model}

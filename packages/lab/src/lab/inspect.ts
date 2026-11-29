@@ -10,7 +10,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { OUTPUT_RECORD_VERSION } from "@agentswf/contract/records";
 import { type AwfBin, probeRecordVersion } from "../shared/runner";
-import { ENV_FILE, STUB_LINE } from "./dataset";
+import { GRADING_FILE, refuseStub, TRIAL_FILE } from "./eval-files";
 import { Refusal } from "./refusal";
 import { inside } from "./workspace";
 
@@ -35,17 +35,13 @@ export type FolderSetup = {
   bin: string;
 };
 
-/** `env.ts` is there and filled in. */
-export function checkEnvFile(datasetDir: string): string {
-  const file = join(datasetDir, ENV_FILE);
+/** The eval folder's `trial.ts` is there and filled in. */
+export function checkTrialScript(evalDir: string): string {
+  const file = join(evalDir, TRIAL_FILE);
   if (!existsSync(file)) {
-    throw new Refusal(`${file} is missing: a dataset's env.ts sets up each case's world`);
+    throw new Refusal(`${file} is missing: an eval folder's trial.ts sets up each case's world`);
   }
-  if (readFileSync(file, "utf8").includes(STUB_LINE)) {
-    throw new Refusal(
-      `${file} is the stub awf-lab case new wrote: fill in its workflow and observe, then delete its first line`,
-    );
-  }
+  refuseStub(file);
   return file;
 }
 
@@ -78,10 +74,10 @@ function compareVersions(a: string, b: string): number {
 
 /**
  * The checks on a folder before the first trial: its own `awf`, at least the `agentswf` this lab
- * reads; `@agentswf/lab` and its `fetch` resolving there; and `env.ts` type-checked by the
- * folder's own `tsc`, only errors in `env.ts` and its dataset folder counting.
+ * reads; `@agentswf/lab` and its `fetch` resolving there; and `trial.ts` and `grading.ts`
+ * type-checked by the folder's own `tsc`, only errors in the eval folder counting.
  */
-export async function inspectFolder(root: string, envFile: string): Promise<FolderSetup> {
+export async function inspectFolder(root: string, trialScript: string): Promise<FolderSetup> {
   const problems: string[] = [];
   const manifest = upward(root, "agentswf/package.json");
   let awf: Required<AwfBin> | undefined;
@@ -119,8 +115,8 @@ export async function inspectFolder(root: string, envFile: string): Promise<Fold
     }
   }
   const tsc = upward(root, ".bin/tsc");
-  if (!tsc) problems.push(`no tsc in ${root}: install typescript there, for the check of env.ts`);
-  else problems.push(...(await typeCheck(root, tsc, envFile)));
+  if (!tsc) problems.push(`no tsc in ${root}: install typescript there, for the check of trial.ts`);
+  else problems.push(...(await typeCheck(root, tsc, trialScript)));
   if (problems.length > 0 || !awf) {
     throw new Refusal(`${root} can't run trials:\n${problems.map((p) => `  ${p}`).join("\n")}`);
   }
@@ -164,8 +160,8 @@ function resolveFrom(root: string, spec: string): string | undefined {
   }
 }
 
-/** `tsc --noEmit` on `env.ts` alone, through a tsconfig beside the folder's own, extending it. */
-async function typeCheck(root: string, tsc: string, envFile: string): Promise<string[]> {
+/** `tsc --noEmit` on the eval folder's files alone, through a tsconfig beside the folder's own, extending it. */
+async function typeCheck(root: string, tsc: string, trialScript: string): Promise<string[]> {
   const config = join(root, `tsconfig.awf-lab-${randomBytes(4).toString("hex")}.json`);
   const own = join(root, "tsconfig.json");
   writeFileSync(
@@ -187,7 +183,9 @@ async function typeCheck(root: string, tsc: string, envFile: string): Promise<st
               allowImportingTsExtensions: true,
             }),
       },
-      files: [relative(root, envFile)],
+      files: [trialScript, join(dirname(trialScript), GRADING_FILE)]
+        .filter((file) => existsSync(file))
+        .map((file) => relative(root, file)),
       include: [],
     }),
   );
@@ -204,7 +202,7 @@ async function typeCheck(root: string, tsc: string, envFile: string): Promise<st
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    return errorsIn(`${out}\n${err}`, root, dirname(envFile));
+    return errorsIn(`${out}\n${err}`, root, dirname(trialScript));
   } finally {
     rmSync(config, { force: true });
   }

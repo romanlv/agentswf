@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { criteriaOf, parseKey } from "./key";
 
 const key = (front: string, note = "Why.") =>
-  `---\nkind: awf.case-key/0\nmarker: lantern-copper-walrus\n${front}---\n\n${note}\n`;
+  `---\nmarker: lantern-copper-walrus\n${front}---\n\n${note}\n`;
 
 describe("parseKey", () => {
   test("reads expect, criteria and the note", () => {
@@ -86,12 +86,13 @@ describe("parseKey", () => {
       return read.ok ? [] : read.problems.map((p) => p.message);
     };
     expect(said(key("expekt:\n  a: true\n"))).toEqual([
-      "unknown field expekt; a key's fields: kind, marker, expect, must, must-not, known-failing, pass, draft, tags, captured",
+      "unknown field expekt; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, captured",
     ]);
-    expect(said("---\nkind: awf.case-key/1\nmarker: lantern-copper-walrus\n---\n")).toEqual([
-      "kind must be awf.case-key/0",
+    // A format marker is no field of a file a person writes.
+    expect(said("---\nkind: awf.case-key/0\nmarker: lantern-copper-walrus\n---\n")).toEqual([
+      "unknown field kind; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, captured",
     ]);
-    expect(said("---\nkind: awf.case-key/0\n---\n")).toEqual([
+    expect(said("---\ntags: [a]\n---\n")).toEqual([
       "no marker: case new writes one; copy one from another key, or remake the case",
     ]);
     expect(said(key("pass: half\n"))).toEqual([
@@ -99,11 +100,17 @@ describe("parseKey", () => {
     ]);
   });
 
+  test("holdout is true or left out", () => {
+    expect(parseKey(key("holdout: true\n")).ok).toBe(true);
+    const read = parseKey(key("holdout: false\n"));
+    expect(read.ok).toBe(false);
+  });
+
   test("a YAML error gives its line and column in key.md", () => {
     const read = parseKey(key("expect:\n  a: true\n  a: false\n"));
     expect(read.ok).toBe(false);
     if (read.ok) return;
-    expect(read.problems[0]?.message).toMatch(/^line 6:3: /);
+    expect(read.problems[0]?.message).toMatch(/^line 5:3: /);
   });
 
   test("refuses a key without frontmatter, or with a field given twice", () => {

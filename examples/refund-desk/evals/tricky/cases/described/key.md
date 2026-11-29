@@ -1,5 +1,4 @@
 ---
-kind: awf.case-key/0
 marker: lichen-maple-olive-saffron
 expect:
   action: "refund"

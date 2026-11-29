@@ -1,28 +1,45 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { parseKey } from "../format/key";
+import type { GradingFile, Key, TrialFile } from "../format/settings";
+import type { Agent } from "../shared/config";
+import { describeProblems } from "../shared/validate";
 import {
-  DATASET_KIND,
-  type Dataset,
-  DatasetSchema,
-  type Key,
-  passProblem,
-  SETTINGS_PATTERNS,
-} from "../format/settings";
-import { checkSchema, describeProblems, explainProblems } from "../shared/validate";
+  checkGradingFile,
+  checkTrialFile,
+  describeFiles,
+  GRADING_FILE,
+  type HelperPlace,
+  refuseStub,
+  TRIAL_FILE,
+} from "./eval-files";
 import { Refusal } from "./refusal";
+import { type DatasetRef, inside, type Traced } from "./workspace";
 
-/** The file a dataset's own code graders are named exports of. */
-export const GRADERS_FILE = "graders.ts";
-
-export const DATASET_FILE = "dataset.json";
-export const ENV_FILE = "env.ts";
 export const KEY_FILE = "key.md";
-/** The line `case new` writes into a stub `env.ts`; `run` refuses the file while it is there. */
-export const STUB_LINE = "// awf-lab: a stub.";
+/** A case's input: what its trial is given. */
+export const INPUT_DIR = "input";
+/** A data folder's input every case gets, under each case's own. */
+export const SHARED_DIR = "shared";
 
-export type DatasetInfo = { name: string; dir: string; dataset: Dataset };
+/** A parameter as a dataset resolves it before the command's flags; `undefined` when required. */
+export type ParamValue = Traced<string | undefined>;
+
+export type DatasetInfo = {
+  name: string;
+  /** The eval folder: `trial.ts`, `grading.ts`, `graders/`, `capture.ts`. */
+  evalDir: string;
+  /** The data folder: `cases/` and `shared/`. */
+  dataDir: string;
+  trial: TrialFile;
+  grading: GradingFile;
+  /** Every parameter `trial.ts` declares: its default, under the dataset entries' values. */
+  params: Record<string, ParamValue>;
+  /** Where a copy of the dataset's records is kept. */
+  records?: string;
+  ref: DatasetRef;
+};
 
 /** A file of a case's `key/`: what the marker search looks for, by digest and blob id. */
 export type KeyFile = { path: string; size: number; digest: string; bytes: Uint8Array };
@@ -52,123 +69,113 @@ function folders(dir: string): string[] {
     .sort();
 }
 
-function readJson(file: string): unknown {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    throw new Refusal(`${file}: ${(error as Error).message}`);
-  }
-}
-
-/** The folders of `evals/` holding a `dataset.json` of this kind. */
-export function discoverDatasets(evals: string): { name: string; dir: string }[] {
-  return folders(evals).flatMap((name) => {
-    const file = join(evals, name, DATASET_FILE);
-    if (!existsSync(file)) return [];
-    try {
-      const raw = JSON.parse(readFileSync(file, "utf8")) as { kind?: unknown };
-      return raw?.kind === DATASET_KIND ? [{ name, dir: join(evals, name) }] : [];
-    } catch {
-      // A broken file is still the dataset it names; reading it says what is wrong.
-      return [{ name, dir: join(evals, name) }];
-    }
-  });
-}
-
-export function readDataset(name: string, dir: string): DatasetInfo {
-  const file = join(dir, DATASET_FILE);
-  const raw = readJson(file);
-  const checked = checkSchema(DatasetSchema, raw);
-  if (!checked.ok) {
-    const problems = explainProblems(checked.problems, {
-      schema: DatasetSchema,
-      value: raw,
-      noun: DATASET_FILE,
-      patterns: SETTINGS_PATTERNS,
-    });
-    throw new Refusal(describeProblems(file, problems));
-  }
-  const dataset = checked.value;
-  const pass = passProblem(dataset.pass);
-  if (pass) throw new Refusal(`${file}: ${pass}`);
-  const specs = graderSpecs({ name, dir, dataset });
-  const code = specs.filter((s) => s.kind === "code").map((s) => s.name);
-  if (code.length > 0 && !existsSync(join(dir, GRADERS_FILE))) {
+/**
+ * A dataset: its eval folder's `trial.ts` and `grading.ts`, loaded in the helper in your checkout
+ * and checked, and its parameters resolved against the dataset's entries.
+ */
+export function readDataset(ref: DatasetRef, place: HelperPlace): DatasetInfo {
+  const evalDir = ref.eval.value;
+  const trialFile = join(evalDir, TRIAL_FILE);
+  const gradingFile = join(evalDir, GRADING_FILE);
+  if (!existsSync(gradingFile)) {
     throw new Refusal(
-      `${file}: graders names ${code.join(", ")}, and ${dir} has no ${GRADERS_FILE}`,
+      `${evalDir} has no ${GRADING_FILE}: export default defineGrading({}) grades by the keys alone`,
     );
   }
-  for (const spec of specs) {
-    if (spec.kind === "workflow" && !existsSync(spec.file)) {
-      throw new Refusal(`${file}: graders: ${spec.file} doesn't exist`);
+  refuseStub(trialFile);
+  const described = describeFiles({ trial: trialFile, grading: gradingFile }, place);
+  const trial = checkTrialFile(trialFile, described.trial);
+  const grading = checkGradingFile(gradingFile, described.grading);
+  const params: Record<string, ParamValue> = {};
+  for (const [name, declared] of Object.entries(trial.params ?? {})) {
+    params[name] = {
+      value: typeof declared === "string" ? declared : undefined,
+      from: trialFile,
+    };
+  }
+  for (const [name, value] of Object.entries(ref.params)) {
+    if (!(name in params)) {
+      throw new Refusal(
+        `${value.from}: dataset ${ref.name} gives parameter ${name}, which ${trialFile} doesn't declare${declaredList(params)}`,
+      );
+    }
+    params[name] = value;
+  }
+  for (const grader of grading.graders ?? []) {
+    if (grader.grader === "workflow" && !inside(evalDir, grader.file)) {
+      throw new Refusal(
+        `${gradingFile}: grader ${grader.name}'s workflow ${grader.file} is outside the eval folder`,
+      );
     }
   }
-  for (const pattern of dataset.keep ?? []) {
-    if (isAbsolute(pattern) || pattern.split(/[\\/]/).includes("..")) {
-      throw new Refusal(`${file}: keep ${pattern} reaches outside the scratch folder`);
-    }
-  }
-  refuseLinks(join(dir, "files"));
-  return { name, dir, dataset };
+  refuseLinks(join(ref.data.value, SHARED_DIR));
+  return {
+    name: ref.name,
+    evalDir,
+    dataDir: ref.data.value,
+    trial,
+    grading,
+    params,
+    ...(ref.records ? { records: ref.records.value } : {}),
+    ref,
+  };
 }
 
-/** A dataset grader as `dataset.json` names it: a `graders.ts` export, or a grader workflow. */
+/** ` (it declares a, b)`, or that it declares none. */
+export const declaredList = (params: Record<string, unknown>) => {
+  const names = Object.keys(params);
+  return names.length > 0 ? ` (it declares ${names.join(", ")})` : "; it declares no params";
+};
+
+/** The eval folder's `grading.ts` when it says what "better" is: a `compare`. */
+export const comparingFile = (info: DatasetInfo) =>
+  info.grading.compare ? join(info.evalDir, GRADING_FILE) : undefined;
+
+/** A dataset grader as `grading.ts` lists it: a code grader, or a grader workflow. */
 export type GraderSpec =
   | { kind: "code"; name: string; onDemand: boolean }
   | {
       kind: "workflow";
       name: string;
-      /** The workflow's file, inside the dataset's `graders/`. */
+      /** The workflow's file, inside the eval folder. */
       file: string;
       readsFacts: boolean;
       onDemand: boolean;
       timeout?: string;
     };
 
-/**
- * The dataset's graders, checked: a workflow's name is its path under `graders/` without `.ts`;
- * every name is unique, and never `expect` or `criteria`, which are the lab's own.
- */
+/** The dataset's code graders and grader workflows, in `grading.ts`'s order. */
 export function graderSpecs(info: DatasetInfo): GraderSpec[] {
-  const file = join(info.dir, DATASET_FILE);
-  const graders = join(info.dir, "graders");
-  const seen = new Set<string>();
-  return (info.dataset.graders ?? []).map((entry): GraderSpec => {
-    let spec: GraderSpec;
-    if (typeof entry === "string" || "grader" in entry) {
-      const name = typeof entry === "string" ? entry : entry.grader;
-      if (!/^[A-Za-z_$][\w$]*$/.test(name)) {
-        throw new Refusal(`${file}: graders: ${name} is no export name of ${GRADERS_FILE}`);
-      }
-      spec = { kind: "code", name, onDemand: typeof entry !== "string" && entry.onDemand === true };
-    } else {
-      const path = join(info.dir, entry.workflow);
-      const inside = relative(graders, path);
-      if (
-        inside.startsWith("..") ||
-        isAbsolute(inside) ||
-        entry.workflow.split(/[\\/]/).includes("..")
-      ) {
-        throw new Refusal(`${file}: graders: ${entry.workflow} is outside the dataset's graders/`);
-      }
-      spec = {
-        kind: "workflow",
-        name: inside.replace(/\.ts$/, ""),
-        file: path,
-        readsFacts: entry.readsFacts === true,
-        onDemand: entry.onDemand === true,
-        ...(entry.timeout ? { timeout: entry.timeout } : {}),
-      };
+  return (info.grading.graders ?? []).flatMap((grader): GraderSpec[] => {
+    if (grader.grader === "code") {
+      return [{ kind: "code", name: grader.name, onDemand: grader.manual }];
     }
-    if (spec.name === "expect" || spec.name === "criteria") {
-      throw new Refusal(
-        `${file}: graders: ${spec.name} is the lab's own; name your grader otherwise`,
-      );
+    if (grader.grader === "workflow") {
+      return [
+        {
+          kind: "workflow",
+          name: grader.name,
+          file: grader.file,
+          readsFacts: grader.readsFacts,
+          onDemand: grader.manual,
+          ...(grader.timeout ? { timeout: grader.timeout } : {}),
+        },
+      ];
     }
-    if (seen.has(spec.name)) throw new Refusal(`${file}: graders: ${spec.name} is named twice`);
-    seen.add(spec.name);
-    return spec;
+    return [];
   });
+}
+
+/** The agent of `grading.ts`'s `sentences` grader, which judges a key's `must` and `must-not`. */
+export function judgeAgentOf(info: DatasetInfo): Agent | undefined {
+  const judge = (info.grading.graders ?? []).find((g) => g.grader === "sentences");
+  if (judge?.grader !== "sentences") return undefined;
+  const at = judge.agent.indexOf("/");
+  return {
+    harness: judge.agent.slice(0, at),
+    model: judge.agent.slice(at + 1),
+    ...(judge.voters !== undefined ? { voters: judge.voters } : {}),
+  };
 }
 
 /**
@@ -187,13 +194,13 @@ export function refuseLinks(dir: string): void {
 
 /** Every case of a dataset, its key read strictly. */
 export function readCases(dataset: DatasetInfo): CaseInfo[] {
-  const root = join(dataset.dir, "cases");
+  const root = join(dataset.dataDir, "cases");
   return folders(root).map((name) => readCase(name, join(root, name)));
 }
 
 function readCase(name: string, dir: string): CaseInfo {
   const keyFile = join(dir, KEY_FILE);
-  refuseLinks(join(dir, "files"));
+  refuseLinks(join(dir, INPUT_DIR));
   refuseLinks(join(dir, "key"));
   if (existsSync(keyFile) && lstatSync(keyFile).isSymbolicLink()) refuseLinks(dir);
   if (!existsSync(keyFile)) throw new Refusal(`case ${name} has no ${KEY_FILE}: ${dir}`);
