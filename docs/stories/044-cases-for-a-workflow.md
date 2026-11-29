@@ -25,8 +25,8 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 
 | | |
 | --- | --- |
-| **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 19, 21). Live on the mail triage, refund-desk, air-1 and workday-web's builds |
-| **Next** | the person's review (R8 to R10 under "Human review" to talk through); builds move to x-cli (Decisions): its core brought up to web-to-cli's, an `evals/builds` from its own past requests, 6's live check on one of its real builds; then task 18's browser half once Q16 is decided |
+| **Built** | cases, `env.ts` with strict mocks and `fetch` routes, given stages and `until`; `run`, `report`, `score`, `capture`, `label`, `case new`, `runs`; `expect`, code graders, grader workflows, the criteria judge; verdicts, history, exit codes; `--against`, `--param` and `--vary`; one store per project, records, reuse, labels, tags and rates, `compare`; the lab's box; the review datasets on cases; the loop; one kind, records at `/1` (tasks 0, 2, 4, 5, 7 to 17, 19, 21). Live on the mail triage (captured cases too), refund-desk, air-1, workday-web's builds and x-cli's builds |
+| **Next** | the person's review (R8 to R10 under "Human review"); task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
 | **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser; task 20, how the lab is installed |
 
 The point of tasks 12 and 14 to 19 is the hill-climb itself, for any workflow: the datasets are
@@ -125,7 +125,6 @@ In scope: everything under Design, and what is built (the reference). Out of sco
   granted a path in `~/.awf`; a sandbox lets an agent read the git history of the repository it
   works in.
 
-
 ## Code map
 
 - `packages/lab/src/`: `format/` (pure: settings, keys, records), `env/` (`@agentswf/lab`, run in
@@ -134,7 +133,8 @@ In scope: everything under Design, and what is built (the reference). Out of sco
   `packages/lab/AGENTS.md` lists the files allowed I/O.
 - Datasets outside the lab: `examples/refund-desk/evals/`; the mail project's `evals/`
   (`mini-workflows`, branch `evals`); autoresearch's `evals/air-1/`; workday-web's `evals/builds`,
-  now in airkit's `web-cli/workday` (task 5's evidence); x-cli's `evals/builds`, to be written.
+  now in airkit's `web-cli/workday` (task 5's evidence); x-cli's `evals/builds` (its own
+  repository: twelve cases, a tar per starting state, each case's known answer, `capture.ts`).
 
 ## Design
 
@@ -275,7 +275,6 @@ proposed, and why.
 - **`capture`**: a real run's outcome is its last attempt's; prose facts over 60 characters are
   drafted commented; each case is built whole and moved into place.
 
-
 ### What may change, and what may not
 
 - **Costly to change**: the names that pair kept results (a case's and a dataset's folder name, a
@@ -287,7 +286,6 @@ proposed, and why.
   a `/0` one is refused or left out by name, with no converter (beta).
 - **Unstable**: the code shapes people write against (`defineEnv`, `c`, a grader's result,
   `compare`).
-
 
 ## Toward the best toolset
 
@@ -314,6 +312,20 @@ What this story leaves for later, in the order it would pay off:
 
 Settled by the owner, newest first:
 
+- **Builds move to x-cli** (2026-11-28). workday-web, now airkit's `web-cli/workday`, is
+  customized past the template: it builds in a worktree of a larger repository and commits only
+  its folder, and its tenant's quirks fill its ops. A dataset there tests that port as much as
+  web-to-cli's build. x-cli is the template at its repository's top, with fourteen real builds in
+  its ledger. Task 5's rounds, workday-web's dataset and its findings stay as the evidence they are.
+- **The lab's lock is the store's** (2026-11-28): one `run`, `score`, `capture` or answer check at
+  a time on a project's store, not on the machine. Machine-wide, an air-1 run in autoresearch held
+  up a capture of a workday build for hours, though the two share nothing. The lock keeps a
+  dataset's grade folders, which hold keys, from agents of its other runs, and those share its
+  store; another project's agents gain nothing from them.
+- **History is by case name** (2026-11-28): editing a case's files doesn't clear its history,
+  renaming it does. Counting only trials of the case as it is now needs the case's digest in the
+  trial record, which keeps only the reuse key; a stale `✗` after a fix is rare and reads as what
+  it is.
 - **Q17, what the reuse key covers** (2026-11-28; the owner left it to the session, which asked a
   Fable subagent): `awf-lab.json`'s `reuseIgnore` lists paths that shape no trial (`["docs/"]`);
   the code digest leaves them out and the lab's box hides them, so under the box a wrong entry
@@ -415,23 +427,6 @@ terminal start without asking; the `/1` loop records keep `spend` and a trial's 
 lab's I/O files stay an exemption list; `AWF_CONTROL_ROOT` stays documented; `whole-set` keeps
 its current scope.
 
-**The lab's lock is the store's** (2026-11-28): one `run`, `score`, `capture` or answer check at a
-time on a project's store, not on the machine. Machine-wide, an air-1 run in autoresearch held up
-a capture of a workday build for hours, though the two share nothing. The lock keeps a dataset's
-grade folders, which hold keys, from agents of its other runs, and those share its store; another
-project's agents gain nothing from them.
-
-**Builds move to x-cli** (2026-11-28). workday-web, now airkit's `web-cli/workday`, is customized
-past the template: it builds in a worktree of a larger repository and commits only its folder,
-and its tenant's quirks fill its ops. A dataset there tests that port as much as web-to-cli's
-build. x-cli is the template at its repository's top, with fourteen real builds and seventeen
-requests in its ledger, so its cases can come from `capture` rather than a replay. Task 5's
-rounds, workday-web's dataset and its findings stay as the evidence they are.
-
-**History is by case name** (2026-11-28): editing a case's files doesn't clear its history, renaming
-it does. Counting only trials of the case as it is now needs the case's digest in the trial record,
-which keeps only the reuse key; a stale `✗` after a fix is rare and reads as what it is.
-
 ## Tasks at a glance
 
 - [x] 0. The mail triage's evals written against this design
@@ -457,8 +452,7 @@ which keeps only the reuse key; a stale `✗` after a fix is rare and reads as w
 - [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
 
-Order from here: x-cli's builds dataset, and 6's check on one of its real builds; 18's browser
-half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
+Order from here: 6's check on a fresh x-cli build; 18's browser half once Q16 is decided; task 1 waits on the person; 3's last check follows 1 (the judge on its
 held-out third).
 
 ## Open questions
@@ -466,39 +460,32 @@ held-out third).
 - **Q16. How a boxed loop reaches a signed-in browser (task 18).** Found: srt 0.0.80 has no
   `mach-register` and no custom-profile option, so Chromium starts in no srt box; srt does allow
   unix sockets (`allowUnixSockets`; awf's `--in` spec takes `sockets`, the lab's `BoxSpec` never
-  sets it). workday-web already drives a host Chromium over one unix socket
-  (`core/browser-server.ts`, `WORKDAY_BROWSER=ws+unix://…`), and signs in headless from its
-  git-ignored `.env.sandbox`, which the box hides. Task 18's first idea (the trial's host side,
-  the workflow's process and its browser, outside srt, its agents inside) is rejected: in a loop
-  the workflow's process runs proposer-written code, which would run unboxed and could read any
-  key. Proposed instead: the whole trial stays boxed, and only a browser runs outside, started by
-  the lab from your checkout (`dataset.json` `outside: { browser: { run: [...], ready: "ready" }
-  }`, its script under `evals/`, on a socket the box may reach, `agentReach.sockets: true`);
-  `give: [".env.sandbox"]` copies named files into the box. No engine, contract or sandbox change,
-  but `outside` and `give` are new fields in `dataset.json`, a file people write, so their shape is
-  costly to change once datasets use them. To decide:
-  (a) The browser is a door, two ways. To your files: boxed code driving it can
-  `goto("file://…key.md")` or download to host paths, and the lab can't verify a person's helper.
-  Either the rule "an outside browser runs where it reads none of your files" (Playwright's server
-  in a container with no mounts, say) is enough, or the lab owns a containerized browser service
-  (more surface, a Docker dependency). And to the network: the box has none, but boxed code
-  driving an outside browser can `goto` any URL, so the given password or the signed-in session
-  can leave the machine. Either the browser's reach is limited (a proxy or a route allowlist to
-  the site under test), or egress through it is accepted for a test tenant.
-  (b) Whether a test tenant's password file may be given into a box that runs proposer-written
-  code.
-  (c) A browser per trial or per run. Per trial: separate cookies and storage, no influence
-  between columns, but a start and a sign-in each. Per run: cheaper, but state carries over from
-  trial to trial, and one browser serves both columns.
-  Also: trials in the box run agents headless, with no panes, unlike production; and a whole build
-  still costs more than most caps without `until` or given stages.
-  With builds on x-cli (Decisions), (b) is sharper: x-cli has no test tenant. It signs in as the
-  person, from their own saved session (`.state/contexts/me/auth.json`), so what is given into the
-  box is their X account, and its ops are reads. x-cli has the same browser server as workday-web
-  (`core/browser-server.ts`, `XCLI_BROWSER`).
+  sets it). x-cli, like workday-web, already drives a host Chromium over one unix socket
+  (`core/browser-server.ts`, `XCLI_BROWSER=ws+unix://…`). It has no test tenant: it signs in as
+  the person, from their saved session (`.state/contexts/me/auth.json`), which the box hides; its
+  ops are reads. Rejected: the trial's host side (the workflow's process and its browser) outside
+  srt, its agents inside, since in a loop the workflow's process runs proposer-written code, which
+  would run unboxed and could read any key. Two ways remain:
+  1. **The trial in srt, only a browser outside**, started by the lab from your checkout
+     (`dataset.json` `outside: { browser: { run: [...], ready: "ready" } }`, its script under
+     `evals/`, on a socket the box may reach, `agentReach.sockets: true`); `give: [...]` copies
+     named files, the session, into the box. No engine, contract or sandbox change, but `outside`
+     and `give` are new fields in a file people write. The browser is a door: boxed code driving
+     it can `goto("file://…key.md")` or download to host paths, and can `goto` any URL, so the
+     session can leave the machine. It needs the browser kept from your files (in a container
+     with no mounts, say) and its reach limited to the site, or that egress accepted.
+  2. **The trial in Docker**, the box's second provider (not built). A Linux container needs no
+     Mach port, so Chromium starts inside the box with the trial, behind the box's own network
+     rules and with no new door to your files; only the session is given in. Costs: Docker
+     becomes a dependency of a build's loop, the template's browser server and Playwright's
+     Chromium must run in a Linux image, and a container's browser looks unlike the person's Mac
+     to the site's bot detection.
 
-%% maybe it should use docker sandbox if srt cannot be used here %% 
-
+  Either way, to decide: whether the person's own X session may be given into a box that runs
+  proposer-written code; and a browser per trial (separate cookies, a start each) or per run
+  (cheaper, state carried between trials and columns). Also: boxed trials run agents headless,
+  unlike production, and a whole build still costs more than most caps without `until` or given
+  stages.
 
 Answered: Q1–Q9 in the design, Q10–Q14 and Q17 under Decisions; Q15 (task 5's site, cases and
 spend): workday-web's sandbox tenant, which is safe to write to, its replay's requests, and a $150
@@ -553,29 +540,23 @@ says "met" is caught.
 - If the judge misses a bar, criteria leave the story: keys hold `expect` alone.
 - The emails are real mail: they stay in the mail project's private repository.
 
-### 3, 5, 6: what is open
+### 3 and 6: what is open
 
 - **3.** Live: on task 1's held-out part, the built judge gives the hand-run judge's verdicts,
   except where voters split.
-- **5.** Once Q15 is answered: the builds `env.ts` (a `setup` that configures the CLI into the
-  scratch folder and files the request, an `observe` that runs what was built), `keep` for the
-  judge, a stage case from a past run's values, M1. Live: two cases against a worktree with
-  another builder model, and one stage case; about two hours and twenty dollars. The build's
-  sandbox is checked to keep agents out of the home folder, the store, `evals/` and the records.
-- **6.** A real run of each workflow becomes a case with one command, and that case runs. The
-  build's half needs task 5's dataset.
+- **6.** A real run of each workflow becomes a case with one command, and that case runs. Done
+  on the mail triage; open on a build.
 
-  **A build, first tried on workday 2026-11-28, then moved to x-cli.** The workday dataset gained
-  a `capture.ts`: the request from the workflow's ledger (`.state/requests/{id}.json`, not the
-  run), and the site's ops, knowledge and helpers read from git at the commit the build started
-  from, carried in the case under `site/` where a replayed case names a state tar. `capture R-0026
-  --good` gave `candidate-find`, 56 site files, its key then finished by hand (a `check` of three
-  flag spellings, since the build names them). Its live trial was stopped on the move to x-cli.
-  What it showed: `capture` found no run where the workflow keeps its own awf home (`.state`), so
-  the run was copied into `.awf/runs`; the dataset still imported `@agentswf/lab/cases`; and the
-  project needed the lab linked by hand (task 20). A machine-wide lock held the capture up behind
-  another project's run (fixed; Decisions). x-cli's `evals/builds` has its own `capture.ts`, the
-  same; its check waits on a real build in a format the lab reads (under "Live checks").
+  **A build.** A build case's `capture.ts` takes the request from the workflow's ledger
+  (`.state/requests/{id}.json`, not the run), and the site's code and tests from git at the
+  commit the build started from, carried in the case where a hand-written case names a state tar.
+  Tried first on workday, 2026-11-28: `capture R-0026 --good` gave `candidate-find`, its key
+  finished by hand; its live trial was stopped on the move to x-cli. It showed that `capture` finds
+  no run where a workflow keeps its own awf home (`.state`), so the run had to be copied into
+  `.awf/runs`, and that a project needs the lab linked by hand (task 20). x-cli's `evals/builds`
+  has the same `capture.ts`, but x-cli's past builds are in awf's records from before 0.1.1, which
+  the lab doesn't read. What is left: a fresh x-cli build, made in a throwaway clone so its merge
+  doesn't land in the person's repository, captured and run as a trial.
 
   **The mail triage, live 2026-11-28.** Four past runs, from the machine the triage runs on, were
   copied into the project's `.awf/runs`. The mail dataset gained a `capture.ts`, and one `capture
@@ -599,7 +580,6 @@ says "met" is caught.
     four of five that way, as the workflow's error. The fault was the capture's.
   - **Those four failures stay in the cases' history** (`history ✗`) after the case's files were
     fixed, though the case's digest changed. Left so: history is by case name (Decisions).
-
 
 ### 14 to 18: what the builds rounds showed a hill-climb lacks
 
@@ -642,16 +622,13 @@ assertions on a run's tool calls, `--repeat`, `--max-concurrency`) points the sa
   is advisory and sets no trials; see Decisions.)
 - **18. The loop on a workflow that drives a signed-in browser.** `loop` needs the lab's box, and
   in it no browser starts (srt grants no `mach-register`, and Chromium registers a Mach port
-  first), nor does a saved sign-in reach it (the home folder is hidden). One way: the trial's host
-  side (the workflow's own process and its browser) outside srt, its agents inside, the session
-  file named in `dataset.json` as one the box may read. Until then such a workflow is climbed by
-  hand with `--against`, as task 5's was. A resumed loop also takes its flags from `loop.json`
-  instead of asking for them again.
+  first), nor does a saved sign-in reach it (the home folder is hidden). How it gets one is Q16.
+  Until then such a workflow is climbed by hand with `--against`, as task 5's was. A resumed loop
+  also takes its flags from `loop.json` instead of asking for them again (done).
 
 Not taken: faking part of a service with the rest reaching the real one (eve's tool stubs fall
 through to the real tool). A call nobody faked reaches live data unnoticed; a case fakes a
 service whole, or uses a sandbox meant for writes, as workday-web's tenant is.
-
 
 ### Left open from the reviews
 
@@ -666,15 +643,14 @@ Small, known, and left until use asks for them:
 - A reused trial doesn't count toward the precondition streak.
 - The answer check runs your checkout's `env.ts`, even on a resumed loop whose start has moved on.
 - `capture` looks for real runs in your checkout and the repository's top only, not in a `.awf`
-  higher up, nor where a workflow keeps its own awf home (web-to-cli's `.state`); a budget stop exits 1 or 5 when the report already exits worse.
+  higher up, nor where a workflow keeps its own awf home (web-to-cli's `.state`).
+- A budget stop exits 1 or 5 when the report already exits worse.
 - Needing an awf command, since the lab asks awf only through its commands (boundary 5): a check
   before the first trial that the harness logins a run needs are there, and that a `harness/model`
   runtime is one the harness takes. Until then both are refused inside the first trial.
 - A trial's scratch folder goes when it ends, so a failed build's code can't be run again to see
   why; only its records stay. Keeping a failed trial's scratch would have answered x-cli's first
   failure at once.
-- x-cli's past builds are in awf's records before 0.1.1, which the lab doesn't read, so `capture`
-  can't take them; its cases come from the ledger and git instead.
 - Grade folders are made in the system's temp folder, which the box doesn't hide: with
   `concurrency` above 1, a trial's agents could read another trial's grade folder and its key.
 - Docker as the box's second provider; `agentReach.webSearch` is not enforced in the box;
@@ -708,7 +684,6 @@ ML engineer showed these.
   the schema's message (autoresearch's store still holds 77 of them, all from loops before
   `/1`). `awf-lab`'s help is in `src/help/*.txt`, as `awf`'s is, and the reference includes it.
 
-
 ## Verification
 
 - [x] A dataset runs end to end on scripted agents; two folders side by side; keys never copied,
@@ -728,7 +703,6 @@ Live, still open: the judge on task 1's held-out part (task 3); a real build cap
 the mail triage's was checked 2026-11-28). Tasks 14 to 18 ran live on refund-desk's `tricky` (2026-11-28, under "Live
 checks"); on a build, x-cli's, once Q16 lets a build loop.
 
-
 ## Readiness
 
 - [x] Outcome and boundaries are concrete.
@@ -737,7 +711,6 @@ checks"); on a build, x-cli's, once Q16 lets a build loop.
 - [x] Expensive interface, record-format, and stage-gate decisions are settled.
 - [x] Tasks are ordered, coherent, and independently verifiable.
 - [ ] Open questions are resolved or explicitly moved out of scope (Q16: the person's).
-
 
 ## Live checks
 
@@ -829,7 +802,7 @@ checks"); on a build, x-cli's, once Q16 lets a build loop.
     Now `observe` runs its check with repairs and the worker off, waits 3m and tries once more on
     X's refusal, and throws if X refuses again, so the trial is errored, measuring nothing;
   - the second passed, est. $3.69 and $0.52 of grading in 36m, the check stage 24m of it.
- while mise selects Node 24; live runs
+- Environment: `srt` is installed under Node 22.20.0 only while mise selects Node 24; live runs
   put Node 22's bin first on `PATH`.
 
 ## Human review
@@ -849,38 +822,22 @@ two subagents per task (architecture and scope; correctness and proof) and verif
   proposer-written code unboxed (Q16).
 - **Risks**: under `"sandbox": "workflow"` nothing catches a workflow copying a known answer; a
   lost login mid-run reads as the provider's only when the workflow's error quotes the turn's
-  reason; tasks 14 to 18 ran live on refund-desk's stage cases only, not on a build.
+  reason; tasks 14 to 16 and 18 ran live on refund-desk's stage cases only, not on a build (17's
+  answer check ran on x-cli's twelve).
 
 ### The person's review, first pass (2026-11-28)
 
-Made on main's older copy of this story, against design text since moved to the reference; each
-is set against what is built.
-
-Changes asked for:
-
-- **R1. `stages` takes a value**, or a function returning it (called when the stage is entered):
-  `stages: { intake, explore }`. Done 2026-11-28.
-- **R2. No source scan for stage names.** A name in `stages` or `until` the run never enters,
-  misspelt or skipped, is noted at runtime: "never reached {stage}", and an unused `stages` key is
-  listed beside unused mocks. The scan breaks on dynamic or imported names. Done 2026-11-28: the
-  scan and `stage-missing` are gone.
-- **R3. `c.http.allow(host)`**: a case lets one host through to the real `fetch`, for live hosts
-  that differ per case and come from `input.json`. Done 2026-11-28; under the lab's box the box's
-  network, fixed from the dataset's when it opens, still decides what is reached.
-- **R4. A refused engine host says to list it in `realHosts`**, which unblocks the dataset at once.
-  Already so: every refused host's message says it, now with `c.http.allow` too.
-- **R5. A module that only reads `process.env` when it loads**: `setup` sets `process.env`,
-  `await import`s it and passes it to `c.mock`, keeping strictness and types; `mock.module` only
-  for a module that does more. Checked 2026-11-28 by a test, and in the reference.
-- **R6. The judge's voter count is a setting, its default from task 1**: task 1 scores the judge
-  at three voters and at one, and the result picks the default. Built: `judgeAgent.voters`, odd,
-  up to 9, 3 unless set; task 1's one-voter score is new.
-- **R7. A criterion pairs by its text**, not an `id`. Built so: a criterion has no `id`.
+Made on main's older copy of this story. R1 to R7 are done and in the reference: `stages` takes
+a value or a function; stage names are checked at runtime, not by a source scan; `c.http.allow`;
+a refused host's message names `realHosts`; a module that only reads `process.env` is imported
+after `setup` sets it and passed to `c.mock`; `judgeAgent.voters`, its default from task 1; a
+criterion pairs by its text.
 
 To talk through (no change decided):
 
 - **R8. The settings files.** Show which files configure what; `awf-lab.json` beside
-  `dataset.json` reads as confusing. Consider other layouts.
+  `dataset.json` reads as confusing. Consider other layouts. A draft from scratch:
+  [[lab-config]].
 - **R9. `c.` in `env.ts`** is hard to read; maybe `case.`, or another name.
 - **R10. `c.mock`'s meaning.** It is `spyOn` on every export, not jest's or Bun's `mock`, which
   replaces a module. Could it use their names and semantics, so neither people nor agents learn a
