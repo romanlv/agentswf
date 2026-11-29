@@ -93,7 +93,7 @@ function judgeLines(
   const skipped = judged.filter((e) => e.skipped).length;
   lines.push(
     [
-      `criteria judged ${parts.length}`,
+      `sentences judged ${parts.length}`,
       ...(split > 0 ? [`split 2–1 ${split}`] : []),
       ...(unsettled > 0 ? [`unsettled ${unsettled}`] : []),
       ...(read.length > 0 ? [`read, not run ${read.length}`] : []),

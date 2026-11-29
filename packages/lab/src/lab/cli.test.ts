@@ -2529,7 +2529,7 @@ describe("the criteria judge, through the command line", () => {
       (e) => e.grader === "sentences",
     )!;
     expect(entry).toMatchObject({ version: "1.0.0", agent: JUDGE, verdict: "passed" });
-    expect(out).toContain("criteria judged 1\n");
+    expect(out).toContain("sentences judged 1\n");
     // Its grade folder holds the criteria alone: no expect, no key/.
     expect(input.case.key).toEqual({ must: ["the reply is short"] });
     expect(input.case.keyDir).toBeUndefined();
