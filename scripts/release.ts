@@ -16,7 +16,8 @@
  * The notes are CHANGELOG.md's section for the version. `prepare` sets every manifest and bun.lock
  * to the version and dates the Unreleased section as its own; a release without that section
  * stops before packing. Once npm has every package, the version is tagged and its notes go up as
- * the GitHub release, each skipped when it is already there.
+ * the GitHub release, each skipped when it is already there. Publishing the GitHub release is what
+ * deploys the site: `.github/workflows/site.yml` runs on it.
  *
  *   bun run release prepare 0.2.0   # set the version, date the notes; then commit
  *   bun run release                 # publish what isn't on npm yet, tag, GitHub release

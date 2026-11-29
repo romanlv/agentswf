@@ -1,18 +1,11 @@
-# Builds site/ and deploys it to agents.wf when a push to main touches what the build reads:
-# site/, the samples in examples/, the CLI help files and AGENTS.md template it includes, and the
-# agentswf manifest it takes the version from. A failed build deploys nothing.
+# Builds site/ and deploys it to agents.wf when a release is published, which `bun run release`
+# does, so the site describes the version npm has. `bun run deploy-site` dispatches it by hand,
+# from main. A failed build deploys nothing.
 name: site
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - site/**
-      - examples/**
-      - packages/engine/src/help/**
-      - packages/engine/src/init-template/AGENTS.md.template
-      - packages/agentswf/package.json
-      - .github/workflows/site.yml
+  release:
+    types: [published]
   workflow_dispatch:
 
 concurrency:

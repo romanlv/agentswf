@@ -16,6 +16,7 @@
   "scripts": {
     "awf": "bun packages/engine/src/operator-cli.ts",
     "check": "biome check . && tsc --noEmit && bun run scripts/check-boundaries.ts",
+    "deploy-site": "gh workflow run site.yml --ref main",
     "eval": "bun scripts/eval.ts",
     "format": "biome check --write .",
     "prepare": "git config core.hooksPath .githooks",

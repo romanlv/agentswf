@@ -279,8 +279,8 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   select's branch can be a time read from state, `wf.at(() => date)`, that follows the state
   as it moves (`examples/nudges`).
 - [038 — the agents.wf site](stories/038-agents-wf-site.md): done. agents.wf, VitePress, serves
-  the guide, patterns and reference for people and an `llms.txt` for agents; CI deploys it on a
-  push to main that touches what it reads.
+  the guide, patterns and reference for people and an `llms.txt` for agents; CI deploys it on each
+  release, or when `bun run deploy-site` asks.
 - [039 — an author learns one way to do each thing](stories/039-one-way-author-api.md): done,
   approved 2026-11-06; its live checks not run. One way to do each thing in the author API; design in [`design/api-consolidation.md`](design/api-consolidation.md).
   Task 1 built: `wf.steps`, `wf.call`, `receive({ take })`, `wf.timers()`, `WorkflowDefinition`,
