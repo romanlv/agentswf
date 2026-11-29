@@ -16,21 +16,23 @@ case pin: a trial's record, by the trial's id, as the known good record of the c
 case check: every case, held out and drafts too: its key reads and carries its marker, a key with
   must or must-not has a sentences grader, and its known good record passes facts, expect and the
   code graders; no setup, workflow or agent runs, and a grader that reads the trial's files is left
-  out when none is saved beside the record. It lists the cases that failed and those a grader was
-  left out of, then one closing line
+  out when none is saved beside the record. With no --dataset, it checks every dataset's cases. It
+  lists the cases that failed and those a grader was left out of, under their dataset's name when
+  it checked more than one, then one closing line
 
   -C {folder}       run as if started in {folder}
-  --dataset {name}  the dataset: the one case capture's case goes in, or case check checks; needed
-                    only when there is more than one
+  --dataset {name}  the dataset: the one case capture's case goes in, needed only when there is
+                    more than one; or the one case check checks, every one without it
   --good            the trial or run went well
   --needs-work "{note}"
                     it needed work, and what
   --replace         replace the case's known good record; without it, case pin refuses one that
                     has one
-  --cases {a,b}     check only these cases
+  --cases {a,b}     check only these cases, in whichever dataset holds them
   --tags {a,b}      check only the cases whose key lists one of these tags; with --cases, those
                     of them that do
-  --json            case check's result as JSON, awf.case-check/1
+  --json            case check's result as JSON, awf.case-check/1: a list of datasets, each with
+                    its cases that failed or have a known good record
 
 exit: 0 done, every case checked passed; 1 case check: a key or a known good record failed;
   2 refused; 4 the lab broke

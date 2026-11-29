@@ -61,22 +61,42 @@ export async function checkGoodRecords(
   });
 }
 
-/** Every case of the dataset, or those `--cases` and `--tags` pick, checked. */
-export async function checkCases(context: Context): Promise<CasesChecked> {
+/** Each dataset's cases checked: `--dataset`'s, or every dataset's; those `--cases` and `--tags` pick. */
+export async function checkCases(context: Context): Promise<CasesChecked[]> {
   const { options } = context;
   const workspace = workspaceOf(context);
-  const info = readDataset(
-    chooseDataset(workspace, options.dataset),
-    helperPlace(context, workspace),
-  );
-  let read = readEachCase(info);
+  const refs =
+    options.dataset !== undefined || workspace.datasets.length <= 1
+      ? [chooseDataset(workspace, options.dataset)]
+      : workspace.datasets;
+  const datasets = refs.map((ref) => {
+    const info = readDataset(ref, helperPlace(context, workspace));
+    return { info, read: readEachCase(info) };
+  });
   for (const name of options.cases ?? []) {
-    if (!read.some((c) => c.name === name)) {
-      throw new Refusal(
-        `no case ${name} in ${info.name}; known: ${read.map((c) => c.name).join(", ")}`,
-      );
+    if (!datasets.some(({ read }) => read.some((c) => c.name === name))) {
+      const where = datasets.length === 1 ? datasets[0]!.info.name : "any dataset";
+      const known = datasets.flatMap(({ read }) => read.map((c) => c.name));
+      throw new Refusal(`no case ${name} in ${where}; known: ${[...new Set(known)].join(", ")}`);
     }
   }
+  const checked: CasesChecked[] = [];
+  for (const { info, read } of datasets) {
+    checked.push(await checkDataset(context, workspace, info, read));
+  }
+  // Across datasets, one that `--cases` or `--tags` picks nothing of isn't checked.
+  const picking = options.cases !== undefined || options.tags !== undefined;
+  return datasets.length > 1 && picking ? checked.filter((d) => d.checked > 0) : checked;
+}
+
+async function checkDataset(
+  context: Context,
+  workspace: CaseWorkspace,
+  info: DatasetInfo,
+  all: ReturnType<typeof readEachCase>,
+): Promise<CasesChecked> {
+  const { options } = context;
+  let read = all;
   if (options.cases) read = read.filter((c) => options.cases!.includes(c.name));
   if (options.tags) {
     // A key that doesn't read has no tags to pick by: it is checked whatever the tags.
@@ -124,8 +144,9 @@ export async function checkCases(context: Context): Promise<CasesChecked> {
 }
 
 /**
- * `case check`, printed: a line for each check that failed or left a grader out, then the count;
- * with `--json`, every case that failed or has a known good record.
+ * `case check`, printed: a line for each check that failed or left a grader out, under its
+ * dataset's name when it checked more than one, then the count; with `--json`, each dataset's
+ * cases that failed or have a known good record.
  */
 export async function caseCheck(context: Context, names: readonly string[]): Promise<number> {
   if (names.length > 0) {
@@ -134,23 +155,33 @@ export async function caseCheck(context: Context, names: readonly string[]): Pro
     );
   }
   const checked = await checkCases(context);
-  const { failing, cases, good, checked: n } = checked;
+  const failed = checked.reduce((n, d) => n + d.failing.length, 0);
   if (context.options.json) {
     const json: CaseCheck = {
       kind: CHECK_KIND,
-      dataset: checked.dataset,
-      checked: n,
-      good,
-      failing,
-      cases: cases.map((c) => ({ case: c.case, passed: c.passed, said: c.line })),
+      datasets: checked.map((d) => ({
+        dataset: d.dataset,
+        checked: d.checked,
+        good: d.good,
+        failing: d.failing,
+        cases: d.cases.map((c) => ({ case: c.case, passed: c.passed, said: c.line })),
+      })),
     };
     const valid = checkSchema(CaseCheckSchema, json);
     if (!valid.ok) throw new Error(describeProblems("case check --json", valid.problems));
     context.stdout(JSON.stringify(json, null, 2));
   } else {
-    const closing = `checked ${plural(n, "case")}, ${good} with a known good record: ${failing.length === 0 ? "every one passed" : `${failing.length} failed`}`;
-    const shown = cases.filter((c) => !c.passed || c.partial).map((c) => c.line);
+    const n = checked.reduce((sum, d) => sum + d.checked, 0);
+    const good = checked.reduce((sum, d) => sum + d.good, 0);
+    const several = checked.length > 1;
+    const shown = checked.flatMap((d) => {
+      const lines = d.cases.filter((c) => !c.passed || c.partial).map((c) => c.line);
+      if (!several || lines.length === 0) return lines;
+      return [d.dataset, ...lines.map((line) => `  ${line}`)];
+    });
+    const across = several ? ` in ${checked.length} datasets` : "";
+    const closing = `checked ${plural(n, "case")}${across}, ${good} with a known good record: ${failed === 0 ? "every one passed" : `${failed} failed`}`;
     context.stdout([...shown, closing].join("\n"));
   }
-  return failing.length > 0 ? 1 : 0;
+  return failed > 0 ? 1 : 0;
 }

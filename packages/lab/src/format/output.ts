@@ -301,18 +301,26 @@ export type CasePlan = Type.Static<typeof CasePlanSchema>;
 export const CaseCheckSchema = Type.Object(
   {
     kind: Type.Literal(CHECK_KIND),
-    dataset: Text,
-    checked: Type.Integer({ minimum: 0 }),
-    /** How many have a known good record. */
-    good: Type.Integer({ minimum: 0 }),
-    failing: Type.Array(Text),
-    cases: Type.Array(
+    /** Each dataset checked: `--dataset`'s, or every one. */
+    datasets: Type.Array(
       Type.Object(
         {
-          case: Text,
-          passed: Type.Boolean(),
-          /** What its check said, as the text output's line. */
-          said: Text,
+          dataset: Text,
+          checked: Type.Integer({ minimum: 0 }),
+          /** How many have a known good record. */
+          good: Type.Integer({ minimum: 0 }),
+          failing: Type.Array(Text),
+          cases: Type.Array(
+            Type.Object(
+              {
+                case: Text,
+                passed: Type.Boolean(),
+                /** What its check said, as the text output's line. */
+                said: Text,
+              },
+              { additionalProperties: false },
+            ),
+          ),
         },
         { additionalProperties: false },
       ),

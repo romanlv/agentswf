@@ -1,5 +1,5 @@
 // A grader that is a workflow: three Haiku voters each read the reply the customer got and say
-// whether it is courteous, and the majority decides. awf-lab runs it after the code graders, in an
+// whether it is courteous, and the majority decides. awf-lab runs it in grading.ts's order, in an
 // `awf run` of its own, and stores each vote; `awf-lab report --case {name}` shows them. Bump
 // the version `workflowGrader` gives it in grading.ts when the question or the voters change, so
 // `awf-lab score` grades again.

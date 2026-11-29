@@ -5720,14 +5720,17 @@ describe("known good records: case check, case pin and case capture --good", () 
     const json = JSON.parse(
       (await lab(where, ["case", "check", "--json"], { runner: nothingRuns })).out,
     );
-    expect(json).toMatchObject({
-      kind: "awf.case-check/1",
+    expect(json.kind).toBe("awf.case-check/1");
+    expect(json.datasets).toHaveLength(1);
+    expect(json.datasets[0]).toMatchObject({
       dataset: "ds",
       checked: 5,
       good: 4,
       failing: ["b", "drafted"],
     });
-    expect(json.cases.map((c: { case: string; passed: boolean }) => [c.case, c.passed])).toEqual([
+    expect(
+      json.datasets[0].cases.map((c: { case: string; passed: boolean }) => [c.case, c.passed]),
+    ).toEqual([
       ["a", true],
       ["b", false],
       ["drafted", false],
@@ -5747,6 +5750,58 @@ describe("known good records: case check, case pin and case capture --good", () 
     const flag = await lab(where, ["case", "check", "--yes"]);
     expect(flag.code).toBe(2);
     expect(flag.err).toContain("--yes is not an option of case check");
+  });
+
+  test("with no --dataset, checks every dataset's cases, grouped by dataset", async () => {
+    const where = project({
+      a: { keyFiles: good({ ok: true }) },
+      b: { keyFiles: good({ ok: false }) },
+    });
+    const other = join(where.evals, "other");
+    mkdirSync(join(other, "cases"), { recursive: true });
+    writeDataset(other);
+    addCase(other, "c", { keyFiles: good({ ok: false }) });
+    addCase(other, "d", { keyFiles: good({ ok: true }) });
+    const all = await lab(where, ["case", "check"], { runner: nothingRuns });
+    expect(all.out).toBe(
+      [
+        "ds",
+        "  b: the known good record fails: expect: ok is false, the key wants true: the case's to fix",
+        "other",
+        "  c: the known good record fails: expect: ok is false, the key wants true: the case's to fix",
+        "checked 4 cases in 2 datasets, 4 with a known good record: 2 failed",
+      ].join("\n"),
+    );
+    expect(all.code).toBe(1);
+    const json = JSON.parse(
+      (await lab(where, ["case", "check", "--json"], { runner: nothingRuns })).out,
+    );
+    expect(
+      json.datasets.map((d: { dataset: string; failing: string[] }) => [d.dataset, d.failing]),
+    ).toEqual([
+      ["ds", ["b"]],
+      ["other", ["c"]],
+    ]);
+    // --cases across datasets: a dataset it picks nothing of isn't checked.
+    const picked = await lab(where, ["case", "check", "--cases", "a,d"], { runner: nothingRuns });
+    expect(picked).toMatchObject({
+      code: 0,
+      out: "checked 2 cases in 2 datasets, 2 with a known good record: every one passed",
+    });
+    const one = await lab(where, ["case", "check", "--cases", "c"], { runner: nothingRuns });
+    expect(one.out).toBe(
+      [
+        "c: the known good record fails: expect: ok is false, the key wants true: the case's to fix",
+        "checked 1 case, 1 with a known good record: 1 failed",
+      ].join("\n"),
+    );
+    expect((await lab(where, ["case", "check", "--cases", "zz"])).err).toContain(
+      "no case zz in any dataset",
+    );
+    const named = await lab(where, ["case", "check", "--dataset", "other"], {
+      runner: nothingRuns,
+    });
+    expect(named.out).toContain("checked 2 cases, 2 with a known good record: 1 failed");
   });
 
   test("a key that doesn't read, sentences with no grader, a key/answer/ and a record that doesn't read each fail their case", async () => {
@@ -5955,7 +6010,7 @@ describe("known good records: case check, case pin and case capture --good", () 
     expect(noted.code).toBe(0);
     expect(existsSync(join(where.ds, "cases/a-3/key/good"))).toBe(false);
     const checked = await lab(where, ["case", "check", "--json"], { runner: nothingRuns });
-    expect(JSON.parse(checked.out).cases).toContainEqual({
+    expect(JSON.parse(checked.out).datasets[0].cases).toContainEqual({
       case: "a-2",
       passed: true,
       said: "a-2: the known good record passes",

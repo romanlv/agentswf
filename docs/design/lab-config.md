@@ -32,7 +32,6 @@ The build follows this document, but for these (each in the story's "Built" note
 - **`trial.fake`'s calls are kept** in the record too, under its `name` (`fake`, `fake2` unless
   given); a name is used once across mocks and fakes.
 - **A loop's id** is `{name}-{yyyymmdd-hhmmss}` of its start, and its folder `loops/{id}`.
-- **`case check`** takes `--dataset` when there is more than one dataset, as every command does.
 - **`case new`** writes the ignore line for the local file in `evals/.gitignore`.
 
 ## What the lab has to be told

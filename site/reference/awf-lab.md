@@ -73,8 +73,8 @@ A flag means the same thing on every command that takes it.
 | Flags | On | Means |
 | --- | --- | --- |
 | `-C {folder}` | every command | run as if started in that folder, as `git -C` does |
-| `--dataset {name}` | `run`, `case check`, `case capture`, `runs`, `config` | which dataset, needed only when there's more than one. `score`, `report`, `label` and `case pin` take it from the run or trial, and a loop from its entry |
-| `--cases {a,b}`, `--tags {a,b}` | `run`, `score`, `case check` | only these cases; together, the cases that match both. On `score` they pick within the run |
+| `--dataset {name}` | `run`, `case check`, `case capture`, `runs`, `config` | which dataset, needed only when there's more than one; without it, `case check` checks every one. `score`, `report`, `label` and `case pin` take it from the run or trial, and a loop from its entry |
+| `--cases {a,b}`, `--tags {a,b}` | `run`, `score`, `case check` | only these cases; together, the cases that match both. On `score` they pick within the run, and on `case check` with no `--dataset` across every dataset |
 | `--dry-run`, `--budget {usd}` | `run`, `score`, `loop run`, `loop final` | the plan before paid work |
 | `--concurrency {n}` | `run`, `score`, `loop run`, `loop final` | trials or grader workflows at once, over the local file's `concurrency` |
 | `--yes` | `run`, `score` | no question before the work |
