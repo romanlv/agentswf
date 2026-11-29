@@ -574,7 +574,8 @@ says "met" is caught.
   What it showed: `capture` found no run where the workflow keeps its own awf home (`.state`), so
   the run was copied into `.awf/runs`; the dataset still imported `@agentswf/lab/cases`; and the
   project needed the lab linked by hand (task 20). A machine-wide lock held the capture up behind
-  another project's run (fixed; Decisions).
+  another project's run (fixed; Decisions). x-cli's `evals/builds` has its own `capture.ts`, the
+  same; its check waits on a real build in a format the lab reads (under "Live checks").
 
   **The mail triage, live 2026-11-28.** Four past runs, from the machine the triage runs on, were
   copied into the project's `.awf/runs`. The mail dataset gained a `capture.ts`, and one `capture
@@ -669,6 +670,11 @@ Small, known, and left until use asks for them:
 - Needing an awf command, since the lab asks awf only through its commands (boundary 5): a check
   before the first trial that the harness logins a run needs are there, and that a `harness/model`
   runtime is one the harness takes. Until then both are refused inside the first trial.
+- A trial's scratch folder goes when it ends, so a failed build's code can't be run again to see
+  why; only its records stay. Keeping a failed trial's scratch would have answered x-cli's first
+  failure at once.
+- x-cli's past builds are in awf's records before 0.1.1, which the lab doesn't read, so `capture`
+  can't take them; its cases come from the ledger and git instead.
 - Grade folders are made in the system's temp folder, which the box doesn't hide: with
   `concurrency` above 1, a trial's agents could read another trial's grade folder and its key.
 - Docker as the box's second provider; `agentReach.webSearch` is not enforced in the box;
@@ -807,7 +813,23 @@ checks"); on a build, x-cli's, once Q16 lets a build loop.
   - a loop's plan called its copy "this checkout".
   The review after found a store linked to another disk no longer hidden, nor its copy kept when
   the lab's home is a link: the box now hides both by their real folders.
-- Environment: `srt` is installed under Node 22.20.0 only while mise selects Node 24; live runs
+- x-cli's builds (2026-11-28), after x-cli's core was brought up to web-to-cli a4cb709 (x-cli
+  34a5ba2). `evals/builds` (x-cli d769ab0): twelve cases from its ledger's builds, eight new ops and
+  four changes, three held out. Each starts from today's core with `x/` and X's own tests from the
+  commit before its real build, a tar per state; all twelve start trees pass x-cli's own checks.
+  Each case's known answer is the real build's own commit, so task 17's check came free from
+  history: `run --answer` passed all twelve against live X, no agents. A trial copies the person's
+  saved X session (cookies and user agent, not the browser profile) into its own home; X's ops are
+  reads. Two live trials of `account-posts`, Sonnet building, codex checking, under the
+  workflow's own sandbox:
+  - the first built a good op (two revisions, the checker's last pass clean), est. $1.80 in 28m,
+    and failed: the builder's exploring ran out X's rate limit (it waited out a 429 itself), and
+    `observe`'s one call came inside the same window, X answering without JSON. The lab blamed the
+    workflow. That call also filed a repair in the trial's ledger, which would start more agents.
+    Now `observe` runs its check with repairs and the worker off, waits 3m and tries once more on
+    X's refusal, and throws if X refuses again, so the trial is errored, measuring nothing;
+  - the second passed, est. $3.69 and $0.52 of grading in 36m, the check stage 24m of it.
+ while mise selects Node 24; live runs
   put Node 22's bin first on `PATH`.
 
 ## Human review
