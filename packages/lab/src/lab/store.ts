@@ -324,7 +324,17 @@ function readSlot(dir: string): Omit<StoredTrial, "dir"> | undefined {
           readRecord<ScoreRecord>(scoresFile, ScoreRecordSchema, parseJson(scoresFile, line)),
         )
     : [];
-  return { record, scores };
+  return { record: gradedRecord(record, scores), scores };
+}
+
+/**
+ * The trial as its grading left it: errored in `facts` while its newest score that read facts says
+ * grading couldn't start. Never written back: the trial record stays as the trial ended.
+ */
+export function gradedRecord(record: TrialRecord, scores: readonly ScoreRecord[]): TrialRecord {
+  const newest = scores.findLast((score) => score.facts !== undefined || score.errored);
+  if (record.errored || !newest?.errored) return record;
+  return { ...record, errored: newest.errored };
 }
 
 /**

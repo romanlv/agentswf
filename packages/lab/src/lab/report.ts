@@ -6,9 +6,11 @@ import { type Agreement, JUDGE_CHECK, type PersonAgreement } from "./labels";
 import type { CaseRow, StoredTrialView } from "./outcome";
 import {
   entryName,
+  factsOf,
   newestEntries,
   PRECONDITION_STOP,
   preconditionFailure,
+  stageFailure,
   trialOutcome,
   votersOf,
 } from "./outcome";
@@ -496,7 +498,9 @@ export function renderRun({
       ? [
           run.stopped === "precondition"
             ? `stopped: ${PRECONDITION_STOP}: ${preconditionFailure(trials) ?? "no trial says which"}; ${plural(notRun, "trial")} not run`
-            : `${run.stopped === "budget" ? "stopped at --budget" : "stopped by the comparison"}: ${plural(notRun, "trial")} not run`,
+            : run.stopped === "stage"
+              ? `stopped: ${stageFailure(trials) ?? "a stage a case named was never entered"}; ${plural(notRun, "trial")} not run`
+              : `${run.stopped === "budget" ? "stopped at --budget" : "stopped by the comparison"}: ${plural(notRun, "trial")} not run`,
         ]
       : []),
     ...(run.columns.length > run.folders.length && !followsPlan
@@ -740,11 +744,11 @@ export function renderCase({
       lines.push(`  refused in ${refused.phase}: ${refused.message}`);
     }
     for (const unused of record.unused) lines.push(`  ${unused} was faked but never called`);
-    for (const stage of record.neverReached ?? []) lines.push(`  never reached ${stage}`);
     if (record.reach && !record.reach.ok) {
       for (const problem of record.reach.problems) lines.push(`  reach: ${problem}`);
     }
-    if (record.facts) lines.push(`  facts: ${JSON.stringify(record.facts)}`);
+    const facts = factsOf(trial.scores);
+    if (facts) lines.push(`  facts: ${JSON.stringify(facts)}`);
     if (record.runFacts) lines.push(`  run facts: ${JSON.stringify(record.runFacts)}`);
     if (record.result !== undefined) lines.push(`  result: ${JSON.stringify(record.result)}`);
     for (const entry of newestEntries(trial.scores)) {
@@ -796,7 +800,7 @@ export function renderCase({
         }
       }
     }
-    if (record.kept.length > 0) lines.push(`  kept: ${record.kept.join(", ")}`);
+    if (record.files.length > 0) lines.push(`  files: ${record.files.join(", ")}`);
     if (record.runId) lines.push(`  logs: ${logsCommand(record.runId)}`);
   }
   return lines.join("\n");

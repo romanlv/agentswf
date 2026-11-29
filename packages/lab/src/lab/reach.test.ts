@@ -101,15 +101,31 @@ describe("blame", () => {
     );
   });
 
-  test("facts written after a timeout are ignored", () => {
-    const lines: TrialLine[] = [
-      { phase: "body" },
-      { timedOut: "body" },
-      { end: { facts: { ok: true }, stages: {}, given: [] } },
-    ];
-    const blamed = blame(lines, { ...ending, outcome: "timed-out", reason: "x" });
-    expect(blamed.facts).toBeUndefined();
-    expect(blamed.workflowError).toBe("timed out in body");
+  test("a record written after a timeout is ignored; one written before it is kept", () => {
+    const end: TrialLine = {
+      end: {
+        values: { ok: true },
+        stages: {},
+        stubbedStages: {},
+        calls: {},
+        requests: [],
+        files: [],
+      },
+    };
+    const after = blame([{ phase: "body" }, { timedOut: "body" }, end], {
+      ...ending,
+      outcome: "timed-out",
+      reason: "x",
+    });
+    expect(after.gathered).toBeUndefined();
+    expect(after.workflowError).toBe("timed out in body");
+    const before = blame([{ phase: "body" }, end, { timedOut: "body" }], {
+      ...ending,
+      outcome: "timed-out",
+      reason: "x",
+    });
+    expect(before.gathered?.values).toEqual({ ok: true });
+    expect(before.workflowError).toBe("timed out in body");
   });
 
   test("a run that died before the trial file's first line is the dataset's, with its stderr", () => {
@@ -119,12 +135,16 @@ describe("blame", () => {
   });
 
   test("an engine timed-out with no line of its own is blamed by the last phase recorded", () => {
-    const inObserve = blame([{ phase: "observe" }], {
+    const inEvidence = blame([{ phase: "evidence" }], {
       ...ending,
       outcome: "timed-out",
       reason: "deadline",
     });
-    expect(inObserve.errored).toMatchObject({ by: "dataset", phase: "observe", code: "timed-out" });
+    expect(inEvidence.errored).toMatchObject({
+      by: "dataset",
+      phase: "evidence",
+      code: "timed-out",
+    });
     const inBody = blame([{ phase: "body" }], {
       ...ending,
       outcome: "timed-out",
@@ -133,30 +153,23 @@ describe("blame", () => {
     expect(inBody.workflowError).toBe("deadline");
   });
 
-  test("a stop after until is graded from the trial file", () => {
+  test("a stop after stopAfterStage is graded from the trial file", () => {
     const lines: TrialLine[] = [
       { phase: "body" },
-      { end: { facts: { ok: true }, stages: { spec: 1 }, given: [], until: "spec" } },
-      { stopped: { reason: "stopped" } },
+      {
+        end: {
+          stages: { spec: 1 },
+          stubbedStages: {},
+          stoppedAfter: "spec",
+          calls: {},
+          requests: [],
+          files: [],
+        },
+      },
     ];
     const blamed = blame(lines, { ...ending, outcome: "stopped", reason: "stopped" });
     expect(blamed.stopped).toBeUndefined();
-    expect(blamed.facts).toEqual({ ok: true });
-  });
-
-  test("a non-empty error fact fails the trial as the workflow's", () => {
-    const blamed = blame([{ phase: "observe" }], {
-      ...ending,
-      outcome: "completed",
-      value: {
-        facts: { error: "the reader failed" },
-        stages: {},
-        given: [],
-        unused: [],
-        refused: [],
-      },
-    });
-    expect(blamed.workflowError).toBe("the reader failed");
+    expect(blamed.gathered?.stages).toEqual({ spec: 1 });
   });
 
   test("the login refusal is the provider's", () => {

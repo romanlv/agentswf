@@ -8,7 +8,7 @@ usage: awf-lab [--config {file}] run [--dataset {name}] [--cases {a,b}] [--tags 
 run: the workflow, as it is in your checkout, on each case, each trial in a throwaway folder, graded
   against its key
 run --answer: each case's known answer, its key/answer/, applied by trial.ts's setup answer in place
-  of the workflow, observed and graded by expect and the code graders, one trial each: one that
+  of the workflow, read by facts and graded by expect and the code graders, one trial each: one that
   fails is the case's to fix; it exits as run does, 3 when none has an answer
 
   --config {file}   the project's evals/, or a file in it; without it, the nearest evals/ here or

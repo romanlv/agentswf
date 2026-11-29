@@ -1,4 +1,4 @@
-Fill in workflow and observe, then delete this line: run refuses the file until then.
+Fill in workflow and setup, then delete this line: run refuses the file until then.
 import { defineTrial } from "@agentswf/lab";
 
 export default defineTrial({
@@ -11,10 +11,8 @@ export default defineTrial({
   agentReach: { network: [] },
 
   setup(trial) {
-    // Build the case's world from trial.readJson(...) and trial.readText(...), the case's input/, with trial.mock, trial.fake and trial.mockFetch.
-    return {
-      // The facts the key's expect checks, read from the result and what the mocks recorded.
-      observe: (result) => ({ done: result !== undefined }),
-    };
+    // Build the case's world from trial.readJson(...) and trial.readText(...), the case's input/, with trial.mock("name", module, { … }), trial.fake and trial.mockFetch.
+    // The run ends in a trial record, which grading.ts's facts reads.
+    return { argv: [] };
   },
 });

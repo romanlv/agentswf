@@ -18,9 +18,9 @@
     "models",
     "at",
     "ms",
+    "files",
     "unused",
     "refused",
-    "kept",
     "leaked"
   ],
   "properties": {
@@ -199,25 +199,65 @@
       "minimum": 0
     },
     "result": {},
-    "facts": {
+    "stages": {
+      "type": "object",
+      "patternProperties": {
+        "^.*$": {}
+      }
+    },
+    "stubbedStages": {
+      "type": "object",
+      "patternProperties": {
+        "^.*$": {}
+      }
+    },
+    "stoppedAfter": {
+      "type": "string"
+    },
+    "calls": {
       "type": "object",
       "patternProperties": {
         "^.*$": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "number"
-            },
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
+          "type": "object",
+          "patternProperties": {
+            "^.*$": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {}
+              }
             }
-          ]
+          }
         }
+      }
+    },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["method", "url"],
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "unix": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "values": {},
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
       }
     },
     "runFacts": {
@@ -230,12 +270,6 @@
       },
       "additionalProperties": false
     },
-    "stages": {
-      "type": "object",
-      "patternProperties": {
-        "^.*$": {}
-      }
-    },
     "stageMs": {
       "type": "object",
       "patternProperties": {
@@ -243,21 +277,6 @@
           "type": "number",
           "minimum": 0
         }
-      }
-    },
-    "given": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "until": {
-      "type": "string"
-    },
-    "neverReached": {
-      "type": "array",
-      "items": {
-        "type": "string"
       }
     },
     "unused": {
@@ -288,19 +307,13 @@
             ]
           },
           "phase": {
-            "enum": ["setup", "body", "answer", "observe", "teardown"]
+            "enum": ["setup", "body", "answer", "evidence", "teardown"]
           },
           "message": {
             "type": "string"
           }
         },
         "additionalProperties": false
-      }
-    },
-    "kept": {
-      "type": "array",
-      "items": {
-        "type": "string"
       }
     },
     "leaked": {
@@ -409,7 +422,7 @@
             },
             {
               "type": "string",
-              "const": "observe"
+              "const": "evidence"
             },
             {
               "type": "string",
@@ -418,6 +431,10 @@
             {
               "type": "string",
               "const": "after"
+            },
+            {
+              "type": "string",
+              "const": "facts"
             }
           ]
         },
@@ -433,7 +450,8 @@
             "given-refused",
             "facts-missing",
             "fact-type",
-            "no-observe",
+            "evidence",
+            "stage-not-entered",
             "precondition",
             "answer-missing",
             "answer-agents",

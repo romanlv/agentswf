@@ -7,6 +7,7 @@ import {
   checkoutFolder,
   chooseRun,
   confirmPlan,
+  datasetFacts,
   datasetGraders,
   envOf,
   externalsOf,
@@ -30,7 +31,8 @@ import { awfRunsOf, readTrials } from "./store";
 import { usd } from "./text";
 
 /**
- * Grades a kept run again, without running a trial: never `trial.ts`, the workflow or `observe`.
+ * Grades a kept run again, without running a trial: never `trial.ts` or the workflow. `facts`
+ * reads each trial record again.
  * Cheap graders first; a grader workflow is skipped again when the trial still fails a cheap one.
  */
 export async function score(context: Context, names: readonly string[]): Promise<number> {
@@ -81,7 +83,7 @@ export async function score(context: Context, names: readonly string[]): Promise
   const tmp = tmpOf(context);
   const trials = readTrials(workspace.store, run.id);
   const byCase = new Map(cases.map((c) => [c.name, c]));
-  const plan = regradePlan({
+  const plan = await regradePlan({
     trials: options.tags
       ? trials.filter((t) => {
           const info = byCase.get(t.record.case);
@@ -92,6 +94,7 @@ export async function score(context: Context, names: readonly string[]): Promise
     info,
     cases,
     graders,
+    facts: datasetFacts(context, workspace, info),
     tmp,
     only: {
       graders: chosen,

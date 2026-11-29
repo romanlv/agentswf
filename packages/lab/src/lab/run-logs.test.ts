@@ -85,7 +85,6 @@ describe("harnessStop", () => {
     expect(harnessStop({ workflowError: "timed out in body", erred: "timeout" }, turns)).toBe(
       undefined,
     );
-    expect(harnessStop({ workflowError: "no build", erred: "facts" }, turns)).toBeUndefined();
   });
 
   test("a failed turn whose reason the ending quotes as a lost login is the provider's", () => {

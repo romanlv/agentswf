@@ -99,6 +99,7 @@ export function graderWorkflow(
   return {
     name: spec.name,
     costly: true,
+    readsFacts: spec.readsFacts,
     ...(spec.onDemand ? { onDemand: true } : {}),
     async grade(call) {
       // Each its own, whatever the grader's name: `a/b` and `a_b` never share one.

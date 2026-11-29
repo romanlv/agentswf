@@ -44,7 +44,7 @@ export function gradeExpect(
     }
     const observed = missing.filter((name) => !name.startsWith("_"));
     const parts = [
-      ...(observed.length > 0 ? [`observe returned no ${observed.join(", ")}`] : []),
+      ...(observed.length > 0 ? [`facts returned no ${observed.join(", ")}`] : []),
       ...(run.length > 0 ? [`the run's record gave no ${run.join(", ")}`] : []),
     ];
     return {

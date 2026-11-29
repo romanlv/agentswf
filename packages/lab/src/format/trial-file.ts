@@ -1,13 +1,15 @@
 import Type from "typebox";
-import { FactSchema } from "./settings";
 
 // The trial file: lines `defineEnv` appends, in the trial's process, to the file the lab names in
 // `AWF_LAB_TRIAL`. The lab reads it whatever the run's ending, since `awf run --json` carries a
 // value only for a run that completed. Written by `@agentswf/lab`, read by the lab of the
 // same checkout, so it has no version of its own beyond the lab's.
 
-/** `answer` is an answer trial's, in place of `body`: `setup`'s `answer` applied, no workflow. */
-const PHASES = ["setup", "body", "answer", "observe", "teardown"] as const;
+/**
+ * `answer` is an answer trial's, in place of `body`: `setup`'s `answer` applied, no workflow.
+ * `evidence` is `setup`'s `evidence`, run in the world once the workflow ended.
+ */
+const PHASES = ["setup", "body", "answer", "evidence", "teardown"] as const;
 export type Phase = (typeof PHASES)[number];
 /** What the lab checks once the run has ended (`reach`): its own, never in the trial file. */
 export type Blamed = Phase | "after";
@@ -26,7 +28,8 @@ export const DATASET_ERRORS = [
   "given-refused",
   "facts-missing",
   "fact-type",
-  "no-observe",
+  "evidence",
+  "stage-not-entered",
   "precondition",
   "answer-missing",
   "answer-agents",
@@ -45,7 +48,47 @@ export const RefusedSchema = Type.Object(
 );
 export type Refused = Type.Static<typeof RefusedSchema>;
 
-const Facts = Type.Record(Type.String(), FactSchema);
+/** A request the lab's `fetch` saw: routed, real, refused or over a unix socket. */
+export const RequestSchema = Type.Object(
+  {
+    method: Type.String(),
+    url: Type.String(),
+    body: Type.Optional(Type.String()),
+    /** The socket a `fetch` went over, when it went over one. */
+    unix: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * What a trial gathered for grading, the trial record's own parts: what the workflow and its own
+ * stages returned, the values the case gave stubbed stages, the fakes' calls by the mock's name and
+ * function, the requests `fetch` saw, and what `evidence` returned.
+ */
+export const GatheredSchema = Type.Object(
+  {
+    /** What the workflow returned: absent when it stopped after a stage, or threw. */
+    result: Type.Optional(Type.Unknown()),
+    /** What the workflow's own stages returned, by name; never a stubbed stage. */
+    stages: Type.Record(Type.String(), Type.Unknown()),
+    /** The value each stubbed stage was given, by name. */
+    stubbedStages: Type.Record(Type.String(), Type.Unknown()),
+    /** The `stopAfterStage` stage, once it returned. */
+    stoppedAfter: Type.Optional(Type.String()),
+    /** `calls.{mock}.{function}`: each call's arguments, as JSON. */
+    calls: Type.Record(
+      Type.String(),
+      Type.Record(Type.String(), Type.Array(Type.Array(Type.Unknown()))),
+    ),
+    requests: Type.Array(RequestSchema),
+    /** `evidence`'s `values`. */
+    values: Type.Optional(Type.Unknown()),
+    /** `evidence`'s `files`: paths in the scratch folder, copied out. */
+    files: Type.Array(Type.String()),
+  },
+  { additionalProperties: false },
+);
+export type Gathered = Type.Static<typeof GatheredSchema>;
 
 export const TrialLineSchema = Type.Union([
   Type.Object({ phase: PhaseSchema }, { additionalProperties: false }),
@@ -90,23 +133,7 @@ export const TrialLineSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
-  Type.Object(
-    {
-      end: Type.Object(
-        {
-          facts: Facts,
-          /** Every stage's value by name, given or live. */
-          stages: Type.Record(Type.String(), Type.Unknown()),
-          given: Type.Array(Type.String()),
-          /** The `until` stage, reached; absent when there was none. */
-          until: Type.Optional(Type.String()),
-          /** Stages `stages` or `until` named that the body never entered. */
-          neverReached: Type.Optional(Type.Array(Type.String())),
-        },
-        { additionalProperties: false },
-      ),
-    },
-    { additionalProperties: false },
-  ),
+  /** What the trial gathered, however the workflow ended; written once `evidence` returned. */
+  Type.Object({ end: GatheredSchema }, { additionalProperties: false }),
 ]);
 export type TrialLine = Type.Static<typeof TrialLineSchema>;

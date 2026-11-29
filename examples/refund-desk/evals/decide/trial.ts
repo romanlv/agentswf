@@ -4,7 +4,6 @@
 
 import { defineTrial } from "@agentswf/lab";
 import { daysBetween } from "../../days";
-import type { Decision } from "../../workflow";
 import { readCase } from "../case-files";
 
 export default defineTrial({
@@ -23,12 +22,8 @@ export default defineTrial({
 
     return {
       argv: [ticket.id, "--model", trial.params.model],
-      stages: { read: () => ({ ticket, order, daysSinceDelivery }) },
-      until: "decide",
-      observe: (_result, { stages }) => {
-        const decision = stages.decide as Decision;
-        return { action: decision.action, amount: decision.amount };
-      },
+      stubStages: { read: () => ({ ticket, order, daysSinceDelivery }) },
+      stopAfterStage: "decide",
     };
   },
 });

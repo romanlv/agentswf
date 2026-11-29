@@ -24,7 +24,7 @@ function readJson(file: string): unknown {
 /**
  * Reads the grade folder the lab names in `AWF_LAB_GRADE`: a grader workflow calls it in its
  * `run`, and returns a grade (`verdict`, `numbers`, `reasons`, `parts` or `notApplies`) as its
- * result. Typed as `R`, the workflow's result, as `observe`'s is.
+ * result. Typed as `R`, the workflow's result.
  */
 export function gradeCase<R = unknown>(): GradeCase<R> {
   const dir = process.env[TRIAL_ENV.grade];

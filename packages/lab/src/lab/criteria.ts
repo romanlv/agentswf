@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { criteriaOf } from "../format/key";
 import type { Agent, Key } from "../format/settings";
+import { JUDGE_VERSION } from "../judge/version";
 import { sha256 } from "./dataset";
 import { canonical, type LabGrader } from "./grading";
 import { besideName } from "./outcome";
@@ -46,6 +47,11 @@ export function criteriaJudge(
     ...run,
     version,
     agent,
+    // The lab's own judge prompt is a setting of it: a new one judges every criterion again.
+    settings: {
+      agent: { harness: agent.harness, model: agent.model, voters: agent.voters ?? 3 },
+      judge: JUDGE_VERSION,
+    },
     ...(beside ? { beside: true } : {}),
     appliesTo: hasCriteria,
     keyOf: (info) => sha256(canonical(criteriaOf(info.key).map((c) => `${c.field}: ${c.text}`))),

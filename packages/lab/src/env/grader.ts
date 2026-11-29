@@ -21,7 +21,7 @@ export type GradeInput<R = unknown> = {
     keyDir?: string;
   };
   /**
-   * The workflow's whole result. Typed as `R`, as `observe`'s is: a case that stops at `until`
+   * The workflow's whole result. Typed as `R`: a case that stops at `stopAfterStage`
    * gives `null`, and its grader says so itself.
    */
   result: R;
@@ -30,7 +30,7 @@ export type GradeInput<R = unknown> = {
    * trial: a grader that needs one rebuilds it from the case.
    */
   scratch: string | null;
-  /** Where `trial.ts`'s `keep` paths were saved from the scratch folder. */
+  /** Where the files `evidence` named were saved from the scratch folder. */
   kept: string;
   /** The trial's parameters. */
   params: Record<string, string>;
@@ -38,7 +38,7 @@ export type GradeInput<R = unknown> = {
 
 /** What a grader that `readsFacts` is given besides. */
 export type FactsInput = {
-  /** What `observe` returned. */
+  /** What `grading.ts`'s `facts` read off the trial record. */
   facts: Record<string, Fact>;
   /** The stages' values, by name. */
   stages: Record<string, unknown>;
@@ -82,7 +82,7 @@ type GraderOptions = {
 /**
  * A code grader, listed in `grading.ts`'s `graders`: a rule that holds for every case. It runs
  * after `expect`, in a process of its own in your checkout. `readsFacts: true` gives it the facts
- * `observe` returned and the stages' values.
+ * `grading.ts`'s `facts` read and the stages' values.
  *
  * `version`, semver, is stored on every grade: a grade is kept while its major, minor and
  * pre-release tag stay the same.

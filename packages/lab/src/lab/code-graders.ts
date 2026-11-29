@@ -66,9 +66,10 @@ export function codeGraders(dataset: DatasetInfo, root: string, timeoutMs: numbe
   const file = join(dataset.evalDir, GRADING_FILE);
   return graderSpecs(dataset)
     .filter((spec) => spec.kind === "code")
-    .map(({ name, version, onDemand }) => ({
+    .map(({ name, version, readsFacts, onDemand }) => ({
       name,
       version,
+      readsFacts,
       ...(onDemand ? { onDemand: true } : {}),
       async grade(input) {
         const answer = (await runHelper(

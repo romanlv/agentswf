@@ -27,7 +27,7 @@ export type CapturedCase = {
   input?: unknown;
   /** Paths inside the case's `input/`, each to its contents. */
   files?: Record<string, string>;
-  /** What `observe` would have returned, read off this case's share of the result. */
+  /** What `facts` would have returned, read off this case's share of the result. */
   facts?: Record<string, Fact>;
 };
 

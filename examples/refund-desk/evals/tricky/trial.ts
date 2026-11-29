@@ -24,17 +24,12 @@ export default defineTrial({
     await trial.require("the ticket names the case's order", () => ticket.order === order.id);
     return {
       argv: [ticket.id, "--model", trial.params.model],
-      stages: {
+      stubStages: {
         read: () => ({ ticket, order, daysSinceDelivery: daysBetween(order.deliveredAt, today) }),
       },
-      until: "decide",
-      observe: (_result, { stages }) => {
-        const decision = stages.decide as Decision;
-        return { action: decision.action, amount: decision.amount };
-      },
+      stopAfterStage: "decide",
       // The decision a right desk makes, from `key/answer/`: `run --answer` checks the key with it.
       answer: (known) => ({
-        result: null,
         stages: {
           decide: JSON.parse(readFileSync(join(known.dir, "decision.json"), "utf8")) as Decision,
         },

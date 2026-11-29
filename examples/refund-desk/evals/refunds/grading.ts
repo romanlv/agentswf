@@ -1,4 +1,5 @@
 import { defineGrader, defineGrading, workflowGrader } from "@agentswf/lab";
+import type trial from "./trial";
 
 /** The dollar amounts a text names: "$24", "$ 24.00", "$1,024". */
 function dollars(text: string): number[] {
@@ -18,7 +19,7 @@ const replyStatesRefund = defineGrader({
   version: "1.0.0",
   readsFacts: true,
   grade({ facts }) {
-    if (typeof facts.refunded !== "number") throw new Error("observe returned no refunded number");
+    if (typeof facts.refunded !== "number") throw new Error("facts gave no refunded number");
     const refunded = facts.refunded;
     if (refunded === 0) return { notApplies: "nothing was refunded" };
     const named = dollars(String(facts.reply));
@@ -37,7 +38,23 @@ const replyStatesRefund = defineGrader({
   },
 });
 
-export default defineGrading({
+export default defineGrading<typeof trial>({
+  facts: (record) => {
+    // What was posted to the ticket's replies, and what the shop was asked to pay back.
+    const replies = record.requests
+      .filter((request) => request.method === "POST" && request.url.endsWith("/replies"))
+      .map((request) => String(JSON.parse(request.body ?? "{}").text ?? ""));
+    const refunds = (record.calls.shop?.refund ?? []) as [string, number][];
+    return {
+      action: record.result?.action ?? null,
+      /** What the code paid back, which can be less than the agent asked for. */
+      refunded: refunds.reduce((sum, [, amount]) => sum + amount, 0),
+      refunds: refunds.length,
+      replied: replies.some((text) => text.trim() !== ""),
+      /** What the customer was told: no key expects it, and the graders below read it. */
+      reply: replies.join("\n\n"),
+    };
+  },
   graders: [
     replyStatesRefund,
     workflowGrader(() => import("./graders/tone"), {

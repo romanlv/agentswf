@@ -1,7 +1,12 @@
 import type { Errored } from "../format/records";
-import type { Fact } from "../format/settings";
 import type { EnvValue } from "../format/trial-env";
-import { type Phase, type Refused, type TrialLine, TrialLineSchema } from "../format/trial-file";
+import {
+  type Gathered,
+  type Phase,
+  type Refused,
+  type TrialLine,
+  TrialLineSchema,
+} from "../format/trial-file";
 import { checkSchema } from "../shared/validate";
 import type { RunTurn } from "./run-logs";
 
@@ -36,16 +41,12 @@ export type RunEnding = {
 export type Blamed = {
   errored?: Errored;
   workflowError?: string;
-  /** Where `workflowError` came from: the body failed, it timed out, or `observe` said `error`. */
-  erred?: "body" | "timeout" | "facts";
+  /** Where `workflowError` came from: the body failed, or it timed out. */
+  erred?: "body" | "timeout";
   stopped?: string;
   workflow?: { name: string; version?: string };
-  result?: unknown;
-  facts?: Record<string, Fact>;
-  stages?: Record<string, unknown>;
-  given?: string[];
-  until?: string;
-  neverReached?: string[];
+  /** What the trial gathered, kept however the workflow ended: absent when `evidence` never ran. */
+  gathered?: Gathered;
   unused: string[];
   refused: Refused[];
 };
@@ -55,7 +56,7 @@ const tail = (text: string) => text.trim().split("\n").slice(-5).join(" ").trim(
 /**
  * Whose doing a trial's ending was, from the trial file and the run's record. An error or a
  * timeout is the workflow's only inside the body; anything before the trial file's first line,
- * a refused call, and `setup`, `observe` or teardown are the dataset's, and the dataset's error
+ * a refused call, and `setup`, `evidence` or teardown are the dataset's, and the dataset's error
  * wins over the workflow's whatever their order. A cancelled run is the lab's: no one's code
  * decided its ending.
  */
@@ -87,10 +88,12 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
   }
   const value =
     ending.outcome === "completed" ? (ending.value as Partial<EnvValue> | undefined) : undefined;
+  const gathered = end ?? gatheredOf(value);
   const base: Blamed = {
     unused: value?.unused ?? unused,
     refused: refused.length > 0 ? refused : (value?.refused ?? []),
     ...((value?.workflow ?? workflow) ? { workflow: value?.workflow ?? workflow } : {}),
+    ...(gathered ? { gathered } : {}),
   };
   const dataset = (at: Phase | "after", code: Errored["code"], reason: string): Blamed => ({
     ...base,
@@ -135,34 +138,10 @@ export function blame(allLines: readonly TrialLine[], ending: RunEnding): Blamed
     return dataset("setup", "threw", said);
   }
 
-  const facts = value?.facts ?? end?.facts;
-  if (facts) {
-    const graded: Blamed = {
-      ...base,
-      ...(value && "result" in value ? { result: value.result } : {}),
-      facts,
-      stages: value?.stages ?? end?.stages ?? {},
-      given: value?.given ?? end?.given ?? [],
-      ...(end?.until ? { until: end.until } : {}),
-      ...(end?.neverReached?.length ? { neverReached: end.neverReached } : {}),
-    };
-    if (stopped && !end?.until) return { ...graded, stopped };
-    const flat = Object.entries(facts).find(([, fact]) => !isFlat(fact));
-    if (flat) {
-      return dataset(
-        "observe",
-        "fact-type",
-        `fact ${flat[0]} is not a string, number, boolean or null`,
-      );
-    }
-    const said = facts.error;
-    if (typeof said === "string" && said !== "")
-      return { ...graded, workflowError: said, erred: "facts" };
-    return graded;
-  }
   if (stopped) return { ...base, stopped };
+  if (gathered) return base;
   if (ending.outcome === "completed") {
-    return dataset("observe", "facts-missing", "the run completed with no facts");
+    return dataset("evidence", "threw", "the run completed with no trial record");
   }
   const reason = ending.reason ?? (tail(ending.stderr) || `awf run printed no record`);
   if (phase === "body") {
@@ -193,8 +172,8 @@ const LOGIN_LOST = /needs a login|authentication is required/;
 /**
  * A workflow's ending that a harness's stop explains: the workflow's body failed, or it stopped
  * itself, right after the run's last settled turn ended blocked or failed. Not the body's timeout,
- * the workflow's own deadline, nor an `error` fact `observe` returned. A login lost on the way is
- * the provider's, when the ending's reason says so.
+ * the workflow's own deadline. A login lost on the way is the provider's, when the ending's reason
+ * says so.
  */
 export function harnessStop(
   blamed: Pick<Blamed, "workflowError" | "erred" | "stopped">,
@@ -217,11 +196,9 @@ export function harnessStop(
   return { by: "harness", phase: "body", reason };
 }
 
-function isFlat(value: unknown): value is Fact {
-  return (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  );
+/** The run's value as what the trial gathered, when it holds one. */
+function gatheredOf(value: Partial<EnvValue> | undefined): Gathered | undefined {
+  if (!value || typeof value.stages !== "object" || !Array.isArray(value.files)) return undefined;
+  const { workflow: _, unused: __, refused: ___, ...rest } = value;
+  return rest as Gathered;
 }

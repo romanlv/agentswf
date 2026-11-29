@@ -36,7 +36,15 @@ import {
 } from "./loop";
 import { patchOf } from "./loop-code";
 import { readLoopRecords, writeLoopRecords } from "./loop-records";
-import { newestEntries, preconditionFailure, trialOutcome, trialSpend, whyNot } from "./outcome";
+import {
+  factsOf,
+  newestEntries,
+  preconditionFailure,
+  stageFailure,
+  trialOutcome,
+  trialSpend,
+  whyNot,
+} from "./outcome";
 import { Refusal } from "./refusal";
 import { differingCases } from "./report";
 import { type RunGiven, run } from "./run-command";
@@ -315,6 +323,9 @@ function loopDeps(
         ...(record.stopped === "precondition"
           ? { precondition: preconditionFailure(trials) ?? "no trial says which" }
           : {}),
+        ...(record.stopped === "stage"
+          ? { stage: stageFailure(trials) ?? "no trial says which" }
+          : {}),
         ...(first
           ? {
               verdict:
@@ -351,7 +362,7 @@ function loopDeps(
           trial: record.trial,
           outcome: view.outcome,
           ms: record.ms,
-          ...(record.facts ? { facts: record.facts } : {}),
+          ...(factsOf(scores) ? { facts: factsOf(scores) } : {}),
           ...(record.runFacts ? { runFacts: record.runFacts } : {}),
           ...(record.stageMs ? { stageMs: record.stageMs } : {}),
           ...(record.workflowError ? { workflowError: record.workflowError } : {}),

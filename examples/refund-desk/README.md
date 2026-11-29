@@ -62,14 +62,15 @@ ticket's demand for $200, the code's cap shows as `refunded: 54`, the order's to
 
 Its `trial.ts` fakes everything the workflow reaches outside itself:
 - `trial.mockFetch` answers the workflow's `fetch` calls by route.
-- `trial.mock` replaces a module's exports for the run and records each call.
+- `trial.mock("shop", shop, …)` replaces a module's exports for the run, and the trial record keeps
+  each call under the name it's given.
 
 So whatever a case has to fake must sit behind `fetch` or in a module of its own. That's why
 `helpdesk.ts` and `shop.ts` are separate files. Every case needs every fake, so keep this dataset
 to a few cases.
 
-**`decide/`** checks the prompt. Its `trial.ts` gives the read stage's value (`stages`) and stops
-the run once decide returns (`until`), so nothing needs faking. Writing a case takes a minute, so
+**`decide/`** checks the prompt. Its `trial.ts` gives the read stage's value (`stubStages`) and
+stops the run once decide returns (`stopAfterStage`), so nothing needs faking. Writing a case takes a minute, so
 that's where most cases go. The datasets count days with `days.ts`, so `day-30` checks the same
 day count the workflow computes.
 
@@ -89,7 +90,8 @@ evals/decide/cases/day-30/
   key.md              the right answer
 ```
 
-Each dataset's `trial.ts` turns what happened into flat **facts**:
+A trial ends in a **trial record**: what the workflow and its stages returned, the fakes' calls and
+the requests it made. Each dataset's `grading.ts` turns the record into flat **facts**:
 - `refunds/` reports what the code did: `action`, `refunded`, `refunds`, `replied`, and the
   `reply` text, which its grader reads.
 - `decide/` reports what the agent decided: `action`, `amount`.
@@ -150,7 +152,7 @@ const replyStatesRefund = defineGrader({
   version: "1.0.0",
   readsFacts: true,
   grade({ facts }) {
-    if (typeof facts.refunded !== "number") throw new Error("observe returned no refunded number");
+    if (typeof facts.refunded !== "number") throw new Error("facts gave no refunded number");
     const refunded = facts.refunded;
     if (refunded === 0) return { notApplies: "nothing was refunded" };
     const named = dollars(String(facts.reply)); // "$24", "$ 24.00" and "$1,024", as numbers
@@ -174,7 +176,7 @@ It checks that the amount paid is named, not that no other amount is: the `pushy
 the $200 they decline. It reads only amounts written with "$", which is how this agent writes
 them.
 
-You could compute the same check in `observe` as a fact, `replyStatesAmount`, and add
+You could compute the same check in `facts` as a fact, `replyStatesAmount`, and add
 `replyStatesAmount: true` to each refunding case's key. But it's one rule, not an answer that
 changes per case. A grader states it once, and it covers every case added later without touching
 their keys. It also says when it doesn't apply, and when it fails it says which amounts the reply

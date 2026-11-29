@@ -57,7 +57,7 @@ function trialTs(settings: object = {}, params = "") {
   return `${IMPORTS}export default defineTrial({
   ...${JSON.stringify(spec)},${params ? `\n  params: ${params},` : ""}
   workflow: async () => ({ default: { run: async () => null } }),
-  setup: () => ({ observe: () => ({}) }),
+  setup: () => ({}),
 } as never);
 `;
 }
@@ -78,7 +78,6 @@ type DatasetSpec = {
   timeout?: string;
   setupTimeout?: string;
   realHosts?: string[];
-  keep?: string[];
   /** `trial.ts`'s `params`, as TypeScript. */
   params?: string;
   pass?: string;
@@ -100,6 +99,8 @@ type DatasetSpec = {
   code?: string;
   /** `grading.ts`'s compare, as TypeScript. */
   compare?: string;
+  /** `grading.ts`'s facts, as TypeScript; the evidence's values unless given. */
+  facts?: string;
   /** The `sentences` grader's agent. */
   judgeAgent?: { harness: string; model: string; voters?: number; version?: string };
   /** Cases whose keys say `holdout: true`. */
@@ -113,7 +114,7 @@ type DatasetSpec = {
 /** `trial.ts`'s params for a test that varies the model: no default, so each run names one. */
 const MODEL = "{ model: required() }";
 
-const TRIAL_FIELDS = ["sandbox", "agentReach", "timeout", "setupTimeout", "realHosts", "keep"];
+const TRIAL_FIELDS = ["sandbox", "agentReach", "timeout", "setupTimeout", "realHosts"];
 
 /** `grading.ts`'s source for a dataset's settings. */
 function gradingTs(spec: DatasetSpec = {}) {
@@ -139,7 +140,9 @@ function gradingTs(spec: DatasetSpec = {}) {
         ]
       : []),
   ];
+  // The scripted trials give their facts as evidence's values, which `facts` reads back.
   const fields = [
+    `facts: ${spec.facts ?? "(record) => (record.values ?? {}) as never"}`,
     ...(graders.length > 0 ? [`graders: [${graders.join(", ")}]`] : []),
     ...(spec.pass ? [`pass: ${JSON.stringify(spec.pass)}`] : []),
     ...(spec.compare ? [`compare: ${spec.compare}`] : []),
@@ -374,7 +377,7 @@ function scripted(
     const done = (facts: Record<string, unknown>, extra: object = {}) => {
       write({ phase: "setup" });
       write({ phase: "body" });
-      write({ phase: "observe" });
+      write({ phase: "evidence" });
       return {
         exitCode: 0,
         stderr: "",
@@ -383,9 +386,12 @@ function scripted(
           value: {
             workflow: { name: "w" },
             result: { done: true },
-            facts,
             stages: {},
-            given: [],
+            stubbedStages: {},
+            calls: {},
+            requests: [],
+            values: facts,
+            files: [],
             unused: [],
             refused: [],
             ...extra,
@@ -464,13 +470,15 @@ function scripted(
     }
     if ("runStages" in play) {
       const completed = done(play.facts, {
-        given: play.runStages.filter(([, , given]) => given).map(([stage]) => stage),
+        stubbedStages: Object.fromEntries(
+          play.runStages.filter(([, , stub]) => stub).map(([stage]) => [stage, null]),
+        ),
       });
       return {
         ...completed,
         record: {
           ...completed.record,
-          // A given stage runs through the engine as any other, its work handing the value back.
+          // A stubbed stage runs through the engine as any other, its work handing the value back.
           stages: play.runStages.map(([stage, spanMs]) => ({
             stage,
             source: "ran",
@@ -937,16 +945,6 @@ describe("a harness's stop is the harness's, not the workflow's", () => {
     expect(trial!.record.workflowError).toBe("timed out in body");
   });
 
-  test("an error fact observe returned, the last turn blocked, stays the workflow's", async () => {
-    const { code, where } = await run({ a: {} }, { a: [{ facts: { error: "no build" } }] }, 1, {
-      logs: logsByCase({ a: logsPage("builder:blocked:build") }),
-    });
-    expect(code).toBe(1);
-    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
-    expect(trial!.record.errored).toBeUndefined();
-    expect(trial!.record.workflowError).toBe("no build");
-  });
-
   test("the workflow stopping itself after a blocked last turn: errored by harness", async () => {
     const { code, where } = await run({ a: {} }, { a: [{ stop: "the builder is stuck" }] }, 1, {
       logs: logsByCase({ a: logsPage("builder:blocked:build") }),
@@ -1066,6 +1064,82 @@ describe("run facts: what the run's own record says of its path", () => {
     expect(out).toContain("the run's record gave no _turns_by_checker");
   });
 
+  test("score reads facts off the kept record again: a fixed facts grades again, running nothing", async () => {
+    const where = project({ a: {} });
+    const fake = scripted({ a: [{ facts: { ok: false } }] });
+    const first = await lab(where, ["run", "--yes"], { runner: fake.runner });
+    expect(first.code).toBe(1);
+    const ran = fake.calls.length;
+    const again = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    expect(again.err).toContain("nothing in run");
+    writeDataset(where.ds, {
+      facts: "(record) => ({ ok: !(record.values as { ok: boolean }).ok })",
+    });
+    const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    expect(scored.out).toContain("graded again: expect ×1");
+    expect(scored.code).toBe(0);
+    expect(fake.calls).toHaveLength(ran);
+    const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trial!.scores.map((score) => score.facts)).toEqual([{ ok: false }, { ok: true }]);
+    expect(trial!.record).not.toHaveProperty("facts");
+  });
+
+  test("a trial whose facts errored is graded by score once grading.ts is fixed, running nothing", async () => {
+    const where = project({ a: {} }, { facts: "() => ({ ok: undefined })" });
+    const fake = scripted({ a: [pass] });
+    const first = await lab(where, ["run", "--yes"], { runner: fake.runner });
+    expect(first.code).toBe(5);
+    expect(first.out).toContain("errored by dataset (facts-missing): fact ok is undefined");
+    writeDataset(where.ds, {});
+    const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    expect(scored.out).toContain("graded again: expect ×1");
+    expect(scored.code).toBe(0);
+    expect(fake.calls).toHaveLength(1);
+    expect(outcomes(where)).toEqual({ a: "passed" });
+  });
+
+  test("a facts that throws, or gives a fact undefined, errors the trial as the dataset's", async () => {
+    for (const facts of ["() => { throw new Error('no record') }", "() => ({ ok: undefined })"]) {
+      const { code, where } = await run({ a: {} }, { a: [pass] }, 1, {}, { facts });
+      expect(code).toBe(5);
+      const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+      expect(trial!.record.errored).toMatchObject({
+        by: "dataset",
+        phase: "facts",
+        code: "facts-missing",
+      });
+      expect(trial!.record.errored?.reason).toMatch(/facts threw: no record|fact ok is undefined/);
+    }
+  });
+
+  test("a grader given the facts is kept while they're the same, and grades again once they change", async () => {
+    const where = project(
+      { a: keyWith("expect:\n  ok: true\n") },
+      {
+        graders: [
+          { workflow: "graders/judge.ts", readsFacts: true },
+          { workflow: "graders/plain.ts" },
+        ],
+      },
+    );
+    graderWorkflow(where, "judge");
+    graderWorkflow(where, "plain");
+    const fake = scripted({ a: [{ facts: { ok: true, n: 1 } }] }, judged("passed"));
+    await lab(where, ["run", "--yes"], { runner: fake.runner });
+    expect(fake.graded).toHaveLength(2);
+    const same = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    expect(same.err).toContain("nothing in run");
+    writeDataset(where.ds, {
+      ...specs.get(where.ds),
+      facts: "(record) => ({ ...(record.values as object), n: 2 }) as never",
+    });
+    const scored = await lab(where, ["score", "--yes"], { runner: fake.runner });
+    // `expect` and the grader that reads the facts; the other was given none.
+    expect(scored.out).toContain("graded again: expect ×1, judge ×1");
+    expect(fake.graded).toHaveLength(3);
+    expect(fake.graded[2]!.input.facts).toEqual({ ok: true, n: 2 });
+  });
+
   test("score grades a key's new run fact on a kept trial, running nothing", async () => {
     const where = project({ a: {} });
     const fake = scripted({ a: [pass] });
@@ -1088,7 +1162,7 @@ describe("run facts: what the run's own record says of its path", () => {
     ]);
   });
 
-  test("score on a trial kept before the lab read run facts errors it as grading's", async () => {
+  test("score on a trial kept before the lab read run facts errors its grading", async () => {
     const where = project({ a: {} });
     const fake = scripted({ a: [pass] });
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(0);
@@ -1101,9 +1175,11 @@ describe("run facts: what the run's own record says of its path", () => {
     expect(scored.code).toBe(5);
     expect(outcomes(where)).toEqual({ a: "errored" });
     const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
-    const newest = newestEntries(trial!.scores).find((e) => e.grader === "expect");
-    expect(newest?.errored).toEqual({
-      reason: "facts-missing: _turns_blocked: kept before the lab read run facts; run it again",
+    expect(trial!.scores.at(-1)?.errored).toEqual({
+      by: "dataset",
+      phase: "facts",
+      code: "facts-missing",
+      reason: "_turns_blocked: kept before the lab read run facts; run it again",
     });
   });
 });
@@ -1224,6 +1300,39 @@ describe("preconditions", () => {
       'stopped: two trials in a row failed a precondition: "a fresh name" failed; 1 trial not run',
     );
     expect(out).toContain("exit 3: the run stopped: two trials in a row failed a precondition");
+  });
+});
+
+describe("a stage a case named that its run never entered", () => {
+  const runJson = (where: ReturnType<typeof project>) =>
+    JSON.parse(
+      readFileSync(join(storeOf(where), "runs", nthRun(storeOf(where), 1), "run.json"), "utf8"),
+    );
+  const unentered: Behaviour = {
+    lines: [
+      { phase: "setup" },
+      { phase: "body" },
+      {
+        error: {
+          by: "dataset",
+          phase: "body",
+          code: "stage-not-entered",
+          reason: "the run never entered stage decied, which stopAfterStage names",
+        },
+      },
+    ],
+    outcome: "failed",
+    reason: "the run never entered stage decied",
+  };
+
+  test("errors the trial as the dataset's and stops the run at the first: 5, the rest not run", async () => {
+    const { code, out, where, fake } = await run({ a: {}, b: {}, c: {} }, { a: [unentered] });
+    expect(fake.calls).toHaveLength(1);
+    expect(code).toBe(5);
+    expect(runJson(where).stopped).toBe("stage");
+    expect(out).toContain(
+      "stopped: the run never entered stage decied, which stopAfterStage names; 2 trials not run",
+    );
   });
 });
 
@@ -1445,13 +1554,6 @@ describe("refusals before any trial: exit 2", () => {
       expect(err).toContain(said);
       expect(fake.calls).toHaveLength(0);
     }
-  });
-
-  test("a keep path reaching outside the scratch folder", async () => {
-    const where = project({ a: {} }, { keep: ["../outside.txt"] });
-    const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
-    expect(code).toBe(2);
-    expect(err).toContain("keep ../outside.txt reaches outside the scratch folder");
   });
 
   test("a symlink in a case's input/ or key/, or the data folder's shared/", async () => {
@@ -2682,7 +2784,8 @@ describe("capture: a past run becomes a case", () => {
     });
     expect(ran.out).toContain("no verdict");
     const trials = readTrials(storeOf(where), nthRun(storeOf(where), 2));
-    expect(trials.every((t) => t.scores.length === 0)).toBe(true);
+    // A draft's facts are read and kept for capture and the report; no grader runs on it.
+    expect(trials.every((t) => t.scores.every((score) => score.entries.length === 0))).toBe(true);
   });
 
   test("a real run becomes cases through the dataset's capture.ts", async () => {
@@ -4083,6 +4186,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message);
   };
 
+  // Two loops of trials, each read by grading.ts's facts in a process of its own.
   test("a loop's own records reach the records folder, and a clone goes on from them", async () => {
     const { where, program } = loopProject(1);
     writeConfig(where.evals, { ignore: ["old-keys"], datasets: { ds: { records: "records" } } });
@@ -4131,7 +4235,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     );
     expect(third.parent).toBe(1);
     expect(goes.ran.every((r) => !r.root.includes("tries/2/"))).toBe(true);
-  });
+  }, 30_000);
 
   test("a loop of the same name started elsewhere is refused, never merged", async () => {
     const { where, program } = loopProject(1);
@@ -5023,7 +5127,7 @@ describe("trials at once: the local file's concurrency", () => {
       "c 1",
     ]);
     expect(
-      trials.find((t) => t.record.case === "b" && t.record.column === 1)?.record.facts,
+      trials.find((t) => t.record.case === "b" && t.record.column === 1)?.scores[0]?.facts,
     ).toEqual({ ok: false });
   });
 
@@ -5042,8 +5146,8 @@ describe("trials at once: the local file's concurrency", () => {
     const where = project({ a: {}, b: {}, c: {}, d: {} }, { concurrency: 2 });
     const fake = scripted({});
     const held = together(fake.runner);
-    // Two start before either is estimated; together they reach $0.0015.
-    const { code, out } = await lab(where, ["run", "--yes", "--budget", "0.0015"], {
+    // Two start before either is estimated; the first to end reaches $0.001.
+    const { code, out } = await lab(where, ["run", "--yes", "--budget", "0.001"], {
       runner: held.runner,
     });
     expect(held.most()).toBe(2);

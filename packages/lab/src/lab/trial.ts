@@ -14,6 +14,7 @@ import { type AwfBin, loginRefused, type Runner, withoutCallingSession } from ".
 import { blame, harnessStop, readTrialLines } from "./blame";
 import { type BoxSpec, boxNetwork, boxReach, boxSpec, hiddenOf, writeBoxSpec } from "./box";
 import { type CaseInfo, type DatasetInfo, folderDigest } from "./dataset";
+import { type FactsReader, recordOf } from "./facts";
 import {
   buildCase,
   keepFiles,
@@ -29,6 +30,7 @@ import { agentsOpenedOf, runFactsOf, turnsOf } from "./run-logs";
 import {
   appendScore,
   awfRunsOf,
+  gradedRecord,
   keepInput,
   newRunId,
   trialDirOf,
@@ -63,6 +65,8 @@ export type TrialLab = {
   /** The lab's environment, which every trial starts from. */
   env: Readonly<Record<string, string | undefined>>;
   graders: readonly LabGrader[];
+  /** `grading.ts`'s `facts`, run on the trial record once it ends. */
+  facts: FactsReader;
   now: () => Date;
   /**
    * An answer run's: each trial applies its case's known answer, copied beside the trial's folders,
@@ -131,9 +135,9 @@ export async function runTrial(
       models: [],
       at: lab.now().toISOString(),
       ms: 0,
+      files: [],
       unused: [],
       refused: [],
-      kept: [],
       leaked: false,
     };
     if (searchFolder(folders.dir, needle, "the case folder").length > 0) {
@@ -217,12 +221,12 @@ export async function runTrial(
           })
         : undefined;
 
-    const kept = keepFiles(folders.scratch, dataset.trial.keep ?? [], join(dir, "kept"));
+    const gathered = blamed.gathered;
+    const files = gathered ? keepFiles(folders.scratch, gathered.files, join(dir, "kept")) : [];
     const ref = run?.ref ?? (run ? `${run.workflow.name}/${run.runId}` : undefined);
     const shown = JSON.stringify({
       value: run?.outcome === "completed" ? run.value : null,
-      facts: blamed.facts ?? null,
-      result: blamed.result ?? null,
+      gathered: gathered ?? null,
     });
     const logs = ref ? await lab.logs(folder.awf, storeRuns, ref, env) : undefined;
     if (logs && "unread" in logs) unread.push(logs.unread);
@@ -273,19 +277,13 @@ export async function runTrial(
             agents: accounting.totals.agents,
           }
         : {}),
-      ...(blamed.result !== undefined ? { result: blamed.result } : {}),
-      ...(blamed.facts ? { facts: blamed.facts } : {}),
+      ...(gathered ? { ...gathered, files } : { files }),
       // Empty when the logs were no page; absent only on a trial kept before the lab read them.
       runFacts:
         turns && logs && "text" in logs ? runFactsOf(turns, agentsOpenedOf(logs.text) ?? []) : {},
-      ...(blamed.stages ? { stages: blamed.stages } : {}),
-      ...stageTimes(run?.stages, blamed.given),
-      ...(blamed.given ? { given: blamed.given } : {}),
-      ...(blamed.until ? { until: blamed.until } : {}),
-      ...(blamed.neverReached ? { neverReached: blamed.neverReached } : {}),
+      ...stageTimes(run?.stages, Object.keys(gathered?.stubbedStages ?? {})),
       unused: blamed.unused,
       refused: blamed.refused,
-      kept,
       leaked: leaks.length > 0,
       ...(reach ? { reach } : {}),
       ...(blamed.stopped !== undefined ? { stopped: blamed.stopped } : {}),
@@ -294,40 +292,68 @@ export async function runTrial(
 
     let score: ScoreRecord | undefined;
     const gradable =
-      !record.leaked && !errored && !record.workflowError && record.stopped === undefined;
-    if (gradable && !info.key.draft) {
-      const graded = await gradeTrial({
-        info,
-        facts: record.facts ?? {},
-        ...(record.runFacts ? { runFacts: record.runFacts } : {}),
-        stages: record.stages ?? {},
-        result: record.result ?? null,
-        caseDir: folders.dir,
-        scratch: folders.scratch,
-        kept: join(dir, "kept"),
-        work: folders.parent,
-        env: definedOf(withoutCallingSession(lab.env)),
-        params,
-        expect: Object.keys(info.key.expect ?? {}).length > 0,
-        ...(answer ? { answer: true } : {}),
-        graders: lab.graders.filter((g) => !g.onDemand),
-        deciders: decidersOf(info.key, lab.graders),
-      });
-      if ("errored" in graded) {
-        errored = {
+      !record.leaked &&
+      !errored &&
+      !record.workflowError &&
+      record.stopped === undefined &&
+      gathered !== undefined;
+    // A draft's facts are read too, though it isn't graded: `capture` and the report show them.
+    // What stops grading is kept with the score, never the trial, so `score` grades it again.
+    const read = gradable ? (await lab.facts([recordOf(record)], folders.parent))[0] : undefined;
+    const at = lab.now().toISOString();
+    if (gradable && (!read || "problem" in read)) {
+      score = {
+        kind: SCORE_KIND,
+        at,
+        entries: [],
+        errored: {
           by: "dataset",
-          phase: "observe",
-          ...(graded.errored.code ? { code: graded.errored.code } : {}),
-          reason: graded.errored.reason,
-        };
-      } else if (graded.entries.length > 0) {
-        score = { kind: SCORE_KIND, at: lab.now().toISOString(), entries: graded.entries };
-      }
+          phase: "facts",
+          code: read?.problem.code ?? "facts-missing",
+          reason: read?.problem.reason ?? "facts gave no answer",
+        },
+      };
+    } else if (read && "facts" in read) {
+      const graded = info.key.draft
+        ? { entries: [] }
+        : await gradeTrial({
+            info,
+            facts: read.facts,
+            ...(record.runFacts ? { runFacts: record.runFacts } : {}),
+            stages: record.stages ?? {},
+            result: record.result ?? null,
+            caseDir: folders.dir,
+            scratch: folders.scratch,
+            kept: join(dir, "kept"),
+            work: folders.parent,
+            env: definedOf(withoutCallingSession(lab.env)),
+            params,
+            expect: Object.keys(info.key.expect ?? {}).length > 0,
+            ...(answer ? { answer: true } : {}),
+            graders: lab.graders.filter((g) => !g.onDemand),
+            deciders: decidersOf(info.key, lab.graders),
+          });
+      score = {
+        kind: SCORE_KIND,
+        at,
+        facts: read.facts,
+        entries: "entries" in graded ? graded.entries : [],
+        ...("errored" in graded
+          ? {
+              errored: {
+                by: "dataset" as const,
+                phase: "facts" as const,
+                ...(graded.errored.code ? { code: graded.errored.code } : {}),
+                reason: graded.errored.reason,
+              },
+            }
+          : {}),
+      };
     }
     const final = { ...record, ...(errored ? { errored } : {}) };
     writeTrial(dir, final);
     if (score) appendScore(dir, score);
-    return { record: final, ...(score ? { score } : {}), dir };
+    return { record: gradedRecord(final, score ? [score] : []), ...(score ? { score } : {}), dir };
   } finally {
     rmSync(folders.parent, { recursive: true, force: true });
     rmSync(trialFile, { force: true });
@@ -361,12 +387,12 @@ function answerAgents(
   };
 }
 
-/** How long each stage the run ran took; a stage given or reused ran no work of its own. */
+/** How long each stage the run ran took; a stage stubbed or reused ran no work of its own. */
 function stageTimes(
   stages: readonly { stage: string; source: string; spanMs: number; provided?: true }[] | undefined,
   given: readonly string[] = [],
 ): { stageMs?: Record<string, number> } {
-  // A stage the case gave ran through the engine too, its work only handing the value back.
+  // A stage the case stubbed ran through the engine too, its work only handing the value back.
   const ran = (stages ?? []).filter(
     (s) => s.source === "ran" && !s.provided && !given.includes(s.stage),
   );

@@ -1,7 +1,7 @@
 import Type from "typebox";
 import { SEMVER } from "../shared/version";
 import { AgentReachSchema, AgentSchema, FactSchema } from "./settings";
-import { DATASET_ERRORS, RefusedSchema } from "./trial-file";
+import { DATASET_ERRORS, GatheredSchema, RefusedSchema } from "./trial-file";
 
 // The records the lab writes in its store: a run, a trial, a score and a label; and the grade
 // folder's `grade.json`. Each is checked against its schema before it is written and when it is
@@ -84,10 +84,16 @@ export const RunRecordSchema = Type.Object(
     /**
      * Set when the run stopped starting trials: `budget`, its estimates reached `--budget`;
      * `compare`, a loop's try that the dataset's comparison stopped; `precondition`, two trials in
-     * a row, in the order they ended, failed a precondition.
+     * a row, in the order they ended, failed a precondition; `stage`, a trial's run never entered
+     * a stage its case named in `stubStages` or `stopAfterStage`.
      */
     stopped: Type.Optional(
-      Type.Union([Type.Literal("budget"), Type.Literal("compare"), Type.Literal("precondition")]),
+      Type.Union([
+        Type.Literal("budget"),
+        Type.Literal("compare"),
+        Type.Literal("precondition"),
+        Type.Literal("stage"),
+      ]),
     ),
     /**
      * `run --answer`'s: each case's known answer, applied by `setup`'s `answer` with no workflow.
@@ -124,9 +130,11 @@ export const ErroredSchema = Type.Object(
       Type.Literal("setup"),
       Type.Literal("body"),
       Type.Literal("answer"),
-      Type.Literal("observe"),
+      Type.Literal("evidence"),
       Type.Literal("teardown"),
       Type.Literal("after"),
+      /** `grading.ts`'s `facts`, run on the trial record outside the trial. */
+      Type.Literal("facts"),
     ]),
     code: Type.Optional(Type.Enum([...DATASET_ERRORS, "reach", "login"] as const)),
     reason: Type.String(),
@@ -218,11 +226,16 @@ export const TrialRecordSchema = Type.Object(
     known: Type.Optional(Type.Integer({ minimum: 0 })),
     priced: Type.Optional(Type.Integer({ minimum: 0 })),
     agents: Type.Optional(Type.Integer({ minimum: 0 })),
-    result: Type.Optional(Type.Unknown()),
-    facts: Type.Optional(Type.Record(Type.String(), FactSchema)),
+    /**
+     * The trial record's own parts, what grading reads: `grading.ts`'s `facts` is run on them
+     * each time a trial is graded, so facts are never kept here. Absent on a trial that ended
+     * before the workflow did, or whose `evidence` failed.
+     */
+    ...partial(GatheredSchema),
+    files: Type.Array(Type.String()),
     /**
      * The run facts, read from the run's own logs once it ended: turns by outcome and by agent.
-     * Under `_` names, which `expect` reads beside `facts`; no other grader is given them. Empty
+     * Under `_` names, which `expect` reads beside the facts; no other grader is given them. Empty
      * when the logs were no page; absent on a trial kept before the lab read them.
      */
     runFacts: Type.Optional(
@@ -230,19 +243,14 @@ export const TrialRecordSchema = Type.Object(
         additionalProperties: false,
       }),
     ),
-    stages: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
-    /** Each stage the workflow ran, by name: how long it took. A given stage ran no work. */
+    /** Each stage the workflow ran, by name: how long it took. A stubbed stage ran no work. */
     stageMs: Type.Optional(Type.Record(Type.String(), Type.Number({ minimum: 0 }))),
-    given: Type.Optional(Type.Array(Type.String())),
-    until: Type.Optional(Type.String()),
-    neverReached: Type.Optional(Type.Array(Type.String())),
     unused: Type.Array(Type.String()),
     refused: Type.Array(RefusedSchema),
-    kept: Type.Array(Type.String()),
     leaked: Type.Boolean(),
     reach: Type.Optional(ReachSchema),
     stopped: Type.Optional(Type.String()),
-    /** The workflow's own error: its body failed or timed out, or `observe` returned one. */
+    /** The workflow's own error: it threw or timed out. Never graded. */
     workflowError: Type.Optional(Type.String()),
     errored: Type.Optional(ErroredSchema),
     /** Tried again at the end of its round after the provider's error. */
@@ -253,6 +261,15 @@ export const TrialRecordSchema = Type.Object(
   { additionalProperties: false },
 );
 export type TrialRecord = Type.Static<typeof TrialRecordSchema>;
+
+/** An object schema's properties, each optional. */
+function partial<P extends Type.TProperties>(
+  schema: Type.TObject<P>,
+): { [K in keyof P]: Type.TOptional<P[K]> } {
+  return Object.fromEntries(
+    Object.entries(schema.properties).map(([name, each]) => [name, Type.Optional(each)]),
+  ) as never;
+}
 
 const VERDICTS = ["passed", "failed", "undecided"] as const;
 export type Verdict = (typeof VERDICTS)[number];
@@ -313,6 +330,11 @@ export const GraderEntrySchema = Type.Object(
      */
     version: Type.Optional(Type.String({ pattern: SEMVER.source })),
     key: Digest,
+    /**
+     * What the grader was given beside the key, as one digest: its settings as values and the
+     * facts it read. Another digest grades it again. Absent on a grade by `expect` alone.
+     */
+    given: Type.Optional(Digest),
     verdict: Type.Optional(Type.Enum(VERDICTS)),
     numbers: Type.Optional(Type.Record(Text, NumberSchema)),
     reasons: Type.Array(ReasonSchema),
@@ -348,6 +370,14 @@ export const ScoreRecordSchema = Type.Object(
   {
     kind: Type.Literal(SCORE_KIND),
     at: Time,
+    /** The facts `grading.ts`'s `facts` read off the trial record for this score. */
+    facts: Type.Optional(Type.Record(Type.String(), FactSchema)),
+    /**
+     * Grading couldn't start, as the dataset's mistake: `facts` threw or gave a fact `undefined`,
+     * or the key's `expect` can't compare a fact. The trial reads as errored while this is its
+     * newest score with facts or an error, so `score` grades it again once `grading.ts` is fixed.
+     */
+    errored: Type.Optional(ErroredSchema),
     entries: Type.Array(GraderEntrySchema),
   },
   { additionalProperties: false },

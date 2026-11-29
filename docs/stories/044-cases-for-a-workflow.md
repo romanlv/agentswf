@@ -453,7 +453,7 @@ its current scope.
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
 - [x] 22. Eval folders and data folders: `trial.ts`, `grading.ts`, `evals/awf-lab.config.ts`, `evals/awf-lab.local.json`, and `awf-lab config`
 - [x] 23. Explicit versions on the trial and every grader, and reuse by version
-- [ ] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
+- [x] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
 - [ ] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
 - [ ] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
 - [ ] 27. `sandbox` as one object, `by` defaulting to `"lab"`; `limits` by phase
@@ -571,6 +571,22 @@ tested on scripted agents, and the reference's matching section rewritten in tas
   and `values`. `facts(record)` in `grading.ts` replaces `observe`, so `score` reads facts again
   without a trial, and a kept agent grade is reused only while its facts are the same. A stage
   named but never entered errors the trial and stops the run. `trial.mock` takes a name first.
+
+  Built: the trial record is the stored trial's `result`, `stages`, `stubbedStages`,
+  `stoppedAfter`, `calls`, `requests`, `values` and `files`, changed in place at `/1` (`facts`,
+  `given`, `until`, `neverReached` and `kept` go, so a kept store's older runs are left out as
+  unreadable). `trial.fake`'s calls are kept too, under its `name` (`fake`, `fake2` unless given),
+  and a name is refused twice across mocks and fakes. `evidence`'s `files` are matched as `keep`'s
+  were, globs included, and the folder stays `kept/`. Facts are kept on each score record, the ones
+  that grading read; a `facts` or `expect` that can't start grading errors the trial from its
+  score, never its record, so `score` grades it again once `grading.ts` is fixed, and a `run`
+  reuses it. A grade's key gains `given`, the digest of its settings and, for a grader given the
+  facts, the facts (`expect`: the facts and run facts); the criteria judge's settings are its
+  agent and the lab's `JUDGE_VERSION`. A draft's facts are read and kept for `capture`, with no
+  grade. The `error` fact that failed a trial as the workflow's is gone: a key's `expect` checks
+  one. A body that times out still runs `evidence`. `answer` returns `{ result?, stages? }`, read
+  by `facts`; under `stopAfterStage` its record keeps no result. A stage stop in a loop ends it,
+  exit 5.
 - **25. Known good records.** `key/good/record.json` replaces `key/answer/` and `answer`.
   `case pin {trial id}` keeps a trial's record there and labels it good; `case capture --good`
   does the same for a new case; `case check` and the loop's check grade them with `facts`,

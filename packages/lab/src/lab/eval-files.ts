@@ -32,7 +32,7 @@ export const STUB_LINE = "// awf-lab: a stub.";
 export function refuseStub(file: string): void {
   if (readFileSync(file, "utf8").includes(STUB_LINE)) {
     throw new Refusal(
-      `${file} is the stub awf-lab case new wrote: fill in its workflow and observe, then delete its first line`,
+      `${file} is the stub awf-lab case new wrote: fill in its workflow and setup, then delete its first line`,
     );
   }
 }
@@ -101,13 +101,7 @@ function checked<S extends Type.TSchema>(
 }
 
 export function checkTrialFile(file: string, raw: unknown): TrialFile {
-  const trial = checked(TrialFileSchema, file, "defineTrial", raw);
-  for (const pattern of trial.keep ?? []) {
-    if (pattern.startsWith("/") || pattern.split(/[\\/]/).includes("..")) {
-      throw new Refusal(`${file}: keep ${pattern} reaches outside the scratch folder`);
-    }
-  }
-  return trial;
+  return checked(TrialFileSchema, file, "defineTrial", raw);
 }
 
 export function checkGradingFile(file: string, raw: unknown): GradingFile {

@@ -4,7 +4,8 @@ import { type Evidence, FAKE, problems } from "./lab-cases";
 
 const trial = (over: Partial<TrialRecord> = {}) =>
   ({
-    facts: { room: FAKE, outcome: "answered", calls: 1 },
+    result: { room: FAKE, outcome: "answered" },
+    calls: { directory: { find: [["Ada"]] } },
     refused: [],
     ...over,
   }) as TrialRecord;
@@ -25,11 +26,18 @@ describe("lab-cases eval checks", () => {
 
   test("the real module's room, a second call or a refusal is a problem", () => {
     expect(
-      problems(evidence({ trial: trial({ facts: { room: null, outcome: "failed", calls: 0 } }) })),
+      problems(
+        evidence({
+          trial: trial({
+            result: { room: null, outcome: "failed" },
+            calls: { directory: { find: [] } },
+          }),
+        }),
+      ),
     ).toEqual([`room null, not the mocked ${FAKE}`, "find called 0 times"]);
-    expect(problems(evidence({ trial: trial({ facts: { room: FAKE, calls: 2 } }) }))).toEqual([
-      "find called 2 times",
-    ]);
+    expect(
+      problems(evidence({ trial: trial({ calls: { directory: { find: [["Ada"], ["Ada"]] } } }) })),
+    ).toEqual(["find called 2 times"]);
     expect(
       problems(
         evidence({

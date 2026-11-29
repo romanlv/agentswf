@@ -8,8 +8,10 @@ type Entry = {
   what: string;
   spy: Mock<(...args: unknown[]) => unknown>;
   kind: "fake" | "refuser";
-  /** `observe` read its `.mock`: a fake meant never to be called isn't unused. */
+  /** `evidence` read its `.mock`: a fake meant never to be called isn't unused. */
   read: boolean;
+  /** The name the case gave the mock or fake, and the function's: where the record keeps its calls. */
+  at?: { mock: string; fn: string };
 };
 
 type Fn = (...args: unknown[]) => unknown;
@@ -20,6 +22,7 @@ export class Mocks {
   readonly #byTarget = new WeakMap<object, Map<string, Entry>>();
   /** The files of the modules mocked, for the copy check. */
   readonly files = new Set<string>();
+  readonly #names = new Set<string>();
   #fakes = 0;
 
   unused(): string[] {
@@ -28,11 +31,37 @@ export class Mocks {
       .map((entry) => entry.what);
   }
 
+  /** Each fake's calls, `{mock}.{function}`, every argument as JSON. */
+  calls(): Record<string, Record<string, unknown[][]>> {
+    const calls: Record<string, Record<string, unknown[][]>> = {};
+    for (const entry of this.#entries) {
+      if (entry.kind !== "fake" || !entry.at) continue;
+      calls[entry.at.mock] ??= {};
+      calls[entry.at.mock]![entry.at.fn] = entry.spy.mock.calls.map((args) => args.map(asJson));
+    }
+    return calls;
+  }
+
+  #name(what: string, name: unknown): string {
+    if (typeof name !== "string" || !/^[A-Za-z_$][A-Za-z0-9_$-]*$/.test(name)) {
+      throw new Error(
+        `${what} takes its name first, the one the trial record keeps its calls under, such as trial.mock("shop", shop, { … }): got ${JSON.stringify(name)}`,
+      );
+    }
+    if (this.#names.has(name)) {
+      throw new Error(`${what}: ${name} is named twice; give each mock and fake its own name`);
+    }
+    this.#names.add(name);
+    return name;
+  }
+
   module<T extends object>(
+    given: string,
     target: T,
     fakes: Record<string, unknown>,
     options: { real?: readonly string[] } = {},
   ): Record<string, unknown> {
+    const mockName = this.#name("trial.mock", given);
     if (target === null || (typeof target !== "object" && typeof target !== "function")) {
       throw new Error("trial.mock takes a module (import * as name), an object or a prototype");
     }
@@ -81,6 +110,7 @@ export class Mocks {
         fake ??
         this.#refuser(what, "fake it, or name it in `real` if it is a pure helper", isAsync(value));
       const entry = this.#install(holder, name, what, impl, fake ? "fake" : "refuser");
+      if (fake) entry.at = { mock: mockName, fn: name };
       if (holder !== target && !existing) {
         spyOn(record, name as never).mockImplementation(((...args: unknown[]) =>
           entry.spy(...args)) as never);
@@ -118,13 +148,22 @@ export class Mocks {
 
   fake<T extends object>(fakes: Partial<T>, options: { name?: string } = {}): T {
     this.#fakes += 1;
-    const label = options.name ?? (this.#fakes === 1 ? "fake" : `fake${this.#fakes}`);
+    const label = this.#name(
+      "trial.fake",
+      options.name ?? (this.#fakes === 1 ? "fake" : `fake${this.#fakes}`),
+    );
     const given = fakes as Record<PropertyKey, unknown>;
     const members = new Map<PropertyKey, unknown>();
     for (const [key, value] of Object.entries(given)) {
       if (typeof value !== "function") continue;
       const spy = mock(value as Fn) as unknown as Mock<Fn>;
-      const entry: Entry = { what: `${label}.${key}`, spy, kind: "fake", read: false };
+      const entry: Entry = {
+        what: `${label}.${key}`,
+        spy,
+        kind: "fake",
+        read: false,
+        at: { mock: label, fn: key },
+      };
       this.#entries.push(entry);
       members.set(key, tracked(entry));
     }
@@ -175,15 +214,59 @@ export class Mocks {
   }
 }
 
-/** The spy, noting when `observe` reads its `.mock`. */
+/** The spy, noting when `evidence` reads its `.mock`. */
 function tracked(entry: Entry): unknown {
   return new Proxy(entry.spy, {
     get(target, key) {
-      if (key === "mock" && shared().phase === "observe") entry.read = true;
+      if (key === "mock" && shared().phase === "evidence") entry.read = true;
       const value = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
+}
+
+/**
+ * An argument as JSON holds it: what JSON can't (a function, a symbol) is dropped as it would be,
+ * a cycle is `"[circular]"`, a bigint its digits. `evidence` gathers what JSON can't hold.
+ */
+export function asJson(value: unknown): unknown {
+  const within: object[] = [];
+  const walk = (each: unknown): unknown => {
+    if (typeof each === "bigint") return each.toString();
+    if (typeof each !== "object" || each === null) return each;
+    const json = (each as { toJSON?: unknown }).toJSON;
+    if (typeof json === "function") return walk(json.call(each));
+    if (within.includes(each)) return "[circular]";
+    within.push(each);
+    try {
+      if (Array.isArray(each)) {
+        return each.map((item) => {
+          const made = walk(item);
+          return made === undefined || typeof made === "function" || typeof made === "symbol"
+            ? null
+            : made;
+        });
+      }
+      const out: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(each)) {
+        const made = walk(item);
+        if (made !== undefined && typeof made !== "function" && typeof made !== "symbol") {
+          out[key] = made;
+        }
+      }
+      return out;
+    } finally {
+      within.pop();
+    }
+  };
+  try {
+    const made = walk(value);
+    return made === undefined || typeof made === "function" || typeof made === "symbol"
+      ? null
+      : made;
+  } catch {
+    return null;
+  }
 }
 
 function ownFunctionNames(target: object): string[] {

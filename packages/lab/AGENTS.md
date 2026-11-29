@@ -16,7 +16,7 @@ criteria judge, a workflow, and its version), and `lab/` (the lab's side: the pr
 `case new`, the checks before the first trial, the store under `~/.awf/lab/` and its lock, each trial's
 folders and marker search, the reach check, `expect`, blame, the run's turns and run facts from `awf logs --json` in
 `run-logs.ts`, verdicts, the report; grading in
-`grading.ts`, shared by `run` and `score`: a dataset's code graders through `code-graders.ts` and
+`grading.ts`, shared by `run` and `score`, after `facts.ts` runs `grading.ts`'s `facts` on the trial record: a dataset's code graders through `code-graders.ts` and
 the grade helper, grader workflows through `workflow-graders.ts` and a grade folder that
 `gradeCase()` reads, and `score.ts`, which plans and grades kept trials again; the command line in
 `cli.ts`, which parses and dispatches, its help, each command's flags and the exit codes' meanings
@@ -29,7 +29,7 @@ in `answer-command.ts`, `report` in
 `loop-records.ts`). It names no word of one workflow's domain (`mail`, `review`, `finding`); the boundary
 checker holds it. `lab/` is pure but for `box.ts`, `capture.ts`, `capture-command.ts`, `cli.ts`,
 `code-graders.ts`, `command-context.ts`, `compare.ts`, `config-command.ts`, `criteria.ts`,
-`dataset.ts`, `eval-files.ts`, `folders.ts`,
+`dataset.ts`, `eval-files.ts`, `facts.ts`, `folders.ts`,
 `git.ts`, `grading.ts`, `inspect.ts`, `labels.ts`, `loop.ts`, `loop-code.ts`, `loop-command.ts`,
 `loop-records.ts`, `record-copies.ts`, `report-command.ts`, `reuse.ts`, `run-command.ts`, `runs.ts`,
 `runs-command.ts`, `scaffold.ts`, `score.ts`, `score-command.ts`, `store.ts`, `trial.ts`,

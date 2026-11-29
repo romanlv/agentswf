@@ -418,6 +418,7 @@ const LAB_RULES: Rule[] = [
       "criteria.ts",
       "dataset.ts",
       "eval-files.ts",
+      "facts.ts",
       "folders.ts",
       "git.ts",
       "grading.ts",

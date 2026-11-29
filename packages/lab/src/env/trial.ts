@@ -51,14 +51,20 @@ export type Trial<P extends Readonly<Record<string, string>> = Readonly<Record<s
    * Replaces every function the module exports, as `jest.mock(path)` with no factory does, but a
    * function not faked throws when called instead of returning `undefined`, unless named in
    * `real`. Takes the imported module, not its path, so the fakes are typed. Classes stay real
-   * unless faked by name. Returns each function's `bun:test` mock.
+   * unless faked by name. `name` is where the trial record keeps the fakes' calls,
+   * `calls.{name}.{function}`; a name used twice is refused. Returns each function's `bun:test`
+   * mock.
    */
   mock<M extends object>(
+    name: string,
     module: M,
     fakes: { [K in FakeableKeys<M>]?: M[K] },
     options?: { real?: readonly string[] },
   ): Spies<M>;
-  /** A strict stand-in for an object a factory returns; `name` labels its refusals. */
+  /**
+   * A strict stand-in for an object a factory returns. `name` labels its refusals, and is where
+   * the trial record keeps its calls; `fake`, then `fake2` and on, unless given.
+   */
   fake<T extends object>(fakes: Partial<T>, options?: { name?: string }): Faked<T>;
   /** Answers the workflow's `fetch` from routes keyed `"{METHOD} {URL pattern}"`. */
   mockFetch: ((routes: Routes) => void) & {
@@ -70,7 +76,7 @@ export type Trial<P extends Readonly<Record<string, string>> = Readonly<Record<s
      */
     allow(host: string): void;
   };
-  /** Teardown, run after `observe` even when the run fails, last given first. */
+  /** Teardown, run after `evidence` even when the run fails, last given first. */
   cleanup(fn: () => unknown): void;
   /**
    * A precondition, in `setup`: what must hold before the workflow runs (the site answers, a name
@@ -134,8 +140,8 @@ export function makeTrial(folders: TrialFolders, mocks: Mocks, cleanups: (() => 
     params: Object.freeze({ ...folders.params }),
     readJson: (name) => JSON.parse(read(name)),
     readText: read,
-    mock: (module, fakes, options) =>
-      mocks.module(module, fakes as Record<string, unknown>, options) as never,
+    mock: (name, module, fakes, options) =>
+      mocks.module(name, module, fakes as Record<string, unknown>, options) as never,
     fake: (fakes, options) => mocks.fake(fakes, options) as never,
     mockFetch: http as Trial["mockFetch"],
     cleanup: (fn) => {

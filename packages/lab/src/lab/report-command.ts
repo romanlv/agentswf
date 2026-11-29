@@ -3,6 +3,7 @@ import {
   type Context,
   chooseRun,
   countedGraders,
+  datasetFacts,
   loadDataset,
   tmpOf,
   workspaceOf,
@@ -21,21 +22,22 @@ import type { CaseWorkspace } from "./workspace";
 // `report`: a kept run again, as text, `--json` or `--md`, or one case of it in full.
 
 /** How many grades `score` would make again, or why that couldn't be told. */
-function staleGrades(
+async function staleGrades(
   context: Context,
   workspace: CaseWorkspace,
   info: DatasetInfo,
   cases: readonly CaseInfo[],
   trials: readonly StoredTrial[],
   graders: readonly LabGrader[],
-): number | { unread: string } {
+): Promise<number | { unread: string }> {
   try {
-    const plan = regradePlan({
+    const plan = await regradePlan({
       trials,
       store: workspace.store,
       info,
       cases,
       graders,
+      facts: datasetFacts(context, workspace, info),
       tmp: tmpOf(context),
     });
     return [...plan.counts.values()].reduce((a, b) => a + b, 0);
@@ -73,7 +75,7 @@ export async function report(context: Context, names: readonly string[]): Promis
   if (info) {
     try {
       graders = await countedGraders(context, workspace, info);
-      stale = staleGrades(context, workspace, info, cases, trials, graders);
+      stale = await staleGrades(context, workspace, info, cases, trials, graders);
     } catch (error) {
       stale = { unread: (error as Error).message };
     }

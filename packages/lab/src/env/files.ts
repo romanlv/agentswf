@@ -2,6 +2,7 @@ import type { DatasetEntry } from "../format/settings";
 import { checkVersion } from "../shared/version";
 import type { CaseComparison } from "./compare";
 import type { CodeGrader } from "./grader";
+import type { Facts, RecordOf, TrialDefinition } from "./index";
 
 // What `grading.ts` and `evals/awf-lab.config.ts` export, and what marks each value the lab's
 // helper hands over. The marks live in code, never in the files a person writes.
@@ -151,7 +152,14 @@ export function sentences(options: {
 
 export type Grader = CodeGrader | WorkflowGrader | SentencesGrader;
 
-export type GradingSpec = {
+export type GradingSpec<T = TrialDefinition> = {
+  /**
+   * Turns a trial record into flat facts: strings, numbers, booleans or `null`. The key's `expect`
+   * checks them, and graders read them. A plain function of the record, run outside the trial in
+   * your checkout, so it can be fixed and run again on kept records. A fact that comes out
+   * `undefined`, or a `facts` that throws, errors the trial as the dataset's (`facts-missing`).
+   */
+  facts?: (record: RecordOf<T>) => Facts | Promise<Facts>;
   /** Graders, after the key's `expect`. */
   graders?: readonly Grader[];
   /** The bar for every case: `"all"` unless set, or a fraction such as `"2/3"`; a key's wins. */
@@ -160,11 +168,14 @@ export type GradingSpec = {
   compare?: CaseComparison;
 };
 
-export type Grading = GradingSpec & { readonly kind: typeof GRADING_KIND };
+export type Grading = GradingSpec<never> & { readonly kind: typeof GRADING_KIND };
 
-/** `grading.ts`'s default export: everything that decides a grade. */
-export function defineGrading(spec: GradingSpec): Grading {
-  return { ...spec, kind: GRADING_KIND };
+/**
+ * `grading.ts`'s default export: everything that decides a grade. `defineGrading<typeof trial>`,
+ * with `import type trial from "./trial"`, types the record `facts` reads.
+ */
+export function defineGrading<T = TrialDefinition>(spec: GradingSpec<T>): Grading {
+  return { ...(spec as GradingSpec<never>), kind: GRADING_KIND };
 }
 
 export type LabSpec = {

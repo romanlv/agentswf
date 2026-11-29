@@ -15,6 +15,7 @@ import {
   type Context,
   checkoutFolder,
   confirmPlan,
+  datasetFacts,
   datasetGraders,
   envOf,
   externalsOf,
@@ -27,6 +28,7 @@ import {
 } from "./command-context";
 import { type CaseInfo, type DatasetInfo, judgeAgentOf } from "./dataset";
 import { checkTrialFile, describeFiles, TRIAL_FILE } from "./eval-files";
+import type { FactsReader } from "./facts";
 import { clearStale } from "./folders";
 import { gitState } from "./git";
 import type { LabGrader } from "./grading";
@@ -107,6 +109,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   const trialScriptOf = () => (checkedTrial ??= checkTrialScript(info.evalDir));
   const folderOf = checkoutFolder(context, workspace, trialScriptOf);
   const graders = await datasetGraders(context, workspace, info, folderOf, now);
+  const facts = datasetFacts(context, workspace, info);
   const bars = barsOf(info, cases, graders);
   const paramPlan = readParams(options.param, options.vary);
   const combos = withDeclared(info, combinations(paramPlan));
@@ -145,7 +148,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   }
   const columns = columnsOf(codeFolders.length, combos);
   const tmp = tmpOf(context);
-  const reuse = planReuse({
+  const reuse = await planReuse({
     context,
     workspace,
     info,
@@ -155,6 +158,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
     columns,
     codeFolders,
     graders,
+    facts,
     tmp,
     now,
   });
@@ -214,6 +218,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
         tmp,
         env: environment.env ?? process.env,
         graders,
+        facts,
         now,
       };
       try {
@@ -329,7 +334,7 @@ function selectCases(
  * Trials that ran before on what shapes a trial now, kept within reuseDays, stand in for new ones.
  * --failed asks for new evidence on what failed: the trials that failed are never its answer.
  */
-function planReuse(args: {
+async function planReuse(args: {
   context: Context;
   workspace: CaseWorkspace;
   info: DatasetInfo;
@@ -339,9 +344,10 @@ function planReuse(args: {
   columns: readonly Column[];
   codeFolders: readonly CodeFolder[];
   graders: readonly LabGrader[];
+  facts: FactsReader;
   tmp: string;
   now: () => Date;
-}): Reuse {
+}): Promise<Reuse> {
   const { options } = args.context;
   const { workspace, info, columns, codeFolders } = args;
   const days = options.fresh || options.failed ? 0 : workspace.reuseDays;
@@ -373,12 +379,13 @@ function planReuse(args: {
   const reused = [...slots.values()].flatMap((s) => s.trials);
   const regrade =
     reused.length > 0
-      ? regradePlan({
+      ? await regradePlan({
           trials: reused,
           store: workspace.store,
           info,
           cases: args.cases,
           graders: args.graders,
+          facts: args.facts,
           tmp: args.tmp,
         })
       : undefined;
@@ -438,7 +445,8 @@ function planText(args: {
  * The run's trials: the reused ones put in place and graded again where a key or grader changed,
  * then trial t of every case, then t + 1; under a loop's `stop`, a case's every trial first. Up to
  * the dataset's `concurrency` run at once, started in that order. Stops starting trials once their
- * estimates reach `--budget`, or once trials of two cases in a row failed a precondition.
+ * estimates reach `--budget`, once trials of two cases in a row failed a precondition, or at the
+ * first trial whose run never entered a stage its case named.
  */
 async function runPasses(args: {
   context: Context;
@@ -551,6 +559,10 @@ async function runPasses(args: {
     if (failedPrecondition(done.record)) unready.add(name);
     else unready.clear();
     if (unready.size >= 2 && !record.stopped) record = { ...record, stopped: "precondition" };
+    // A stage a case named and the run never entered is nearly always misspelt: every case would.
+    if (done.record.errored?.code === "stage-not-entered" && !record.stopped) {
+      record = { ...record, stopped: "stage" };
+    }
     if (unit.retry) {
       const retried = { ...done.record, retried: true };
       writeTrial(done.dir, retried);

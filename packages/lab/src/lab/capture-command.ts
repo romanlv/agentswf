@@ -25,6 +25,7 @@ import {
 import { type DatasetInfo, folderDigest, INPUT_DIR, readCases } from "./dataset";
 import { buildCase } from "./folders";
 import { appendLabel } from "./labels";
+import { factsOf } from "./outcome";
 import { writeLabels } from "./record-copies";
 import { Refusal } from "./refusal";
 import type { StoredTrial } from "./store";
@@ -91,7 +92,7 @@ async function captureLocked(
       throw new Refusal(`case ${trial.record.case} is no longer in ${info.name}`);
     const dir = writeCase(info, freeName(info, trial.record.case), {
       filesFrom: join(source, INPUT_DIR),
-      key: capturedKey(given, mark, trial.record.facts),
+      key: capturedKey(given, mark, factsOf(trial.scores)),
     });
     say(
       dir,

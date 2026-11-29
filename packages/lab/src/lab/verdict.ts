@@ -4,9 +4,9 @@ import type { Errored, Outcome, Verdict } from "../format/records";
 export type TrialFacts = {
   leaked: boolean;
   errored?: Pick<Errored, "by">;
-  /** The workflow erred: its body failed or timed out, or `observe` returned an `error`. */
+  /** The workflow erred: its body failed or timed out. */
   workflowErred: boolean;
-  /** Its body called `wf.stop` before any `until`. */
+  /** Its body called `wf.stop` before any `stopAfterStage`. */
   stopped: boolean;
   /** Each grader that gave a verdict; empty when none did. */
   verdicts: readonly Verdict[];

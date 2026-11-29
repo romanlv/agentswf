@@ -10,6 +10,7 @@ import {
   type Context,
   checkoutFolder,
   confirmPlan,
+  datasetFacts,
   datasetGraders,
   externalsOf,
   loadDataset,
@@ -31,7 +32,7 @@ import { runTrial, type TrialLab } from "./trial";
 import { isBroken } from "./verdict";
 
 // `run --answer`: each case's known answer, `key/answer/`, applied by `setup`'s `answer` in place
-// of the workflow, then observed and graded by the free graders. One that doesn't pass is the
+// of the workflow, then read by `facts` and graded by the free graders. One that doesn't pass is the
 // case's to fix, before a round spends anything on it.
 
 /** One case's known answer, as checked. */
@@ -143,6 +144,7 @@ export async function runAnswers(
       tmp,
       env: environment.env ?? process.env,
       graders,
+      facts: datasetFacts(context, workspace, info),
       now,
       answers: true,
     };

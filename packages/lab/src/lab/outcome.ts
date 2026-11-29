@@ -87,6 +87,16 @@ export function trialOutcome(
 
 export type StoredTrialView = { record: TrialRecord; scores: readonly ScoreRecord[] };
 
+/** The facts the newest grading read off a trial's record; facts are never kept with the trial. */
+export function factsOf(scores: readonly ScoreRecord[]): ScoreRecord["facts"] {
+  return scores.findLast((score) => score.facts !== undefined)?.facts;
+}
+
+/** Why a run stopped: a stage its case named was never entered, by the trial that said so. */
+export function stageFailure(trials: readonly StoredTrialView[]): string | undefined {
+  return trials.find((t) => t.record.errored?.code === "stage-not-entered")?.record.errored?.reason;
+}
+
 /** Why a run stopped starting trials on its preconditions. */
 export const PRECONDITION_STOP = "two trials in a row failed a precondition";
 
@@ -176,10 +186,7 @@ export function caseRow(
   );
   const notes = [
     ...new Set(
-      trials.flatMap((t) => [
-        ...t.record.unused.map((u) => `${u} was faked but never called`),
-        ...(t.record.neverReached ?? []).map((stage) => `never reached ${stage}`),
-      ]),
+      trials.flatMap((t) => [...t.record.unused.map((u) => `${u} was faked but never called`)]),
     ),
   ];
   return {

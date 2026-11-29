@@ -107,15 +107,12 @@ export const TrialFileSchema = Type.Object(
     }),
     setupTimeout: Type.Optional({
       ...DurationSchema,
-      description: 'The limit of setup, and again of observe with teardown; "10m" when absent.',
+      description: 'The limit of setup, and again of evidence with teardown; "10m" when absent.',
     }),
     realHosts: Type.Optional(
       Type.Array(Text, {
         description: "Hosts the workflow's own code may reach for real, beyond the engine's.",
       }),
-    ),
-    keep: Type.Optional(
-      Type.Array(Text, { description: "Paths saved from the scratch folder after a trial." }),
     ),
   },
   { additionalProperties: false },
@@ -169,6 +166,8 @@ export type GraderEntry = Type.Static<typeof GraderEntrySchema>;
 /** `grading.ts`'s `defineGrading`: everything that decides a grade. */
 export const GradingFileSchema = Type.Object(
   {
+    /** Turns a trial record into the flat facts the key's `expect` checks and graders read. */
+    facts: Type.Optional(FunctionSchema),
     graders: Type.Optional(Type.Array(GraderEntrySchema)),
     pass: Type.Optional(PassSchema),
     compare: Type.Optional(

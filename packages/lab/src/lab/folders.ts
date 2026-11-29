@@ -122,7 +122,7 @@ export function searchText(text: string, needle: Needle, label: string): string[
 }
 
 /**
- * Copies the scratch folder's files `keep` names into `target`, a symlink as the file it names;
+ * Copies the scratch folder's files `evidence` names into `target`, a symlink as the file it names;
  * returns their paths. A path outside the scratch folder is never kept.
  */
 export function keepFiles(scratch: string, patterns: readonly string[], target: string): string[] {

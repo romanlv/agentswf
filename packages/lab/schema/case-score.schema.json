@@ -12,6 +12,114 @@
       "type": "string",
       "format": "date-time"
     },
+    "facts": {
+      "type": "object",
+      "patternProperties": {
+        "^.*$": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "errored": {
+      "type": "object",
+      "required": ["by", "phase", "reason"],
+      "properties": {
+        "by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "dataset"
+            },
+            {
+              "type": "string",
+              "const": "grading"
+            },
+            {
+              "type": "string",
+              "const": "provider"
+            },
+            {
+              "type": "string",
+              "const": "harness"
+            },
+            {
+              "type": "string",
+              "const": "lab"
+            }
+          ]
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "setup"
+            },
+            {
+              "type": "string",
+              "const": "body"
+            },
+            {
+              "type": "string",
+              "const": "answer"
+            },
+            {
+              "type": "string",
+              "const": "evidence"
+            },
+            {
+              "type": "string",
+              "const": "teardown"
+            },
+            {
+              "type": "string",
+              "const": "after"
+            },
+            {
+              "type": "string",
+              "const": "facts"
+            }
+          ]
+        },
+        "code": {
+          "enum": [
+            "threw",
+            "timed-out",
+            "refused",
+            "prepare",
+            "workflow-missing",
+            "workflow-loaded-early",
+            "events",
+            "given-refused",
+            "facts-missing",
+            "fact-type",
+            "evidence",
+            "stage-not-entered",
+            "precondition",
+            "answer-missing",
+            "answer-agents",
+            "reach",
+            "login"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "entries": {
       "type": "array",
       "items": {
@@ -27,6 +135,10 @@
             "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"
           },
           "key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "given": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
           },

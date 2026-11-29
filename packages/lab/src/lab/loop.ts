@@ -135,10 +135,15 @@ export const incumbentOf = (tries: readonly Try[]) =>
 /** What a try's run gave the loop: its run, how it ended, the verdict on the second column. */
 export type TryRun = {
   runId: string;
-  /** `budget`, the cap stopped it; `compare`, the comparison did; `precondition`, the environment. */
-  stopped?: "budget" | "compare" | "precondition";
+  /**
+   * `budget`, the cap stopped it; `compare`, the comparison did; `precondition`, the environment;
+   * `stage`, a case named a stage its run never entered.
+   */
+  stopped?: "budget" | "compare" | "precondition" | "stage";
   /** Under a precondition stop, the last trial's: `"{what}" failed: {message}`. */
   precondition?: string;
+  /** Under a stage stop, the trial's reason. */
+  stage?: string;
   verdict?:
     | {
         verdict: string;
@@ -300,7 +305,7 @@ export function resumedFlags(
   };
 }
 
-export type LoopOutcome = { exit: 0 | 1 | 3; why: string };
+export type LoopOutcome = { exit: 0 | 1 | 3 | 5; why: string };
 
 /** What starting a loop needs, refused before anything is written or run. */
 function startable(request: LoopRequest): void {
@@ -493,6 +498,11 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     exit: 3,
     why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop ${loop.name} again once it holds`,
   });
+  // A stage never entered is the dataset's, and would be again in every run: nothing decided.
+  const misnamed = (ran: TryRun, what: string): LoopOutcome => ({
+    exit: 5,
+    why: `${what} ${ran.runId} stopped: ${ran.stage ?? "a stage the case named was never entered"}; nothing decided`,
+  });
   const spreadFile = join(dir, SPREAD_FILE);
   const spreadLedger = tryLedger(join(dir, "spread"), deps);
   let spread = existsSync(spreadFile) ? readChecked<Spread>(spreadFile, SpreadSchema) : undefined;
@@ -518,6 +528,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         return capped(` by the start's spread, run ${ran.runId}`);
       }
       if (ran.stopped === "precondition") return unready(ran, "the start's spread: its run");
+      if (ran.stopped === "stage") return misnamed(ran, "the start's spread: its run");
       // A column with no trial of the workflow's measures nothing; unrecorded, a resume measures again.
       if ([0, 1].some((column) => deps.feedback(ran.runId, column).trials.length === 0)) {
         return {
@@ -612,6 +623,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       if (fed.stopped === "budget" || left() <= 0)
         return capped(` by the incumbent's run ${fed.runId}`);
       if (fed.stopped === "precondition") return unready(fed, `try ${n}: the incumbent's run`);
+      if (fed.stopped === "stage") return misnamed(fed, `try ${n}: the incumbent's run`);
       const feedback = deps.feedback(fed.runId, 0);
       const others = feedback.others;
       if (others.length > 0) {
@@ -698,6 +710,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     });
     if (ran.stopped === "budget") return capped(` during try ${n}'s run ${ran.runId}`);
     if (ran.stopped === "precondition") return unready(ran, `try ${n}: its run`);
+    if (ran.stopped === "stage") return misnamed(ran, `try ${n}: its run`);
     const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
     decide({
       decision: !verdict ? "failed" : verdict.verdict === "better" ? "kept" : "discarded",
@@ -757,6 +770,12 @@ export async function runFinal(
     return {
       exit: 3,
       why: `the final check's run ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; run it again once it holds`,
+    };
+  }
+  if (ran.stopped === "stage") {
+    return {
+      exit: 5,
+      why: `the final check's run ${ran.runId} stopped: ${ran.stage ?? "a stage the case named was never entered"}`,
     };
   }
   const finals = join(request.dir, "finals");

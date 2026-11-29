@@ -1,4 +1,8 @@
 import { defineGrading } from "@agentswf/lab";
+import type trial from "./trial";
 
-// The key's expect grades every case; list graders here for rules that hold for every case.
-export default defineGrading({});
+// The key's expect checks the facts read off each trial record; list graders here for rules that
+// hold for every case.
+export default defineGrading<typeof trial>({
+  facts: (record) => ({ done: record.result !== undefined }),
+});

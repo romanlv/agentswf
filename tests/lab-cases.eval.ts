@@ -12,7 +12,8 @@ if (import.meta.main) {
   await loadFromDotEnv("CLAUDE_CODE_OAUTH_TOKEN");
   const evidence = await gather();
   report(problems(evidence), {
-    facts: evidence.trial?.facts,
+    result: evidence.trial?.result,
+    calls: evidence.trial?.calls,
     estimateUsd: evidence.trial?.estimate,
     store: evidence.store,
     ...(problems(evidence).length > 0 ? { labOutput: evidence.out } : {}),

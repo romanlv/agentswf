@@ -29,7 +29,6 @@ export function trialShaping(trial: TrialFile): object {
     timeout: trial.timeout ?? null,
     setupTimeout: trial.setupTimeout ?? null,
     realHosts: trial.realHosts ?? [],
-    keep: trial.keep ?? [],
   };
 }
 
@@ -46,7 +45,9 @@ export function reuseKey(parts: {
 
 /** A stored trial that may stand in for a new one: it ran to an end the workflow owns. */
 function reusable(record: TrialRecord, now: Date, days: number): boolean {
-  if (!record.reuse || !record.runId || record.leaked || record.errored) return false;
+  // One whose grading couldn't start is kept: `grading.ts` is what to fix, and grades it again.
+  const errored = record.errored && record.errored.phase !== "facts";
+  if (!record.reuse || !record.runId || record.leaked || errored) return false;
   if (record.stopped !== undefined) return false;
   return now.getTime() - Date.parse(record.at) <= days * 86_400_000;
 }
@@ -69,7 +70,11 @@ export function reusableTrials(
       if (!reusable(record, now, days) || seen.has(record.runId!)) continue;
       seen.add(record.runId!);
       // A trial the lab couldn't grade for its own reasons is run again rather than kept.
-      if (trialOutcome(record, trial.scores).outcome === "errored") continue;
+      if (
+        trialOutcome(record, trial.scores).outcome === "errored" &&
+        record.errored?.phase !== "facts"
+      )
+        continue;
       byKey.set(record.reuse!, [...(byKey.get(record.reuse!) ?? []), trial]);
     }
   }

@@ -77,8 +77,15 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
   ].join("\n"),
   "evals/lookup/grading.ts": [
     `import { defineGrading } ${from("@agentswf/lab")};`,
+    'import type trial from "./trial";',
     "",
-    "export default defineGrading({});",
+    "export default defineGrading<typeof trial>({",
+    "  facts: (record) => ({",
+    "    room: record.result?.room ?? null,",
+    "    outcome: record.result?.outcome ?? null,",
+    "    calls: record.calls.directory?.find?.length ?? 0,",
+    "  }),",
+    "});",
     "",
   ].join("\n"),
   "evals/lookup/trial.ts": [
@@ -93,14 +100,8 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
     '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/workflow")},`,
     "  setup(trial) {",
-    `    const spies = trial.mock(directory, { find: () => "${FAKE}" });`,
-    "    return {",
-    "      observe: (result) => ({",
-    "        room: result.room,",
-    "        outcome: result.outcome,",
-    "        calls: spies.find.mock.calls.length,",
-    "      }),",
-    "    };",
+    `    trial.mock("directory", directory, { find: () => "${FAKE}" });`,
+    "    return {};",
     "  },",
     "});",
     "",
@@ -200,9 +201,10 @@ export function problems(evidence: Evidence): string[] {
   const { trial } = evidence;
   if (!trial) return [...found, "no trial record"];
   if (evidence.verdict !== "passed") found.push(`expect: ${evidence.verdict ?? "no verdict"}`);
-  if (trial.facts?.room !== FAKE)
-    found.push(`room ${JSON.stringify(trial.facts?.room)}, not the mocked ${FAKE}`);
-  if (trial.facts?.calls !== 1) found.push(`find called ${trial.facts?.calls ?? "?"} times`);
+  const room = (trial.result as { room?: unknown } | undefined)?.room;
+  if (room !== FAKE) found.push(`room ${JSON.stringify(room)}, not the mocked ${FAKE}`);
+  const calls = trial.calls?.directory?.find?.length;
+  if (calls !== 1) found.push(`find called ${calls ?? "?"} times`);
   if (trial.refused.length > 0)
     found.push(`refused: ${trial.refused.map((each) => each.what).join(", ")}`);
   if (trial.workflowError) found.push(`workflow error: ${trial.workflowError}`);

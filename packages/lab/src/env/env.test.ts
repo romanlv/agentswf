@@ -6,7 +6,7 @@ import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-en
 import type { TrialLine } from "../format/trial-file";
 import { blame, readTrialLines } from "../lab/blame";
 
-// End to end: a fixture workflow and its env.ts, run by this checkout's own `awf run` with the
+// End to end: a fixture workflow and its trial.ts, run by this checkout's own `awf run` with the
 // lab's preload, as a trial is. No agents, no cost.
 
 const REPO = join(import.meta.dir, "../../../..");
@@ -33,7 +33,7 @@ type Run = {
   settings?: Partial<TrialSettings>;
   /** The trial's parameters, as `--param` and `--vary` give them. */
   params?: Record<string, string>;
-  /** Run without the lab's variables, as a person running env.ts by hand would. */
+  /** Run without the lab's variables, as a person running trial.ts by hand would. */
   bare?: boolean;
   /** Sent to the trial's process once its body has begun. */
   signal?: "SIGTERM" | "SIGINT";
@@ -169,18 +169,27 @@ const runs = {
   fake: { input: { scenario: "plain", argv: ["fake", "close"] } },
   nothingToSend: { input: { scenario: "nothing-to-send", argv: ["plain"] } },
   class: { input: { scenario: "plain", argv: ["class"] } },
-  given: { input: { scenario: "plain", argv: ["plain"], given: { gather: ["g1", "g2"] } } },
-  givenRefused: { input: { scenario: "plain", argv: ["plain"], given: { gather: [1, 2] } } },
-  until: { input: { scenario: "plain", argv: ["plain"], until: "gather" } },
-  swallow: { input: { scenario: "plain", argv: ["swallow"], until: "gather" } },
-  stopAfter: { input: { scenario: "plain", argv: ["stop-after"], until: "gather" } },
-  misspelled: { input: { scenario: "plain", argv: ["plain"], until: "gahter" } },
-  givenValues: { input: { scenario: "plain", argv: ["plain"], givenValues: { gather: ["v1"] } } },
-  givenUnused: {
-    input: { scenario: "plain", argv: ["plain"], givenValues: { gahter: ["v1"] } },
+  stubbed: { input: { scenario: "plain", argv: ["plain"], stubs: { gather: ["g1", "g2"] } } },
+  stubRefused: { input: { scenario: "plain", argv: ["plain"], stubs: { gather: [1, 2] } } },
+  stopAfter: { input: { scenario: "plain", argv: ["plain"], stopAfter: "gather" } },
+  swallow: { input: { scenario: "plain", argv: ["swallow"], stopAfter: "gather" } },
+  stopAfterStop: { input: { scenario: "plain", argv: ["stop-after"], stopAfter: "gather" } },
+  misspelled: { input: { scenario: "plain", argv: ["plain"], stopAfter: "gahter" } },
+  stubValues: { input: { scenario: "plain", argv: ["plain"], stubValues: { gather: ["v1"] } } },
+  stubUnentered: {
+    input: { scenario: "plain", argv: ["plain"], stubValues: { gahter: ["v1"] } },
   },
-  early: { input: { scenario: "plain", argv: ["early"], until: "decide" } },
-  throws: { input: { scenario: "plain", argv: ["throw"], until: "decide" } },
+  early: { input: { scenario: "plain", argv: ["early"], stopAfter: "decide" } },
+  throws: { input: { scenario: "plain", argv: ["throw"], stopAfter: "decide" } },
+  noEvidence: { input: { scenario: "plain", argv: ["plain"], evidence: "none" } },
+  evidenceThrows: { input: { scenario: "plain", argv: ["plain"], evidence: "throws" } },
+  evidenceSlow: {
+    input: { scenario: "plain", argv: ["plain"], evidence: "slow" },
+    settings: { setupTimeoutMs: 500 },
+  },
+  evidenceBad: { input: { scenario: "plain", argv: ["plain"], evidence: "bad" } },
+  evidenceOutside: { input: { scenario: "plain", argv: ["plain"], evidence: "outside" } },
+  mockTwice: { input: { scenario: "mock-twice", argv: ["plain"] } },
   setupThrows: { input: { scenario: "setup-throws", argv: ["plain"] } },
   setupSlow: {
     input: { scenario: "setup-slow", argv: ["plain"] },
@@ -197,11 +206,7 @@ const runs = {
   },
   preconditionUnawaited: { input: { scenario: "precondition-unawaited", argv: ["plain"] } },
   preconditionLate: { input: { scenario: "precondition-late", argv: ["plain"] } },
-  requireObserve: { input: { scenario: "require-observe", argv: ["plain"] } },
-  factsNull: { input: { scenario: "plain", argv: ["plain"], facts: "null" } },
-  factsUndefined: { input: { scenario: "plain", argv: ["early"], facts: "undefined" } },
-  factsObject: { input: { scenario: "plain", argv: ["plain"], facts: "object" } },
-  factsReserved: { input: { scenario: "plain", argv: ["plain"], facts: "reserved" } },
+  requireEvidence: { input: { scenario: "require-evidence", argv: ["plain"] } },
   prepare: { input: { scenario: "plain", argv: ["bad"] } },
   events: { env: "events.trial.ts" },
   loadedEarly: { env: "early.trial.ts" },
@@ -237,33 +242,46 @@ afterAll(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
+const PLAIN_RESULT = { mode: "plain", count: 2, sent: ["a", "b"], notes: [] };
+
 describe("a trial that completes", () => {
   test("trial.params holds the trial's parameters, {} without them", () => {
-    expect(endOf(results.params)?.facts.params).toBe(JSON.stringify({ model: "b", tz: "utc" }));
-    expect(endOf(results.plain)?.facts.params).toBe("{}");
+    expect(endOf(results.params)?.values).toMatchObject({ params: { model: "b", tz: "utc" } });
+    expect(endOf(results.plain)?.values).toMatchObject({ params: {} });
   });
 
-  test("writes each phase, the workflow, unused fakes and the facts, and returns the value", () => {
+  test("writes each phase, the workflow, unused fakes and the record, and returns it", () => {
     const t = results.plain;
     expect(t.exitCode).toBe(0);
-    expect(phases(t)).toEqual(["setup", "body", "observe", "teardown"]);
+    expect(phases(t)).toEqual(["setup", "body", "evidence", "teardown"]);
     expect(t.lines).toContainEqual({ workflow: { name: "case-fixture", version: "1.2.0" } });
     expect(endOf(t)).toEqual({
-      facts: {
-        count: 2,
-        notes: "",
-        sends: 2,
-        gathered: '["a","b"]',
-        requests: "",
-        none: "x",
-        answered: "yes",
-        params: "{}",
-      },
+      result: PLAIN_RESULT,
       stages: { gather: ["a", "b"], decide: { count: 2, sent: ["a", "b"] } },
-      given: [],
+      stubbedStages: {},
+      calls: {
+        service: {
+          list: [[]],
+          send: [
+            ["a", "hi"],
+            ["b", "hi"],
+          ],
+          connect: [],
+        },
+        fake: { query: [] },
+        client: { ping: [] },
+      },
+      requests: [],
+      values: {
+        count: 2,
+        stages: ["gather", "decide"],
+        sends: 2,
+        answered: "yes",
+        params: {},
+      },
+      files: ["out.txt"],
     });
-    expect(t.value?.result).toEqual({ mode: "plain", count: 2, sent: ["a", "b"], notes: [] });
-    expect(t.value?.refused).toEqual([]);
+    expect(t.value).toMatchObject({ ...endOf(t), refused: [] });
     expect(t.cleaned).toBe(true);
   });
 
@@ -278,20 +296,29 @@ describe("a trial that completes", () => {
     expect(results.plain.value?.unused).toEqual(unusedOf(results.plain));
   });
 
-  test("leaves out a mock never called whose .mock.calls observe read", () => {
+  test("leaves out a mock never called whose .mock.calls evidence read", () => {
     const t = results.nothingToSend;
-    expect(endOf(t)?.facts.sends).toBe(0);
+    expect(endOf(t)?.values).toMatchObject({ sends: 0 });
+    expect(endOf(t)?.calls.service?.send).toEqual([]);
     expect(unusedOf(t)).not.toContain("service.send");
   });
 
   test("a workflow that gives its own file runs", () => {
     expect(results.located.exitCode).toBe(0);
-    expect(endOf(results.located)?.facts).toEqual({ located: true });
+    expect(endOf(results.located)?.result).toEqual({ located: true });
   });
 
-  test("a fact null is kept as null", () => {
-    expect(results.factsNull.exitCode).toBe(0);
-    expect(endOf(results.factsNull)?.facts.none).toBeNull();
+  test("with no evidence, the record holds no values and no files", () => {
+    const t = results.noEvidence;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)?.values).toBeUndefined();
+    expect(endOf(t)?.files).toEqual([]);
+    expect(endOf(t)?.result).toEqual(PLAIN_RESULT);
+  });
+
+  test("a mock name used twice is refused", () => {
+    expect(errorOf(results.mockTwice)).toMatchObject({ by: "dataset", phase: "setup" });
+    expect(errorOf(results.mockTwice)?.reason).toContain("service is named twice");
   });
 });
 
@@ -321,6 +348,7 @@ describe("refused calls", () => {
     const t = results.envModule;
     expect(errorOf(t)).toBeUndefined();
     expect(t.value?.result).toMatchObject({ notes: ["faked: hi"] });
+    expect(t.value?.calls.configured?.send).toEqual([["hi"]]);
   });
 
   test("fetch: a host the case allowed goes to the real fetch, and only that host", () => {
@@ -355,14 +383,12 @@ describe("refused calls", () => {
       { what: "GET https://elsewhere.test/x", by: "host", phase: "body" },
     ]);
     expect(errorOf(t)).toMatchObject({ by: "dataset", code: "refused" });
-    expect(endOf(t)?.facts.requests).toBe(
-      [
-        "GET https://api.test/items/7",
-        "GET https://api.test/nope",
-        "GET https://elsewhere.test/x",
-        `GET http://localhost:${real.port}/real`,
-      ].join("|"),
-    );
+    expect(endOf(t)?.requests).toEqual([
+      { method: "GET", url: "https://api.test/items/7" },
+      { method: "GET", url: "https://api.test/nope" },
+      { method: "GET", url: "https://elsewhere.test/x" },
+      { method: "GET", url: `http://localhost:${real.port}/real` },
+    ]);
     expect(unusedOf(t)).toContain("POST https://api.test/forms");
     expect(unusedOf(t)).not.toContain("GET https://api.test/items/:id");
   });
@@ -374,6 +400,7 @@ describe("refused calls", () => {
     });
     expect(refusedOf(t).map((each) => each.what)).toEqual(["fake.close"]);
     expect(unusedOf(t)).not.toContain("service.connect");
+    expect(endOf(t)?.calls.fake?.query).toEqual([["q"]]);
   });
 
   test("a strictly mocked module's class still works with instanceof, and a real helper runs", () => {
@@ -383,81 +410,109 @@ describe("refused calls", () => {
 });
 
 describe("stages", () => {
-  test("a given stage runs none of its work, and the stage after it runs live", () => {
-    const t = results.given;
+  test("a stubbed stage runs none of its work, is kept apart from the stages, and the stage after it runs live", () => {
+    const t = results.stubbed;
     expect(t.exitCode).toBe(0);
-    expect(endOf(t)?.stages).toEqual({
-      gather: ["g1", "g2"],
-      decide: { count: 2, sent: ["g1", "g2"] },
-    });
-    expect(endOf(t)?.given).toEqual(["gather"]);
+    expect(endOf(t)?.stages).toEqual({ decide: { count: 2, sent: ["g1", "g2"] } });
+    expect(endOf(t)?.stubbedStages).toEqual({ gather: ["g1", "g2"] });
+    expect(endOf(t)?.values).toMatchObject({ stages: ["decide"] });
     expect(unusedOf(t)).toContain("service.list");
   });
 
-  test("a given value its schema refuses errors the trial as the dataset's", () => {
-    const t = results.givenRefused;
+  test("a stubbed value its schema refuses errors the trial as the dataset's", () => {
+    const t = results.stubRefused;
     expect(t.exitCode).toBe(1);
     expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "given-refused" });
   });
 
-  test("until completes the run once the stage returned, observe given its value", () => {
-    const t = results.until;
+  test("stopAfterStage completes the run once the stage returned, with no result", () => {
+    const t = results.stopAfter;
     expect(t.exitCode).toBe(0);
-    expect(t.value?.result).toBeNull();
+    expect(t.value?.result).toBeUndefined();
     expect(endOf(t)).toMatchObject({
-      until: "gather",
+      stoppedAfter: "gather",
       stages: { gather: ["a", "b"] },
-      facts: { count: null, sends: 0 },
+      values: { count: null, sends: 0 },
     });
-    expect(endOf(t)?.neverReached).toBeUndefined();
+    expect(endOf(t) && "result" in endOf(t)!).toBe(false);
   });
 
-  test("a workflow that swallows the signal gets it again at its next stage, and completes at until", () => {
+  test("a workflow that swallows the signal gets it again at its next stage, and completes at stopAfterStage", () => {
     const t = results.swallow;
     expect(t.exitCode).toBe(0);
-    expect(endOf(t)).toMatchObject({ until: "gather", stages: { gather: ["a", "b"] } });
+    expect(endOf(t)).toMatchObject({ stoppedAfter: "gather", stages: { gather: ["a", "b"] } });
   });
 
-  test("a wf.stop after until writes the facts and passes through", () => {
-    const t = results.stopAfter;
+  test("a wf.stop after stopAfterStage writes the record and passes through", () => {
+    const t = results.stopAfterStop;
     expect(t.outcome).toBe("stopped");
-    expect(endOf(t)).toMatchObject({ until: "gather", stages: { gather: ["a", "b"] } });
+    expect(endOf(t)).toMatchObject({ stoppedAfter: "gather", stages: { gather: ["a", "b"] } });
     expect(t.lines).toContainEqual({ stopped: { reason: "enough" } });
   });
 
-  test("a misspelled until is no error: the body runs to its end, noted never reached", () => {
+  test("a misspelt stopAfterStage errors the trial as the dataset's, never entered", () => {
     const t = results.misspelled;
-    expect(t.exitCode).toBe(0);
-    expect(errorOf(t)).toBeUndefined();
-    expect(endOf(t)?.neverReached).toEqual(["gahter"]);
-    expect(endOf(t)?.until).toBeUndefined();
+    expect(t.exitCode).toBe(1);
+    expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "stage-not-entered" });
+    expect(errorOf(t)?.reason).toContain("never entered stage gahter, which stopAfterStage names");
+    expect(endOf(t)).toBeUndefined();
   });
 
-  test("a stage given its value, not a function, returns it in place of its work", () => {
-    const t = results.givenValues;
+  test("a stage stubbed with a value, not a function, returns it in place of its work", () => {
+    const t = results.stubValues;
     expect(t.exitCode).toBe(0);
-    expect(endOf(t)).toMatchObject({ given: ["gather"], stages: { gather: ["v1"] } });
+    expect(endOf(t)).toMatchObject({ stubbedStages: { gather: ["v1"] } });
+    expect(endOf(t)?.stages).not.toHaveProperty("gather");
   });
 
-  test("a given stage the run never enters is noted never reached", () => {
-    const t = results.givenUnused;
-    expect(t.exitCode).toBe(0);
-    expect(endOf(t)?.neverReached).toEqual(["gahter"]);
+  test("a stubbed stage the run never enters errors the trial as the dataset's", () => {
+    const t = results.stubUnentered;
+    expect(errorOf(t)).toMatchObject({ by: "dataset", code: "stage-not-entered" });
+    expect(errorOf(t)?.reason).toContain("gahter, which stubStages names");
   });
 
-  test("a body that returns before until is graded on its result, noted never reached", () => {
+  test("a body that returns before stopAfterStage errors the trial: the case should leave it out", () => {
     const t = results.early;
-    expect(t.exitCode).toBe(0);
-    expect(t.value?.result).toMatchObject({ notes: ["nothing to do"] });
-    expect(endOf(t)?.neverReached).toEqual(["decide"]);
-    expect(endOf(t)?.until).toBeUndefined();
+    expect(errorOf(t)).toMatchObject({ by: "dataset", code: "stage-not-entered" });
   });
 
-  test("a workflow that throws before until fails as the workflow's", () => {
+  test("a workflow that throws before stopAfterStage fails as the workflow's, its evidence gathered", () => {
     const t = results.throws;
     expect(t.exitCode).toBe(1);
     expect(errorOf(t)).toEqual({ by: "workflow", phase: "body", reason: "the workflow broke" });
+    expect(phases(t)).toContain("evidence");
+    expect(endOf(t)).toMatchObject({ stages: {}, files: ["out.txt"] });
+    expect(endOf(t) && "result" in endOf(t)!).toBe(false);
     expect(t.cleaned).toBe(true);
+  });
+});
+
+describe("evidence", () => {
+  test("evidence throwing is the dataset's, and keeps no record", () => {
+    const t = results.evidenceThrows;
+    expect(t.exitCode).toBe(1);
+    expect(errorOf(t)).toEqual({
+      by: "dataset",
+      phase: "evidence",
+      code: "threw",
+      reason: "evidence broke",
+    });
+    expect(endOf(t)).toBeUndefined();
+    expect(t.cleaned).toBe(true);
+  });
+
+  test("evidence running past its limit times out as the dataset's", () => {
+    const t = results.evidenceSlow;
+    expect(timedOutOf(t)).toBe("evidence");
+    expect(endOf(t)).toBeUndefined();
+    expect(t.cleaned).toBe(true);
+  });
+
+  test("evidence returning another shape, or a file outside the scratch folder, is refused", () => {
+    expect(errorOf(results.evidenceBad)).toMatchObject({ by: "dataset", code: "evidence" });
+    expect(errorOf(results.evidenceBad)?.reason).toContain("evidence returned kept");
+    expect(errorOf(results.evidenceOutside)).toMatchObject({ by: "dataset", code: "evidence" });
+    expect(errorOf(results.evidenceOutside)?.reason).toContain("reaches outside trial.scratch");
   });
 });
 
@@ -481,11 +536,11 @@ describe("whose error", () => {
     expect(phases(t)).not.toContain("body");
   });
 
-  test("the body timing out writes the line, writes no facts, and runs teardown", () => {
+  test("the body timing out writes the line after the evidence it gathered, and runs teardown", () => {
     const t = results.bodySlow;
     expect(t.exitCode).toBe(1);
     expect(timedOutOf(t)).toBe("body");
-    expect(endOf(t)).toBeUndefined();
+    expect(endOf(t)).toMatchObject({ files: ["out.txt"] });
     expect(t.cleaned).toBe(true);
   });
 
@@ -547,41 +602,17 @@ describe("whose error", () => {
   });
 
   test("trial.require outside setup is the dataset's wiring error", () => {
-    expect(errorOf(results.requireObserve)).toMatchObject({
+    expect(errorOf(results.requireEvidence)).toMatchObject({
       by: "dataset",
-      phase: "observe",
+      phase: "evidence",
       code: "threw",
-      reason: 'trial.require("late") belongs in setup, not observe',
+      reason: 'trial.require("late") belongs in setup, not evidence',
     });
   });
 
   test("trial.mock of a node: module is refused", () => {
     expect(errorOf(results.mockNode)).toMatchObject({ by: "dataset", phase: "setup" });
     expect(errorOf(results.mockNode)?.reason).toContain("trial.mock refuses node:fs");
-  });
-
-  test("an undefined fact is facts-missing, an object fact-type", () => {
-    expect(errorOf(results.factsUndefined)).toMatchObject({
-      by: "dataset",
-      phase: "observe",
-      code: "facts-missing",
-    });
-    expect(errorOf(results.factsObject)).toMatchObject({
-      by: "dataset",
-      phase: "observe",
-      code: "fact-type",
-    });
-  });
-
-  test("an observe fact named _ is refused: those name run facts", () => {
-    expect(errorOf(results.factsReserved)).toMatchObject({
-      by: "dataset",
-      phase: "observe",
-      code: "fact-type",
-    });
-    expect(errorOf(results.factsReserved)?.reason).toContain(
-      "fact _turns starts with _, which names a run fact",
-    );
   });
 
   test("the workflow's prepare refusing the argv is the dataset's", () => {
@@ -592,7 +623,7 @@ describe("whose error", () => {
     expect(errorOf(results.events)).toMatchObject({ by: "dataset", code: "events" });
   });
 
-  test("a workflow env.ts imported before setup is refused", () => {
+  test("a workflow trial.ts imported before setup is refused", () => {
     expect(errorOf(results.loadedEarly)).toMatchObject({
       by: "dataset",
       code: "workflow-loaded-early",
@@ -603,7 +634,7 @@ describe("whose error", () => {
     expect(errorOf(results.missing)).toMatchObject({ by: "dataset", code: "workflow-missing" });
   });
 
-  test("env.ts run without the lab is refused, saying how to run it", () => {
+  test("trial.ts run without the lab is refused, saying how to run it", () => {
     const t = results.bare;
     expect(t.exitCode).toBe(2);
     expect(t.stdout).toContain("awf-lab run");

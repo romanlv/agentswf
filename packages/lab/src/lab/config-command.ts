@@ -114,7 +114,6 @@ function datasetLines(
     ["timeout", ...inTrial(trial.timeout, "30m")],
     ["setupTimeout", ...inTrial(trial.setupTimeout, "10m")],
     ["realHosts", ...inTrial(trial.realHosts, "none")],
-    ["keep", ...inTrial(trial.keep, "none")],
     ["pass", grading.pass ?? "all", grading.pass ? gradingFile : DEFAULT],
     ["graders", graders.join(", ") || "none", gradingFile],
     ["compare", grading.compare ? grading.compare.version : "none", gradingFile],

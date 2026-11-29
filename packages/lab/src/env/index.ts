@@ -1,9 +1,9 @@
 import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-env";
-import type { DatasetError, Phase } from "../format/trial-file";
+import type { DatasetError, Gathered, Phase } from "../format/trial-file";
 import { describing, type RequiredParam, TRIAL_SPEC } from "./files";
-import { fileOf, Mocks } from "./mock";
+import { asJson, fileOf, Mocks } from "./mock";
 import { copiedModule } from "./sources";
-import { shared, trialParams, trialSettings, writeLine } from "./state";
+import { type HttpRequest, shared, trialParams, trialSettings, writeLine } from "./state";
 import { CaseWiring, makeTrial, PreconditionFailed, type Trial } from "./trial";
 
 export {
@@ -51,7 +51,7 @@ export type { RouteHandler } from "./routes";
 export type { HttpRequest } from "./state";
 export type { Faked, Spies, Spy, Trial } from "./trial";
 
-/** One fact `observe` returns for the key's `expect`: a flat value. */
+/** One fact `grading.ts`'s `facts` returns for the key's `expect`: a flat value. */
 export type Fact = string | number | boolean | null;
 /** `undefined` is allowed here and refused at run time (`facts-missing`), so branches may differ. */
 export type Facts = Record<string, Fact | undefined>;
@@ -60,25 +60,37 @@ export type Facts = Record<string, Fact | undefined>;
  * Stages given their value by the case, in place of their work: the value itself, or a function
  * returning it, called when the stage is entered. A stage's value is data, never a function.
  */
-export type GivenStages = Record<string, unknown>;
+export type StubStages = Record<string, unknown>;
 
-/**
- * What `setup` returns. One shape, not a union on `until`: TypeScript can't pick a union's member
- * for an async `setup` that leaves `until` out, and `observe`'s `result` would be `any`. So under
- * `until`, where `result` is `null`, `observe` says so itself: `observe(result: Result | null, …)`.
- */
-export type Setup<R> = {
-  /**
-   * Called once the body returned or reached `until`: the facts the key's `expect` checks, read
-   * from the result, the stages' values and what the mocks recorded. It never asserts.
-   */
-  observe(result: R, context: { stages: Partial<Record<string, unknown>> }): Facts | Promise<Facts>;
+/** What `evidence` returns: what grading needs that only the world can tell. */
+export type Evidence<V = unknown> = {
+  /** Paths in `trial.scratch`, copied out for the graders that read the trial. */
+  files?: readonly string[];
+  /** Raw JSON, read in `grading.ts`'s `facts`: gathered here, never judged. */
+  values?: V;
+};
+
+/** What `evidence` is given: how the workflow ended. */
+export type Ended<R> = {
+  /** What the workflow returned: `undefined` when it stopped after a stage, or threw. */
+  result: R | undefined;
+  /** What the workflow's own stages returned, by name; never a stubbed stage's. */
+  stages: Partial<Record<string, unknown>>;
+};
+
+/** What `setup` returns: what the run needs. */
+export type Setup<R, V = unknown> = {
   /** The workflow's arguments, as `awf run … -- {argv}` would give them. */
   argv?: readonly string[];
-  /** Stages given their value: their own work is not run. */
-  stages?: GivenStages;
-  /** Stop once this stage has returned; `result` is `null` then. */
-  until?: string;
+  /** Stages given a value in place of their work. */
+  stubStages?: StubStages;
+  /** Ends the run once this stage returns: the stages after it never run, and there's no result. */
+  stopAfterStage?: string;
+  /**
+   * Runs once, in the world, after the workflow ends however it ended: what grading needs that
+   * only the world can tell. It gathers and never grades.
+   */
+  evidence?: (ended: Ended<R>) => Evidence<V> | Promise<Evidence<V>>;
   /**
    * Applies the case's known answer, `key/answer/`, to the case's world, as the workflow would have
    * (a built file copied into `trial.scratch`, the fakes called), and returns the workflow's result.
@@ -93,8 +105,43 @@ export type KnownAnswer = {
   readonly dir: string;
 };
 
-/** What the workflow would have returned had it built the known answer, and its stages' values. */
-export type AppliedAnswer<R> = { result: R | null; stages?: Record<string, unknown> };
+/**
+ * What the workflow would have returned had it built the known answer, and its stages' values: the
+ * trial record's `result` and `stages`. Under `stopAfterStage` the record keeps no result.
+ */
+export type AppliedAnswer<R> = { result?: R | null; stages?: Record<string, unknown> };
+
+/**
+ * The trial record, as `grading.ts`'s `facts` reads it. `import type trial from "./trial"` and
+ * `defineGrading<typeof trial>` type `result` and `values`; the rest went through JSON, and is cast.
+ */
+export type TrialRecord<R = unknown, V = unknown> = {
+  /** What the workflow returned; `undefined` for a run that stopped after a stage. */
+  readonly result: R | undefined;
+  /** What the workflow's own stages returned, by name; never a stubbed stage's. */
+  readonly stages: Partial<Record<string, unknown>>;
+  /** The values the case gave its stubbed stages. */
+  readonly stubbedStages: Partial<Record<string, unknown>>;
+  /** The `stopAfterStage` stage, once it returned. */
+  readonly stoppedAfter?: string;
+  /** `calls.{mock}.{function}`: each call's arguments, as JSON. */
+  readonly calls: Partial<Record<string, Partial<Record<string, unknown[][]>>>>;
+  /** The requests the workflow's `fetch` made. */
+  readonly requests: readonly HttpRequest[];
+  /** `evidence`'s `values`. */
+  readonly values: V | undefined;
+  /** `evidence`'s `files`, as copied out. */
+  readonly files: readonly string[];
+};
+
+declare const RECORD: unique symbol;
+
+/** The trial record a `trial.ts`'s trials end in, typed from it. */
+export type RecordOf<T> = T extends {
+  readonly [RECORD]?: { result: infer R; values: infer V };
+}
+  ? TrialRecord<R, V>
+  : TrialRecord;
 
 // Structural, never the lab's own `agentswf` types: a project's copy brands them apart.
 // biome-ignore lint/suspicious/noExplicitAny: any workflow's `run`, whatever its context and args.
@@ -109,7 +156,7 @@ export type ParamValues<P extends ParamsSpec> = { readonly [K in keyof P]: strin
 
 type Duration = `${number}${"ms" | "s" | "m" | "h"}`;
 
-export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec> = {
+export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec, V = undefined> = {
   /**
    * Semver, required: when kept trials go stale. Bump its major or minor, or give it a pre-release
    * tag, for any change to the workflow, `setup`, a fake or anything else a trial runs that should
@@ -120,7 +167,7 @@ export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec> = {
   /** The workflow as it ships, imported lazily so the mocks exist before it loads. */
   workflow: (trial: Trial<ParamValues<P>>) => Promise<M>;
   /** Builds the case's world, and returns what the run needs. */
-  setup: (trial: Trial<ParamValues<P>>) => Setup<ResultOf<M>> | Promise<Setup<ResultOf<M>>>;
+  setup: (trial: Trial<ParamValues<P>>) => Setup<ResultOf<M>, V> | Promise<Setup<ResultOf<M>, V>>;
   /** Every parameter, with its default or `required()`; one not declared here is refused. */
   params?: P;
   /** `"workflow"`: the agents run in the sandboxes the workflow opens. `{ lab: "srt" }`: each whole trial runs in the lab's box. */
@@ -129,18 +176,20 @@ export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec> = {
   agentReach: { network: readonly string[]; webSearch?: boolean; sockets?: boolean };
   /** The workflow's limit; `30m` unless set. */
   timeout?: Duration;
-  /** `setup`'s limit, and again `observe`'s with teardown; `10m` unless set. */
+  /** `setup`'s limit, and again `evidence`'s with teardown; `10m` unless set. */
   setupTimeout?: Duration;
   /** Hosts the workflow's own code may `fetch` for real. */
   realHosts?: readonly string[];
-  /** Paths saved from the trial's scratch folder after it, for graders. */
-  keep?: readonly string[];
 };
 
-/** The workflow `defineTrial` makes, which `awf run` loads; opaque to `trial.ts`. */
-export type TrialDefinition = {
+/**
+ * The workflow `defineTrial` makes, which `awf run` loads; opaque to `trial.ts`. It carries the
+ * types of its record for `defineGrading<typeof trial>`.
+ */
+export type TrialDefinition<R = unknown, V = unknown> = {
   readonly kind: string;
   readonly meta: { readonly name: string };
+  readonly [RECORD]?: { result: R; values: V };
 };
 
 const NOT_IN_A_TRIAL = `this is a trial, run by awf-lab: \`awf-lab run\` in the project runs its cases, and sets ${TRIAL_ENV.case} and the rest for each trial`;
@@ -149,7 +198,8 @@ const NOT_IN_A_TRIAL = `this is a trial, run by awf-lab: \`awf-lab run\` in the 
 export function defineTrial<
   M extends WorkflowModule,
   const P extends ParamsSpec = Record<never, never>,
->(spec: TrialSpec<M, P>): TrialDefinition {
+  V = undefined,
+>(spec: TrialSpec<M, P, V>): TrialDefinition<ResultOf<M>, V> {
   const made = describing()
     ? {}
     : defineWorkflow({
@@ -162,10 +212,11 @@ export function defineTrial<
           return null;
         },
         // biome-ignore lint/suspicious/noExplicitAny: the engine's context, typed structurally here.
-        run: async (wf: any) => (await runInTrial(spec as TrialSpec<M, ParamsSpec>, wf)) as never,
+        run: async (wf: any) =>
+          (await runInTrial(spec as unknown as TrialSpec<M, ParamsSpec, unknown>, wf)) as never,
       });
   Object.defineProperty(made, TRIAL_SPEC, { value: spec });
-  return made as TrialDefinition;
+  return made as TrialDefinition<ResultOf<M>, V>;
 }
 
 /**
@@ -200,11 +251,11 @@ class TimedOut extends Error {
   }
 }
 
-/** Thrown by the lab's `stage` once `until` returned; any ending of the body after it is a reach. */
-class UntilReached extends Error {
+/** Thrown by the lab's `stage` once `stopAfterStage` returned: the run ends there. */
+class StoppedAfter extends Error {
   constructor(stage: string) {
     super(`the case stops once ${stage} returned`);
-    this.name = "UntilReached";
+    this.name = "StoppedAfter";
   }
 }
 
@@ -361,7 +412,7 @@ async function runCleanups(cleanups: readonly (() => unknown)[]): Promise<void> 
 }
 
 async function runInTrial<M extends WorkflowModule>(
-  spec: TrialSpec<M, ParamsSpec>,
+  spec: TrialSpec<M, ParamsSpec, unknown>,
   wf: EngineContext,
 ): Promise<EnvValue> {
   const settings = trialSettings();
@@ -386,7 +437,9 @@ async function runInTrial<M extends WorkflowModule>(
   const trial = makeTrial(folders, mocks, cleanups);
   const setupTimer = run.timer("setup", settings.setupTimeoutMs);
   try {
-    setup = await setupTimer.race(Promise.resolve().then(() => spec.setup(trial)));
+    setup = (await setupTimer.race(
+      Promise.resolve().then(() => spec.setup(trial)),
+    )) as Setup<unknown>;
   } catch (error) {
     // A precondition failed, caught, then setup threw: the precondition is why.
     return run.fail(unmet() ?? error, "dataset", "threw");
@@ -396,12 +449,8 @@ async function runInTrial<M extends WorkflowModule>(
   // A precondition setup caught, or never awaited, still holds the workflow back.
   const unmetBefore = unmet();
   if (unmetBefore) return run.fail(unmetBefore, "dataset");
-  if (typeof setup !== "object" || setup === null || typeof setup.observe !== "function") {
-    return run.fail(
-      new DatasetFailure("no-observe", "setup returned no observe: return { observe }"),
-      "dataset",
-    );
-  }
+  const wrong = setupProblem(setup);
+  if (wrong) return run.fail(new DatasetFailure("threw", wrong), "dataset");
   const unused = () => [
     ...mocks.unused(),
     ...state.routes.filter((route) => route.calls === 0).map((route) => route.key),
@@ -416,55 +465,62 @@ async function runInTrial<M extends WorkflowModule>(
     });
   };
   const ready = setup;
-  /** `observe` on the result, then the trial's end line and teardown: the run's value. */
-  const observeAndEnd = async (
-    result: unknown,
-    values: Record<string, unknown>,
-    ended: {
-      given: string[];
-      until?: string;
-      neverReached: string[];
-      stop?: Error;
-      workflow?: EnvValue["workflow"];
-    },
-  ): Promise<EnvValue> => {
-    run.enter("observe");
-    const observeTimer = run.timer("observe", settings.setupTimeoutMs);
-    let observed: Facts;
+  const stubs = setup.stubStages ?? {};
+  const stopAfter = setup.stopAfterStage;
+
+  /**
+   * `evidence` on how the workflow ended, the trial file's `end` line and teardown: the run's
+   * value, or the workflow's own ending thrown again.
+   */
+  const gatherAndEnd = async (ended: {
+    /** Present only when the workflow returned. */
+    returned?: { value: unknown };
+    stages: Record<string, unknown>;
+    stubbed: Record<string, unknown>;
+    stoppedAfter?: string;
+    /** The workflow's own ending, thrown again once the trial is written. */
+    rethrow?: unknown;
+    workflow?: EnvValue["workflow"];
+  }): Promise<EnvValue> => {
+    run.enter("evidence");
+    const evidenceTimer = run.timer("evidence", settings.setupTimeoutMs);
+    let gathered: Evidence | undefined;
     try {
-      observed = await observeTimer.race(
-        Promise.resolve().then(() => ready.observe(result, { stages: { ...values } })),
-      );
+      const evidence = ready.evidence;
+      gathered = evidence
+        ? await evidenceTimer.race(
+            Promise.resolve().then(() =>
+              evidence({ result: ended.returned?.value, stages: { ...ended.stages } }),
+            ),
+          )
+        : undefined;
     } catch (error) {
-      observeTimer.clear();
+      evidenceTimer.clear();
       return run.fail(error, "dataset", "threw");
     }
-    observeTimer.clear();
-    const problem = unmet() ?? factsProblem(observed);
+    evidenceTimer.clear();
+    const problem = unmet() ?? evidenceProblem(gathered);
     if (problem) return run.fail(problem, "dataset");
-    const facts = observed as Record<string, Fact>;
     writeRefused();
     const unusedNow = unused();
     writeLine({ unused: unusedNow });
-    writeLine({
-      end: {
-        facts,
-        stages: values,
-        given: ended.given,
-        ...(ended.until !== undefined ? { until: ended.until } : {}),
-        ...(ended.neverReached.length > 0 ? { neverReached: ended.neverReached } : {}),
-      },
-    });
-    if (ended.stop) writeLine({ stopped: { reason: ended.stop.message } });
-    await run.teardown(Math.max(observeTimer.left(), 1_000));
+    const record: Gathered = {
+      ...(ended.returned ? { result: asJson(ended.returned.value) } : {}),
+      stages: asJson(ended.stages) as Gathered["stages"],
+      stubbedStages: asJson(ended.stubbed) as Gathered["stubbedStages"],
+      ...(ended.stoppedAfter !== undefined ? { stoppedAfter: ended.stoppedAfter } : {}),
+      calls: mocks.calls(),
+      requests: state.requests.map((request) => ({ ...request })),
+      ...(gathered?.values !== undefined ? { values: asJson(gathered.values) } : {}),
+      files: [...(gathered?.files ?? [])],
+    };
+    writeLine({ end: record });
+    await run.teardown(Math.max(evidenceTimer.left(), 1_000));
     run.end();
-    if (ended.stop) throw ended.stop;
+    if (ended.rethrow !== undefined) throw ended.rethrow;
     return {
       ...(ended.workflow ? { workflow: ended.workflow } : {}),
-      result: result ?? null,
-      facts,
-      stages: values,
-      given: ended.given,
+      ...record,
       unused: unusedNow,
       refused: state.refused,
     };
@@ -493,7 +549,7 @@ async function runInTrial<M extends WorkflowModule>(
     } finally {
       answerTimer.clear();
     }
-    if (typeof applied !== "object" || applied === null || !("result" in applied)) {
+    if (typeof applied !== "object" || applied === null) {
       return run.fail(
         new DatasetFailure("threw", "answer returned no { result }: return { result, stages? }"),
         "dataset",
@@ -503,11 +559,13 @@ async function runInTrial<M extends WorkflowModule>(
     if (unmetInAnswer) return run.fail(unmetInAnswer, "dataset");
     writeRefused();
     const { result, stages } = applied as AppliedAnswer<unknown>;
-    return observeAndEnd(result ?? null, stages ?? {}, { given: [], neverReached: [] });
+    return gatherAndEnd({
+      ...(stopAfter === undefined ? { returned: { value: result ?? null } } : {}),
+      stages: stages ?? {},
+      stubbed: {},
+      ...(stopAfter !== undefined ? { stoppedAfter: stopAfter } : {}),
+    });
   }
-
-  const given = setup.stages ?? {};
-  const until = setup.until;
 
   run.enter("body");
   const body = run.timer("body", settings.timeoutMs);
@@ -531,12 +589,11 @@ async function runInTrial<M extends WorkflowModule>(
   if (typeof inner !== "object" || inner === null || typeof inner.run !== "function") {
     return refuse("workflow-missing", "the module workflow(trial) imported exports no workflow");
   }
-  writeLine({
-    workflow: {
-      name: inner.meta?.name ?? "",
-      ...(inner.meta?.version ? { version: inner.meta.version } : {}),
-    },
-  });
+  const workflow = {
+    name: inner.meta?.name ?? "",
+    ...(inner.meta?.version ? { version: inner.meta.version } : {}),
+  };
+  writeLine({ workflow });
   const file = module && typeof module === "object" ? fileOf(module) : undefined;
   if (file && loadedBefore.has(file)) {
     return refuse(
@@ -551,9 +608,6 @@ async function runInTrial<M extends WorkflowModule>(
   if (copied) {
     return refuse(undefined, `mocked ${copied} in your checkout; the workflow loads the copy`);
   }
-  // A name the run never enters, misspelt or skipped, is noted "never reached" after it: no source
-  // scan, which can't see a stage named at run time or in another package.
-  const named = [...Object.keys(given), ...(until !== undefined ? [until] : [])];
   let args: unknown = null;
   try {
     args = inner.prepare ? inner.prepare({ argv: setup.argv ?? [], cwd: wf.cwd }) : null;
@@ -562,24 +616,25 @@ async function runInTrial<M extends WorkflowModule>(
   }
 
   const reached = {
-    until: false,
+    stopped: false,
     entered: new Set<string>(),
     values: {} as Record<string, unknown>,
+    stubbed: {} as Record<string, unknown>,
   };
-  let givenProblem: DatasetFailure | undefined;
+  let stubProblem: DatasetFailure | undefined;
   const stage = async (name: string, ...rest: unknown[]) => {
-    if (reached.until && until !== undefined) throw new UntilReached(until);
+    if (reached.stopped && stopAfter !== undefined) throw new StoppedAfter(stopAfter);
     reached.entered.add(name);
-    const give = Object.hasOwn(given, name);
-    const value = give ? given[name] : undefined;
-    const work = give
+    const stub = Object.hasOwn(stubs, name);
+    const value = stub ? stubs[name] : undefined;
+    const work = stub
       ? async () => {
           try {
             return typeof value === "function" ? await value() : value;
           } catch (error) {
-            givenProblem ??= new DatasetFailure(
+            stubProblem ??= new DatasetFailure(
               "threw",
-              `the value given for ${name} threw: ${messageOf(error)}`,
+              `the value stubStages gave ${name} threw: ${messageOf(error)}`,
             );
             throw error;
           }
@@ -589,19 +644,20 @@ async function runInTrial<M extends WorkflowModule>(
     try {
       returned = await wf.stage(name, ...rest.slice(0, -1), work);
     } catch (error) {
-      if (give && !isStop(error)) {
-        givenProblem ??= new DatasetFailure(
+      if (stub && !isStop(error)) {
+        stubProblem ??= new DatasetFailure(
           "given-refused",
-          `${name} refused the value the case gave it: ${messageOf(error)}`,
+          `${name} refused the value stubStages gave it: ${messageOf(error)}`,
         );
       }
       throw error;
     }
-    // A stage with no result is `undefined`, which a run's value can't hold.
-    if (returned !== undefined) reached.values[name] = returned;
-    if (name === until) {
-      reached.until = true;
-      throw new UntilReached(name);
+    // A stage with no result is `undefined`, which a run's value can't hold. A stubbed stage's
+    // value is the case's, kept apart from the workflow's own work.
+    if (returned !== undefined) (stub ? reached.stubbed : reached.values)[name] = returned;
+    if (name === stopAfter) {
+      reached.stopped = true;
+      throw new StoppedAfter(name);
     }
     return returned;
   };
@@ -611,78 +667,107 @@ async function runInTrial<M extends WorkflowModule>(
   try {
     ending = { returned: await body.race(Promise.resolve().then(() => inner.run(labWf, args))) };
   } catch (error) {
-    if (error instanceof TimedOut) return run.fail(error, "workflow");
     ending = { threw: error };
   } finally {
     body.clear();
   }
-  if (givenProblem) return run.fail(givenProblem, "dataset");
+  if (stubProblem) return run.fail(stubProblem, "dataset");
   // A precondition not awaited that failed while the body ran: the workflow ran unready.
   const unmetInBody = unmet();
   if (unmetInBody) return run.fail(unmetInBody, "dataset");
 
   writeRefused();
-  const stop = "threw" in ending && isStop(ending.threw) ? (ending.threw as Error) : undefined;
-  if (!reached.until && "threw" in ending) {
+  const gathered = { stages: reached.values, stubbed: reached.stubbed, workflow };
+  if ("threw" in ending && ending.threw instanceof TimedOut) {
+    // The workflow's own timeout: the world is gathered still, then the trial fails as its.
+    const timedOut = ending.threw;
+    try {
+      await gatherAndEnd({ ...gathered, rethrow: timedOut });
+    } catch (error) {
+      if (error !== timedOut) throw error;
+    }
+    return run.fail(timedOut, "workflow");
+  }
+  if (!reached.stopped && "threw" in ending) {
+    const stop = isStop(ending.threw) ? (ending.threw as Error) : undefined;
     if (stop) writeLine({ stopped: { reason: stop.message } });
     else if (!refusedWritten) {
       writeLine({ error: { by: "workflow", phase: "body", reason: messageOf(ending.threw) } });
     }
-    writeLine({ unused: unused() });
-    await run.teardown(settings.setupTimeoutMs);
-    run.end();
-    throw ending.threw;
+    return gatherAndEnd({ ...gathered, rethrow: ending.threw });
   }
-
-  const result = reached.until ? null : (ending as { returned: unknown }).returned;
-  return observeAndEnd(result, reached.values, {
-    given: Object.keys(given),
-    ...(reached.until && until !== undefined ? { until } : {}),
-    neverReached: named.filter((name) => !reached.entered.has(name)),
-    ...(stop ? { stop } : {}),
-    workflow: {
-      name: inner.meta?.name ?? "",
-      ...(inner.meta?.version ? { version: inner.meta.version } : {}),
-    },
+  // A stage the case named that the run never entered, misspelt or skipped, is the dataset's: no
+  // source scan, which can't see a stage named at run time or in another package.
+  const named = [...Object.keys(stubs), ...(stopAfter !== undefined ? [stopAfter] : [])];
+  const missed = [...new Set(named.filter((name) => !reached.entered.has(name)))];
+  if (missed.length > 0) {
+    const field = Object.hasOwn(stubs, missed[0]!) ? "stubStages" : "stopAfterStage";
+    return run.fail(
+      new DatasetFailure(
+        "stage-not-entered",
+        `the run never entered stage ${missed.join(", ")}, which ${field} names: check its spelling, or leave it out of what setup returns for a case whose workflow ends before it`,
+      ),
+      "dataset",
+    );
+  }
+  // A `wf.stop` once the run stopped after its stage passes through, the record written first.
+  const stop = "threw" in ending && isStop(ending.threw) ? (ending.threw as Error) : undefined;
+  if (stop) writeLine({ stopped: { reason: stop.message } });
+  return gatherAndEnd({
+    ...gathered,
+    ...(stop ? { rethrow: stop } : {}),
+    ...(reached.stopped && stopAfter !== undefined
+      ? { stoppedAfter: stopAfter }
+      : { returned: { value: (ending as { returned: unknown }).returned } }),
   });
 }
 
-function factsProblem(facts: unknown): DatasetFailure | undefined {
-  if (typeof facts !== "object" || facts === null || Array.isArray(facts)) {
-    return new DatasetFailure("fact-type", "observe returned no object of facts");
+const SETUP_FIELDS = ["argv", "stubStages", "stopAfterStage", "evidence", "answer"];
+const GONE: Record<string, string> = {
+  observe: "facts are read off the trial record by grading.ts's facts",
+  stages: "it is stubStages",
+  until: "it is stopAfterStage",
+};
+
+/** What is wrong with what `setup` returned, if anything. */
+function setupProblem(setup: unknown): string | undefined {
+  if (typeof setup !== "object" || setup === null || Array.isArray(setup)) {
+    return "setup returned no object: return { argv, stubStages?, stopAfterStage?, evidence? }";
   }
-  const entries = Object.entries(facts);
-  const missing = entries.filter(([, value]) => value === undefined).map(([name]) => name);
-  if (missing.length > 0) {
-    return new DatasetFailure(
-      "facts-missing",
-      `fact ${missing.join(", ")} is undefined: return null where the workflow gave nothing`,
-    );
+  for (const field of Object.keys(setup)) {
+    if (SETUP_FIELDS.includes(field)) continue;
+    return `setup returned ${field}, which it doesn't take${GONE[field] ? `: ${GONE[field]}` : ""}; it returns ${SETUP_FIELDS.join(", ")}`;
   }
-  const reserved = entries.find(([name]) => name.startsWith("_"));
-  if (reserved) {
-    return new DatasetFailure(
-      "fact-type",
-      `fact ${reserved[0]} starts with _, which names a run fact: the lab reads those from the run's record, so give observe's fact another name`,
-    );
+  const { evidence, stubStages, stopAfterStage } = setup as Setup<unknown>;
+  if (evidence !== undefined && typeof evidence !== "function") {
+    return "setup's evidence is a function: evidence: ({ result, stages }) => ({ files?, values? })";
   }
-  for (const [name, value] of entries) {
-    const flat =
-      value === null ||
-      typeof value === "string" ||
-      typeof value === "boolean" ||
-      (typeof value === "number" && Number.isFinite(value));
-    if (!flat) {
-      const kind = Array.isArray(value)
-        ? "an array"
-        : value instanceof Date
-          ? "a Date"
-          : typeof value;
-      return new DatasetFailure(
-        "fact-type",
-        `fact ${name} is ${kind}: a fact is a string, a number, a boolean or null`,
-      );
-    }
+  if (stubStages !== undefined && (typeof stubStages !== "object" || stubStages === null)) {
+    return "setup's stubStages is an object: { stage: value }";
   }
+  if (stopAfterStage !== undefined && typeof stopAfterStage !== "string") {
+    return "setup's stopAfterStage is a stage's name";
+  }
+  return undefined;
+}
+
+/** What is wrong with what `evidence` returned, if anything. */
+function evidenceProblem(evidence: unknown): DatasetFailure | undefined {
+  if (evidence === undefined) return undefined;
+  const bad = (reason: string) => new DatasetFailure("evidence", reason);
+  if (typeof evidence !== "object" || evidence === null || Array.isArray(evidence)) {
+    return bad("evidence returned no object: return { files?, values? }");
+  }
+  const extra = Object.keys(evidence).filter((field) => field !== "files" && field !== "values");
+  if (extra.length > 0) {
+    return bad(`evidence returned ${extra.join(", ")}: it returns files and values`);
+  }
+  const { files } = evidence as Evidence;
+  if (files === undefined) return undefined;
+  if (!Array.isArray(files) || files.some((file) => typeof file !== "string" || file === "")) {
+    return bad("evidence's files is a list of paths in trial.scratch");
+  }
+  const outside = files.find((file) => file.startsWith("/") || file.split(/[\\/]/).includes(".."));
+  if (outside) return bad(`evidence's files: ${outside} reaches outside trial.scratch`);
   return undefined;
 }

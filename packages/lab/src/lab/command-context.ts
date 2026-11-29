@@ -22,6 +22,7 @@ import {
   readDataset,
 } from "./dataset";
 import type { HelperPlace } from "./eval-files";
+import { type FactsReader, factsReader } from "./facts";
 import type { LabGrader } from "./grading";
 import { type FolderSetup, inspectFolder } from "./inspect";
 import { readRecords } from "./record-copies";
@@ -377,6 +378,15 @@ export async function datasetGraders(
     ...workflows,
     ...judge,
   ];
+}
+
+/** The dataset's `grading.ts` `facts`, run in your checkout, the one that ran the command. */
+export function datasetFacts(
+  context: Context,
+  workspace: CaseWorkspace,
+  info: DatasetInfo,
+): FactsReader {
+  return factsReader(info, workspace.root, envOf(context), trialSettingsOf(info).setupTimeoutMs);
 }
 
 /** The dataset's graders, only counted, never run, so no folder is inspected. */

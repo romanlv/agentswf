@@ -64,7 +64,7 @@ function eventsOf(text: string): LogEventJson[] | undefined {
 }
 
 /**
- * The run facts: what the run's own record says of its path, beside `observe`'s facts and under
+ * The run facts: what the run's own record says of its path, beside `grading.ts`'s facts and under
  * reserved `_` names. Turns only; compactions are left out, and a nudge is part of its turn.
  * `_turns` and each outcome's count every turn; an agent's, the turns the workflow started (not a
  * message's), by its name over every call path and attempt, 0 for an agent opened that took none.

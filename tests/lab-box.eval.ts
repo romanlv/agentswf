@@ -18,7 +18,8 @@ if (import.meta.main) {
     found.push(`the trial ran in ${evidence.trial.sandbox}, not the lab's box`);
   }
   report(found, {
-    facts: evidence.trial?.facts,
+    result: evidence.trial?.result,
+    calls: evidence.trial?.calls,
     estimateUsd: evidence.trial?.estimate,
     store: evidence.store,
     ...(found.length > 0 ? { labOutput: evidence.out } : {}),

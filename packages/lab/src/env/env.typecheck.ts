@@ -24,22 +24,27 @@ export const typed = defineTrial({
     const count: number = trial.readJson<{ count: number }>("x.json").count;
     const mod: typeof service = await import("./fixtures/app/service");
 
-    const spies = trial.mock(mod, { list: async () => [input.today], send: async () => {} });
+    const spies = trial.mock("service", mod, {
+      list: async () => [input.today],
+      send: async () => {},
+    });
     spies.list.mockResolvedValueOnce([]);
     // @ts-expect-error An export the module doesn't have.
-    trial.mock(mod, { nope: async () => {} });
+    trial.mock("a", mod, { nope: async () => {} });
     // @ts-expect-error Sync where the function is async.
-    trial.mock(mod, { list: () => ["x"] });
+    trial.mock("b", mod, { list: () => ["x"] });
     // @ts-expect-error A wrong parameter.
-    trial.mock(mod, { send: async (_to: number) => {} });
-    trial.mock(mod, {}, { real: ["parse"] });
+    trial.mock("c", mod, { send: async (_to: number) => {} });
+    // @ts-expect-error A mock is named first.
+    trial.mock(mod, {});
+    trial.mock("d", mod, {}, { real: ["parse"] });
 
     const db = trial.fake<service.Db>({ name: "db1", query: async () => ["row"] });
     // @ts-expect-error A fake of the wrong shape.
     trial.fake<service.Db>({ query: async () => 1 });
     // @ts-expect-error A member the type doesn't have.
     trial.fake<service.Db>({ drop: async () => {} });
-    trial.mock(mod, { connect: async () => db });
+    trial.mock("e", mod, { connect: async () => db });
 
     trial.mockFetch({
       "GET https://api.test/x/:id": (_request, { params }) => Response.json(params.id),
@@ -54,45 +59,69 @@ export const typed = defineTrial({
 
     return {
       argv: ["plain"],
-      observe: (result, { stages }) => {
+      stubStages: { gather: () => [input.today] },
+      evidence: ({ result, stages }) => {
+        // @ts-expect-error `result` is the workflow's own result, or undefined when it ended without one.
         const sent: string[] = result.sent;
-        // @ts-expect-error `result` is the workflow's own result, inferred from its run.
-        result.nope;
         return {
-          count: result.count + count,
-          sent: sent.join(","),
-          reads: db.query.mock.calls.length + seen.length,
-          gathered: stages.gather === undefined,
-          fresh,
+          files: ["report.md"],
+          values: {
+            sent,
+            reads: db.query.mock.calls.length + seen.length + count,
+            gathered: stages.gather === undefined,
+            fresh,
+          },
         };
       },
     };
   },
 });
 
-// Under `until` the result is `null`, which observe says by its parameter's type.
-export const untilStage = defineTrial({
-  version: "1.0.0",
-  sandbox: "workflow",
-  agentReach: { network: [] },
-  workflow: () => import("./fixtures/app/workflow"),
-  setup: () => ({
-    until: "gather",
-    observe: (result: import("./fixtures/app/workflow").Outcome | null) => ({
-      count: result?.count ?? null,
-    }),
-  }),
+/** `facts` reads the record `typed` ends in: its result and values typed, the rest unknown. */
+export const typedGrading = defineGrading<typeof typed>({
+  facts: (record) => {
+    const reads: number = record.values?.reads ?? 0;
+    const fresh: string | undefined = record.values?.fresh;
+    // @ts-expect-error A value evidence never returned.
+    record.values?.nope;
+    // @ts-expect-error `result` is undefined for a run that stopped after a stage.
+    const count: number = record.result.count;
+    const decided = record.stages.decide as { count: number } | undefined;
+    // @ts-expect-error A stage's value went through JSON, and is cast.
+    const gathered: string[] = record.stubbedStages.gather;
+    return {
+      count: record.result?.count ?? count,
+      reads,
+      fresh: fresh ?? null,
+      decided: decided?.count ?? null,
+      gathered: gathered.length,
+      sends: record.calls.service?.send?.length ?? 0,
+      requests: record.requests.length,
+      files: record.files.length,
+    };
+  },
 });
 
-export const badFacts = defineTrial({
+export const badFacts = defineGrading<typeof typed>({
+  // @ts-expect-error A fact is flat: an object isn't one.
+  facts: (record) => ({ result: record.result }),
+});
+
+/** Stopped after a stage: no evidence, so no values. */
+export const stopAfter = defineTrial({
   version: "1.0.0",
   sandbox: "workflow",
   agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
-  setup: () => ({
-    // @ts-expect-error A fact is flat: an object isn't one.
-    observe: (result) => ({ result }),
-  }),
+  setup: () => ({ stopAfterStage: "gather" }),
+});
+
+export const stopAfterGrading = defineGrading<typeof stopAfter>({
+  facts: (record) => {
+    // @ts-expect-error No evidence, so its values are undefined.
+    record.values.x;
+    return { stopped: record.stoppedAfter ?? null };
+  },
 });
 
 // `trial.params` holds what `params` declares, a default or `required()`, and nothing else.
@@ -106,7 +135,7 @@ export const declared = defineTrial({
     const argv: string[] = [trial.params.model, trial.params.helpdesk];
     // @ts-expect-error A parameter `params` doesn't declare.
     trial.params.other;
-    return { argv, observe: () => ({}) };
+    return { argv };
   },
 });
 
@@ -118,7 +147,7 @@ export const undeclared = defineTrial({
   setup(trial) {
     // @ts-expect-error No `params`, so no parameter.
     trial.params.model;
-    return { observe: () => ({}) };
+    return {};
   },
 });
 
@@ -153,7 +182,7 @@ defineTrial({
   sandbox: "workflow",
   agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
-  setup: () => ({ observe: () => ({}) }),
+  setup: () => ({}),
 });
 
 /** A version may come from a function, called once per command in the column's own checkout. */
@@ -162,7 +191,7 @@ export const versionedByFunction = defineTrial({
   sandbox: "workflow",
   agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
-  setup: () => ({ observe: () => ({}) }),
+  setup: () => ({}),
 });
 
 export const lab = defineLab({

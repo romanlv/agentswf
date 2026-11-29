@@ -7,6 +7,7 @@ import {
   type ComparisonCall,
   type RoomCall,
 } from "./compare";
+import { factsProblem } from "./facts";
 import {
   GRADING_KIND,
   type Grading,
@@ -27,6 +28,8 @@ import { type CodeGrader, GRADER_KIND } from "./grader";
  *
  * - `describe`: reads `trial.ts`, `grading.ts` and `awf-lab.config.ts`, running nothing they
  *   define; answers each as JSON, or `{ error }` naming the first that doesn't load.
+ * - `facts`: runs `grading.ts`'s `facts` on each trial record; answers `{ facts: [...] }`, each
+ *   `{ facts }` or `{ problem: { code, reason } }`, or `{ error }` when the file doesn't load.
  * - `grade`: runs one code grader of `grading.ts`; answers `{ grade, version }` or
  *   `{ error, version? }`.
  * - `capture`: runs the dataset's `capture.ts` on a real run; answers `{ cases }` or `{ error }`.
@@ -49,6 +52,13 @@ type Request =
       input: Record<string, unknown>;
       facts: Record<string, unknown>;
       stages: Record<string, unknown>;
+      out: string;
+    }
+  | {
+      mode: "facts";
+      /** `grading.ts`. */
+      file: string;
+      records: unknown[];
       out: string;
     }
   | {
@@ -291,6 +301,26 @@ if (request.mode === "describe") {
     answer(room ? { room } : { none: true });
   } catch (error) {
     answer({ error: error instanceof Error ? error.message : String(error) });
+  }
+} else if (request.mode === "facts") {
+  try {
+    const { facts } = await gradingOf(request.file);
+    if (typeof facts !== "function") throw new Error(`${request.file} has no facts function`);
+    const answers: unknown[] = [];
+    for (const record of request.records) {
+      try {
+        const made = await facts(record as never);
+        const problem = factsProblem(made);
+        answers.push(problem ? { problem } : { facts: made });
+      } catch (error) {
+        answers.push({
+          problem: { code: "facts-missing", reason: `facts threw: ${messageOf(error)}` },
+        });
+      }
+    }
+    answer({ facts: answers });
+  } catch (error) {
+    answer({ error: messageOf(error) });
   }
 } else if (request.mode === "capture") {
   try {

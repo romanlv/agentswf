@@ -26,7 +26,7 @@ export type GradeCall = {
   result: unknown;
   /** The trial's working folder; null under `score`. */
   scratch: string | null;
-  /** Where the trial's `keep` paths were saved. */
+  /** Where the files `evidence` named were saved. */
   kept: string;
   /** A folder of the lab's, outside the case and scratch folders, for the grader's own files. */
   work: string;
@@ -58,6 +58,10 @@ export type LabGrader = {
   beside?: boolean;
   /** The agent it judges with, when that is a setting (the criteria judge's `judgeAgent`). */
   agent?: Agent;
+  /** It is given the facts: a grade of it stands only while they are the same. */
+  readsFacts?: boolean;
+  /** Its settings, as values: a grade of it stands only while they are the same. */
+  settings?: unknown;
   /** Throws grading's error, with the grader's `version` on the error when it was read. */
   grade(call: GradeCall): Promise<Graded>;
 };
@@ -104,6 +108,20 @@ export function decidersOf(
   ]);
 }
 
+/**
+ * What a grader was given beside the key, as the digest its grades are kept against: its settings,
+ * and the facts when it reads them.
+ */
+export const givenFor = (
+  grader: Pick<LabGrader, "readsFacts" | "settings">,
+  facts: Record<string, Fact>,
+) =>
+  sha256(canonical({ settings: grader.settings ?? null, facts: grader.readsFacts ? facts : null }));
+
+/** What `expect` was given: the facts and the run facts. */
+export const expectGivenOf = (facts: Record<string, Fact>, runFacts?: Record<string, number>) =>
+  sha256(canonical({ facts, runFacts: runFacts ?? {} }));
+
 /** The key digest a grader's grades are kept against. */
 export const keyFor = (grader: LabGrader, info: Pick<CaseInfo, "dir" | "key" | "keyFiles">) =>
   grader.keyOf ? grader.keyOf(info) : keyDigestOf(info);
@@ -126,20 +144,23 @@ export function failsIn(entries: readonly GraderEntry[], deciders: ReadonlySet<s
 
 /**
  * Why a grader's newest grade no longer stands, so `score` grades it again: none yet, it errored,
- * the part of the key it reads changed, or its major, minor or pre-release tag did. Undefined: it stands. A
- * skipped grade is the caller's to weigh, as it depends on the cheaper graders.
+ * the part of the key it reads changed, its major, minor or pre-release tag did, or what it was
+ * given beside the key, its settings and the facts it read. Undefined: it stands. A skipped grade
+ * is the caller's to weigh, as it depends on the cheaper graders.
  */
 export function staleBecause(
   entry: GraderEntry | undefined,
   key: string,
   version: string | undefined,
   agent?: Agent,
+  given?: string,
 ): string | undefined {
   if (!entry) return "not graded";
   if (entry.errored) return "errored";
   if (entry.key !== key) return "key changed";
   if (version !== undefined && versionKey(entry.version) !== versionKey(version)) return "version";
   if (agent && !sameAgent(entry.agent, agent)) return "agent changed";
+  if (given !== undefined && entry.given !== given) return "facts or settings changed";
   return undefined;
 }
 
@@ -152,10 +173,13 @@ export function previousFrom(
   entry: GraderEntry | undefined,
   version: string | undefined,
   agent?: Agent,
+  /** What the grader is given now: parts judged on other facts or settings don't count. */
+  given?: string,
 ): Previous | undefined {
   if (!entry?.parts || entry.errored || entry.skipped) return undefined;
   if (version !== undefined && versionKey(entry.version) !== versionKey(version)) return undefined;
   if (agent && !sameAgent(entry.agent, agent)) return undefined;
+  if (given !== undefined && entry.given !== given) return undefined;
   return { key: entry.key, parts: entry.parts };
 }
 
@@ -232,6 +256,7 @@ export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
       grader: "expect",
       version: EXPECT_VERSION,
       key: expectDigestOf(info.key),
+      given: expectGivenOf(trial.facts, trial.runFacts),
       verdict: result.verdict,
       reasons: result.reasons,
       ms: Date.now() - started,
@@ -247,9 +272,10 @@ export async function gradeTrial(trial: GradeTrial): Promise<TrialGrades> {
   for (const grader of ordered) {
     if (grader.appliesTo && !grader.appliesTo(info.key)) continue;
     // A beside judge is read under a name of its own, and recorded as the judge it is.
+    const given = givenFor(grader, trial.facts);
     const base = grader.beside
-      ? { grader: "criteria", beside: true as const, key: keyFor(grader, info) }
-      : { grader: grader.name, key: keyFor(grader, info) };
+      ? { grader: "criteria", beside: true as const, key: keyFor(grader, info), given }
+      : { grader: grader.name, key: keyFor(grader, info), given };
     if (grader.costly) {
       if (failsIn([...(trial.standing ?? []), ...entries], trial.deciders)) {
         entries.push({ ...base, reasons: [], skipped: true });

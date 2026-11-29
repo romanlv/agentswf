@@ -58,7 +58,14 @@ const key = (want: number) =>
 const GRADING = [
   `import { defineGrading } ${from("@agentswf/lab")};`,
   "",
-  "export default defineGrading({});",
+  "",
+  "// The facts are the result's fields and evidence's values, flat as each dataset here gives them.",
+  "export default defineGrading({",
+  "  facts: (record) => ({",
+  "    ...(record.result as object | undefined),",
+  "    ...(record.values as object | undefined),",
+  "  }) as never,",
+  "});",
   "",
 ].join("\n");
 
@@ -89,7 +96,7 @@ write({
     "    const input: { n: number } = trial.input;",
     "    return {",
     "      argv: [String(input.n)],",
-    "      observe: (result) => ({ answer: result.answer, cwd: process.cwd() }),",
+    "      evidence: () => ({ values: { cwd: process.cwd() } }),",
     "    };",
     "  },",
     "});",
@@ -123,7 +130,7 @@ write({
     '  timeout: "2m",',
     '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/boxed")},`,
-    "  setup: () => ({ observe: (result) => ({ box: result.box }) }),",
+    "  setup: () => ({}),",
     "});",
     "",
   ].join("\n"),
@@ -177,7 +184,7 @@ write({
     "    // A checkout's own agent config, which a reviewed repository may hold.",
     '    mkdirSync(join(trial.scratch, ".claude"), { recursive: true });',
     '    writeFileSync(join(trial.scratch, ".claude", "settings.json"), "{}");',
-    "    return { observe: (result) => result };",
+    "    return {};",
     "  },",
     "});",
     "",
@@ -213,8 +220,8 @@ write({
     "  setup(trial) {",
     '    const built = join(trial.scratch, "op.ts");',
     "    return {",
-    "      observe: () => ({",
-    '        op: existsSync(built) ? readFileSync(built, "utf8").trim() : null,',
+    "      evidence: () => ({",
+    '        values: { op: existsSync(built) ? readFileSync(built, "utf8").trim() : null },',
     "      }),",
     "      answer: (known) => {",
     '        copyFileSync(join(known.dir, "op.ts"), built);',
@@ -228,7 +235,7 @@ write({
   "evals/answered/cases/good/key.md":
     '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  op: "jobs find"\n---\n\nWhy.\n',
   "evals/answered/cases/good/key/answer/op.ts": "jobs find\n",
-  // The key names a fact observe never gives: the case's to fix, before any round.
+  // The key names a fact facts never gives: the case's to fix, before any round.
   "evals/answered/cases/renamed/key.md":
     '---\nmarker: harbor-violet-pepper-anvil\nexpect:\n  operation: "jobs find"\n---\n\nWhy.\n',
   "evals/answered/cases/renamed/key/answer/op.ts": "jobs find\n",
@@ -243,7 +250,7 @@ write({
     '  timeout: "1m",',
     '  setupTimeout: "1m",',
     `  workflow: () => ${lazy("../../app/never")},`,
-    "  setup: () => ({ observe: (result) => ({ op: result.op }) }),",
+    "  setup: () => ({}),",
     "});",
     "",
   ].join("\n"),
@@ -292,7 +299,8 @@ test("a tiny dataset runs on the folder's own awf, and its runs read back from t
   expect(realpathSync(right.awf.bin)).toBe(realpathSync(join(PACKAGE, "../agentswf/src/awf.ts")));
   expect(right.runOutcome).toBe("completed");
   // The trial's process ran with the project as its working folder, the run in the scratch folder.
-  expect(right.facts).toEqual({ answer: 42, cwd: project });
+  const rightTrial = trials.find((t) => t.record.case === "right")!;
+  expect(rightTrial.scores[0]?.facts).toEqual({ answer: 42, cwd: project });
   expect(right.reach).toMatchObject({ ok: true, sandboxes: [] });
   const runs = join(store, "awf-runs");
   expect(readdirSync(runs).some((workflow) => existsSync(join(runs, workflow, right.runId!)))).toBe(
@@ -406,7 +414,7 @@ test.skipIf(!srt)(
     expect(trial!.record).toMatchObject({
       sandbox: "lab",
       leaked: false,
-      facts: { key: "denied", git: "denied", canary: "denied", code: "read" },
+      result: { key: "denied", git: "denied", canary: "denied", code: "read" },
     });
     expect(readdirSync(join(home, ".awf/boxes"))).toEqual([]);
   },
@@ -432,7 +440,7 @@ test("run --answer applies each known answer with no workflow loaded and no agen
   const answered = await answer("answered");
   expect(answered.out).toContain("good: the known answer passes");
   expect(answered.out).toContain(
-    "renamed: the known answer errored in observe (facts-missing): observe returned no operation, which the key's expect names",
+    "renamed: the known answer errored in facts (facts-missing): facts returned no operation, which the key's expect names",
   );
   expect(answered.code).toBe(5);
   const store = join(
@@ -441,7 +449,13 @@ test("run --answer applies each known answer with no workflow loaded and no agen
     readdirSync(join(home, ".awf/lab")).find((n) => n.startsWith(".e2e-"))!,
   );
   const good = readTrials(store, runIds(store)[0]!).find((t) => t.record.case === "good")!.record;
-  expect(good).toMatchObject({ answer: true, runOutcome: "completed", facts: { op: "jobs find" } });
+  const goodTrial = readTrials(store, runIds(store)[0]!).find((t) => t.record.case === "good")!;
+  expect(good).toMatchObject({
+    answer: true,
+    runOutcome: "completed",
+    values: { op: "jobs find" },
+  });
+  expect(goodTrial.scores[0]?.facts).toEqual({ op: "jobs find" });
   expect(good.runFacts).toMatchObject({ _turns: 0 });
   expect(good.workflow).toBeUndefined();
 
@@ -472,7 +486,8 @@ test("an AWF_LAB_ANSWER the lab inherits never makes a trial an answer trial: ru
   const [trial] = readTrials(store, runIds(store)[0]!);
   // The dataset's workflow ran, building nothing, and the stray answer was never applied.
   expect(trial!.record.answer).toBeUndefined();
-  expect(trial!.record).toMatchObject({ workflow: { name: "never" }, facts: { op: null } });
+  expect(trial!.record).toMatchObject({ workflow: { name: "never" }, values: { op: null } });
+  expect(trial!.scores[0]?.facts).toEqual({ op: null });
   expect(code).toBe(1);
 }, 180_000);
 
@@ -488,7 +503,7 @@ test("a type error in trial.ts stops run with exit 2 before any trial", async ()
       '  sandbox: "workflow",',
       "  agentReach: { network: [] },",
       `  workflow: () => ${lazy("../../app/workflow")},`,
-      "  setup: () => ({ observe: (result) => ({ answer: result.missing }) }),",
+      "  setup: () => ({ evidence: ({ result }) => ({ values: { answer: result?.missing } }) }),",
       "});",
       "",
     ].join("\n"),

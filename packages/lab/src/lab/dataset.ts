@@ -133,7 +133,7 @@ export const comparingFile = (info: DatasetInfo) =>
 
 /** A dataset grader as `grading.ts` lists it: a code grader, or a grader workflow. */
 export type GraderSpec =
-  | { kind: "code"; name: string; version: string; onDemand: boolean }
+  | { kind: "code"; name: string; version: string; readsFacts: boolean; onDemand: boolean }
   | {
       kind: "workflow";
       name: string;
@@ -150,7 +150,13 @@ export function graderSpecs(info: DatasetInfo): GraderSpec[] {
   return (info.grading.graders ?? []).flatMap((grader): GraderSpec[] => {
     if (grader.grader === "code") {
       return [
-        { kind: "code", name: grader.name, version: grader.version, onDemand: grader.manual },
+        {
+          kind: "code",
+          name: grader.name,
+          version: grader.version,
+          readsFacts: grader.readsFacts,
+          onDemand: grader.manual,
+        },
       ];
     }
     if (grader.grader === "workflow") {
