@@ -7,7 +7,7 @@ const run = (cases: readonly string[], columns: number): RunRecord => ({
   kind: "awf.case-run/1",
   id: "20261125-000000-abcd",
   dataset: "ds",
-  folders: [{ path: "/p", branch: "main", commit: null, dirty: false, env: "0".repeat(64) }],
+  folders: [{ path: "/p", branch: "main", commit: null, dirty: false, version: "1.0.0" }],
   columns: Array.from({ length: columns }, (_, i) => ({ folder: 0, params: { m: `v${i}` } })),
   asked: cases.map((c) => ({ case: c, trials: 1 })),
   started: "2026-11-25T00:00:00.000Z",

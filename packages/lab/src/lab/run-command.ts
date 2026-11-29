@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { type Column, type Params, RUN_KIND, type RunRecord } from "../format/records";
+import { versionKey } from "../shared/version";
 import {
   columnLabel,
   columnsOf,
@@ -24,8 +25,8 @@ import {
   withLock,
   workspaceOf,
 } from "./command-context";
-import { type CaseInfo, type DatasetInfo, fileDigest, judgeAgentOf } from "./dataset";
-import { TRIAL_FILE } from "./eval-files";
+import { type CaseInfo, type DatasetInfo, judgeAgentOf } from "./dataset";
+import { checkTrialFile, describeFiles, TRIAL_FILE } from "./eval-files";
 import { clearStale } from "./folders";
 import { gitState } from "./git";
 import type { LabGrader } from "./grading";
@@ -33,14 +34,7 @@ import { checkTrialScript, type FolderSetup, inspectFolder } from "./inspect";
 import { failedPrecondition, gradingSpend, scoresInRun, trialOutcome, trialSpend } from "./outcome";
 import { writeRecords } from "./record-copies";
 import { Refusal } from "./refusal";
-import {
-  caseDigests,
-  codeDigest,
-  reusableTrials,
-  reuseKey,
-  reuseTrial,
-  trialShaping,
-} from "./reuse";
+import { caseDigests, reusableTrials, reuseKey, reuseTrial, trialShaping } from "./reuse";
 import { runReport } from "./run-report";
 import { barsOf, type CaseBar, criteriaCount, failedCases } from "./runs";
 import { regradePlan, runScore, type ScoreDone, type ScorePlan } from "./score";
@@ -64,7 +58,8 @@ import { type CaseWorkspace, codeFolderOf, inside } from "./workspace";
  * the next case; and after each case whether to stop, from the trials so far.
  */
 export type RunGiven = {
-  folders?: readonly string[];
+  /** Each with the loop's id of its code, which stands in for a version: no `trial.ts` is asked. */
+  folders?: readonly { dir: string; version: string }[];
   order?: readonly string[];
   stop?: (run: RunRecord, trials: readonly StoredTrial[]) => Promise<boolean>;
   /** Told the run's id once it has one. */
@@ -79,8 +74,13 @@ export type RunDone = { exit: number; id?: string; unstarted?: string };
 /** The lab broke during a run: exit 4. */
 class LabBroke extends Error {}
 
-/** A folder of code, its `trial.ts` and its git state. */
-type CodeFolder = { folder: FolderSetup; trialScript: string; state: ReturnType<typeof gitState> };
+/** A folder of code, its `trial.ts`, the version its trials run under, and its git state. */
+type CodeFolder = {
+  folder: FolderSetup;
+  trialScript: string;
+  version: string;
+  state: ReturnType<typeof gitState>;
+};
 
 /** The trials kept from earlier runs that stand in for new ones, and what they need graded again. */
 type Reuse = {
@@ -88,7 +88,7 @@ type Reuse = {
   slots: Map<string, { column: number; trials: StoredTrial[] }>;
   count: number;
   /** A trial's reuse key in column `n`, from its built case's digest. */
-  keyOf: (n: number, input: string) => string | undefined;
+  keyOf: (n: number, input: string) => string;
   /** The reused trials a key or grader changed for since they were graded. */
   regrade?: ScorePlan;
 };
@@ -128,12 +128,17 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   }
   const codeFolders: CodeFolder[] = [];
   if (given.folders) {
-    for (const dir of given.folders) {
+    for (const { dir, version } of given.folders) {
       // A loop may name one folder twice: the start against itself, for its spread.
-      codeFolders.push(await againstFolder(context, workspace, info, dir, []));
+      codeFolders.push(await againstFolder(context, workspace, info, dir, [], version));
     }
   } else {
-    codeFolders.push({ folder: await folderOf(), trialScript, state: gitState(workspace.root) });
+    codeFolders.push({
+      folder: await folderOf(),
+      trialScript,
+      version: info.trial.version,
+      state: gitState(workspace.root),
+    });
     for (const dir of options.against) {
       codeFolders.push(await againstFolder(context, workspace, info, dir, codeFolders));
     }
@@ -187,7 +192,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
         folders: codeFolders.map((c) => ({
           path: c.folder.root,
           ...c.state,
-          env: fileDigest(c.trialScript),
+          version: c.version,
         })),
         columns,
         asked: selected.map((c) => ({ case: c.name, trials: trialsOf(c.name) })),
@@ -340,16 +345,12 @@ function planReuse(args: {
   const { options } = args.context;
   const { workspace, info, columns, codeFolders } = args;
   const days = options.fresh || options.failed ? 0 : workspace.reuseDays;
-  const codes = codeFolders.map((c) =>
-    days > 0 ? codeDigest(c.folder.root, workspace) : undefined,
-  );
-  const settings = trialShaping(info.trial, workspace.ignore);
+  const settings = trialShaping(info.trial);
   const inputs = caseDigests(info.dataDir, args.selected, args.tmp);
   const keyOf = (n: number, input: string) => {
     const { folder, params } = columns[n]!;
-    const code = codes[folder];
-    const awf = codeFolders[folder]!.folder.version;
-    return code ? reuseKey({ code, params, input, settings, awf }) : undefined;
+    const { version, folder: setup } = codeFolders[folder]!;
+    return reuseKey({ version, params, input, settings, awf: setup.version });
   };
   const stored =
     days > 0
@@ -361,12 +362,9 @@ function planReuse(args: {
   const taken = new Set<string>();
   for (const c of args.selected) {
     for (const n of columns.keys()) {
-      const key = keyOf(n, inputs.get(c.name)!);
-      const found = key
-        ? (stored.get(key) ?? []).filter(
-            (t) => t.record.case === c.name && !taken.has(t.record.runId!),
-          )
-        : [];
+      const found = (stored.get(keyOf(n, inputs.get(c.name)!)) ?? []).filter(
+        (t) => t.record.case === c.name && !taken.has(t.record.runId!),
+      );
       const chosen = found.slice(0, args.trialsOf(c.name));
       for (const t of chosen) taken.add(t.record.runId!);
       if (chosen.length > 0) slots.set(slotOf(c.name, n), { column: n, trials: chosen });
@@ -412,12 +410,12 @@ function planText(args: {
     `${info.name} · ${plural(selected.length, "case")} · ${counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : plural(total, "trial")}`,
     ...args.codeFolders.map(
       (c, i) =>
-        `${i === 0 ? "code" : c.folder.root === args.codeFolders[0]!.folder.root ? "the same code again" : `against ${i}`}: ${describeFolder({ path: i === 0 && c.folder.root === args.workspace.root ? undefined : c.folder.root, ...c.state })} · agentswf ${c.folder.version}`,
+        `${i === 0 ? "code" : c.folder.root === args.codeFolders[0]!.folder.root ? "the same code again" : `against ${i}`}: ${describeFolder({ path: i === 0 && c.folder.root === args.workspace.root ? undefined : c.folder.root, ...c.state })} · version ${c.version} · agentswf ${c.folder.version}`,
     ),
     ...paramLines(args.paramPlan, columns.length),
     ...(reuse.count > 0
       ? [
-          `reuses ${reuse.count} of ${plural(total * columns.length, "trial")}: nothing that shaped them changed${args.workspace.ignore.length > 0 ? ` (${args.workspace.ignore.join(", ")} left out)` : ""}; --fresh runs new ones`,
+          `reuses ${reuse.count} of ${plural(total * columns.length, "trial")}: the same version, settings and cases; --fresh runs new ones`,
         ]
       : []),
     ...(regrade
@@ -471,8 +469,16 @@ async function runPasses(args: {
   const trialIn = (n: number, info: CaseInfo, trial: number) => {
     const column = columns[n]!;
     const code = codeFolders[column.folder]!;
-    return runTrial(lab, code.folder, info, n, trial, code.trialScript, column.params, (input) =>
-      reuse.keyOf(n, input),
+    return runTrial(
+      lab,
+      code.folder,
+      info,
+      n,
+      trial,
+      code.trialScript,
+      column.params,
+      code.version,
+      (input) => reuse.keyOf(n, input),
     );
   };
   for (const { column, trials } of reuse.slots.values()) {
@@ -684,6 +690,8 @@ async function againstFolder(
   info: DatasetInfo,
   given: string,
   taken: readonly CodeFolder[],
+  /** A loop's id of the code, in place of the version its `trial.ts` declares. */
+  loopVersion?: string,
 ): Promise<CodeFolder> {
   const at = resolve(context.cwd, given);
   if (!existsSync(at)) throw new Refusal(`--against ${given}: no such folder`);
@@ -715,8 +723,40 @@ async function againstFolder(
   } catch (error) {
     throw new Refusal(`--against ${given}: ${(error as Error).message}`);
   }
+  const version = loopVersion ?? againstVersion(context, root, trialScript, given, taken);
   const folder = await (context.environment.inspect ?? inspectFolder)(root, trialScript);
-  return { folder, trialScript, state: gitState(root) };
+  return { folder, trialScript, version, state: gitState(root) };
+}
+
+/**
+ * The version an `--against` folder's `trial.ts` declares, read in that folder. It must differ
+ * from every other column's in its major, minor or pre-release tag: the lab never looks at the
+ * code, so the same version would share the other's kept trials.
+ */
+function againstVersion(
+  context: Context,
+  root: string,
+  trialScript: string,
+  given: string,
+  taken: readonly CodeFolder[],
+): string {
+  let version: string;
+  try {
+    const described = describeFiles(
+      { trial: trialScript },
+      { root, env: envOf(context), tmp: tmpOf(context) },
+    );
+    version = checkTrialFile(trialScript, described.trial).version;
+  } catch (error) {
+    throw new Refusal(`--against ${given}: ${(error as Error).message}`);
+  }
+  const same = taken.find((c) => versionKey(c.version) === versionKey(version));
+  if (same) {
+    throw new Refusal(
+      `--against ${given}: both columns are version ${versionKey(version)}, so they would share each other's kept trials: bump it in the one you changed`,
+    );
+  }
+  return version;
 }
 
 function progress(

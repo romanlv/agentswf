@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type LabelRecord, LabelRecordSchema } from "../format/records";
 import { checkSchema, describeProblems } from "../shared/validate";
-import { minorOf } from "../shared/version";
+import { versionKey } from "../shared/version";
 import { newestEntries, trialOutcome, votersOf } from "./outcome";
 import { Refusal } from "./refusal";
 import type { StoredTrial } from "./store";
@@ -91,10 +91,10 @@ function count(into: Agreement, mark: "good" | "needs-work", verdict: string | u
   if (verdict === (mark === "good" ? "passed" : "failed")) side.agreed++;
 }
 
-/** A grader's name in agreement lines: a judge by its agent, voters and `{major}.{minor}`. */
+/** A grader's name in agreement lines: a judge by its agent, voters and major, minor and pre-release tag. */
 function graderName(entry: ReturnType<typeof newestEntries>[number]): string {
   if (!entry.agent) return entry.grader;
-  const minor = minorOf(entry.version);
+  const minor = versionKey(entry.version);
   return `${entry.grader} (${entry.agent.harness}/${entry.agent.model} ×${votersOf(entry.agent)}${minor ? ` ${minor}` : ""})`;
 }
 
@@ -170,7 +170,7 @@ export const JUDGE_CHECK = { labeled: 10, needsWork: 3 } as const;
 
 /**
  * The labeled trials the current judge graded, across the dataset's runs: one per workflow run,
- * counted when the newest criteria grade has this agent and `{major}.{minor}`.
+ * counted when the newest criteria grade has this agent and major, minor and pre-release tag.
  */
 export function judgeLabeled(
   runs: readonly (readonly StoredTrial[])[],
@@ -184,7 +184,7 @@ export function judgeLabeled(
       if (!label || seen.has(record.runId!)) continue;
       const entry = newestEntries(scores).find((e) => e.grader === "criteria" && !e.beside);
       if (!entry || entry.skipped || entry.errored || !entry.verdict) continue;
-      const minor = minorOf(entry.version);
+      const minor = versionKey(entry.version);
       if (
         entry.agent?.harness !== judge.harness ||
         entry.agent?.model !== judge.model ||

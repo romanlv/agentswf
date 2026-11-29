@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -11,13 +11,13 @@ import {
   type Runner,
   withoutCallingSession,
 } from "../shared/runner";
-import { codeGraders, graderVersions } from "./code-graders";
+import { codeGraders } from "./code-graders";
 import { criteriaJudge } from "./criteria";
 import {
   type CaseInfo,
   type DatasetInfo,
   graderSpecs,
-  judgeAgentOf,
+  judgeOf,
   readCases,
   readDataset,
 } from "./dataset";
@@ -362,38 +362,21 @@ export async function datasetGraders(
   const { runner } = externalsOf(environment);
   const specs = graderSpecs(info);
   const settings = trialSettingsOf(info);
-  let versions = new Map<string, string>();
-  if (specs.length > 0) {
-    const work = mkdtempSync(join(tmpOf(context), "awf-lab-versions-"));
-    try {
-      versions = await graderVersions(info, {
-        root: workspace.root,
-        work,
-        env: envOf(context),
-        timeoutMs: settings.setupTimeoutMs,
-      });
-    } catch (error) {
-      throw new Refusal(`${info.name}'s graders: ${(error as Error).message}`);
-    } finally {
-      rmSync(work, { recursive: true, force: true });
-    }
-  }
   const runRoot = awfRunsOf(workspace.store);
   const workflows = workflowGraders(
     { dataset: info, awf: async () => (await folder()).awf, runner, runRoot, now },
     specs,
   );
-  const judgeAgent = judgeAgentOf(info);
-  const judge = judgeAgent ? [criteriaJudge({ runner, runRoot, now }, judgeAgent)] : [];
+  const sentences = judgeOf(info);
+  const judge = sentences
+    ? [criteriaJudge({ runner, runRoot, now }, sentences.agent, sentences.version)]
+    : [];
   return [
     ...(environment.graders ?? []),
     ...codeGraders(info, workspace.root, settings.setupTimeoutMs),
     ...workflows,
     ...judge,
-  ].map((g) => {
-    const version = versions.get(g.name) ?? g.version;
-    return version ? { ...g, version } : g;
-  });
+  ];
 }
 
 /** The dataset's graders, only counted, never run, so no folder is inspected. */

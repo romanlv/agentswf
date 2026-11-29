@@ -18,7 +18,6 @@ import {
   withLock,
   workspaceOf,
 } from "./command-context";
-import { fileDigest } from "./dataset";
 import { clearStale } from "./folders";
 import { gitState } from "./git";
 import { checkTrialScript } from "./inspect";
@@ -122,7 +121,7 @@ export async function runAnswers(
       kind: RUN_KIND,
       id,
       dataset: info.name,
-      folders: [{ path: folder.root, ...gitState(workspace.root), env: fileDigest(trialScript) }],
+      folders: [{ path: folder.root, ...gitState(workspace.root), version: info.trial.version }],
       columns: [{ folder: 0, params }],
       asked: answered.map((c) => ({ case: c.name, trials: 1 })),
       started: now().toISOString(),

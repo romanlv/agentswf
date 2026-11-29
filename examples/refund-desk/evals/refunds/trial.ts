@@ -6,6 +6,7 @@ import * as shop from "../../shop";
 import { readCase } from "../case-files";
 
 export default defineTrial({
+  version: "1.0.0",
   workflow: () => import("../../workflow"),
   sandbox: "workflow",
   agentReach: { network: [] },

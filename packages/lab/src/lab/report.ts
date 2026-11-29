@@ -1,4 +1,4 @@
-import type { Folder, LabelRecord, RunRecord } from "../format/records";
+import type { LabelRecord, RunRecord } from "../format/records";
 import { columnLabel, sharedParams } from "./columns";
 import type { ColumnVerdict } from "./compare";
 import { familyOf } from "./families";
@@ -473,23 +473,22 @@ export function renderRun({
   const each =
     counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : "trials per case as asked";
   // After its plan, which said the dataset, the code and the parameters, a run says what is new.
-  const envDiffers = (folder: Folder) => folder.env !== run.folders[0]!.env;
   const lines = [
     followsPlan
       ? `run ${run.id}${partial ? " (partial)" : ""}`
       : `${run.dataset} · ${plural(run.asked.length, "case")} · ${each} · run ${run.id}${partial ? " (partial)" : ""}`,
-    ...(followsPlan ? [] : [`code: ${describeFolder({ ...run.folders[0]!, path: undefined })}`]),
-    ...run.folders
-      .slice(1)
-      .flatMap((folder, i) =>
-        followsPlan && !envDiffers(folder)
-          ? []
-          : [
-              followsPlan
-                ? `against ${i + 1}: trial.ts differs`
-                : `against ${i + 1}: ${describeFolder(folder)}${envDiffers(folder) ? ", trial.ts differs" : ""}`,
-            ],
-      ),
+    // The plan named each folder and its version.
+    ...(followsPlan
+      ? []
+      : [
+          `code: ${describeFolder({ ...run.folders[0]!, path: undefined })} · version ${run.folders[0]!.version}`,
+          ...run.folders
+            .slice(1)
+            .map(
+              (folder, i) =>
+                `against ${i + 1}: ${describeFolder(folder)} · version ${folder.version}`,
+            ),
+        ]),
     ...(sharedParams(run).length > 0 && !followsPlan
       ? [`params: ${sharedParams(run).join(" ")}`]
       : []),

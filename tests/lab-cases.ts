@@ -86,6 +86,7 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
     `import * as directory ${from("../../app/directory")};`,
     "",
     "export default defineTrial({",
+    '  version: "1.0.0",',
     `  sandbox: ${JSON.stringify(box ? { lab: "srt" } : "workflow")},`,
     "  agentReach: { network: [] },",
     '  timeout: "5m",',

@@ -26,8 +26,11 @@ export const FolderSchema = Type.Object(
     branch: Type.Union([Text, Type.Null()]),
     commit: Type.Union([Text, Type.Null()]),
     dirty: Type.Boolean(),
-    /** The digest of the eval folder's `trial.ts` in this folder. */
-    env: Digest,
+    /**
+     * The version its trials ran under: its `trial.ts`'s, semver, or under a loop the lab's own id
+     * of the code, `loop {name} {started}` for the start and `… try {n}` for a try.
+     */
+    version: Text,
   },
   { additionalProperties: false },
 );
@@ -167,8 +170,14 @@ export const TrialRecordSchema = Type.Object(
     /** The column's parameters, as `trial.ts` and the graders were given them. */
     params: ParamsSchema,
     /**
-     * What shaped the trial, as one digest: the code, the parameters, the built case, the trial
-     * settings, and the awf and lab it ran on. Absent outside git: never reused.
+     * The column's version, as its folder's: kept whole, though only its major, minor and
+     * pre-release tag are in `reuse`.
+     */
+    version: Text,
+    /**
+     * What a later trial must match to stand in for this one, as one digest: the version's major,
+     * minor and pre-release tag, the `agentswf` and lab versions, the resolved trial settings and
+     * parameters, and the built case.
      */
     reuse: Type.Optional(Digest),
     /**
@@ -299,8 +308,8 @@ export const GraderEntrySchema = Type.Object(
   {
     grader: Text,
     /**
-     * The grader's version, semver: results belong to its `{major}.{minor}`, so a patch bump keeps
-     * them. Absent when the grader errored before its version was read.
+     * The grader's version, semver: results belong to its major, minor and pre-release tag, so a
+     * patch bump keeps them. Absent when the grader errored before its version was read.
      */
     version: Type.Optional(Type.String({ pattern: SEMVER.source })),
     key: Digest,

@@ -469,7 +469,7 @@
           "commit",
           "dirty",
           "params",
-          "envDiffers",
+          "version",
           "numbers",
           "numbersLeftOut",
           "cases"
@@ -655,8 +655,9 @@
               }
             }
           },
-          "envDiffers": {
-            "type": "boolean"
+          "version": {
+            "type": "string",
+            "minLength": 1
           },
           "numbers": {
             "type": "object",

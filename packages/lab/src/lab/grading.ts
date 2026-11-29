@@ -2,7 +2,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Errored, GraderEntry, Previous } from "../format/records";
 import type { Agent, Fact, Key } from "../format/settings";
-import { minorOf } from "../shared/version";
+import { versionKey } from "../shared/version";
 import type { Answer } from "./answer";
 import { type CaseInfo, sha256 } from "./dataset";
 import { gradeExpect } from "./expect";
@@ -44,7 +44,7 @@ export type Graded = Answer &
 /** A grader the lab runs after `expect`: a dataset's own, or one a test adds. */
 export type LabGrader = {
   name: string;
-  /** Its declared version, semver: grades belong to its `{major}.{minor}`. Absent: unknown. */
+  /** Its declared version, semver: grades belong to its major, minor and pre-release tag. Absent: unknown. */
   version?: string;
   /** A grader workflow: runs agents, after the cheap ones, and is skipped when one failed. */
   costly?: boolean;
@@ -126,7 +126,7 @@ export function failsIn(entries: readonly GraderEntry[], deciders: ReadonlySet<s
 
 /**
  * Why a grader's newest grade no longer stands, so `score` grades it again: none yet, it errored,
- * the part of the key it reads changed, or its `{major}.{minor}` did. Undefined: it stands. A
+ * the part of the key it reads changed, or its major, minor or pre-release tag did. Undefined: it stands. A
  * skipped grade is the caller's to weigh, as it depends on the cheaper graders.
  */
 export function staleBecause(
@@ -138,14 +138,14 @@ export function staleBecause(
   if (!entry) return "not graded";
   if (entry.errored) return "errored";
   if (entry.key !== key) return "key changed";
-  if (version !== undefined && minorOf(entry.version) !== minorOf(version)) return "version";
+  if (version !== undefined && versionKey(entry.version) !== versionKey(version)) return "version";
   if (agent && !sameAgent(entry.agent, agent)) return "agent changed";
   return undefined;
 }
 
 /**
  * A grader's earlier parts, given as `previous.json`: from its newest grade when that one did not
- * error and has the grader's `{major}.{minor}`, so the grader judges only what the key's change
+ * error and has the grader's major, minor and pre-release tag, so the grader judges only what the key's change
  * touched.
  */
 export function previousFrom(
@@ -154,7 +154,7 @@ export function previousFrom(
   agent?: Agent,
 ): Previous | undefined {
   if (!entry?.parts || entry.errored || entry.skipped) return undefined;
-  if (version !== undefined && minorOf(entry.version) !== minorOf(version)) return undefined;
+  if (version !== undefined && versionKey(entry.version) !== versionKey(version)) return undefined;
   if (agent && !sameAgent(entry.agent, agent)) return undefined;
   return { key: entry.key, parts: entry.parts };
 }

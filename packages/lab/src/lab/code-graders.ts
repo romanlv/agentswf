@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkVersion, DEFAULT_VERSION } from "../shared/version";
+import { checkVersion } from "../shared/version";
 import { checkAnswer } from "./answer";
 import { type DatasetInfo, graderSpecs } from "./dataset";
 import { GRADING_FILE } from "./eval-files";
@@ -66,8 +66,9 @@ export function codeGraders(dataset: DatasetInfo, root: string, timeoutMs: numbe
   const file = join(dataset.evalDir, GRADING_FILE);
   return graderSpecs(dataset)
     .filter((spec) => spec.kind === "code")
-    .map(({ name, onDemand }) => ({
+    .map(({ name, version, onDemand }) => ({
       name,
+      version,
       ...(onDemand ? { onDemand: true } : {}),
       async grade(input) {
         const answer = (await runHelper(
@@ -103,38 +104,4 @@ export function codeGraders(dataset: DatasetInfo, root: string, timeoutMs: numbe
         }
       },
     }));
-}
-
-/**
- * Each dataset grader's declared version, read in a helper process without grading: a code
- * grader's `version`, a grader workflow's `meta.version` (`1.0.0` when it gives none). Throws,
- * naming the first grader that doesn't load.
- */
-export async function graderVersions(
-  dataset: DatasetInfo,
-  options: { root: string; work: string; env: Record<string, string>; timeoutMs: number },
-): Promise<Map<string, string>> {
-  const specs = graderSpecs(dataset);
-  if (specs.length === 0) return new Map();
-  const code = specs.filter((s) => s.kind === "code").map((s) => s.name);
-  const workflows = Object.fromEntries(
-    specs.flatMap((s) => (s.kind === "workflow" ? [[s.name, s.file] as const] : [])),
-  );
-  const answer = (await runHelper(
-    {
-      mode: "versions",
-      code: { file: join(dataset.evalDir, GRADING_FILE), names: code },
-      workflows,
-    },
-    { ...options, name: "versions" },
-  )) as { versions?: Record<string, string | null>; error?: string };
-  if (answer.error !== undefined) throw new Error(answer.error);
-  const versions = new Map<string, string>();
-  for (const [name, version] of Object.entries(answer.versions ?? {})) {
-    const value = version ?? DEFAULT_VERSION;
-    const bad = checkVersion(value);
-    if (bad) throw new Error(`grader ${name}: ${bad}`);
-    versions.set(name, value);
-  }
-  return versions;
 }

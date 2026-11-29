@@ -114,6 +114,20 @@ function readFinals(dir: string): Final[] {
 export const codeOf = (dir: string, n: number) =>
   n === 0 ? join(dir, "start") : join(dir, "tries", String(n), "code");
 
+/**
+ * The version a loop's code runs under, in place of `trial.ts`'s: the loop's own id of it, the
+ * start's from the loop's name and when it started, a try's with its number. A loop started again
+ * has another, so it shares no trial with the one before it.
+ */
+export const loopVersionOf = (loop: Pick<Loop, "name" | "started">, n: number) =>
+  `loop ${loop.name} ${loop.started}${n === 0 ? "" : ` try ${n}`}`;
+
+/** Try `n`'s code, or the start's for 0, as a column of a run. */
+const columnOf = (loop: Loop, dir: string, n: number) => ({
+  dir: codeOf(dir, n),
+  version: loopVersionOf(loop, n),
+});
+
 /** The incumbent: the last kept try, or the start. */
 export const incumbentOf = (tries: readonly Try[]) =>
   tries.filter((t) => t.decision === "kept").at(-1)?.n ?? 0;
@@ -145,7 +159,8 @@ export type Differed = { case: string; a: string; b: string };
 export type LoopDeps = {
   /** The cases in `order` on these folders, the reference first, under a cap; `stop` per case. */
   runFolders(args: {
-    folders: readonly string[];
+    /** Each folder with the loop's id of its code, its version. */
+    folders: readonly { dir: string; version: string }[];
     order: readonly string[];
     budget: number;
     stopOnVerdict: boolean;
@@ -493,7 +508,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       // Two columns of the same code: reuse gives each its own trials, and try 1's incumbent
       // reuses them, so the spread costs one more run of the start, once.
       const ran = await deps.runFolders({
-        folders: [codeOf(dir, 0), codeOf(dir, 0)],
+        folders: [columnOf(loop, dir, 0), columnOf(loop, dir, 0)],
         order: loop.tuning,
         budget: left(),
         stopOnVerdict: false,
@@ -588,7 +603,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       await deps.waitForAllowance();
       deps.log(`try ${n}: the incumbent, try ${parent}, on ${tuning.length} tuning cases`);
       const fed = await deps.runFolders({
-        folders: [codeOf(dir, parent)],
+        folders: [columnOf(loop, dir, parent)],
         order: loop.tuning,
         budget: left(),
         stopOnVerdict: false,
@@ -675,7 +690,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     if (left() <= 0) return capped(` by try ${n}'s proposer`);
     await deps.waitForAllowance();
     const ran = await deps.runFolders({
-      folders: [codeOf(dir, parent), code],
+      folders: [columnOf(loop, dir, parent), columnOf(loop, dir, n)],
       order: loop.tuning,
       budget: left(),
       stopOnVerdict: true,
@@ -731,7 +746,7 @@ export async function runFinal(
   if (kept === 0)
     return { exit: 1, why: `loop ${loop.name} kept nothing: there is nothing to check` };
   const ran = await deps.runFolders({
-    folders: [codeOf(request.dir, 0), codeOf(request.dir, kept)],
+    folders: [columnOf(loop, request.dir, 0), columnOf(loop, request.dir, kept)],
     order: loop.holdout,
     budget: request.budget,
     stopOnVerdict: false,

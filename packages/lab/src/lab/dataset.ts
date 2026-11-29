@@ -133,10 +133,11 @@ export const comparingFile = (info: DatasetInfo) =>
 
 /** A dataset grader as `grading.ts` lists it: a code grader, or a grader workflow. */
 export type GraderSpec =
-  | { kind: "code"; name: string; onDemand: boolean }
+  | { kind: "code"; name: string; version: string; onDemand: boolean }
   | {
       kind: "workflow";
       name: string;
+      version: string;
       /** The workflow's file, inside the eval folder. */
       file: string;
       readsFacts: boolean;
@@ -148,13 +149,16 @@ export type GraderSpec =
 export function graderSpecs(info: DatasetInfo): GraderSpec[] {
   return (info.grading.graders ?? []).flatMap((grader): GraderSpec[] => {
     if (grader.grader === "code") {
-      return [{ kind: "code", name: grader.name, onDemand: grader.manual }];
+      return [
+        { kind: "code", name: grader.name, version: grader.version, onDemand: grader.manual },
+      ];
     }
     if (grader.grader === "workflow") {
       return [
         {
           kind: "workflow",
           name: grader.name,
+          version: grader.version,
           file: grader.file,
           readsFacts: grader.readsFacts,
           onDemand: grader.manual,
@@ -166,17 +170,23 @@ export function graderSpecs(info: DatasetInfo): GraderSpec[] {
   });
 }
 
-/** The agent of `grading.ts`'s `sentences` grader, which judges a key's `must` and `must-not`. */
-export function judgeAgentOf(info: DatasetInfo): Agent | undefined {
+/** `grading.ts`'s `sentences` grader, which judges a key's `must` and `must-not`: its agent and version. */
+export function judgeOf(info: DatasetInfo): { agent: Agent; version: string } | undefined {
   const judge = (info.grading.graders ?? []).find((g) => g.grader === "sentences");
   if (judge?.grader !== "sentences") return undefined;
   const at = judge.agent.indexOf("/");
   return {
-    harness: judge.agent.slice(0, at),
-    model: judge.agent.slice(at + 1),
-    ...(judge.voters !== undefined ? { voters: judge.voters } : {}),
+    agent: {
+      harness: judge.agent.slice(0, at),
+      model: judge.agent.slice(at + 1),
+      ...(judge.voters !== undefined ? { voters: judge.voters } : {}),
+    },
+    version: judge.version,
   };
 }
+
+/** The agent of `grading.ts`'s `sentences` grader. */
+export const judgeAgentOf = (info: DatasetInfo): Agent | undefined => judgeOf(info)?.agent;
 
 /**
  * A symlink among what a case is built from or its key is read from: a link copied as it is

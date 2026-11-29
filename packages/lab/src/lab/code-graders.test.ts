@@ -170,7 +170,7 @@ describe("a dataset's own graders, run in a process of their own", () => {
       version: "2.0.1",
     });
     const refused = await bad!.grade(input(trial)).catch((e) => e);
-    expect(refused.message).toBe("grader badVersion: version 1.2 is not {major}.{minor}.{patch}");
+    expect(refused.message).toStartWith("grader badVersion: version 1.2 is not semver");
     expect(refused.version).toBeUndefined();
   });
 });

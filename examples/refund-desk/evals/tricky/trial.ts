@@ -10,6 +10,7 @@ import type { Decision } from "../../workflow";
 import { readCase } from "../case-files";
 
 export default defineTrial({
+  version: "1.0.0",
   workflow: () => import("../../workflow"),
   // A loop runs code no person wrote: the whole trial runs in the lab's box.
   sandbox: { lab: "srt" },

@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { criteriaOf } from "../format/key";
 import type { Agent, Key } from "../format/settings";
-import { JUDGE_VERSION } from "../judge/version";
 import { sha256 } from "./dataset";
 import { canonical, type LabGrader } from "./grading";
 import { besideName } from "./outcome";
@@ -20,6 +19,8 @@ const hasCriteria = (key: Key) => criteriaOf(key).length > 0;
 export function criteriaJudge(
   lab: Pick<WorkflowGraderLab, "runner" | "runRoot" | "now">,
   agent: Agent,
+  /** The `sentences` grader's version, from `grading.ts`. */
+  version: string,
   /** Graded beside the deciding judge, by `score --judge`: on demand, never in the verdict. */
   beside = false,
 ): LabGrader {
@@ -43,7 +44,7 @@ export function criteriaJudge(
   );
   return {
     ...run,
-    version: JUDGE_VERSION,
+    version,
     agent,
     ...(beside ? { beside: true } : {}),
     appliesTo: hasCriteria,
@@ -59,7 +60,7 @@ export function criteriaJudge(
       try {
         return { ...(await run.grade({ ...call, case: { ...shown, key } })), agent };
       } catch (error) {
-        throw Object.assign(error as Error, { version: JUDGE_VERSION });
+        throw Object.assign(error as Error, { version });
       }
     },
   };

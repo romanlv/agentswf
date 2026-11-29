@@ -70,7 +70,7 @@ describe("the runs a store holds", () => {
     kind: RUN_KIND,
     id,
     dataset: id.endsWith("bbbb") ? "other" : "ds",
-    folders: [{ path: "/p", branch: null, commit: null, dirty: false, env: "0".repeat(64) }],
+    folders: [{ path: "/p", branch: null, commit: null, dirty: false, version: "1.0.0" }],
     columns: [{ folder: 0, params: {} }],
     asked: [],
     started,

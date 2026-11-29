@@ -18,7 +18,7 @@ function judgeLine(labeled?: { labeled: number; needsWork: number }): string {
       kind: "awf.case-run/1",
       id: "20261117-000000-abcd",
       dataset: "ds",
-      folders: [{ path: "/p", branch: "main", commit: null, dirty: false, env: "0".repeat(64) }],
+      folders: [{ path: "/p", branch: "main", commit: null, dirty: false, version: "1.0.0" }],
       columns: [{ folder: 0, params: {} }],
       asked: [{ case: "a", trials: 1 }],
       started: "2026-11-17T00:00:00.000Z",

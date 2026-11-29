@@ -88,6 +88,7 @@ test("a trial.ts type-checks in a project whose agentswf is another copy than th
       `import { defineTrial } ${from("@agentswf/lab")};`,
       "",
       "export default defineTrial({",
+      '  version: "1.0.0",',
       '  sandbox: "workflow",',
       "  agentReach: { network: [] },",
       `  workflow: () => ${lazy("../../triage/workflow")},`,

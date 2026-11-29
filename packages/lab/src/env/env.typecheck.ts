@@ -14,6 +14,7 @@ import {
 } from "./index";
 
 export const typed = defineTrial({
+  version: "1.0.0",
   sandbox: "workflow",
   agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
@@ -71,6 +72,7 @@ export const typed = defineTrial({
 
 // Under `until` the result is `null`, which observe says by its parameter's type.
 export const untilStage = defineTrial({
+  version: "1.0.0",
   sandbox: "workflow",
   agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
@@ -83,6 +85,7 @@ export const untilStage = defineTrial({
 });
 
 export const badFacts = defineTrial({
+  version: "1.0.0",
   sandbox: "workflow",
   agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
@@ -94,6 +97,7 @@ export const badFacts = defineTrial({
 
 // `trial.params` holds what `params` declares, a default or `required()`, and nothing else.
 export const declared = defineTrial({
+  version: "1.0.0",
   sandbox: "workflow",
   agentReach: { network: [] },
   params: { model: "claude-haiku-5-5", helpdesk: required() },
@@ -107,6 +111,7 @@ export const declared = defineTrial({
 });
 
 export const undeclared = defineTrial({
+  version: "1.0.0",
   sandbox: "workflow",
   agentReach: { network: [] },
   workflow: () => import("./fixtures/app/workflow"),
@@ -119,21 +124,46 @@ export const undeclared = defineTrial({
 
 export const grading = defineGrading({
   graders: [
-    defineGrader({ name: "short", grade: () => ({ verdict: "passed" }) }),
+    defineGrader({ name: "short", version: "1.0.0", grade: () => ({ verdict: "passed" }) }),
     defineGrader({
       name: "counts",
+      version: "1.1.0-tag",
       readsFacts: true,
       grade: ({ facts }) => ({ numbers: { n: { value: Object.keys(facts).length } } }),
     }),
-    workflowGrader(() => import("./fixtures/app/workflow"), { name: "tone", manual: true }),
-    sentences({ agent: "claude/claude-sonnet-5-5", voters: 3 }),
+    workflowGrader(() => import("./fixtures/app/workflow"), {
+      name: "tone",
+      version: "2.0.0",
+      manual: true,
+    }),
+    sentences({ agent: "claude/claude-sonnet-5-5", voters: 3, version: "1.0.0" }),
   ],
   pass: "2/3",
   compare: better.paired({ primary: "passed" }),
 });
 
 // @ts-expect-error A code grader is named.
-defineGrader({ grade: () => ({}) });
+defineGrader({ version: "1.0.0", grade: () => ({}) });
+
+// @ts-expect-error A grader is versioned.
+defineGrader({ name: "unversioned", grade: () => ({}) });
+
+// @ts-expect-error A trial is versioned.
+defineTrial({
+  sandbox: "workflow",
+  agentReach: { network: [] },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup: () => ({ observe: () => ({}) }),
+});
+
+/** A version may come from a function, called once per command in the column's own checkout. */
+export const versionedByFunction = defineTrial({
+  version: () => "3.2.0",
+  sandbox: "workflow",
+  agentReach: { network: [] },
+  workflow: () => import("./fixtures/app/workflow"),
+  setup: () => ({ observe: () => ({}) }),
+});
 
 export const lab = defineLab({
   reuse: { days: 7 },

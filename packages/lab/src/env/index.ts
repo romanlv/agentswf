@@ -110,6 +110,13 @@ export type ParamValues<P extends ParamsSpec> = { readonly [K in keyof P]: strin
 type Duration = `${number}${"ms" | "s" | "m" | "h"}`;
 
 export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec> = {
+  /**
+   * Semver, required: when kept trials go stale. Bump its major or minor, or give it a pre-release
+   * tag, for any change to the workflow, `setup`, a fake or anything else a trial runs that should
+   * rerun trials; a patch or build part is recorded and reruns nothing. A function is called once
+   * per command, in each column's own checkout, such as `() => pkg.version`.
+   */
+  version: string | (() => string | Promise<string>);
   /** The workflow as it ships, imported lazily so the mocks exist before it loads. */
   workflow: (trial: Trial<ParamValues<P>>) => Promise<M>;
   /** Builds the case's world, and returns what the run needs. */

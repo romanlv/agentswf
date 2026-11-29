@@ -1,6 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { DEFAULT_VERSION } from "../shared/version";
 import { CAPTURE_KIND, type Capture } from "./capture";
 import {
   type CaseComparison,
@@ -35,9 +34,6 @@ import { type CodeGrader, GRADER_KIND } from "./grader";
  *   `{ none: true }` when it has none, or `{ error }`.
  * - `room`: runs its `room` on the start's trials; answers `{ room }`, `{ none: true }` when it has
  *   none or can't tell, or `{ error }`.
- * - `versions`: each grader's declared version, without grading: a code grader's, or a grader
- *   workflow's `meta.version` (null when it gives none); answers `{ versions }`, or `{ error }`
- *   naming the first that doesn't load.
  */
 type Request =
   | {
@@ -74,14 +70,6 @@ type Request =
       /** `grading.ts`. */
       file: string;
       input: RoomCall;
-      out: string;
-    }
-  | {
-      mode: "versions";
-      /** `grading.ts` and the code graders it should have. */
-      code?: { file: string; names: string[] };
-      /** Grader workflows: name to file. */
-      workflows: Record<string, string>;
       out: string;
     };
 
@@ -178,7 +166,7 @@ async function describeGrading(file: string): Promise<unknown> {
         return {
           grader: "code",
           name: grader.name,
-          version: grader.version ?? DEFAULT_VERSION,
+          version: grader.version,
           readsFacts: grader.readsFacts === true,
           manual: grader.manual === true,
         };
@@ -189,6 +177,7 @@ async function describeGrading(file: string): Promise<unknown> {
         return {
           grader: "workflow",
           name: each.name,
+          version: each.version,
           file: workflowFile(each, file),
           readsFacts: each.readsFacts,
           manual: each.manual,
@@ -200,6 +189,7 @@ async function describeGrading(file: string): Promise<unknown> {
         return {
           grader: "sentences",
           name: each.name,
+          version: each.version,
           agent: each.agent,
           ...(each.voters !== undefined ? { voters: each.voters } : {}),
         };
@@ -229,7 +219,20 @@ async function describeTrial(file: string): Promise<unknown> {
       `${file} has no trial as its default export: export default defineTrial({ … })`,
     );
   }
-  return asJson(spec, "trial");
+  const { version, ...rest } = spec as { version?: unknown };
+  // A version function is the one thing of `trial.ts` the lab runs: once, in this checkout.
+  let declared: unknown = version;
+  if (typeof version === "function") {
+    try {
+      declared = await version();
+    } catch (error) {
+      throw new Error(`trial: version() threw: ${messageOf(error)}`);
+    }
+  }
+  return {
+    ...(asJson(rest, "trial") as object),
+    ...(declared !== undefined ? { version: declared } : {}),
+  };
 }
 
 async function describeLab(file: string): Promise<unknown> {
@@ -302,31 +305,6 @@ if (request.mode === "describe") {
     }
   } catch (error) {
     answer({ error: error instanceof Error ? error.message : String(error) });
-  }
-} else if (request.mode === "versions") {
-  try {
-    const versions: Record<string, string | null> = {};
-    for (const name of request.code?.names ?? []) {
-      versions[name] = (await codeGrader(request.code!.file, name)).version;
-    }
-    for (const [name, file] of Object.entries(request.workflows)) {
-      let module: { default?: { kind?: unknown; meta?: { version?: unknown } } };
-      try {
-        module = await import(file);
-      } catch (error) {
-        throw new Error(`grader ${name}: ${file} does not load: ${messageOf(error)}`);
-      }
-      if (typeof module.default?.kind !== "string") {
-        throw new Error(
-          `grader ${name}: ${file} has no workflow as its default export: export default defineWorkflow({ … })`,
-        );
-      }
-      const version = module.default.meta?.version;
-      versions[name] = typeof version === "string" ? version : null;
-    }
-    answer({ versions });
-  } catch (error) {
-    answer({ error: messageOf(error) });
   }
 } else {
   let version: string | undefined;

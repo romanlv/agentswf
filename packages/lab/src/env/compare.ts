@@ -5,7 +5,7 @@ import {
   pairedComparison,
   type Verdict,
 } from "../shared/compare";
-import { checkVersion, DEFAULT_VERSION } from "../shared/version";
+import { checkRelease, DEFAULT_VERSION } from "../shared/version";
 
 // What "better" means for a dataset: `export const compare = …` in its graders.ts. The lab gives
 // it every trial of the reference column and of one other, and it says whether the other is
@@ -69,7 +69,7 @@ export function defineComparison(options: {
   room?(call: RoomCall): Room | undefined;
 }): CaseComparison {
   const version = options.version ?? DEFAULT_VERSION;
-  const bad = checkVersion(version);
+  const bad = checkRelease(version);
   if (bad) throw new Error(`defineComparison: ${bad}`);
   return {
     kind: COMPARISON_KIND,

@@ -20,7 +20,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["path", "branch", "commit", "dirty", "env"],
+        "required": ["path", "branch", "commit", "dirty", "version"],
         "properties": {
           "path": {
             "type": "string",
@@ -51,9 +51,9 @@
           "dirty": {
             "type": "boolean"
           },
-          "env": {
+          "version": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "minLength": 1
           }
         },
         "additionalProperties": false

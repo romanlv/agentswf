@@ -1,6 +1,6 @@
 import type { Part } from "../format/records";
 import type { Key } from "../format/settings";
-import { checkVersion, DEFAULT_VERSION } from "../shared/version";
+import { checkVersion } from "../shared/version";
 import { checkGraderName, refuseUnknown } from "./files";
 import type { Fact } from "./index";
 
@@ -70,7 +70,11 @@ export type CodeGrader = {
 type GraderOptions = {
   /** How `score --grader` and the report name it. */
   name: string;
-  version?: string;
+  /**
+   * Semver, required: bump its major or minor, or give it a pre-release tag, when it grades
+   * differently, so `score` grades again; a patch or build part says it grades the same.
+   */
+  version: string;
   /** Run only by `score --grader`; never decides a verdict. */
   manual?: boolean;
 };
@@ -80,8 +84,8 @@ type GraderOptions = {
  * after `expect`, in a process of its own in your checkout. `readsFacts: true` gives it the facts
  * `observe` returned and the stages' values.
  *
- * `version`, semver, `1.0.0` when left out, is stored on every grade: bump its minor when the
- * grader judges differently, so its grades are told apart; a patch says it judges the same.
+ * `version`, semver, is stored on every grade: a grade is kept while its major, minor and
+ * pre-release tag stay the same.
  */
 export function defineGrader<R = unknown>(
   spec: GraderOptions & {
@@ -104,7 +108,7 @@ export function defineGrader(
 ): CodeGrader {
   refuseUnknown("defineGrader", spec, ["name", "version", "readsFacts", "manual", "grade"]);
   const name = checkGraderName("defineGrader", spec.name);
-  const version = spec.version ?? DEFAULT_VERSION;
+  const version = spec.version;
   const bad = checkVersion(version);
   if (bad) throw new Error(`defineGrader ${name}: ${bad}`);
   if (typeof spec.grade !== "function")

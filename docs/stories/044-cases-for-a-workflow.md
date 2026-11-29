@@ -452,7 +452,7 @@ its current scope.
 - [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
 - [x] 22. Eval folders and data folders: `trial.ts`, `grading.ts`, `evals/awf-lab.config.ts`, `evals/awf-lab.local.json`, and `awf-lab config`
-- [ ] 23. Explicit versions on the trial and every grader, and reuse by version
+- [x] 23. Explicit versions on the trial and every grader, and reuse by version
 - [ ] 24. A trial ends in a record: `stubStages`, `stopAfterStage`, `evidence`, named mocks, and `facts` in `grading.ts`
 - [ ] 25. Known good records: `key/good/`, `case pin`, `case capture --good`, and `case check` without `setup`
 - [ ] 26. Graders as one ordered list, with `sentences` in place of the judge, and `manual` graders
@@ -558,6 +558,14 @@ tested on scripted agents, and the reference's matching section rewritten in tas
   on major, minor and pre-release tag. A trial is reused by its version, the `agentswf` and lab
   versions, the resolved settings and the case's input by content; no code digest. Two columns
   with the same version and settings are refused; a loop versions by its own ids.
+
+  Built: a loop's id is `loop {name} {started}`, and a try's adds `try {n}`, so a loop started
+  again shares nothing. The settings in the key are the reference's `trial.ts`'s, which every
+  column runs under today; an `--against` column's own file gives only its version. Records stay
+  `/1`, changed in place: `version` replaces a folder's `env`, and a kept store's older runs are
+  left out as unreadable. Until 26, a grade's settings are the `sentences` agent alone, and
+  `score --judge` takes the `sentences` version. The lab's own version is its `package.json`'s,
+  `0.0.0` while it is unreleased, so a lab change reruns nothing without `--fresh` until it is.
 - **24. The record.** `setup` returns `argv`, `stubStages`, `stopAfterStage` and `evidence`; the
   record gains `stubbedStages`, `calls` (by the mock's name), `requests` and `evidence`'s `files`
   and `values`. `facts(record)` in `grading.ts` replaces `observe`, so `score` reads facts again

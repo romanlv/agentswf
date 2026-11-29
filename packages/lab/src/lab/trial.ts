@@ -88,6 +88,8 @@ export async function runTrial(
   trialScript: string = lab.trialScript,
   /** The column's parameters. */
   params: Params = {},
+  /** The column's version: its `trial.ts`'s, or the loop's id of its code. */
+  version: string = lab.dataset.trial.version,
   /** The trial's reuse key, from its built case's digest; absent, never reused. */
   reuseOf: (input: string) => string | undefined = () => undefined,
 ): Promise<TrialDone> {
@@ -119,6 +121,7 @@ export async function runTrial(
       column,
       trial,
       params,
+      version,
       ...(reuse ? { reuse } : {}),
       ...(answer ? { answer: true as const } : {}),
       awf: { bin: folder.awf.bin, version: folder.version },

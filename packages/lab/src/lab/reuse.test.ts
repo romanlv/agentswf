@@ -1,71 +1,43 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { codeDigest, LAB_SIDE_FILES } from "./reuse";
-import { openCaseWorkspace } from "./workspace";
+import { describe, expect, test } from "bun:test";
+import { reuseKey } from "./reuse";
 
-describe("the lab's side of the reuse key", () => {
-  test("names the code that makes a trial's record, run facts included, and each file is there", () => {
-    expect(LAB_SIDE_FILES).toContain("trial.ts");
-    expect(LAB_SIDE_FILES).toContain("run-logs.ts");
-    // Whose fault a trial's ending was, and its agents' reach, are in its record too.
-    expect(LAB_SIDE_FILES).toContain("blame.ts");
-    expect(LAB_SIDE_FILES).toContain("reach.ts");
-    for (const file of LAB_SIDE_FILES) expect(existsSync(join(import.meta.dir, file))).toBe(true);
+describe("the reuse key: what a kept trial must match", () => {
+  const base = {
+    version: "3.2.0",
+    params: { model: "a", helpdesk: "none" },
+    input: "0".repeat(64),
+    settings: { sandbox: "workflow", agentReach: { network: [] } },
+    awf: "0.2.0",
+  };
+  const key = reuseKey(base);
+
+  test("a patch or build part keeps it; a major, minor or pre-release tag changes it", () => {
+    expect(reuseKey({ ...base, version: "3.2.1" })).toBe(key);
+    expect(reuseKey({ ...base, version: "3.2.0+typo" })).toBe(key);
+    expect(reuseKey({ ...base, version: "3.3.0" })).not.toBe(key);
+    expect(reuseKey({ ...base, version: "4.2.0" })).not.toBe(key);
+    const tagged = reuseKey({ ...base, version: "3.2.0-tone" });
+    expect(tagged).not.toBe(key);
+    expect(reuseKey({ ...base, version: "3.2.4-tone" })).toBe(tagged);
+    expect(reuseKey({ ...base, version: "3.2.0-other" })).not.toBe(tagged);
   });
-});
 
-describe("ignore, in the reuse key until versions decide it", () => {
-  const roots: string[] = [];
-  afterAll(() => {
-    for (const root of roots) rmSync(root, { recursive: true, force: true });
-  });
-
-  /** A project in git with code, docs, a docs-like sibling, and an evals/ with a config. */
-  function project(config: Record<string, unknown> = {}) {
-    const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-reuse-")));
-    roots.push(top);
-    const root = join(top, "project");
-    for (const dir of ["docs", "docs-extra", "evals/ds/cases"])
-      mkdirSync(join(root, dir), { recursive: true });
-    writeFileSync(join(root, "workflow.ts"), "export const code = 1;\n");
-    writeFileSync(join(root, "docs/notes.md"), "round 1\n");
-    writeFileSync(join(root, "docs-extra/x.md"), "x\n");
-    writeFileSync(join(root, "evals/ds/trial.ts"), "export default {};\n");
-    writeFileSync(join(root, "evals/ds/grading.ts"), "export default {};\n");
-    writeFileSync(
-      join(root, "evals/awf-lab.config.ts"),
-      `import { defineLab } from ${JSON.stringify(join(import.meta.dir, "../env/index.ts"))};
-export default defineLab(${JSON.stringify({ store: join(top, "store"), ...config })});\n`,
+  test("agentswf's version, a parameter, a setting or the built case changes it; their order doesn't", () => {
+    expect(reuseKey({ ...base, awf: "0.2.1" })).not.toBe(key);
+    expect(reuseKey({ ...base, params: { ...base.params, model: "b" } })).not.toBe(key);
+    expect(reuseKey({ ...base, params: { helpdesk: "none", model: "a" } })).toBe(key);
+    expect(reuseKey({ ...base, settings: { ...base.settings, timeout: "5m" } as object })).not.toBe(
+      key,
     );
-    Bun.spawnSync(["git", "init", "-q"], { cwd: root });
-    const place = { env: { PATH: process.env.PATH ?? "" }, tmp: top };
-    const workspace = () => openCaseWorkspace(join(root, "evals"), join(top, "home"), place);
-    return { root, workspace };
-  }
-
-  test("a change under an ignored folder keeps the digest; one beside it or outside changes it", () => {
-    const { root, workspace } = project({ ignore: ["docs/**"] });
-    const before = codeDigest(root, workspace());
-    writeFileSync(join(root, "docs/notes.md"), "round 2\n");
-    expect(codeDigest(root, workspace())).toBe(before);
-    writeFileSync(join(root, "docs-extra/x.md"), "y\n");
-    const sibling = codeDigest(root, workspace());
-    expect(sibling).not.toBe(before);
-    writeFileSync(join(root, "workflow.ts"), "export const code = 2;\n");
-    expect(codeDigest(root, workspace())).not.toBe(sibling);
+    expect(reuseKey({ ...base, input: "1".repeat(64) })).not.toBe(key);
   });
 
-  test("without it, a change to docs changes the digest; grading.ts never does, trial.ts always", () => {
-    const { root, workspace } = project();
-    const before = codeDigest(root, workspace());
-    writeFileSync(join(root, "evals/ds/grading.ts"), "export default { changed: true };\n");
-    expect(codeDigest(root, workspace())).toBe(before);
-    writeFileSync(join(root, "docs/notes.md"), "round 2\n");
-    const docs = codeDigest(root, workspace());
-    expect(docs).not.toBe(before);
-    writeFileSync(join(root, "evals/ds/trial.ts"), "export default { changed: true };\n");
-    expect(codeDigest(root, workspace())).not.toBe(docs);
+  test("a loop's id stands in for the version, matched whole", () => {
+    const start = reuseKey({ ...base, version: "loop desk 2026-11-29T00:00:00.000Z" });
+    expect(start).not.toBe(key);
+    expect(reuseKey({ ...base, version: "loop desk 2026-11-29T00:00:00.000Z try 1" })).not.toBe(
+      start,
+    );
+    expect(reuseKey({ ...base, version: "loop desk 2026-11-30T00:00:00.000Z" })).not.toBe(start);
   });
 });

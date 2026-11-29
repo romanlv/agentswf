@@ -2,7 +2,7 @@ import { type CaseReport, CaseReportSchema, REPORT_KIND } from "../format/output
 import type { RunRecord } from "../format/records";
 import { JUDGE_VERSION } from "../judge/version";
 import { checkSchema, describeProblems } from "../shared/validate";
-import { minorOf } from "../shared/version";
+import { versionKey } from "../shared/version";
 import { columnLabel } from "./columns";
 import { type Context, envOf, tmpOf } from "./command-context";
 import { type ColumnVerdict, compareColumns } from "./compare";
@@ -80,7 +80,7 @@ function personOf({
     ...(person ? { person } : {}),
     judgeLabeled: judgeLabeled(runs, labels, {
       ...agent,
-      minor: minorOf(judge?.version ?? JUDGE_VERSION),
+      minor: versionKey(judge?.version ?? JUDGE_VERSION),
     }),
   };
 }
@@ -213,7 +213,7 @@ export function reportJson(args: {
       ? {
           columns: args.others.map((column, i) => {
             const { folder: at, params } = run.columns[i + 1]!;
-            const { env, ...folder } = run.folders[at]!;
+            const folder = run.folders[at]!;
             const theirs = poolNumbers(trials.filter((t) => t.record.column === i + 1));
             const difference = pairedDifference(rows, column);
             return {
@@ -223,7 +223,6 @@ export function reportJson(args: {
               ...(difference ? { difference } : {}),
               ...folder,
               params,
-              envDiffers: env !== run.folders[0]!.env,
               numbers: Object.fromEntries(
                 [...theirs.graders].map(([grader, numbers]) => [
                   grader,

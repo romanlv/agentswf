@@ -1,136 +1,29 @@
-import { createHash } from "node:crypto";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { join, relative } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Params, TrialRecord } from "../format/records";
 import type { TrialFile } from "../format/settings";
-import { CAPTURE_FILE } from "./capture";
-import { type CaseInfo, folderDigest, SHARED_DIR } from "./dataset";
-import { CONFIG_FILE, GRADING_FILE, TRIAL_FILE } from "./eval-files";
+import { versionKey } from "../shared/version";
+import { type CaseInfo, folderDigest, sha256 } from "./dataset";
 import { buildCase } from "./folders";
+import { canonical } from "./grading";
 import { trialOutcome } from "./outcome";
 import { REUSED_FILE, readableRuns, type StoredTrial, type TrialRef, trialDirOf } from "./store";
-import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
-// A stored trial is reused when nothing that shaped it changed: the code, `trial.ts` among it, the
-// parameters, the built case, the trial settings, and the awf and lab it ran on. What only grades
-// it (keys, `grading.ts`, graders, bars, tags) is left out, so editing them grades again and runs
-// nothing.
+// A stored trial is reused while what it was declared and given matches (lab-config, Versions):
+// the version's major, minor and pre-release tag, the `agentswf` and lab versions, the resolved
+// trial settings and parameters as values, and the built case by its content. The lab never looks
+// at the code: a change the person didn't version reuses the trials, and `--fresh` runs them again.
 
 export { REUSE_DAYS } from "./workspace";
 
-const sha = () => createHash("sha256");
+/** This lab's own version, which a trial's record is made by. */
+export const LAB_VERSION: string = JSON.parse(
+  readFileSync(join(import.meta.dir, "../../package.json"), "utf8"),
+).version;
 
-/**
- * The code a folder's trials run: every file git would hold there (tracked, or new and not
- * ignored), less what only grades or records: each eval folder's `grading.ts`, `graders/` and
- * `capture.ts`, each data folder's cases and shared input (digested with the built case), the
- * config, the records folders, and `ignore`'s files, which the box hides so a trial can't read
- * them. `trial.ts` and what it imports stay in.
- * Undefined outside git: such a folder's trials are never reused.
- */
-export function codeDigest(root: string, workspace: CaseWorkspace): string | undefined {
-  const listed = Bun.spawnSync(
-    ["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
-  );
-  if (listed.exitCode !== 0) return undefined;
-  const own = (path: string) =>
-    inside(workspace.root, path) ? relative(workspace.root, path) : undefined;
-  const evalFolders = [
-    ...new Set([
-      ...workspace.datasets.map((d) => d.eval.value),
-      ...(existsSync(workspace.evals)
-        ? readdirSync(workspace.evals)
-            .map((name) => join(workspace.evals, name))
-            .filter((dir) => existsSync(join(dir, TRIAL_FILE)))
-        : []),
-    ]),
-  ].flatMap((dir) => own(dir) ?? []);
-  const dataFolders = workspace.datasets.flatMap((d) => own(d.data.value) ?? []);
-  const files = [
-    own(join(workspace.evals, CONFIG_FILE)),
-    ...evalFolders.flatMap((at) => [join(at, GRADING_FILE), join(at, CAPTURE_FILE)]),
-  ].filter((path): path is string => path !== undefined);
-  const folders = [
-    ...recordsFolders(workspace).flatMap((dir) => own(dir) ?? []),
-    ...evalFolders.map((at) => join(at, "graders")),
-    ...dataFolders.flatMap((at) => [join(at, "cases"), join(at, SHARED_DIR)]),
-  ];
-  const left = (path: string) =>
-    files.includes(path) ||
-    folders.some((dir) => path === dir || path.startsWith(`${dir}/`)) ||
-    ignored(workspace.ignore, path);
-  const hash = sha();
-  const paths = [...new Set(listed.stdout.toString().split("\0").filter(Boolean))].sort();
-  for (const path of paths) {
-    if (left(path)) continue;
-    const file = join(root, path);
-    let stat: ReturnType<typeof lstatSync>;
-    try {
-      stat = lstatSync(file);
-    } catch {
-      continue; // deleted in the working tree: not part of the code
-    }
-    if (!stat.isFile()) continue;
-    hash.update(`${path}\0${stat.size}\0`).update(readFileSync(file)).update("\0");
-  }
-  return hash.digest("hex");
-}
-
-/**
- * The lab code beside `env/` and `format/` that makes a trial's record: what starts it, builds its
- * folders and boxes it, and reads its run's logs into run facts.
- */
-export const LAB_SIDE_FILES = [
-  "trial.ts",
-  "blame.ts",
-  "reach.ts",
-  "box.ts",
-  "folders.ts",
-  "run-logs.ts",
-  "../shared/runner.ts",
-] as const;
-
-let labDigest: string | undefined;
-
-/** The lab's side of a trial: the code a trial's process runs from `@agentswf/lab`. */
-function labSideDigest(): string {
-  if (labDigest) return labDigest;
-  const hash = sha();
-  for (const folder of ["../env", "../format"]) {
-    const dir = join(import.meta.dir, folder);
-    for (const name of readdirSync(dir).sort()) {
-      if (!name.endsWith(".ts") || name.endsWith(".test.ts")) continue;
-      hash
-        .update(`${folder}/${name}\0`)
-        .update(readFileSync(join(dir, name)))
-        .update("\0");
-    }
-  }
-  for (const file of LAB_SIDE_FILES) {
-    hash
-      .update(`${file}\0`)
-      .update(readFileSync(join(import.meta.dir, file)))
-      .update("\0");
-  }
-  labDigest = hash.digest("hex");
-  return labDigest;
-}
-
-/** The settings of `trial.ts` that shape a trial, not its grading, and what the box hides. */
-export function trialShaping(trial: TrialFile, ignore: readonly string[] = []): object {
+/** The settings of `trial.ts` that shape a trial, as values. */
+export function trialShaping(trial: TrialFile): object {
   return {
-    // What the box hides: a glob added after a leak is found makes earlier trials run again.
-    ignore: [...ignore].sort(),
     sandbox: trial.sandbox,
     agentReach: trial.agentReach,
     timeout: trial.timeout ?? null,
@@ -141,16 +34,14 @@ export function trialShaping(trial: TrialFile, ignore: readonly string[] = []): 
 }
 
 export function reuseKey(parts: {
-  code: string;
+  /** The column's version: its `trial.ts`'s, or a loop's id of its code. */
+  version: string;
   params: Params;
   input: string;
   settings: object;
   awf: string;
 }): string {
-  const params = Object.fromEntries(Object.entries(parts.params).sort());
-  return sha()
-    .update(JSON.stringify({ ...parts, params, lab: labSideDigest() }))
-    .digest("hex");
+  return sha256(canonical({ ...parts, version: versionKey(parts.version), lab: LAB_VERSION }));
 }
 
 /** A stored trial that may stand in for a new one: it ran to an end the workflow owns. */

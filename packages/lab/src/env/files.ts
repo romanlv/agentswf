@@ -1,4 +1,5 @@
 import type { DatasetEntry } from "../format/settings";
+import { checkVersion } from "../shared/version";
 import type { CaseComparison } from "./compare";
 import type { CodeGrader } from "./grader";
 
@@ -69,6 +70,7 @@ export function checkGraderName(what: string, name: unknown): string {
 export type WorkflowGrader = {
   readonly kind: typeof WORKFLOW_GRADER_KIND;
   readonly name: string;
+  readonly version: string;
   /** Loads the workflow; its file is read from the import, so write it as `() => import("./graders/x")`. */
   readonly load: () => Promise<unknown>;
   readonly readsFacts: boolean;
@@ -76,22 +78,39 @@ export type WorkflowGrader = {
   readonly timeout?: string;
 };
 
+/** A grader's version, checked where it is made. */
+function versionOf(what: string, version: unknown): string {
+  const bad = checkVersion(version);
+  if (bad) throw new Error(`${what}: ${bad}`);
+  return version as string;
+}
+
 /**
  * A grader workflow of the eval folder, run with `awf run`: `load` is `() => import("./graders/x")`,
- * a literal path, which the lab reads to find the file. `readsFacts` gives it the facts and the
- * stages' values; `manual` runs it only under `score --grader`, and it never decides a verdict.
+ * a literal path, which the lab reads to find the file. `version`, semver, is the grader's: its
+ * grades are kept while its major, minor and pre-release tag stay the same. `readsFacts` gives it
+ * the facts and the stages' values; `manual` runs it only under `score --grader`, and it never
+ * decides a verdict.
  */
 export function workflowGrader(
   load: () => Promise<unknown>,
-  options: { name: string; readsFacts?: boolean; manual?: boolean; timeout?: string },
+  options: {
+    name: string;
+    version: string;
+    readsFacts?: boolean;
+    manual?: boolean;
+    timeout?: string;
+  },
 ): WorkflowGrader {
-  refuseUnknown("workflowGrader", options, ["name", "readsFacts", "manual", "timeout"]);
+  refuseUnknown("workflowGrader", options, ["name", "version", "readsFacts", "manual", "timeout"]);
   if (typeof load !== "function") {
     throw new Error('workflowGrader takes its workflow as () => import("./graders/x")');
   }
+  const name = checkGraderName("workflowGrader", options.name);
   return {
     kind: WORKFLOW_GRADER_KIND,
-    name: checkGraderName("workflowGrader", options.name),
+    name,
+    version: versionOf(`workflowGrader ${name}`, options.version),
     load,
     readsFacts: options.readsFacts === true,
     manual: options.manual === true,
@@ -103,6 +122,7 @@ export function workflowGrader(
 export type SentencesGrader = {
   readonly kind: typeof SENTENCES_KIND;
   readonly name: string;
+  readonly version: string;
   /** `{harness}/{model}`. */
   readonly agent: string;
   readonly voters?: number;
@@ -110,17 +130,20 @@ export type SentencesGrader = {
 
 /**
  * The key's `must` and `must-not` sentences, each put to `voters` agents (3 unless set, odd), the
- * majority deciding. A key with sentences needs one.
+ * majority deciding. A key with sentences needs one. `version`, semver, is the grader's, as on any
+ * other; another `agent` or `voters` grades again without a bump.
  */
 export function sentences(options: {
   agent: string;
+  version: string;
   voters?: number;
   name?: string;
 }): SentencesGrader {
-  refuseUnknown("sentences", options, ["agent", "voters", "name"]);
+  refuseUnknown("sentences", options, ["agent", "version", "voters", "name"]);
   return {
     kind: SENTENCES_KIND,
     name: options.name === undefined ? "sentences" : checkGraderName("sentences", options.name),
+    version: versionOf("sentences", options.version),
     agent: options.agent,
     ...(options.voters !== undefined ? { voters: options.voters } : {}),
   };

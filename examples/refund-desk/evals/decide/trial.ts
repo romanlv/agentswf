@@ -8,6 +8,7 @@ import type { Decision } from "../../workflow";
 import { readCase } from "../case-files";
 
 export default defineTrial({
+  version: "1.0.0",
   workflow: () => import("../../workflow"),
   // The desk's agents run in the sandboxes the workflow opens: it works on no repository.
   sandbox: "workflow",

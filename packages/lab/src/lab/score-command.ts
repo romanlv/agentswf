@@ -1,4 +1,5 @@
 import { SCORED_KIND, type Scored, ScoredSchema } from "../format/output";
+import { JUDGE_VERSION } from "../judge/version";
 import { checkSchema, describeProblems } from "../shared/validate";
 import {
   budgetExit,
@@ -16,6 +17,7 @@ import {
   workspaceOf,
 } from "./command-context";
 import { criteriaJudge } from "./criteria";
+import { judgeOf } from "./dataset";
 import { clearStale } from "./folders";
 import type { LabGrader } from "./grading";
 import { checkTrialScript } from "./inspect";
@@ -63,6 +65,7 @@ export async function score(context: Context, names: readonly string[]): Promise
       return criteriaJudge(
         { runner: externalsOf(environment).runner, runRoot: awfRunsOf(workspace.store), now },
         agent,
+        judgeOf(info)?.version ?? JUDGE_VERSION,
         true,
       );
     });

@@ -1,5 +1,6 @@
 import type { TurnRecord } from "@agentswf/contract/records";
 import Type from "typebox";
+import { SEMVER } from "../shared/version";
 
 // The files a person writes: `trial.ts`, `grading.ts`, `awf-lab.config.ts` and a case's `key.md`,
 // with no format marker (story 044, principle 8), and the one JSON file, `awf-lab.local.json`,
@@ -15,6 +16,13 @@ const PARAM_PATTERN = "^[A-Za-z][A-Za-z0-9_-]*$";
 const NAME_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]*$";
 const GRADER_NAME_PATTERN = "^[A-Za-z0-9][A-Za-z0-9_-]*$";
 const AGENT_PATTERN = "^[^/\\s]+/[^/\\s]+$";
+
+/** A declared version: semver, with an optional pre-release tag and build part. */
+export const VersionSchema = Type.String({
+  pattern: SEMVER.source,
+  description:
+    "Semver, such as 3.2.0, 3.3.0-tone-rubric or 3.2.1+typo: matched on its major, minor and pre-release tag.",
+});
 
 /** `"30m"`, `"90s"`, `"2h"`: a duration as `awf run --timeout` takes it. */
 export const DurationSchema = Type.String({ pattern: DURATION_PATTERN });
@@ -74,6 +82,8 @@ export const SandboxSchema = Type.Union(
 /** `trial.ts`'s `defineTrial`: everything that shapes a trial. */
 export const TrialFileSchema = Type.Object(
   {
+    /** As declared, or as its function returned it in this checkout. */
+    version: VersionSchema,
     workflow: FunctionSchema,
     setup: FunctionSchema,
     params: Type.Optional(
@@ -122,7 +132,7 @@ export const GraderEntrySchema = Type.Union([
     {
       grader: Type.Literal("code"),
       name: GraderName,
-      version: Type.String(),
+      version: VersionSchema,
       readsFacts: ReadsFacts,
       manual: Type.Boolean(),
     },
@@ -132,6 +142,7 @@ export const GraderEntrySchema = Type.Union([
     {
       grader: Type.Literal("workflow"),
       name: GraderName,
+      version: VersionSchema,
       /** The workflow's file, as its import resolved. */
       file: Text,
       readsFacts: ReadsFacts,
@@ -144,6 +155,7 @@ export const GraderEntrySchema = Type.Union([
     {
       grader: Type.Literal("sentences"),
       name: GraderName,
+      version: VersionSchema,
       /** `{harness}/{model}`. */
       agent: Type.String({ pattern: AGENT_PATTERN }),
       voters: Type.Optional(Type.Integer({ minimum: 1, maximum: 9 })),
@@ -389,5 +401,6 @@ export const SETTINGS_PATTERNS: Readonly<Record<string, string>> = {
   [NAME_PATTERN]: "letters, digits, '.', '_' and '-', starting with a letter or digit",
   [GRADER_NAME_PATTERN]: "letters, digits, '_' and '-', starting with a letter or digit",
   [AGENT_PATTERN]: "{harness}/{model}, such as claude/claude-sonnet-5-5",
+  [SEMVER.source]: "semver, such as 1.0.0, 1.1.0-{tag} or 1.0.1+{build}",
   [FACT_NAME_PATTERN]: "a letter, then letters, digits or _",
 };

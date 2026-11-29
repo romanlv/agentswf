@@ -28,7 +28,7 @@ import { PROPOSER } from "./loop-command";
 import { newestEntries, trialOutcome } from "./outcome";
 import { Refusal } from "./refusal";
 import { run as runCommand } from "./run-command";
-import { readTrials, runIds } from "./store";
+import { readRunRecord, readTrials, runIds } from "./store";
 import { usageProblems } from "./usage";
 import { EXITS } from "./verdict";
 
@@ -53,13 +53,22 @@ const IMPORTS = `import { better, defineGrader, defineGrading, defineLab, define
  * setup never run.
  */
 function trialTs(settings: object = {}, params = "") {
-  const spec = { sandbox: "workflow", agentReach: { network: [] }, ...settings };
+  const spec = { version: "1.0.0", sandbox: "workflow", agentReach: { network: [] }, ...settings };
   return `${IMPORTS}export default defineTrial({
   ...${JSON.stringify(spec)},${params ? `\n  params: ${params},` : ""}
   workflow: async () => ({ default: { run: async () => null } }),
   setup: () => ({ observe: () => ({}) }),
 } as never);
 `;
+}
+
+/** Sets the version of a checkout's `trial.ts` for dataset `ds`, as another branch would. */
+function setVersion(checkout: string, version: string) {
+  const file = join(checkout, "evals", "ds", "trial.ts");
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(/"version":"[^"]*"/, `"version":${JSON.stringify(version)}`),
+  );
 }
 
 /** A dataset's settings, as the tests give them: each goes to the file that holds it now. */
@@ -79,14 +88,20 @@ type DatasetSpec = {
    */
   graders?: (
     | string
-    | { workflow: string; readsFacts?: boolean; onDemand?: boolean; timeout?: string }
+    | {
+        workflow: string;
+        version?: string;
+        readsFacts?: boolean;
+        onDemand?: boolean;
+        timeout?: string;
+      }
   )[];
   /** TypeScript defining the code graders `graders` names. */
   code?: string;
   /** `grading.ts`'s compare, as TypeScript. */
   compare?: string;
   /** The `sentences` grader's agent. */
-  judgeAgent?: { harness: string; model: string; voters?: number };
+  judgeAgent?: { harness: string; model: string; voters?: number; version?: string };
   /** Cases whose keys say `holdout: true`. */
   holdout?: string[];
   /** The local file's. */
@@ -108,6 +123,7 @@ function gradingTs(spec: DatasetSpec = {}) {
         ? g
         : `workflowGrader(() => ${lazy(`./${g.workflow}`)}, ${JSON.stringify({
             name: g.workflow.replace(/^graders\//, "").replace(/\.ts$/, ""),
+            version: g.version ?? "1.0.0",
             ...(g.readsFacts ? { readsFacts: true } : {}),
             ...(g.onDemand ? { manual: true } : {}),
             ...(g.timeout ? { timeout: g.timeout } : {}),
@@ -117,6 +133,7 @@ function gradingTs(spec: DatasetSpec = {}) {
       ? [
           `sentences(${JSON.stringify({
             agent: `${spec.judgeAgent.harness}/${spec.judgeAgent.model}`,
+            version: spec.judgeAgent.version ?? "1.0.0",
             ...(spec.judgeAgent.voters ? { voters: spec.judgeAgent.voters } : {}),
           })})`,
         ]
@@ -640,7 +657,7 @@ describe("a case's verdict and the exit code, through the command line", () => {
     const where = project({ a: {} }, { graders: ["strict"] });
     writeCode(
       where.ds,
-      `export const strict = { kind: "awf.case-grader/0", name: "strict", readsFacts: true,
+      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", readsFacts: true,
         grade: ({ facts }) => ({ verdict: "failed", reasons: [{ about: "ok", text: "ok is " + facts.ok + ", and strict wants more" }] }) };`,
     );
     const fake = scripted({});
@@ -657,8 +674,8 @@ describe("a case's verdict and the exit code, through the command line", () => {
     writeCode(
       where.ds,
       `const kind = "awf.case-grader/0";
-      export const counts = { kind, name: "counts", readsFacts: false, grade: () => ({ numbers: { hits: { count: 1, of: 2 } } }) };
-      export const slow = { kind, name: "slow", readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };`,
+      export const counts = { kind, name: "counts", version: "1.0.0", readsFacts: false, grade: () => ({ numbers: { hits: { count: 1, of: 2 } } }) };
+      export const slow = { kind, name: "slow", version: "1.0.0", readsFacts: false, grade: () => new Promise(() => setInterval(() => {}, 1000)) };`,
     );
     const { code } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(5);
@@ -1392,12 +1409,16 @@ describe("refusals before any trial: exit 2", () => {
 
   test("graders a dataset can't have: one not defined, a missing or outside workflow, the lab's own names", async () => {
     const grader = (name: string) =>
-      `const ${name.replace(/\W/g, "_")} = defineGrader({ name: ${JSON.stringify(name)}, grade: () => ({}) });\n`;
+      `const ${name.replace(/\W/g, "_")} = defineGrader({ name: ${JSON.stringify(name)}, version: "1.0.0", grade: () => ({}) });\n`;
     const cases: [DatasetSpec, string][] = [
       [{ graders: ["missing"] }, "missing is not defined"],
       [{ graders: [{ workflow: "graders/judge.ts" }] }, "does not resolve"],
       [
-        { graders: [`workflowGrader(() => ${lazy("../outside.ts")}, { name: "outside" })`] },
+        {
+          graders: [
+            `workflowGrader(() => ${lazy("../outside.ts")}, { name: "outside", version: "1.0.0" })`,
+          ],
+        },
         "is outside the eval folder",
       ],
       [{ graders: ["expect"], code: grader("expect") }, "expect is the lab's own"],
@@ -1406,7 +1427,11 @@ describe("refusals before any trial: exit 2", () => {
       [{ graders: ["x", "x"], code: grader("x") }, "x is named twice"],
       [{ graders: ["{}"] }, "graders[0] is no grader"],
       [
-        { graders: [`workflowGrader((at = "./graders/x") => ${"import"}(at), { name: "x" })`] },
+        {
+          graders: [
+            `workflowGrader((at = "./graders/x") => ${"import"}(at), { name: "x", version: "1.0.0" })`,
+          ],
+        },
         "a literal path",
       ],
       [{ graders: ["x"], code: grader("x"), pass: "3/2" }, "pass 3/2 is more than all"],
@@ -1544,6 +1569,7 @@ describe("case new", () => {
     // The stub's own imports resolve where @agentswf/lab is linked: here it is the lab's path.
     const stub = readFileSync(join(root, "evals/ds/trial.ts"), "utf8");
     expect(stub).toContain(`import { defineTrial } ${"from"} "@agentswf/lab";`);
+    expect(stub).toContain('  version: "1.0.0",');
     writeDataset(join(root, "evals/ds"));
     writeFileSync(join(root, "evals/ds/cases/first/input/name.txt"), "first");
     writeFileSync(
@@ -1762,13 +1788,24 @@ describe("reach, end to end", () => {
   });
 });
 
-/** A grader workflow in the dataset's `graders/`: only its version is read, by the helper. */
+/**
+ * A grader workflow in the dataset's `graders/`, never loaded: the scripted runner answers for it.
+ * Its version is the one `grading.ts`'s `workflowGrader` gives it, written there.
+ */
 function graderWorkflow(where: { ds: string }, name: string, version = "1.0.0") {
   mkdirSync(join(where.ds, "graders"), { recursive: true });
   writeFileSync(
     join(where.ds, "graders", `${name}.ts`),
-    `export default { kind: "awf.workflow", meta: { name: "${name}", version: "${version}" } };\n`,
+    `export default { kind: "awf.workflow", meta: { name: "${name}" } };\n`,
   );
+  const spec = specs.get(where.ds);
+  if (!spec) return;
+  writeDataset(where.ds, {
+    ...spec,
+    graders: spec.graders?.map((g) =>
+      typeof g !== "string" && g.workflow === `graders/${name}.ts` ? { ...g, version } : g,
+    ),
+  });
 }
 
 const judged =
@@ -1875,7 +1912,7 @@ describe("grader workflows and score", () => {
     const where = project({ a: {} }, { graders: ["strict", { workflow: "graders/judge.ts" }] });
     writeCode(
       where.ds,
-      `export const strict = { kind: "awf.case-grader/0", name: "strict", readsFacts: false,
+      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", readsFacts: false,
         grade: () => ({ verdict: "failed", reasons: [{ about: "ok", text: "strict wants more" }] }) };`,
     );
     graderWorkflow(where, "judge");
@@ -2053,7 +2090,7 @@ describe("grader workflows and score", () => {
 
   test("only the graders grading.ts and the key name now decide: one removed, made manual, or an expect taken out", async () => {
     const g = (manual: boolean) =>
-      `const g = defineGrader({ name: "g", manual: ${manual},
+      `const g = defineGrader({ name: "g", version: "1.0.0", manual: ${manual},
         grade: () => ({ verdict: "failed", reasons: [{ about: "x", text: "no" }] }) });`;
     const where = project(
       { a: { key: keyMd("expect:\n  ok: false\n") } },
@@ -2353,12 +2390,34 @@ test("a run whose records don't read is left out of history and named by runs al
   expect(again.out).not.toContain("records don't read");
 });
 
+test("a store kept before versions: its runs are left out, never reused, and runs and report go on", async () => {
+  const where = project({ a: {} });
+  await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
+  const id = nthRun(storeOf(where), 1);
+  const file = join(storeOf(where), "runs", id, "run.json");
+  const run = JSON.parse(readFileSync(file, "utf8"));
+  run.folders = run.folders.map(({ version: _, ...f }: { version: string }) => ({
+    ...f,
+    env: "0".repeat(64),
+  }));
+  writeFileSync(file, JSON.stringify(run));
+  const again = scripted({});
+  expect((await lab(where, ["run", "--yes"], { runner: again.runner })).code).toBe(0);
+  expect(again.calls).toHaveLength(1);
+  const listed = await lab(where, ["runs"]);
+  expect(listed.code).toBe(0);
+  expect(listed.out).toContain(`${id}  records don't read: run.json: /folders/0`);
+  expect((await lab(where, ["report"])).code).toBe(0);
+});
+
 describe("--against: the same cases on code in another folder", () => {
   /** Your checkout and a clone of it, the other folder. */
   function twoFolders(cases: Record<string, CaseSpec>) {
     const where = project(cases);
     const other = join(where.top, "other");
     git(where.top, "clone", "-q", where.root, other);
+    // Other code, so another version: the lab never looks at the code to see it differs.
+    setVersion(other, "1.1.0");
     // Its own install, as a checkout that runs trials has.
     mkdirSync(join(other, "node_modules", "agentswf"), { recursive: true });
     return { where, other };
@@ -2402,7 +2461,7 @@ describe("--against: the same cases on code in another folder", () => {
     );
     expect(record.folders.map((f: { path: string }) => f.path)).toEqual([where.root, other]);
     const json = JSON.parse((await lab(where, ["report", "--json"])).out);
-    expect(json.columns[0]).toMatchObject({ path: other, envDiffers: false });
+    expect(json.columns[0]).toMatchObject({ path: other, version: "1.1.0" });
     expect(json.columns[0].cases.map((c: { verdict: string }) => c.verdict)).toEqual([
       "failed",
       "passed",
@@ -2412,7 +2471,7 @@ describe("--against: the same cases on code in another folder", () => {
 
   test("each folder's trials run on its own awf, started there, on its own trial.ts", async () => {
     const { where, other } = twoFolders({ a: {} });
-    writeFileSync(join(other, "evals/ds/trial.ts"), "export default { other: true };\n");
+    setVersion(other, "2.0.0-theirs");
     const fake = scripted({});
     await lab(where, ["run", "--yes", "--against", other], { runner: fake.runner, inspect });
     const theirs = fake.calls.find((c) => c.awf?.dir === other)!;
@@ -2423,7 +2482,10 @@ describe("--against: the same cases on code in another folder", () => {
       [0, "0.1.1"],
       [1, "0.1.2"],
     ]);
-    expect((await lab(where, ["report"])).out).toContain(", trial.ts differs");
+    const report = (await lab(where, ["report"])).out;
+    expect(report).toContain("code: this checkout, branch main");
+    expect(report).toContain(`against 1: ${other}, branch main, commit `);
+    expect(report).toContain(", with uncommitted changes · version 2.0.0-theirs");
   });
 
   test("a case failing in the other folder alone leaves the exit code 0", async () => {
@@ -2485,6 +2547,7 @@ describe("--against, its report and refusals", () => {
     const where = project(cases, dataset);
     const other = join(where.top, "other");
     git(where.top, "clone", "-q", where.root, other);
+    setVersion(other, "1.1.0");
     mkdirSync(join(other, "node_modules", "agentswf"), { recursive: true });
     return { where, other };
   }
@@ -2845,6 +2908,7 @@ describe("--param and --vary: a column per combination of parameters", () => {
     const where = project({ a: {} }, { params: MODEL });
     const other = join(where.top, "other");
     git(where.top, "clone", "-q", where.root, other);
+    setVersion(other, "1.1.0");
     mkdirSync(join(other, "node_modules", "agentswf"), { recursive: true });
     const fake = scripted({});
     const { out } = await lab(where, ["run", "--yes", "--against", other, "--vary", "model=a,b"], {
@@ -3094,7 +3158,9 @@ describe("trials reused when nothing that shaped them changed", () => {
     const reused = await lab(where, ["run", "--yes", "--trials", "2"], { runner: again.runner });
     expect(again.calls).toHaveLength(0);
     expect(reused.code).toBe(0);
-    expect(reused.err).toContain("reuses 4 of 4 trials: nothing that shaped them changed");
+    expect(reused.err).toContain(
+      "reuses 4 of 4 trials: the same version, settings and cases; --fresh runs new ones",
+    );
     expect(reused.out).toContain("trials 4 · reused 4");
     const trial = readTrials(storeOf(where), nthRun(storeOf(where), 2))[0]!;
     expect(trial.record.reused?.run).toBe(nthRun(storeOf(where), 1));
@@ -3108,26 +3174,42 @@ describe("trials reused when nothing that shaped them changed", () => {
     expect(fresh.calls).toHaveLength(2);
   });
 
-  test("a change to what shapes a trial runs it again: the code, trial.ts, a parameter, the case, the trial settings", async () => {
+  test("a new version, agentswf, parameter, case or trial setting runs it again; code the version doesn't name never does", async () => {
     const where = project({ a: {}, b: {} }, { params: '{ model: "a" }' });
+    let agentswf = "0.1.1";
     const runs = async (argv: string[] = []) => {
       const fake = scripted({});
-      const { code } = await lab(where, ["run", "--yes", "--dataset", "ds", ...argv], {
+      const { code, err } = await lab(where, ["run", "--yes", "--dataset", "ds", ...argv], {
         runner: fake.runner,
+        inspect: async (root: string) => ({ ...fakeFolder(root), version: agentswf }),
       });
-      expect(code).toBe(0);
+      expect({ code, err }).toMatchObject({ code: 0 });
       return fake.seen.map((s) => s.name).sort();
     };
     expect(await runs()).toEqual(["a", "b"]);
     expect(await runs()).toEqual([]);
+    // The lab never looks at the code: the person's version says when it matters.
     writeFileSync(join(where.root, "workflow.ts"), "export const changed = true;\n");
-    expect(await runs()).toEqual(["a", "b"]);
-    commit(where.root);
-    expect(await runs()).toEqual([]);
     writeFileSync(
       join(where.ds, "trial.ts"),
       `${readFileSync(join(where.ds, "trial.ts"), "utf8")}// changed\n`,
     );
+    expect(await runs()).toEqual([]);
+    commit(where.root);
+    expect(await runs()).toEqual([]);
+    setVersion(where.root, "1.0.1");
+    expect(await runs()).toEqual([]);
+    setVersion(where.root, "1.0.1+typo");
+    expect(await runs()).toEqual([]);
+    setVersion(where.root, "1.1.0");
+    expect(await runs()).toEqual(["a", "b"]);
+    setVersion(where.root, "1.1.0-tone");
+    expect(await runs()).toEqual(["a", "b"]);
+    setVersion(where.root, "1.1.3");
+    expect(await runs()).toEqual([]);
+    const record = readTrials(storeOf(where), nthRun(storeOf(where), 1))[0]!.record;
+    expect(record.version).toBe("1.0.0");
+    agentswf = "0.1.2";
     expect(await runs()).toEqual(["a", "b"]);
     expect(await runs(["--param", "model=b"])).toEqual(["a", "b"]);
     expect(await runs(["--param", "model=b"])).toEqual([]);
@@ -3450,25 +3532,64 @@ describe("reuse, history, and which run is newest", () => {
     expect(json.cases[0].history).toEqual(["passed"]);
   });
 
-  test("two columns that shape trials alike never share a trial", async () => {
+  test("an --against checkout of the same version is refused, a patch included; its own version is read there", async () => {
     const where = project({ a: {} });
     const other = join(where.top, "other");
     git(where.top, "clone", "-q", where.root, other);
     mkdirSync(join(other, "node_modules", "agentswf"), { recursive: true });
-    await lab(where, ["run", "--yes", "--against", other], { runner: scripted({}).runner });
-    await lab(where, ["run", "--yes", "--against", other], { runner: scripted({}).runner });
-    const trials = readTrials(storeOf(where), nthRun(storeOf(where), 2));
-    expect(new Set(trials.map((t) => t.record.runId)).size).toBe(2);
+    const fake = scripted({});
+    const same = await lab(where, ["run", "--yes", "--against", other], { runner: fake.runner });
+    expect(same.code).toBe(2);
+    expect(same.err).toContain(
+      `--against ${other}: both columns are version 1.0, so they would share each other's kept trials: bump it in the one you changed`,
+    );
+    setVersion(other, "1.0.3");
+    expect(
+      (await lab(where, ["run", "--yes", "--against", other], { runner: fake.runner })).code,
+    ).toBe(2);
+    expect(fake.calls).toHaveLength(0);
+    // A function, called once in that checkout.
+    const file = join(other, "evals/ds/trial.ts");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace(
+        /"version":"[^"]*"/,
+        `"version":"1.0.0", version: () => require("node:fs").readFileSync(${JSON.stringify(join(other, "VERSION"))}, "utf8").trim()`,
+      ),
+    );
+    writeFileSync(join(other, "VERSION"), "1.1.0-faster\n");
+    const ran = await lab(where, ["run", "--yes", "--against", other], { runner: fake.runner });
+    expect(ran.code).toBe(0);
+    expect(ran.err).toMatch(
+      /against 1: \S+other, branch main, commit \w+, with uncommitted changes · version 1\.1\.0-faster/,
+    );
+    const record = readRunRecord(storeOf(where), nthRun(storeOf(where), 1))!;
+    expect(record.folders.map((f) => f.version)).toEqual(["1.0.0", "1.1.0-faster"]);
+    const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trials.map((t) => [t.record.column, t.record.version])).toEqual([
+      [0, "1.0.0"],
+      [1, "1.1.0-faster"],
+    ]);
   });
 
-  test("a path added to hide runs the trials again", async () => {
+  test("--vary columns share a version, and are never refused for it", async () => {
+    const where = project({ a: {} }, { params: MODEL });
+    const fake = scripted({});
+    const { code } = await lab(where, ["run", "--yes", "--vary", "model=a,b"], {
+      runner: fake.runner,
+    });
+    expect(code).toBe(0);
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  test("a path added to ignore runs nothing again: only the version decides", async () => {
     const where = project({ a: {} });
     await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     mkdirSync(join(where.root, "old"));
     writeConfig(where.evals, { ignore: ["old"] });
     const again = scripted({});
     await lab(where, ["run", "--yes"], { runner: again.runner });
-    expect(again.seen.map((t) => t.name)).toEqual(["a"]);
+    expect(again.seen.map((t) => t.name)).toEqual([]);
   });
 
   test("a reused trial is a pointer: its grades stay one list where it ran", async () => {
@@ -3492,13 +3613,7 @@ describe("reuse, history, and which run is newest", () => {
     graderWorkflow(where, "judge");
     const fake = scripted({}, judged("passed", 0.25));
     await lab(where, ["run", "--yes", "--trials", "2"], { runner: fake.runner });
-    writeFileSync(
-      join(where.ds, "graders/judge.ts"),
-      readFileSync(join(where.ds, "graders/judge.ts"), "utf8").replace(
-        'version: "1.0.0"',
-        'version: "1.1.0"',
-      ),
-    );
+    graderWorkflow(where, "judge", "1.1.0");
     const again = scripted({}, judged("passed", 0.25));
     const { code, err, out } = await lab(
       where,
@@ -4524,6 +4639,13 @@ describe("the loop: a proposer's copy kept only when better", () => {
     // Three of the spread's six trials ran again, then the try's own three.
     expect(fake.ran.length - ranBefore).toBe(6);
     expect(existsSync(join(dir, "spread.json"))).toBe(true);
+    // The loop's own ids stand in for the version: the start's, and each try's.
+    const { started } = JSON.parse(readFileSync(join(dir, "loop.json"), "utf8"));
+    const versions = runIds(storeOf(where)).map((id) =>
+      readRunRecord(storeOf(where), id)!.folders.map((f) => f.version),
+    );
+    expect(versions).toContainEqual([`loop l ${started}`, `loop l ${started}`]);
+    expect(versions).toContainEqual([`loop l ${started}`, `loop l ${started} try 1`]);
   }, 20_000);
 
   test("a spread whose trials are none the workflow's measures nothing: 3, unrecorded, no try", async () => {
@@ -4820,7 +4942,41 @@ describe("the command line says what is wrong, and what to do", () => {
     expect(code).toBe(2);
     expect(err).toContain("awf-lab: evals/ds/trial.ts is not valid:");
     expect(err).toContain('timeout is a number and a unit, such as 30m or 90s, not "30 min"');
-    expect(err).toContain("unknown field extra; defineTrial's fields: workflow, setup, params");
+    expect(err).toContain(
+      "unknown field extra; defineTrial's fields: version, workflow, setup, params",
+    );
+  });
+
+  test("a trial or grader version that isn't semver, or none, is refused before any trial", async () => {
+    const where = project({ a: {} });
+    const fake = scripted({});
+    const refused = async () => {
+      const { code, err } = await lab(where, ["run", "--yes"], { runner: fake.runner });
+      expect(code).toBe(2);
+      return err;
+    };
+    writeFileSync(join(where.ds, "trial.ts"), trialTs({ version: "3.2" }));
+    expect(await refused()).toContain(
+      "version is semver, such as 1.0.0, 1.1.0-{tag} or 1.0.1+{build}",
+    );
+    writeFileSync(join(where.ds, "trial.ts"), trialTs({ version: undefined }));
+    expect(await refused()).toContain("no version");
+    writeFileSync(
+      join(where.ds, "trial.ts"),
+      trialTs().replace(
+        '"version":"1.0.0"',
+        '"version": "1.0.0", version: () => { throw new Error("no VERSION file"); }',
+      ),
+    );
+    expect(await refused()).toContain("version() threw: no VERSION file");
+    writeDataset(where.ds, {
+      graders: ["g"],
+      code: 'const g = defineGrader({ name: "g", version: "next", grade: () => ({}) });',
+    });
+    expect(await refused()).toContain("defineGrader g: version next is not semver");
+    writeDataset(where.ds, { judgeAgent: { harness: "claude", model: "m", version: "1" } });
+    expect(await refused()).toContain("sentences: version 1 is not semver");
+    expect(fake.calls).toHaveLength(0);
   });
 });
 

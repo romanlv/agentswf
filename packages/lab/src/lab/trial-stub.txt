@@ -2,6 +2,8 @@ Fill in workflow and observe, then delete this line: run refuses the file until 
 import { defineTrial } from "@agentswf/lab";
 
 export default defineTrial({
+  // Bump the minor, or add a -{tag}, for a change that should rerun the kept trials.
+  version: "1.0.0",
   // The workflow as it ships, imported lazily so the mocks setup makes exist before it loads.
   workflow: () => import("../../path/to/workflow"),
   // "workflow": its agents run in the sandboxes the workflow opens; { lab: "srt" }: the lab's box.

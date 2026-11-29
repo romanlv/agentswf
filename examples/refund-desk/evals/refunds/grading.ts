@@ -40,6 +40,10 @@ const replyStatesRefund = defineGrader({
 export default defineGrading({
   graders: [
     replyStatesRefund,
-    workflowGrader(() => import("./graders/tone"), { name: "tone", readsFacts: true }),
+    workflowGrader(() => import("./graders/tone"), {
+      name: "tone",
+      version: "1.1.0",
+      readsFacts: true,
+    }),
   ],
 });
