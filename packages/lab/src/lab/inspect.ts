@@ -12,13 +12,14 @@ import { OUTPUT_RECORD_VERSION } from "@agentswf/contract/records";
 import { type AwfBin, probeRecordVersion } from "../shared/runner";
 import { GRADING_FILE, refuseStub, TRIAL_FILE } from "./eval-files";
 import { Refusal } from "./refusal";
+import { LAB_VERSION } from "./reuse";
 import { inside } from "./workspace";
 
 /**
- * The oldest `agentswf` whose author surface this lab was written for: an older one is refused,
- * never adapted to. beta.2 has no `defineWorkflow` and no `--quiet`, and keeps other record files.
+ * The oldest `agentswf` this lab runs with: its own release, as the two are released together. An
+ * older one is refused, never adapted to: before 0.3.0 there is no `awf run --in`, the lab's box.
  */
-export const MIN_AGENTSWF = "0.1.1";
+export const MIN_AGENTSWF = `${LAB_VERSION.split(/[.-]/).slice(0, 2).join(".")}.0`;
 
 /** This lab's own `@agentswf/lab` and its preload, which a folder must resolve to. */
 const OWN_ENTRIES: Readonly<Record<string, string>> = {
@@ -107,10 +108,10 @@ export async function inspectFolder(root: string, trialScript: string): Promise<
   for (const [spec, own] of Object.entries(OWN_ENTRIES)) {
     const found = resolveFrom(root, spec);
     if (!found) {
-      problems.push(`${spec} does not resolve from ${root}: bun link @agentswf/lab there`);
+      problems.push(`${spec} does not resolve from ${root}: bun add -d @agentswf/lab there`);
     } else if (realpathSync(found) !== realpathSync(own)) {
       problems.push(
-        `${spec} resolves from ${root} to ${found}, not this lab's ${own}: bun link @agentswf/lab there`,
+        `${spec} resolves from ${root} to ${found}, not this lab's ${own}: bun add -d @agentswf/lab there`,
       );
     }
   }

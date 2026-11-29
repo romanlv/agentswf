@@ -54,6 +54,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Changed
 
+- `awf-lab run` runs a trial whose workflow threw again rather than reuse it, so a fixed bug shows on
+  the next run without a version bump.
 - `awf-lab` locks a project's store, not the machine: a `run` or `score` in one project no longer
   waits for another project's run to end. Two runs of one project still take turns.
 - `awf` and `awf-lab` read the project's `.env`, the nearest from the folder you run them in up to
@@ -96,6 +98,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Added
 
+- `@agentswf/lab` is on npm, released with `agentswf` at one version:
+  `bun add -d agentswf @agentswf/lab typescript`. It refuses an `agentswf` older than its own release.
 - `awf-lab` runs a workflow on cases you wrote in a project's `evals/`, each built by its
   `trial.ts` with services faked, graded by `grading.ts` against its key's `expect`, its sentences
   or your own graders; compares columns (`--against`, `--param`, `--vary`) by the dataset's

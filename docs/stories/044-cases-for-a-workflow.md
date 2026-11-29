@@ -27,7 +27,7 @@ task's plan, review and fixes are in the commits on `workflow-cases`.
 | --- | --- |
 | **Built** | cases with `input/`, `shared/` and keys that carry holdout, tags and `pass`; `trial.ts` (versioned, `sandbox` and `limits`, `setup` returning `stubStages`, `stopAfterStage` and `evidence`, named strict mocks and `fetch` routes) and `grading.ts` (`facts` over the trial record, graders as one ordered list with `sentences` and `manual` ones, `pass`, `compare`); `evals/awf-lab.config.ts` and the git-ignored local file, datasets and loops as entries; known good records, `case pin` and `case check`; one command grammar (`case new\|capture\|pin\|check`, `run`, `score`, `report`, `label`, `loop run\|final\|patch`, `runs`, `config`, `-C`); reuse by version; verdicts, history, both exit tables; `--against`, `--param`, `--vary`, `--limit`; one store per project, records, labels, tags and rates; the lab's box, hiding every other case, key, grading file and the config; the loop (tasks 0, 2, 4, 5, 7 to 17, 19, 21 to 31). Live on the new files: refund-desk, air-1, air-open, workday-web's builds and x-cli's builds; the mail triage moves with the released lab |
 | **Next** | the person's review of tasks 22 to 31; then task 6 on a build: a fresh x-cli build, made in a throwaway clone, captured and run; then task 18's browser half once Q16 is decided |
-| **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser; task 20, how the lab is installed |
+| **Waiting on the person** | task 1, labels on the mail dataset (and with it task 3's check); Q16, how a boxed loop reaches a signed-in browser |
 
 The point of tasks 12 and 14 to 19 is the hill-climb itself, for any workflow: the datasets are
 where it is tried, and a round is read for what it shows about the method before its pass rate.
@@ -449,7 +449,7 @@ its current scope.
 - [x] 17. A case checked on a known answer, and the start's own spread, before a round
 - [ ] 18. The loop on a workflow that drives a signed-in browser (x-cli's build): a resume taking its flags from `loop.json` is done; the browser waits on Q16
 - [x] 19. The loop says before its first try when no try could be kept
-- [ ] 20. The lab is installable: `@agentswf/lab` is private, 0.0.0, and needs a clone and `bun link`
+- [x] 20. The lab is installable: `@agentswf/lab` is released with `agentswf`
 - [x] 21. Leftovers from the review kind and the older lab removed; `awf-lab`'s help in text files the site includes
 - [x] 22. Eval folders and data folders: `trial.ts`, `grading.ts`, `evals/awf-lab.config.ts`, `evals/awf-lab.local.json`, and `awf-lab config`
 - [x] 23. Explicit versions on the trial and every grader, and reuse by version
@@ -904,7 +904,13 @@ ML engineer showed these.
   (the `awf-lab` bin, `agentswf/lab` for `defineEnv` and `better`), so one install and one version
   serve both and the folder's `awf` always matches; or publish `@agentswf/lab` on its own, with its
   own version and a peer range on `agentswf`. Then the reference's Install section changes, and
-  `examples/` may import it as any author does.
+  `examples/` may import it as any author does. Built 2026-11-29, as its own package: the person
+  chose `@agentswf/lab`, published by `bun run release` after `agentswf` at the same version, with
+  `agentswf` as a peer (`^` the version). The lab refuses an `agentswf` older than its own
+  major.minor, so one from before `awf run --in` is told to upgrade, and it runs the `agentswf`
+  installed beside it when no folder gives one. Checked from packed tarballs in a fresh project:
+  `config`, `case check` and one boxed trial of refund-desk's `tricky`, passed. The same day a
+  trial whose workflow threw stopped being reused: a fix shows on the next run, bump or not.
 - **21. Leftovers removed.** The `/cases` subpath, kept to tell cases from the review kind that
   task 13 retired, is gone: `@agentswf/lab` and `@agentswf/lab/fetch`, and `src/cases/` is `src/`.
   `retired.ts` and the older lab's named refusals (`/0` workspaces and records, the older lab's

@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { OUTPUT_RECORD_VERSION, type OutputRecord } from "@agentswf/contract/records";
 
 /** An `awf` other than this checkout's: a folder's own installed bin, started in that folder. */
@@ -59,10 +60,25 @@ export type RunResult = {
 export type Runner = (request: RunRequest) => Promise<RunResult>;
 
 /**
- * The `awf` of this checkout, as the root package's `awf` script runs it: a process, not an import,
- * so the engine's record stays the interface. A test pins that the file is there.
+ * The `awf` the lab runs when no folder gives its own: the bin of the `agentswf` installed beside
+ * the lab, a peer, or in this repository the workspace's. A process, not an import, so the
+ * engine's record stays the interface.
  */
-export const AWF = join(import.meta.dir, "../../../engine/src/operator-cli.ts");
+export const AWF = awfBeside(import.meta.dir);
+
+function awfBeside(from: string): string {
+  for (let at = from; ; at = dirname(at)) {
+    const manifest = join(at, "node_modules", "agentswf", "package.json");
+    if (existsSync(manifest)) {
+      const { bin } = JSON.parse(readFileSync(manifest, "utf8")) as {
+        bin?: string | Record<string, string>;
+      };
+      const awf = typeof bin === "string" ? bin : bin?.awf;
+      if (awf) return join(dirname(manifest), awf);
+    }
+    if (dirname(at) === at) return join(from, "../../../agentswf/src/awf.ts");
+  }
+}
 
 /** `awf run`'s arguments for a request: the one argv both the process and a test's runner use. */
 export function awfArgv(request: RunRequest): string[] {

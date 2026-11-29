@@ -58,7 +58,7 @@
     },
     "packages/lab": {
       "name": "@agentswf/lab",
-      "version": "0.0.0",
+      "version": "0.2.0",
       "bin": {
         "awf-lab": "./src/cli.ts",
       },
@@ -69,6 +69,9 @@
       },
       "devDependencies": {
         "agentswf": "workspace:*",
+      },
+      "peerDependencies": {
+        "agentswf": "workspace:^",
       },
     },
     "packages/sandbox": {

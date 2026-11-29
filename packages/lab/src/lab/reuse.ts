@@ -72,10 +72,12 @@ export function reusableTrials(
       const { record } = trial;
       if (!reusable(record, now, days) || seen.has(record.runId!)) continue;
       seen.add(record.runId!);
-      // A trial the lab couldn't grade for its own reasons is run again rather than kept.
+      // A trial the lab couldn't grade for its own reasons is run again rather than kept, and so is
+      // one whose workflow threw: a fix to the bug should show on the next run, bumped or not.
       if (
-        trialOutcome(record, trial.scores).outcome === "errored" &&
-        record.errored?.phase !== "facts"
+        record.workflowError !== undefined ||
+        (trialOutcome(record, trial.scores).outcome === "errored" &&
+          record.errored?.phase !== "facts")
       )
         continue;
       byKey.set(record.reuse!, [...(byKey.get(record.reuse!) ?? []), trial]);

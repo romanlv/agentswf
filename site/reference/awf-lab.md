@@ -12,28 +12,19 @@ teach it. This page is the reference.
 
 ## Install {#install}
 
-The lab is not on npm yet. It runs from a clone of the agents.wf repository:
-
-```sh
-git clone https://github.com/romanlv/agentswf && cd agentswf && bun install
-(cd packages/lab && bun link)          # registers @agentswf/lab on this machine
-(cd packages/agentswf && bun link)     # needed for the box and the loop, which no release has yet
-```
-
 In your project, which must be a git repository with at least one commit:
 
 ```sh
-bun link @agentswf/lab
-bun link agentswf                      # or bun add agentswf (0.1.1 or later), without the box and the loop
-bun add -d typescript                  # the lab type-checks trial.ts and grading.ts with your tsc
+bun add -d agentswf @agentswf/lab typescript   # the lab type-checks trial.ts and grading.ts with your tsc
 ```
 
+`@agentswf/lab` and `agentswf` are released together, at one version: keep them at the same one.
 Every command runs as `bunx awf-lab`, and `awf-lab {command} --help` prints that command's flags
 and exit codes.
 
-Before the first trial, `run` checks each folder of code it will run: its `agentswf` is 0.1.1 or
-later, `@agentswf/lab` resolves to this lab, and `trial.ts` and `grading.ts` type-check with that
-folder's `tsc`. A miss exits 2.
+Before the first trial, `run` checks each folder of code it will run: its `agentswf` is the lab's
+release or later, `@agentswf/lab` resolves to this lab, and `trial.ts` and `grading.ts` type-check
+with that folder's `tsc`. A miss exits 2.
 
 ## Words {#words}
 
@@ -648,7 +639,8 @@ main reuses the branch's trials, or drop it to `3.3.0` and main runs them fresh.
 - the built case, `input/` over `shared/`, by its content.
 
 The lab never looks at the code. A change you didn't version reuses the trials, and `--fresh`
-runs them again. Errored, leaked and stopped trials are never reused, and more trials than before
+runs them again. Errored, leaked and stopped trials are never reused, nor one whose workflow
+threw, so a fix to the bug shows on the next run, and more trials than before
 runs only the difference.
 
 **A kept grade is reused** while the grader's version, its settings (a `sentences` grader's

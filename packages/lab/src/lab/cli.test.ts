@@ -525,7 +525,7 @@ const storeOf = (where: { home: string }) =>
 const fakeFolder = (root: string): FolderSetup => ({
   root,
   awf: { bin: join(root, "node_modules/agentswf/src/awf.ts"), dir: root, preload: "/fetch.ts" },
-  version: "0.1.1",
+  version: MIN_AGENTSWF,
   bin: join(root, "node_modules/.bin"),
 });
 
@@ -1454,7 +1454,7 @@ describe("the checks of a folder before the first trial: exit 2", () => {
   });
 
   test("an awf printing another record version, named with the lab's", async () => {
-    const { code, err } = await checked(installed("0.1.1", prints({ version: 99 }), "this"));
+    const { code, err } = await checked(installed(MIN_AGENTSWF, prints({ version: 99 }), "this"));
     expect(code).toBe(2);
     expect(err).toContain(
       `prints run records of version 99; this lab reads version ${OUTPUT_RECORD_VERSION}`,
@@ -1462,14 +1462,14 @@ describe("the checks of a folder before the first trial: exit 2", () => {
   });
 
   test("an awf printing no record at all", async () => {
-    const { code, err } = await checked(installed("0.1.1", "process.exit(3);\n", "this"));
+    const { code, err } = await checked(installed(MIN_AGENTSWF, "process.exit(3);\n", "this"));
     expect(code).toBe(2);
     expect(err).toContain("its awf run printed no record (exit 3)");
   });
 
   test("@agentswf/lab resolving to another copy of the lab", async () => {
     const { code, err } = await checked(
-      installed("0.1.1", prints({ version: OUTPUT_RECORD_VERSION }), "another"),
+      installed(MIN_AGENTSWF, prints({ version: OUTPUT_RECORD_VERSION }), "another"),
     );
     expect(code).toBe(2);
     expect(err).toContain("@agentswf/lab resolves from");
@@ -3581,6 +3581,17 @@ describe("trials reused when nothing that shaped them changed", () => {
       now: () => new Date("2026-11-20T12:00:01Z"),
     });
     expect(never.calls).toHaveLength(2);
+  });
+
+  test("a trial whose workflow threw runs again, its version unbumped", async () => {
+    const where = project({ a: {}, b: {} });
+    await lab(where, ["run", "--yes"], {
+      runner: scripted({ a: [{ workflowError: "it crashed" }] }).runner,
+    });
+    const fixed = scripted({});
+    const { code } = await lab(where, ["run", "--yes"], { runner: fixed.runner });
+    expect(code).toBe(0);
+    expect(fixed.seen.map((s) => s.name)).toEqual(["a"]);
   });
 });
 

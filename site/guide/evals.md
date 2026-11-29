@@ -271,7 +271,8 @@ The report marks the `sentences` grader "not checked against a person" until you
 - **An agent's own commands can't be faked.** If a case needs to control a service, give it to
   the agent as a [tool](/guide/tools), not as a CLI.
 - **The lab trusts your version.** A change to the workflow without a bump reuses trials made
-  before it. When in doubt, `--fresh`.
+  before it, but for a trial whose workflow threw, which always runs again. When in doubt,
+  `--fresh`.
 - **The model behind a name changes.** A provider can update the model a name such as
   `claude-sonnet-5-5` points to, so a kept trial is reused for 14 days only. `reuse.days` in
   `evals/awf-lab.config.ts` changes that.
