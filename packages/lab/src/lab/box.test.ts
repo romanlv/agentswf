@@ -11,7 +11,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { awfArgv, awfCommand } from "../shared/runner";
-import { boxNetwork, boxSpec, hiddenOf, writeBoxSpec } from "./box";
+import { boxNetwork, boxSpec, heldOutOf, hiddenOf, writeBoxSpec } from "./box";
 import type { CaseWorkspace } from "./workspace";
 
 const roots: string[] = [];
@@ -162,6 +162,16 @@ describe("the lab's box", () => {
     expect(proposer).toContain(join(evals, "other/cases/c/key.md"));
     expect(proposer).not.toContain(join(evals, "ds/cases/b"));
     expect(proposer).not.toContain(join(evals, "ds/grading.ts"));
+  });
+
+  test("a loop's proposer doesn't see its held-out cases, whole, in the checkout and its copy", () => {
+    const { top, root, evals, caseDir, workspace } = project();
+    const copy = join(top, "try/code/project");
+    const held = heldOutOf([join(evals, "ds/cases/b")], workspace, copy);
+    expect(held).toEqual([join(evals, "ds/cases/b"), join(copy, "evals/ds/cases/b")]);
+    const hidden = [...hiddenOf(root, workspace), ...held];
+    expect(hidden).not.toContain(caseDir);
+    expect(hidden.some((path) => join(caseDir, "input").startsWith(path))).toBe(false);
   });
 
   test("a folder `ignore` names whole is hidden as one path, not file by file", () => {
@@ -426,11 +436,16 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
     const spec = boxSpec({
       read: [root, bundle, join(code, "evals")],
       write: [code, own],
-      hide: hiddenOf(code, { ...workspace, store, labHome }, { keep: [tryDir] }),
+      hide: [
+        ...hiddenOf(code, { ...workspace, store, labHome }, { keep: [tryDir] }),
+        ...heldOutOf([join(root, "evals/ds/cases/b")], workspace, code),
+      ],
       network: [],
     });
     const cases: [string, boolean][] = [
       [`w:${join(code, "workflow.ts")}`, true],
+      [`r:${join(caseDir, "input/email.json")}`, true],
+      [`r:${join(root, "evals/ds/cases/b/input/email.json")}`, false],
       [`w:${join(code, "evals/ds/env.ts")}`, false],
       [`r:${join(bundle, "feedback.json")}`, true],
       [`r:${join(root, "workflow.ts")}`, true],

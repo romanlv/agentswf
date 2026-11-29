@@ -10,7 +10,7 @@ import {
 } from "../format/output";
 import { waitingOnAllowance } from "../shared/allowance";
 import { checkSchema, describeProblems } from "../shared/validate";
-import { boxSpec, hiddenOf, writeBoxSpec } from "./box";
+import { boxSpec, heldOutOf, hiddenOf, writeBoxSpec } from "./box";
 import { checkGoodRecords } from "./check-command";
 import {
   type Context,
@@ -170,6 +170,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     top,
     dir,
     proposer: definition.proposer,
+    heldOut: held.map((c) => c.dir),
     comparison: `grading.ts ${fileDigest(comparingFile(info)!).slice(0, 19)}`,
   });
   const reported = () => {
@@ -481,6 +482,8 @@ function loopDeps(
     top: string;
     dir: string;
     proposer: string;
+    /** The held-out cases' folders. */
+    heldOut: readonly string[];
     comparison: string;
   },
 ): LoopDeps {
@@ -695,7 +698,10 @@ function loopDeps(
         read: [lab, bundle, join(code, relative(at.top, workspace.evals))],
         write: [code, own],
         // The store and the lab's home whole but this try's folder, where the proposer works.
-        hide: hiddenOf(code, workspace, { keep: [tryDir] }),
+        hide: [
+          ...hiddenOf(code, workspace, { keep: [tryDir] }),
+          ...heldOutOf(at.heldOut, workspace, copyRoot),
+        ],
         network: [],
       });
       const result = await runner({

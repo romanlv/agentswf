@@ -141,6 +141,20 @@ export function hiddenOf(
   return [...new Set(hidden)];
 }
 
+/**
+ * A loop's held-out cases, each folder whole, as your checkout and the try's copy at `copyRoot`
+ * hold it: its proposer never sees them.
+ */
+export function heldOutOf(
+  dirs: readonly string[],
+  workspace: CaseWorkspace,
+  copyRoot: string,
+): string[] {
+  return dirs.flatMap((dir) =>
+    inside(workspace.root, dir) ? [dir, join(copyRoot, relative(workspace.root, dir))] : [dir],
+  );
+}
+
 /** The files of a project folder `ignore` names, and each folder it names whole. */
 function ignoredFiles(root: string, globs: readonly string[]): string[] {
   if (globs.length === 0) return [];
