@@ -190,8 +190,13 @@ test("every command, and the attempt a wake launches, runs on the project's engi
   expect(invocations().every((each) => each.version === FIXTURE)).toBe(true);
 
   // Now with an .awf: still handed over.
-  const runs = await awf(["runs", "events/e1", "--json"], fixture);
-  expect(JSON.parse(runs.stdout).run.state).toBe("completed");
+  // out.json is written before the attempt's record says it ended, so the state may lag it.
+  let state = "";
+  for (const giveUp = Date.now() + 30_000; state !== "completed" && Date.now() < giveUp; ) {
+    const runs = await awf(["runs", "events/e1", "--json"], fixture);
+    state = JSON.parse(runs.stdout).run.state;
+  }
+  expect(state).toBe("completed");
   expect(invocations().at(-1)?.argv).toEqual(["runs", "events/e1", "--json"]);
 
   // From outside the project, on the global: the run is found and refused, naming the project.
