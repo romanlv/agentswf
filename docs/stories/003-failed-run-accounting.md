@@ -279,7 +279,8 @@ Live, on subscription sessions (2026-09-24; Herdr 0.8.2):
 ## Implementation notes
 
 - Live runs found that a SIGINT landing during the end-of-run read, after the body succeeded, cuts
-  the read and loses the spend: [`todo/interrupted-accounting-read`](todo/interrupted-accounting-read.md).
+  the read and loses the spend: the todo `interrupted-accounting-read`, since built: only a second
+  stop cuts the read.
 - Also added [`docs/testing.md`](../testing.md) and `bun run eval`, which runs every live eval on
   the cheapest models. On codex `gpt-6-luna` the agents mistyped the launcher's long macOS temp path
   (`…/gn/T/…` as `…/gnT/…`) in 3 of 8 sessions, so the control plane's directory moved from the
@@ -309,5 +310,5 @@ Left open:
 
 - whether a deadline gets its own `outcome` rather than `failed` — settled by
   [story 008](008-review-scorer.md): `timed-out`;
-- a Ctrl-C during the end-of-run read loses the spend —
-  [`todo/interrupted-accounting-read`](todo/interrupted-accounting-read.md).
+- a Ctrl-C during the end-of-run read loses the spend — settled by the todo
+  `interrupted-accounting-read`: only a second stop cuts the read.

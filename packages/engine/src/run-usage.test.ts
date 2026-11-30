@@ -260,8 +260,7 @@ describe("usage read when the run ends", () => {
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 
-  test("stopping the run while its spend is read keeps the records as they settled", async () => {
-    const files = sessionFiles();
+  function stoppedWhileRead(files: ReturnType<typeof sessionFiles>) {
     const adapter = createFakeAdapter({
       script: (context) => ({
         sessionRef: "s-stop",
@@ -273,7 +272,7 @@ describe("usage read when the run ends", () => {
       }),
     });
     const accounting = files.accounting({ pollMs: 50, stalledMs: 60_000 });
-    const handle = await startNew(
+    const started = startNew(
       workflow(async (context) => {
         await (await open(context, "stopped")).run({ prompt: "Go.", schema: ANSWER });
         return null;
@@ -285,13 +284,42 @@ describe("usage read when the run ends", () => {
         runtime: { aliases: ALIASES, host: createSingleSessionHostFactory(adapter, accounting) },
       },
     );
+    return { accounting, started };
+  }
+
+  test("a stop while a finished run's spend is read lets the read finish", async () => {
+    const files = sessionFiles();
+    const { accounting, started } = stoppedWhileRead(files);
+    const handle = await started;
     while (accounting.reads === 0) await Bun.sleep(5);
 
-    const started = Date.now();
-    await handle.stop("operator");
+    const stopping = handle.stop("operator");
+    await Bun.sleep(150);
+    files.open.delete("s-stop");
+    await stopping;
     const result = await handle.result;
 
-    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(result.value).toBeNull();
+    expect(result.usage[0]).toMatchObject({
+      billing: "subscription",
+      spend: [{ model: "model-a", tokens: tokens(4) }],
+    });
+  });
+
+  test("a second stop while a finished run's spend is read keeps the records as they settled", async () => {
+    const files = sessionFiles();
+    const { accounting, started } = stoppedWhileRead(files);
+    const handle = await started;
+    while (accounting.reads === 0) await Bun.sleep(5);
+    const first = handle.stop("operator");
+
+    const cut = Date.now();
+    await handle.stop("operator again");
+    await first;
+    const result = await handle.result;
+
+    expect(Date.now() - cut).toBeLessThan(1_000);
+    expect(result.value).toBeNull();
     expect(result.usage[0]).toMatchObject({ billing: "unknown", sessions: [{ id: "s-stop" }] });
     expect(result.usage[0]).not.toHaveProperty("spend");
   });
@@ -722,7 +750,9 @@ describe("usage read when the run fails", () => {
     return error as WorkflowRunError;
   }
 
-  function expectSpent(error: WorkflowRunError) {
+  function expectSpent(
+    error: Pick<WorkflowRunError, "usage" | "accounting" | "startedAt" | "finishedAt">,
+  ) {
     expect(error.usage[0]).toMatchObject({
       billing: "subscription",
       spend: [{ model: "model-a", tokens: tokens(30) }],
@@ -795,7 +825,7 @@ describe("usage read when the run fails", () => {
     expectSpent(error);
   });
 
-  test("a stop while a failed run's spend is read cuts the read short", async () => {
+  test("a stop while a failed run's spend is read lets the read finish", async () => {
     const files = sessionFiles();
     files.open.add("s-spent");
     const accounting = files.accounting({ pollMs: 50, stalledMs: 60_000 });
@@ -805,27 +835,46 @@ describe("usage read when the run fails", () => {
     });
     while (accounting.reads === 0) await Bun.sleep(5);
 
-    const started = Date.now();
     const stopping = handle.stop("operator");
+    await Bun.sleep(150);
+    files.open.delete("s-spent");
     const error = await rejection(handle.result);
     // The run's own failure, which was not the stop, is not swallowed.
     await expect(stopping).rejects.toBe(error);
+
+    expect(error.message).toBe("variant crashed");
+    expectSpent(error);
+  });
+
+  test("a second stop while a failed run's spend is read cuts the read short", async () => {
+    const files = sessionFiles();
+    files.open.add("s-spent");
+    const accounting = files.accounting({ pollMs: 50, stalledMs: 60_000 });
+    const handle = await start(spender(files), accounting, async (context) => {
+      await (await open(context, "spent")).run({ prompt: "Go.", schema: ANSWER });
+      throw new Error("variant crashed");
+    });
+    while (accounting.reads === 0) await Bun.sleep(5);
+    const first = handle.stop("operator").catch(() => undefined);
+
+    const started = Date.now();
+    const second = handle.stop("operator again");
+    const error = await rejection(handle.result);
+    await expect(second).rejects.toBe(error);
+    await first;
 
     expect(Date.now() - started).toBeLessThan(1_000);
     expect(error.usage[0]).toMatchObject({ billing: "unknown", sessions: [{ id: "s-spent" }] });
     expect(error.usage[0]).not.toHaveProperty("spend");
   });
 
-  test("a stop during a finished run's cleanup skips the read", async () => {
-    const files = sessionFiles();
-    files.open.add("s-spent");
-    const accounting = files.accounting({ pollMs: 50, stalledMs: 60_000 });
+  function slowToClose(files: ReturnType<typeof sessionFiles>) {
     const inner = spender(files);
     let closing!: () => void;
     const closeBegan = new Promise<void>((resolve) => {
       closing = resolve;
     });
-    const slowClose: AgentSessionAdapter = {
+    const adapter: AgentSessionAdapter = {
       ...inner,
       async activate(request) {
         const session = await inner.activate(request);
@@ -839,19 +888,38 @@ describe("usage read when the run fails", () => {
         };
       },
     };
-    const handle = await start(slowClose, accounting, async (context) => {
-      await (await open(context, "spent")).run({ prompt: "Go.", schema: ANSWER });
-      return null;
+    return { adapter, closeBegan };
+  }
+
+  for (const how of ["stop", "signal"] as const) {
+    test(`a finished run stopped during its cleanup through ${how === "stop" ? "stop" : "the caller's signal"} still succeeds with its spend`, async () => {
+      const files = sessionFiles();
+      files.open.add("s-spent");
+      const accounting = files.accounting({ pollMs: 50, stalledMs: 60_000 });
+      const { adapter, closeBegan } = slowToClose(files);
+      const controller = new AbortController();
+      const handle = await start(
+        adapter,
+        accounting,
+        async (context) => {
+          await (await open(context, "spent")).run({ prompt: "Go.", schema: ANSWER });
+          return null;
+        },
+        { signal: controller.signal },
+      );
+      await closeBegan;
+
+      const stopping = how === "stop" ? handle.stop("operator") : controller.abort("SIGINT");
+      while (accounting.reads === 0) await Bun.sleep(5);
+      await Bun.sleep(150);
+      files.open.delete("s-spent");
+      const result = await handle.result;
+      await stopping;
+
+      expect(result.value).toBeNull();
+      expectSpent(result);
     });
-    await closeBegan;
-
-    const started = Date.now();
-    await handle.stop("operator");
-    const result = await handle.result;
-
-    expect(Date.now() - started).toBeLessThan(1_000);
-    expect(result.usage[0]).not.toHaveProperty("spend");
-  });
+  }
 
   test("a second stop while a cancelled run's spend is read cuts the read short", async () => {
     const files = sessionFiles();

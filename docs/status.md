@@ -47,7 +47,8 @@ exists, the code is right, then this page.
   and a cost estimate at dated list prices, read from the harnesses' own session files when the run
   ends. `awf run` prints it and writes it to `out.json` (story 002), for a run that failed, timed
   out or was cancelled too; `runWorkflow` then rejects with a `WorkflowRunError` carrying it (story
-  003). A run its own deadline ended is `timed-out`, apart from `failed` (story 008).
+  003). A run its own deadline ended is `timed-out`, apart from `failed` (story 008). A stop that
+  lands while the run reads that spend lets the read finish, within its 20 s; a second stop cuts it.
 - The cost a harness or provider printed (claude's `total_cost_usd`, OpenRouter's for a decision)
   is `reportedCost` in the record, `charged` before 2026-11-06, and `awf run` prints it as
   `$0.42 reported`, never "charged": claude prints it on a subscription too. `out.json` is

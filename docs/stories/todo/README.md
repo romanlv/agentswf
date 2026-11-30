@@ -88,7 +88,6 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
 - [[unattended-runs]] — a run nobody watches denies safety-check prompts and opens no panes.
 - [[agent-permission-mode]] — host claude runs in auto mode, a classifier on every command.
 - [[agent-own-config]] — an agent runs on the setup the workflow gives it, not the operator's.
-- [[interrupted-accounting-read]] — a Ctrl-C after the work is done keeps the spend.
 
 ### P2
 

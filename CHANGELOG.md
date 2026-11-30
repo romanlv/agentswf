@@ -44,6 +44,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   the visible screen.
 - A codex agent that exits on a refused turn, such as a usage limit, says why: the failure
   carries what codex printed last, where it reports it, instead of an empty reason.
+- A Ctrl-C after a run's work is done no longer loses its spend: the end-of-run read finishes,
+  within 20 s, and the attempt keeps its outcome. A second Ctrl-C still stops awf at once.
 
 ## 0.3.0 — 2026-11-29
 

@@ -554,7 +554,7 @@ Work:
 
 Done when:
 
-- an interrupted attempt's spend is settled by the next claim ([[interrupted-accounting-read]]
+- an interrupted attempt's spend is settled by the next claim (`interrupted-accounting-read`
   folds in);
 - deleting `out.json` and `work/` between attempts changes nothing a continue does;
 - `awf run --json` keeps its shape for the lab.
@@ -574,7 +574,7 @@ Work:
 - The docs: the site pages, `runs-and-stages.md`, `docs/status.md`, the lab's `reference.md`, the
   comments and messages in the code map, and 039's line 723.
 - The todos this story finished are folded in: `run-record-layout`, and the record parts of
-  `non-answered-evidence` and [[interrupted-accounting-read]].
+  `non-answered-evidence` and `interrupted-accounting-read`.
 
 Done when:
 
@@ -1523,7 +1523,7 @@ ends:
   - *As an attempt ends*, `runWorkflow` writes one per agent operation it drew, after
     `ledger.settle`: the settled record's usage, or `spend: []` for one that never reached its agent
     (a message withdrawn before it opened). When the read was cut (`reading` aborted: a second stop
-    during the read), it writes none, and the next attempt reads them ([[interrupted-accounting-read]]
+    during the read), it writes none, and the next attempt reads them (`interrupted-accounting-read`
     folded in: a Ctrl-C during the read no longer loses the spend for good).
   - *As the next attempt starts*, `settleEarlier` settles every earlier agent operation still
     without one. Per attempt and agent: the agent's `session` lines of that attempt plus its latest

@@ -733,10 +733,9 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
     ...(options.run.panes ? { panes: options.run.panes } : {}),
   });
   const stopped = new AbortController();
-  // Aborted by a stop that comes after the body ended; the one that ended it does not cut short the
-  // read of what it spent.
+  // Aborted by a second stop: the first, whether it ended the body or came after, lets the read of
+  // what was spent run to its grace.
   const reading = new AbortController();
-  let bodyEnded = false;
   const signal = options.signal
     ? AbortSignal.any([options.signal, stopped.signal])
     : stopped.signal;
@@ -785,11 +784,8 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
       failed = true;
       failure = ending;
     }
-    bodyEnded = true;
     // What the body left running enters no stage; one left open is failed once its turns settle.
     stages.seal(failed ? messageOf(failure) : "the workflow returned before the stage ended");
-    const cutReading = () => reading.abort();
-    if (!signal.aborted) signal.addEventListener("abort", cutReading, { once: true });
 
     if (!failed) await ledger.letFinish(options.deadline, signal);
     const cleanupErrors: unknown[] = [];
@@ -826,7 +822,6 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
       .catch((error) => warn(`awf: a stage's line was not written: ${messageOf(error)}`));
     await events.close();
     const usage = await ledger.settle(reading.signal);
-    signal.removeEventListener("abort", cutReading);
     // What a stop or the read's deadline left unread is the next attempt's to read again.
     const reader = options.runtime.host.accounting;
     const failedSpend = await keepSpend(runDir, attempt, usage, {
@@ -892,8 +887,9 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
       };
     },
     async stop(reason) {
+      const again = signal.aborted;
       stopped.abort(reason);
-      if (bodyEnded) reading.abort();
+      if (again) reading.abort();
       try {
         await result;
       } catch (error) {

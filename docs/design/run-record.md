@@ -397,7 +397,7 @@ not derived; every total is summed from it, or a decision's `decision.json`, wit
 attempt and stage, without the log, and priced at read. It is written with `link`, so only one
 write ever lands, and only by a claimed attempt: the attempt as it ends, for every agent operation it drew, one that never reached
 its agent with nothing spent; or, for any earlier operation still without one (an attempt
-interrupted, or one whose read a Ctrl-C cut, [[interrupted-accounting-read]]), the next attempt as
+interrupted, or one whose read a second stop cut), the next attempt as
 it starts, while the sessions are there to read. That is the attempt's first act once claimed,
 before any agent opens: the session reader is the runtime's, which the claim doesn't have yet.
 Its agents are read in the order they first started an operation, each request counted once, by
@@ -502,7 +502,7 @@ activity in `awf logs`, and any of their spend no attempt has read yet.
   the run's own fact.
 - **[[woken-run-bounds]]**: the claim now waits for the previous attempt's process for every run,
   which bounds how long a parked attempt may go on closing agents before a wake starts the next.
-- **`non-answered-evidence`** (built), **[[interrupted-accounting-read]]** and
+- **`non-answered-evidence`** (built), **`interrupted-accounting-read`** (built) and
   **[[crash-leftovers-reaper]]** get their homes: `ops/{op}/screen.txt`, `spend.json` settled
   by the next attempt, and the attempt file.
 - **ADR 0011.** Kept. "The journal" it shelves is a replay of calls; `run.jsonl` replays nothing.

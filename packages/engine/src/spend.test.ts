@@ -216,7 +216,7 @@ test("an interrupted attempt's spend is settled by the next one, from its sessio
   expect(files.accounting.reads).toBe(reads);
 });
 
-test("a read a stop cut short writes no spend.json, and the next attempt reads it", async () => {
+test("a read a second stop cut short writes no spend.json, and the next attempt reads it", async () => {
   const files = sessionFiles();
   const runRoot = runDirs.tempRunDir();
   const handle = await startNew(
@@ -235,10 +235,10 @@ test("a read a stop cut short writes no spend.json, and the next attempt reads i
       },
     },
   );
-  // Ctrl-C as the run reads what its agent spent.
-  let stopped: Promise<void> | undefined;
+  // Stopped twice as the run reads what its agent spent: only the second cuts the read.
+  let stopped: Promise<unknown> | undefined;
   files.accounting.onRead = () => {
-    stopped ??= handle.stop("operator");
+    stopped ??= Promise.all([handle.stop("operator"), handle.stop("operator again")]);
   };
   const first = await handle.result.catch(
     (error: { settled?: { runId: string } }) => error.settled,
