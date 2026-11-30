@@ -32,6 +32,21 @@ went with the review kind, and the program and variant steps are the data reposi
    command, and keep the machine awake for it ([[run-through-sleep]]).
 5. **A way for the proposer to say "this needs a code change"**, when the gain it sees is out of a
    variant's reach.
+6. **Triage before proposing.** Across three rounds on a workflow that builds through a browser
+   (2026-11-20), nine of ten misses were not the workflow's: three the case's, five the harness's,
+   one the site's. A proposer that sees only "failed" spends tries on what no workflow change
+   fixes. Sort each failure as case, environment, harness or workflow, and send only the
+   workflow's to the proposer; the rest go to a findings log. The stall round below is the same
+   sort, done late.
+7. **Cases on shared live state.** Records an earlier trial left made a correct answer fail, and an
+   outage turned half a round into errors. A round could check that the environment answers
+   before each trial, and pause rather than burn its cases.
+8. **Say what a try costs, and how to cut it**, where the docs describe a loop. A try runs every
+   tuning case in two columns; cases that stop early (`stopAfterStage`) or start late
+   (`stubStages`) are what make a loop on a long workflow affordable. Measured on 39 lab runs of
+   whole builds, 10 h in all: the agents' thinking about 3.7 h, their tool calls 3.8 h (2.2 h of it
+   the browser, 8 s a call), and the workflow's own checks between turns about 2 h. Fewer check
+   rounds help as much as a faster site would.
 
 ## Deferred from story 013
 

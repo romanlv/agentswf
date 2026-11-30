@@ -811,8 +811,8 @@ says "met" is caught.
 
 ### 14 to 18: what the builds rounds showed a hill-climb lacks
 
-From workday-web's three rounds (its `docs/tuning-results.md`; the evidence is in awf's
-[[workday-replay-findings]]). Of ten misses, three were the case's (a config the checkout's own
+From workday-web's three rounds (its `docs/tuning-results.md`; what is still open of them is in
+[[loop-next]]). Of ten misses, three were the case's (a config the checkout's own
 test refuses, a flag the build fairly named otherwise, a test name left in the tenant by an earlier
 trial), five the harness's ([[self-expiring-harness-prompts]]), one the site's (an outage that
 errored eight trials in setup), and one the workflow's. Each read as a failed build until someone
@@ -883,6 +883,9 @@ Small, known, and left until use asks for them:
   `concurrency` above 1, a trial's agents could read another trial's grade folder and its key.
 - Docker as the box's second provider; `agentReach.webSearch` is not enforced in the box;
   `"network": "any"` is neither built nor needed yet.
+- The judge line's "labeled 16 of 10" reads as a fraction where it means 16 labels and 10 wanted;
+  and `label`'s docs could say a disagreement is worth reading both ways, since a labeler's
+  mistake is listed beside the judge's real misses.
 - A run's case data is kept as the run started, but each trial runs `trial.ts`, its setup and
   what they import from your checkout as it starts, and a grader workflow too: an edit to them
   during a run reaches its later trials.
