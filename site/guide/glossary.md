@@ -20,7 +20,7 @@ makes a **decision**: is one better? **Autoresearch** lets an agent make the cha
 one only when `compare` says it is better.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["case:<br/>input + key"] --> B["trial:<br/>your workflow, a real agent"]
   B --> C["trial record"]
   C --> D["facts"]

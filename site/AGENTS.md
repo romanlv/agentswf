@@ -42,6 +42,11 @@ bun run preview    # serves the build
   [pele](https://pele.run), with no script on the page, and the page's `.md` keeps the Mermaid
   text for agents. A layout Mermaid can't draw is a little HTML with a class in
   `.vitepress/theme/style.css`, like `.pane-layout` on Harnesses.
+- A diagram fits the 688px doc column at full size, 656px inside its padding. A wider SVG is
+  scaled down to the column and its text shrinks with it, so five boxes left to right come out at
+  half size. Draw a chain of more than three boxes top-down (`flowchart TD`), and keep each label
+  to a few words. The build fails on a diagram wider than the column (`MAX_DIAGRAM_WIDTH` in
+  `.vitepress/config.ts`).
 
 ## A guide page's shape
 

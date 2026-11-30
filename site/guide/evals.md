@@ -104,7 +104,7 @@ and either would have looked fine. Add more cases the same way, with `case new`.
 ## What a trial does
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["a throwaway folder:<br/>the case's input, no key"] --> B["target.ts setup:<br/>files, fakes, argv"]
   B --> C["awf run<br/>your workflow"]
   C --> D["the trial record"]

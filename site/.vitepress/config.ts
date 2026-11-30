@@ -6,6 +6,8 @@ import { captureMarkdown, markdownHref, writeAgentFiles } from "./llms";
 
 const SITE = resolve(import.meta.dirname, "..");
 const REPO = "https://github.com/romanlv/agentswf";
+// The doc column is 688px and `.diagram` pads 16px a side: a diagram up to this width shows its text at full size.
+const MAX_DIAGRAM_WIDTH = 656;
 
 const { version } = JSON.parse(
   readFileSync(join(SITE, "../packages/agentswf/package.json"), "utf8"),
@@ -143,7 +145,15 @@ export default defineConfig({
       md.renderer.rules.fence = (tokens, idx, ...rest) => {
         const token = tokens[idx]!;
         if (token.info.trim() !== "mermaid") return fence(tokens, idx, ...rest);
-        return `<div class="diagram">${renderDiagram(token.content).svg}</div>\n`;
+        const { svg } = renderDiagram(token.content);
+        // A wider SVG is scaled down to the column, and its text with it.
+        const width = Number(svg.match(/width="(\d+(?:\.\d+)?)"/)?.[1]);
+        if (width > MAX_DIAGRAM_WIDTH) {
+          throw new Error(
+            `a diagram is ${width}px wide, more than the ${MAX_DIAGRAM_WIDTH}px column: draw it top-down (flowchart TD) or with fewer words; site/AGENTS.md`,
+          );
+        }
+        return `<div class="diagram">${svg}</div>\n`;
       };
       // VitePress leaves an `@include` it cannot read in the page, silently.
       md.core.ruler.push("unresolved-include", (state) => {
