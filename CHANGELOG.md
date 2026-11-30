@@ -9,6 +9,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+## 0.4.0 — 2026-11-30
+
 ### Breaking
 
 - `awf-lab`'s words are renamed, with no aliases and no converter for kept records: rename the

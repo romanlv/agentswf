@@ -1,6 +1,6 @@
 {
   "name": "@agentswf/lab",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "agents.wf's lab: run a workflow on cases whose answers are known, grade every trial, compare versions and run the improvement loop. Gives you awf-lab and @agentswf/lab",
   "license": "MIT",
   "homepage": "https://agents.wf/reference/awf-lab",
