@@ -44,12 +44,12 @@ reach, so a try changes the workflow, never how it is measured.
 Start the loop with a budget of $5 and up to ten tries:
 
 ```sh
-bunx awf-lab loop run desk --budget 5 --rounds 10
+bun awf-lab loop run desk --budget 5 --rounds 10
 ```
 
 `--rounds` is how many tries this command makes; without it, you get one. Running
-`bunx awf-lab loop run desk --budget 5` again later goes on from where it stopped.
-`bunx awf-lab config --loop desk` shows everything the loop resolves to.
+`bun awf-lab loop run desk --budget 5` again later goes on from where it stopped.
+`bun awf-lab config --loop desk` shows everything the loop resolves to.
 
 ## One try
 
@@ -87,8 +87,8 @@ year's exam. The proposer sees only the tuning cases. When the loop is done, che
 once on the cases it never saw, then take the change:
 
 ```sh
-bunx awf-lab loop final desk --budget 2       # the kept code against your original code, on the held-out cases
-bunx awf-lab loop patch desk > desk.patch     # the kept code, as a patch to your original code
+bun awf-lab loop final desk --budget 2       # the kept code against your original code, on the held-out cases
+bun awf-lab loop patch desk > desk.patch     # the kept code, as a patch to your original code
 git apply desk.patch
 ```
 

@@ -35,7 +35,7 @@ evals/
         key.md                    the right answer
 ```
 
-`bunx awf-lab case new decide/day-30` writes this layout: the case's folder and its key, and, the
+`bun awf-lab case new decide/day-30` writes this layout: the case's folder and its key, and, the
 first time, a stub `trial.ts` and `grading.ts` for you to fill in.
 
 The case `day-30` is a broken kettle delivered exactly 30 days ago, the last day the policy
@@ -70,7 +70,7 @@ its fakes took and the requests it made. `grading.ts` reads the facts off it:
 Run every case twice:
 
 ```sh
-bunx awf-lab run --dataset decide --trials 2
+bun awf-lab run --dataset decide --trials 2
 ```
 
 A **trial** is one run of the workflow on one case. Here each trial is one agent turn, a few
@@ -185,8 +185,8 @@ Run the same cases on two versions side by side. Each version is a **column** of
 
 ```sh
 git worktree add ../desk-new-prompt                             # bun install there, change the prompt, bump trial.ts's version
-bunx awf-lab run --dataset tricky --against ../desk-new-prompt  # your checkout, and that one
-bunx awf-lab run --dataset tricky --vary model=claude-haiku-5-5,claude-sonnet-5-5   # a column per value
+bun awf-lab run --dataset tricky --against ../desk-new-prompt  # your checkout, and that one
+bun awf-lab run --dataset tricky --vary model=claude-haiku-5-5,claude-sonnet-5-5   # a column per value
 ```
 
 `--against` runs another checkout of the project, whose `trial.ts` must carry a different
@@ -222,7 +222,7 @@ differ. [Every option](/reference/awf-lab#compare).
   `1.1.0`, or a tag on a branch, `1.1.0-shorter-prompt`. Repeating a command costs nothing;
   `--fresh` runs every trial again.
 - **Grading again.** Editing a key, `facts` or a grader changes no trial, so nothing runs again:
-  `bunx awf-lab score` grades the kept records with whatever changed. Each grader carries a
+  `bun awf-lab score` grades the kept records with whatever changed. Each grader carries a
   version too: bump its minor when you change what it judges, so `score` grades with it again.
 - **Asking first.** `run` and `score` print a plan with an estimate from earlier trials, and ask
   before they start. `--budget {usd}` stops starting trials once the estimates reach it.
@@ -244,9 +244,9 @@ A grade is only useful while it agrees with you. Mark trials yourself, and the r
 often the lab agrees:
 
 ```sh
-bunx awf-lab report --case day-30                    # each trial, with its id
-bunx awf-lab label {trial id} --good
-bunx awf-lab label {trial id} --needs-work "declined a ticket that was in time"
+bun awf-lab report --case day-30                    # each trial, with its id
+bun awf-lab label {trial id} --good
+bun awf-lab label {trial id} --needs-work "declined a ticket that was in time"
 ```
 
 The report marks the `sentences` grader "not checked against a person" until you have labelled
@@ -254,13 +254,13 @@ The report marks the `sentences` grader "not checked against a person" until you
 
 ## More cases
 
-- **From a trial**: `bunx awf-lab case capture {trial id} --good` makes a new case from a trial's
+- **From a trial**: `bun awf-lab case capture {trial id} --good` makes a new case from a trial's
   input, with `expect` drafted from its facts. Check the key, then delete its `draft: true`: a
   draft is never graded.
 - **From a real run**: give `case capture` an `awf run` id, and the dataset's `capture.ts` turns
   that run's input into cases.
-- **Checking a case**: `bunx awf-lab case pin {trial id}` keeps a trial you judged right as the
-  case's **known good record**, `key/good/record.json`. `bunx awf-lab case check` then grades
+- **Checking a case**: `bun awf-lab case pin {trial id}` keeps a trial you judged right as the
+  case's **known good record**, `key/good/record.json`. `bun awf-lab case check` then grades
   every case's known good record with no agent and no `setup`, in milliseconds. If one fails, the
   key or a grader is wrong, not the workflow. [How](/reference/awf-lab#known-good).
 

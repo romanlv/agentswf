@@ -20,12 +20,12 @@ The guide is [Evals](../../site/guide/evals.md), and every rule is in the
 ## Run it
 
 From this folder, with a Claude login in `CLAUDE_CODE_OAUTH_TOKEN` and
-[srt](../../site/guide/sandboxes.md) installed, each command run as `bunx awf-lab`:
+[srt](../../site/guide/sandboxes.md) installed, each command run as `bun awf-lab`:
 
 ```sh
-bunx awf-lab run --dataset refunds              # the whole workflow, 3 tickets
-bunx awf-lab run --dataset decide --trials 5    # the decision alone, each ticket 5 times
-bunx awf-lab report                             # the last run again
+bun awf-lab run --dataset refunds              # the whole workflow, 3 tickets
+bun awf-lab run --dataset decide --trials 5    # the decision alone, each ticket 5 times
+bun awf-lab report                             # the last run again
 ```
 
 A **trial** is one run of the workflow on one case. Here each trial makes a single Claude Haiku
@@ -110,7 +110,7 @@ the requests it made. Each dataset's `grading.ts` turns the record into flat **f
 `marker` is a few random words. If they show up anywhere the agent could see, the key has leaked
 into the case, and the lab says so.
 
-To add a case, run `bunx awf-lab case new decide/{name}`. It makes the folder and a key with its
+To add a case, run `bun awf-lab case new decide/{name}`. It makes the folder and a key with its
 marker; then write `input/` and `expect`.
 
 `trial.ts` also sets what holds for every case's trial. `sandbox: { by: "workflow" }` means the

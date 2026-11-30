@@ -19,8 +19,9 @@ bun add -d agentswf @agentswf/lab typescript   # the lab type-checks trial.ts an
 ```
 
 `@agentswf/lab` and `agentswf` are released together, at one version: keep them at the same one.
-Every command runs as `bunx awf-lab`, and `awf-lab {command} --help` prints that command's flags
-and exit codes.
+Every command runs as `bun awf-lab`, which runs the project's own install and stops with
+`Script not found` where there is none, and `bun awf-lab {command} --help` prints that command's
+flags and exit codes.
 
 Before the first trial, `run` checks each folder of code it will run: its `agentswf` is the lab's
 release or later, `@agentswf/lab` resolves to this lab, and `trial.ts` and `grading.ts` type-check
