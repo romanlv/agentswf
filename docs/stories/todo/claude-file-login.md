@@ -17,11 +17,9 @@ Why it matters: codex and pi copy their login file into a sandbox's home; claude
 its login in the keychain, which a sandbox does not reach, so today it needs a setup token: one
 the operator makes by hand, that only makes model calls, and that `awf` refuses to run without.
 
-State, 2026-11-29: an uncommitted prototype of the design below (`awf login claude`, a login keeper,
-`~/.awf/logins`) sits in a worktree on a base from 2026-10-17, before story 046: about 490 lines
-changed in existing files and about 1,270 in new ones, tests included. Headless claude on the host
-now draws on the plan too. The open decision is to promote the prototype and rebase it onto main,
-or drop it.
+State, 2026-11-29: nothing of this is built. A prototype on a base from 2026-10-17, before story
+046, was dropped; the design below stands and is built on main as it is now. Headless claude on
+the host now draws on the plan too.
 
 ## Proposed design
 
@@ -133,7 +131,3 @@ scratchpad.
 - **M15 Token over file.** That an agent with both a `CLAUDE_CODE_OAUTH_TOKEN` and a
   `.credentials.json` runs on the token, as the docs say of the keychain.
 - **M14 claude versions.** The lock and re-read behavior on the oldest claude awf supports.
-
-## Open questions
-
-- **Q1.** Promote the prototype and rebase it, or drop it.

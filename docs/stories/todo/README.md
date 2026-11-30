@@ -94,8 +94,7 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
 
 - [[herdr-pane-settlement]] — verified release, a new pane for a session, releasing one agent
   while its run stays live.
-- [[claude-file-login]] — a sandboxed claude signs in from a login file; a prototype to promote or
-  drop.
+- [[claude-file-login]] — a sandboxed claude signs in from a login file, not a setup token.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
 - [[operator-settings]], [[context-size]], [[agent-identity]], [[attended-agent]].
 - [[run-in-background]], [[mid-turn-messages]], [[workflow-state]], [[workflow-schedules]].
