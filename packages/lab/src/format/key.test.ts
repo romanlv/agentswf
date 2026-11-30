@@ -35,6 +35,38 @@ describe("parseKey", () => {
     expect(parseKey(key("must:\n  - a\n  - a\n")).ok).toBe(false);
   });
 
+  test("reads shared, a list of paths in shared/, and refuses one that names no path there", () => {
+    const said = (front: string) => {
+      const read = parseKey(key(front));
+      return read.ok ? read.value.key.shared : read.problems.map((p) => `${p.path} ${p.message}`);
+    };
+    expect(said("shared: [policy.md, history/01.bundle, history]\n")).toEqual([
+      "policy.md",
+      "history/01.bundle",
+      "history",
+    ]);
+    expect(said("shared: []\n")).toEqual([]);
+    expect(said("")).toBeUndefined();
+    expect(said("shared: policy.md\n")).toEqual([
+      " shared is a list of paths in shared/, such as shared: [policy.md, history]",
+    ]);
+    expect(said("shared: [policy.md, 1]\n")).toEqual([
+      "/shared/1 is 1: a path in shared/ is a string, such as policy.md",
+    ]);
+    expect(said('shared: [""]\n')).toEqual([
+      "/shared/0 is empty: name a file or folder in shared/",
+    ]);
+    expect(said("shared: [/etc/passwd]\n")).toEqual([
+      "/shared/0 /etc/passwd is absolute: name it relative to shared/",
+    ]);
+    expect(said("shared: [history/../../cases]\n")).toEqual([
+      "/shared/0 history/../../cases leaves shared/: name a path inside it",
+    ]);
+    expect(said("shared: [policy.md, policy.md]\n")).toEqual([
+      "/shared/1 policy.md is given twice",
+    ]);
+  });
+
   test("reads a bound, { min, max }, on any fact, and refuses one with neither or min past max", () => {
     const said = (expectYaml: string) => {
       const read = parseKey(key(`expect:\n${expectYaml}`));
@@ -86,11 +118,11 @@ describe("parseKey", () => {
       return read.ok ? [] : read.problems.map((p) => p.message);
     };
     expect(said(key("expekt:\n  a: true\n"))).toEqual([
-      "unknown field expekt; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, captured",
+      "unknown field expekt; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, shared, captured",
     ]);
     // A format marker is no field of a file a person writes.
     expect(said("---\nkind: awf.lab-key/0\nmarker: lantern-copper-walrus\n---\n")).toEqual([
-      "unknown field kind; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, captured",
+      "unknown field kind; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, shared, captured",
     ]);
     expect(said("---\ntags: [a]\n---\n")).toEqual([
       "no marker: case new writes one; copy one from another key, or remake the case",

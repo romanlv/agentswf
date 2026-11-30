@@ -14,7 +14,10 @@ export type Reads = "facts" | "trial";
 export type GradeInput = {
   case: {
     name: string;
-    /** The built case folder: the dataset's shared files and the case's own, and `input.json`. */
+    /**
+     * The built case folder: the dataset's shared files, or those the key's `shared` names, and
+     * the case's own, and `input.json`.
+     */
     dir: string;
     // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `trial.input` is.
     input: any;

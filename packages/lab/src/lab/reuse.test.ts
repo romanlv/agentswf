@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { reuseKey } from "./reuse";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { CaseInfo } from "./dataset";
+import { buildCases, reuseKey } from "./reuse";
 import { readLimits, resolveSettings } from "./trial-settings";
 
 describe("the reuse key: what a kept trial must match", () => {
@@ -79,5 +83,29 @@ describe("a trial's sandbox and limits, resolved", () => {
     expect(() => readLimits(["workflow=soon"])).toThrow("a number and a unit");
     expect(() => readLimits(["workflow=5m", "workflow=6m"])).toThrow("workflow is given twice");
     expect(readLimits(["setup=90s", "after=2m"])).toEqual({ setup: "90s", after: "2m" });
+  });
+});
+
+describe("a run's built cases", () => {
+  test("two cases naming different parts of shared/ get different folders and digests", () => {
+    const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-reuse-")));
+    try {
+      const data = join(top, "ds");
+      mkdirSync(join(data, "shared/history"), { recursive: true });
+      writeFileSync(join(data, "shared/history/01.bundle"), "one");
+      writeFileSync(join(data, "shared/history/02.bundle"), "two");
+      const info = (name: string, shared: string[]) =>
+        ({ name, dir: join(data, "cases", name), key: { shared } }) as unknown as CaseInfo;
+      const { built, drop } = buildCases(
+        data,
+        [info("early", ["history/01.bundle"]), info("late", ["history"])],
+        top,
+      );
+      expect(built.get("early")!.dir).not.toBe(built.get("late")!.dir);
+      expect(built.get("early")!.input).not.toBe(built.get("late")!.input);
+      drop();
+    } finally {
+      rmSync(top, { recursive: true, force: true });
+    }
   });
 });

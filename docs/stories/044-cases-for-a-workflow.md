@@ -889,6 +889,10 @@ Small, known, and left until use asks for them:
 - A run's case data is kept as the run started, but each trial runs `trial.ts`, its setup and
   what they import from your checkout as it starts, and a grader workflow too: an edit to them
   during a run reaches its later trials.
+- A function in `target.ts` that builds the case folder on the host, outside the box, would be
+  the general form of a key's `shared` list. It waits on a need the list doesn't meet, and on
+  reuse: trials are reused by the built folder's content, and a folder a function builds, such as
+  a restored git checkout, isn't the same bytes twice.
 
 ### 19 to 21: found writing the site's pages (2026-11-28)
 

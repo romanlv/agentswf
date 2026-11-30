@@ -37,11 +37,21 @@ function expectedProblem(name: string, value: Expected): string | undefined {
   return undefined;
 }
 
+/** Why a `shared` entry names no path inside `shared/`, or names one again; undefined when fine. */
+function sharedPathProblem(path: string, seen: ReadonlySet<string>): string | undefined {
+  if (path === "") return "is empty: name a file or folder in shared/";
+  if (path.startsWith("/")) return `${path} is absolute: name it relative to shared/`;
+  if (path.split("/").includes("..")) return `${path} leaves shared/: name a path inside it`;
+  if (seen.has(path)) return `${path} is given twice`;
+  return undefined;
+}
+
 /** A key field written as the wrong kind of value, in a line. */
 const KINDS: Record<string, (value: unknown) => string> = {
   must: () => 'must is a list: write each criterion on its own line, starting "- "',
   "must-not": () => 'must-not is a list: write each criterion on its own line, starting "- "',
   tags: () => "tags is a list, such as tags: [forms]",
+  shared: () => "shared is a list of paths in shared/, such as shared: [policy.md, history]",
   expect: () => "expect maps fact names to values, such as expect: { answer: 42 }",
   "known-failing": (value) => `known-failing is true or left out, not ${JSON.stringify(value)}`,
   draft: (value) => `draft is true or left out, not ${JSON.stringify(value)}`,
@@ -87,6 +97,14 @@ export function parseKey(text: string): Checked<ReadKey> {
         patterns: SETTINGS_PATTERNS,
         hints: { marker: "case new writes one; copy one from another key, or remake the case" },
         kinds: KINDS,
+      }).map((problem) => {
+        const index = /^\/shared\/(\d+)$/.exec(problem.path)?.[1];
+        if (index === undefined || problem.raw?.keyword !== "type") return problem;
+        const value = (raw as { shared: unknown[] }).shared[Number(index)];
+        return {
+          path: problem.path,
+          message: `is ${JSON.stringify(value)}: a path in shared/ is a string, such as policy.md`,
+        };
       }),
     };
   }
@@ -128,6 +146,12 @@ export function parseKey(text: string): Checked<ReadKey> {
       seen.add(criterion);
     });
   }
+  const seenShared = new Set<string>();
+  (key.shared ?? []).forEach((path, index) => {
+    const problem = sharedPathProblem(path, seenShared);
+    if (problem) problems.push({ path: `/shared/${index}`, message: problem });
+    seenShared.add(path);
+  });
   if (problems.length > 0) return { ok: false, problems };
   return { ok: true, value: { key, note: match[2]!.trim() } };
 }

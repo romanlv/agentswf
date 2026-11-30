@@ -5,7 +5,10 @@ import type { Gathered, Refused } from "./trial-file";
 
 /** The environment variables the lab sets for a trial's `awf run`. */
 export const TRIAL_ENV = {
-  /** The built case folder: the data folder's `shared/` and the case's `input/`. No key. */
+  /**
+   * The built case folder: the data folder's `shared/`, or what the key's `shared` names of it,
+   * and the case's `input/`. No key.
+   */
   case: "AWF_LAB_CASE",
   /** The trial file `defineTarget` appends to. */
   trial: "AWF_LAB_TRIAL",

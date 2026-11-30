@@ -31,7 +31,10 @@ export type Trial<P extends Readonly<Record<string, string>> = Readonly<Record<s
   /** The case's `input.json`, typed where it is read: `const input: { today: string } = trial.input`. `{}` without one. */
   // biome-ignore lint/suspicious/noExplicitAny: typed by the reader, as `JSON.parse` is.
   readonly input: any;
-  /** The built case folder: the data folder's `shared/` and the case's `input/`, merged. */
+  /**
+   * The built case folder: the data folder's `shared/`, or what the key's `shared` names of it,
+   * and the case's `input/`, merged. The only place a trial reads `shared/`.
+   */
   readonly dir: string;
   /** The trial's empty working folder, the run's `--cwd`. */
   readonly scratch: string;

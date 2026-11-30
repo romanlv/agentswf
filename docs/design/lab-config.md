@@ -350,8 +350,8 @@ Delivered exactly 30 days ago, the last day the policy allows. Day 30 counts.
   workflow's own. One written by hand is allowed, for before any trial exists. With no saved files
   beside it, `case check` skips the graders with `reads: "trial"`, and says so. It replaces today's `key/answer/` and
   the `answer` function that applied it.
-- **With `by: "lab"`, a trial sees only its own case's `input/` and the dataset's
-  `shared/`.** The sandbox hides every other data folder and case, every key, the grading files of
+- **With `by: "lab"`, a trial sees only its built case folder: its own case's `input/` and what
+  its key names of the dataset's `shared/`, all of it by default.** The sandbox hides every other data folder and case, every key, the grading files of
   every eval folder, the config and local files, `ignore`, and every repository's history. The
   marker and copies of `key/` files, other than `key/good/`, are still looked for in each
   trial's folders. With `by: "workflow"` none of this is enforced, and the marker check is all

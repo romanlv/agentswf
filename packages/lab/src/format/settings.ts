@@ -514,6 +514,12 @@ export const KeySchema = Type.Object(
           "Plain words the report groups cases by, and --tags picks them by; no grader reads them.",
       }),
     ),
+    shared: Type.Optional(
+      Type.Array(Type.String(), {
+        description:
+          "The files and folders of the data folder's shared/ this case gets, relative to it, a folder whole; every one when absent, none when [].",
+      }),
+    ),
     captured: Type.Optional(
       Type.Object(
         {

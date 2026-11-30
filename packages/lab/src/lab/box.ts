@@ -69,8 +69,9 @@ const GRADING_FILES = ["grading.ts", "graders", "capture.ts", "brief.md"];
  * its history), every dataset's keys, the records folders, `ignore`'s files, and the store and the
  * lab's home but `keep`, the box's own folder there, such as a loop's copy of the code. The home
  * folder is denied whole by the box. A trial's box, given its `trial`, hides every case and data
- * folder but its own case's `input/` and its dataset's `shared/`, every eval folder's grading
- * files, the loops' briefs, the config and the local file too.
+ * folder but its own case's `input/`, every eval folder's grading files, the loops' briefs, the
+ * config and the local file too. Its dataset's `shared/` is hidden as well: the trial reads what
+ * its case names of it in the built case folder.
  */
 export function hiddenOf(
   root: string,
@@ -127,9 +128,10 @@ export function hiddenOf(
       // srt denies a folder over a path allowed inside it: the other cases, one by one.
       if (existsSync(cases))
         hidden.push(...hiddenAround(realOf(cases), [realOf(join(dir, input))]));
-    } else {
-      hidden.push(...[cases, join(dir, "shared")].filter((path) => existsSync(path)));
+    } else if (existsSync(cases)) {
+      hidden.push(cases);
     }
+    if (existsSync(join(dir, "shared"))) hidden.push(join(dir, "shared"));
   }
   for (const dir of evalDirs) {
     hidden.push(...GRADING_FILES.map((name) => join(dir, name)).filter((path) => existsSync(path)));

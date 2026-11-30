@@ -208,7 +208,7 @@ export function refuseLinks(dir: string): void {
 /** Every case of a dataset, its key read strictly. */
 export function readCases(dataset: DatasetInfo): CaseInfo[] {
   const root = join(dataset.dataDir, "cases");
-  return folders(root).map((name) => readCase(name, join(root, name)));
+  return folders(root).map((name) => readCase(name, join(root, name), dataset.dataDir));
 }
 
 /** Every case of a dataset, each read or the reason it doesn't: `case check` names them all. */
@@ -218,7 +218,7 @@ export function readEachCase(
   const root = join(dataset.dataDir, "cases");
   return folders(root).map((name) => {
     try {
-      return { name, info: readCase(name, join(root, name)) };
+      return { name, info: readCase(name, join(root, name), dataset.dataDir) };
     } catch (error) {
       if (error instanceof Refusal) return { name, problem: error.message };
       throw error;
@@ -226,7 +226,25 @@ export function readEachCase(
   });
 }
 
-function readCase(name: string, dir: string): CaseInfo {
+/**
+ * What of the data folder's `shared/` a case is built from, each path relative to it: what its key
+ * names, or all of it. A named path `shared/` doesn't hold is refused.
+ */
+export function sharedOf(dataDir: string, info: Pick<CaseInfo, "name" | "key">): string[] {
+  const root = join(dataDir, SHARED_DIR);
+  const named = info.key.shared;
+  if (named === undefined) return existsSync(root) ? ["."] : [];
+  for (const path of named) {
+    if (!existsSync(join(root, path))) {
+      throw new Refusal(
+        `case ${info.name}'s ${KEY_FILE} names shared ${path}, which ${root} doesn't hold`,
+      );
+    }
+  }
+  return named;
+}
+
+function readCase(name: string, dir: string, dataDir: string): CaseInfo {
   const keyFile = join(dir, KEY_FILE);
   refuseLinks(join(dir, INPUT_DIR));
   refuseLinks(join(dir, "key"));
@@ -256,6 +274,7 @@ function readCase(name: string, dir: string): CaseInfo {
   }
   const good =
     existsSync(goodDir) && statSync(goodDir).isDirectory() ? { dir: goodDir } : undefined;
+  sharedOf(dataDir, { name, key: read.value.key });
   return {
     name,
     dir,

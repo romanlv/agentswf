@@ -117,7 +117,7 @@ describe("the lab's box", () => {
     expect(hidden).not.toContain(join(root, "node_modules"));
   });
 
-  test("a trial's box hides every case but its own input, other data folders, grading files and the config", () => {
+  test("a trial's box hides every case but its own input, shared/, other data folders, grading files and the config", () => {
     const { root, evals, caseDir, workspace, trial } = project();
     const hidden = hiddenOf(root, workspace, { trial });
     for (const path of [
@@ -126,6 +126,8 @@ describe("the lab's box", () => {
       join(evals, "ds/cases/b"),
       join(evals, "ds/grading.ts"),
       join(evals, "ds/graders"),
+      // The trial reads what its case names of shared/ in the built case folder.
+      join(evals, "ds/shared"),
       join(evals, "other/cases"),
       join(evals, "other/shared"),
       join(evals, "other/brief.md"),
@@ -138,7 +140,6 @@ describe("the lab's box", () => {
       join(evals, "ds/cases"),
       caseDir,
       join(caseDir, "input"),
-      join(evals, "ds/shared"),
       join(evals, "ds/target.ts"),
       join(evals, "other/target.ts"),
       join(evals, "case-files.ts"),
@@ -349,7 +350,7 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
       [`r:${join(evals, "ds/target.ts")}`, true],
       [`r:${join(evals, "case-files.ts")}`, true],
       [`r:${join(caseDir, "input/email.json")}`, true],
-      [`r:${join(evals, "ds/shared/policy.md")}`, true],
+      [`r:${join(evals, "ds/shared/policy.md")}`, false],
       [`r:${join(evals, "ds/cases/b/input/email.json")}`, false],
       [`r:${join(evals, "other/cases/c/input/email.json")}`, false],
       [`r:${join(evals, "other/shared/policy.md")}`, false],

@@ -43,7 +43,7 @@ about is one case. [A case](/reference/awf-lab#case-folder).
 [`key.md`](/reference/awf-lab#key-md).
 
 **Input.** The files a case gives the trial, in its `input/` folder. A dataset's `shared/` holds
-input every case gets.
+input every case gets, or the part its key names.
 
 **Dataset.** A set of cases that are run and graded the same way: usually one folder with a
 `target.ts`, a `grading.ts` and the cases. `--dataset` picks one. [Words](/reference/awf-lab#words).

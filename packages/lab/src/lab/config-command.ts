@@ -272,6 +272,11 @@ function datasetValues(
         ["draft", ...flag(found.key.draft)],
         ["known-failing", ...flag(found.key["known-failing"])],
         ["tags", found.key.tags?.join(", ") ?? "none", found.key.tags ? key : DEFAULT],
+        [
+          "shared",
+          found.key.shared ? found.key.shared.join(", ") || "none" : "all",
+          found.key.shared ? key : DEFAULT,
+        ],
       ],
     },
   };

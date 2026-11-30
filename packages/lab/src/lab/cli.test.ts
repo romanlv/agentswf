@@ -3467,7 +3467,7 @@ describe("trials reused when nothing that shaped them changed", () => {
     const caseDir = join(where.ds, "cases", "a");
     const built = join(where.tmp, "built");
     mkdirSync(built);
-    buildCase(where.ds, { dir: caseDir } as never, built);
+    buildCase(where.ds, { dir: caseDir, key: {} } as never, built);
     const started = folderDigest(built);
     const fake = scripted({});
     const emails: string[] = [];

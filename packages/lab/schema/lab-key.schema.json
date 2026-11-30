@@ -85,6 +85,13 @@
       "uniqueItems": true,
       "description": "Plain words the report groups cases by, and --tags picks them by; no grader reads them."
     },
+    "shared": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The files and folders of the data folder's shared/ this case gets, relative to it, a folder whole; every one when absent, none when []."
+    },
     "captured": {
       "type": "object",
       "required": ["run", "mark"],

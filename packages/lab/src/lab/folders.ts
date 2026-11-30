@@ -20,6 +20,7 @@ import {
   refuseLinks,
   SHARED_DIR,
   sha256,
+  sharedOf,
 } from "./dataset";
 import { blobIdOf, blobIds, historyHolds } from "./git";
 import { alive } from "./store";
@@ -74,14 +75,20 @@ export function clearStale(tmp: string): number {
 }
 
 /**
- * The built case folder: the data folder's `shared/` and the case's `input/` merged at its root,
- * the case's winning. Never `key.md` or `key/`.
+ * The built case folder: of the data folder's `shared/`, what the case's key names under `shared`,
+ * or all of it, at the same paths, and the case's `input/` merged over it at its root, the case's
+ * winning. Never `key.md` or `key/`.
  */
 export function buildCase(dataDir: string, info: CaseInfo, target: string): void {
-  for (const from of [join(dataDir, SHARED_DIR), join(info.dir, INPUT_DIR)]) {
-    refuseLinks(from);
-    if (existsSync(from)) cpSync(from, target, { recursive: true, force: true });
+  const shared = join(dataDir, SHARED_DIR);
+  refuseLinks(shared);
+  for (const path of sharedOf(dataDir, info)) {
+    mkdirSync(dirname(join(target, path)), { recursive: true });
+    cpSync(join(shared, path), join(target, path), { recursive: true, force: true });
   }
+  const input = join(info.dir, INPUT_DIR);
+  refuseLinks(input);
+  if (existsSync(input)) cpSync(input, target, { recursive: true, force: true });
 }
 
 export type Needle = { marker: string; keyFiles: readonly KeyFile[] };

@@ -40,6 +40,17 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   run's, a stage's or `parallel`'s, or the call's own `timeout`. Code that compared its `deadline`
   with `wf.deadline` to tell a fork's timeout apart no longer needs to; code that retried any
   `DeadlineExceededError` sees a slow fork as the fork failure it is.
+- `awf-lab`'s box no longer shows a trial its own dataset's `shared/` in your code's folder:
+  the trial reads it only in the built case folder, `trial.dir`, and only what its case gets. A
+  `target.ts` that read `shared/` from the code folder reads it from `trial.dir`.
+
+### Added
+
+- A case's `key.md` may name what of the data folder's `shared/` it is built with: `shared:
+  [policy.md, history/01.bundle]`, each a file or a whole folder. Left out, the case gets all of
+  `shared/`, as before; `[]` gives none. Cases that share files but must each see only some of
+  them, such as data up to the case's own date, name their part. A path `shared/` doesn't hold is
+  refused when the cases are read.
 
 ### Fixed
 

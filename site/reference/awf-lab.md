@@ -33,7 +33,7 @@ with that folder's `tsc`. A miss exits 2.
 | --- | --- |
 | eval folder | a folder with `target.ts` and `grading.ts`: how cases are run and graded |
 | target | `target.ts`: how a case becomes a run of the workflow, with its sandbox and limits |
-| data folder | a folder with `cases/`, and optionally `shared/`, input every case gets |
+| data folder | a folder with `cases/`, and optionally `shared/`, input every case gets, or the part its key names |
 | dataset | a name, an eval folder and a data folder; what `--dataset` picks |
 | case | one input, and its **key**: what a good result looks like |
 | trial | one run of the workflow on one case |
@@ -166,7 +166,7 @@ my-project/
       graders/tone.ts         optional: a grader workflow
       capture.ts              optional: turns a real run's input into cases
       brief.md                optional: what a loop's proposer is asked to improve
-      shared/                 optional: input every case gets
+      shared/                 optional: input every case gets, or the part its key names
       cases/
         day-30/
           input/              what the trial is given
@@ -259,7 +259,7 @@ the workflow's: the record keeps the error, `evidence` still runs, and no grader
 
 | Call | Does |
 | --- | --- |
-| `trial.dir` | the built case folder: the data folder's `shared/` with the case's `input/` over it |
+| `trial.dir` | the built case folder: the data folder's `shared/`, or what the key's `shared` names of it, with the case's `input/` over it |
 | `trial.input` | `input.json` in that folder, parsed, or `{}` |
 | `trial.readJson(name)`, `trial.readText(name)` | a file of that folder |
 | `trial.scratch`, `trial.root` | the trial's empty working folder, the run's `--cwd`; your code's folder, or the `--against` one |
@@ -454,7 +454,7 @@ cases/day-30/
     good/record.json   optional: the known good record
 ```
 
-`input/`, over the data folder's `shared/`, is all `setup` reads. A value one case needs, such as
+`input/`, over the data folder's `shared/` or what the key's `shared` names of it, is all `setup` reads. A value one case needs, such as
 a ticket id, goes there as a file too.
 
 ### `key.md` {#key-md}
@@ -487,6 +487,7 @@ Why this case exists.
 | `known-failing` | `true`: the case is expected to fail, and its verdict doesn't change the exit code. One that passes is reported "now passing", and at fewer than three trials the report says to confirm it with `--trials 3` |
 | `holdout` | `true`: kept for a final check. `run` and `--failed` leave it out, `run --holdout` runs it alone, and a loop never tunes on it |
 | `tags` | words the report groups cases by and `--tags` picks them by; no grader reads them |
+| `shared` | the paths in the data folder's `shared/` this case is built with, each a file or a whole folder, such as `[policy.md, history/01.bundle]`. Left out, the case gets all of `shared/`; `[]`, none of it. A path `shared/` doesn't hold is refused |
 | `draft` | `true`: never graded. `case capture` writes it |
 | `captured` | `{ run, mark, note? }`: the trial or `awf run` a captured case came from, by its id, and its mark. `case capture` writes it |
 
@@ -641,7 +642,7 @@ main reuses the branch's trials, or drop it to `3.3.0` and main runs them fresh.
 - the target's version;
 - the versions of `agentswf` and `@agentswf/lab`, exactly;
 - the resolved parameters, `sandbox` and `limits`, as values (`60s` and `1m` are one limit);
-- the built case, `input/` over `shared/`, by its content.
+- the built case, `input/` over `shared/` or what the key names of it, by its content.
 
 The lab never looks at the code. A change you didn't version reuses the trials, and `--fresh`
 runs them again. Errored, leaked and stopped trials are never reused, nor one whose workflow
@@ -754,8 +755,8 @@ macOS.
 
 - **It reads** your code's folder and the built case folder, plus what awf adds: the system, Bun,
   awf, each harness you're logged in to, and what `node_modules` links lead to.
-- **It doesn't see** any case but its own, of which it sees only `input/`, nor any other
-  dataset's data: only its own dataset's `shared/`. Nor any eval folder's `grading.ts`,
+- **It doesn't see** any case but its own, of which it sees only `input/`, nor any data folder's
+  `shared/`: what its case gets of it is in the built case folder. Nor any eval folder's `grading.ts`,
   `graders/`, `capture.ts` and `brief.md`, a loop's brief, the config, `.git` (a committed key is
   in its history), files git ignores but `node_modules` (such as `.env` and the local file), the
   records folders, `ignore`'s files, the lab's store or your home folder. `target.ts` and what it
