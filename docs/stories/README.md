@@ -115,6 +115,9 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `done` — pane agents open in a headless session awf starts and owns, `awf`, not
   the operator's, so they set off no notifications there; `awf run` says where they are and which
   is blocked; the session is restarted on a Herdr update and dead runs' workspaces closed.
+- [`025` — Choose a run's Herdr session per machine, project or workflow, in the operator's config](025-operator-config.md) —
+  `draft` — `~/.awf/config.json` with per-project and per-workflow entries, read by `awf`, shown by
+  `awf config`, and recorded in every attempt; what changed since the draft is listed for a refresh.
 - [`026` — A workflow says where each pane agent appears, and which panes stay](026-pane-layout.md) —
   `done` — `layout` places a pane in a tab (the run's workspace, a named one, a
   named session, or where `awf run` was typed) or beside another agent's; `keepPane` keeps it

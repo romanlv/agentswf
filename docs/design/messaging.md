@@ -988,7 +988,7 @@ tokens, cost and `cause` through the existing usage interface. Missing usage sta
 rather than becoming zero. Waiting is wall time, not model usage.
 
 The ceilings are engine constants for now, written into the run's record; an operator setting can
-come with [[operator-settings]]. A workflow may lower one, never raise it.
+come with [[025-operator-config]]. A workflow may lower one, never raise it.
 
 | Limit | Ceiling | Set by | Past it |
 | --- | --- | --- | --- |

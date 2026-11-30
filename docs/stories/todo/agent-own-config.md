@@ -31,7 +31,7 @@ Notes:
   login file. So this comes after [[claude-file-login]]: a file login makes a clean claude home on
   the host affordable.
 - Decide: the option's name and where it is set (workflow, agent, operator settings —
-  [[operator-settings]]); which parts of the operator's setup a workflow may ask for back (a skill,
+  [[025-operator-config]]); which parts of the operator's setup a workflow may ask for back (a skill,
   `AGENTS.md`); whether the default changes at once or after a release with a warning.
 - Check per harness what "shared" exposes: claude's session messaging; codex's, pi's and cursor's
   equivalents, if any.

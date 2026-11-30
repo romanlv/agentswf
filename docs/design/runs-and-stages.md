@@ -176,7 +176,7 @@ State lives in the project, as Terraform's does: `.awf/` in the run's working di
 else the shell's). `--run-root {dir}` replaces `.awf/runs` with `{dir}`, and lab uses it for bulk
 runs. Runs from before, in `~/.awf/runs`, are not moved. awf writes
 `.awf/runs/.gitignore` containing `*` on first use, as pytest, mypy and ruff do for their caches,
-so no run is committed by accident, while a settings file beside it ([[operator-settings]]) can be.
+so no run is committed by accident, while a config file beside it ([[025-operator-config]]) can be.
 Git worktrees each have their own `.awf/`, as they do `.terraform/`.
 
 Why the project: the runs belong to the work, a person finds them where they work, and deleting the

@@ -5,7 +5,7 @@ status: todo
 priority: P2
 epic: long-runs
 discovered_in: "story 008, the trial; measured 2026-10-02"
-depends_on: ["operator-settings"]
+depends_on: ["025-operator-config"]
 ---
 
 # A run the machine slept through
@@ -37,7 +37,7 @@ Decide:
 
 - Holding the machine awake for a run while it has a process: a parked run has none to keep
   awake. Holding it awake, as `caffeinate -i` does on macOS: probably yes, by default,
-  with a setting to turn it off ([[operator-settings]]). Still to decide: `awf run` or only
+  with a config key to turn it off ([[025-operator-config]]). Still to decide: `awf run` or only
   `awf-lab`, and what it does where there is no `caffeinate`.
 - Whether a run records time it slept through, so a scorer can discount it or drop the trial: a
   wall-clock jump against a monotonic one at each phase is enough to see it.

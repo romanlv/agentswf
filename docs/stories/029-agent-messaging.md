@@ -152,7 +152,7 @@ Out of scope:
 - **What [[messaging#Not in this design]] leaves out:** typed replies, steering, cancelling or
   editing queued messages, reading transcripts, pushed rooms and broadcast.
 - **`--await-reply` in codex, pi and cursor panes.**
-- **An operator setting for the limits**, [[operator-settings]].
+- **An operator setting for the limits**, [[025-operator-config]].
 - **Closing a route in the middle of a stage.** Stages scope routes.
 - **Spend limits**, [[live-spend-limits]].
 
