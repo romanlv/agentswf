@@ -5,7 +5,7 @@ usage: awf-lab [-C {folder}] score [{run}] [--grader {name}] [--cases {a,b}] [--
 grade a run's kept trials again without running one: each grader whose version, settings or facts
 changed, or that errored. The run is named by its id or last 4 characters; without one, the
 newest run that no loop made. It prints the plan and an estimate, then asks on a terminal; with
-nothing to grade, it says so and exits 0
+nothing to grade, it says so, without the report, and exits with the run's code
 
   -C {folder}       run as if started in {folder}
   --cases {a,b}     grade only the trials of these cases of the run

@@ -173,7 +173,13 @@ export function readLocalFile(file: string): LocalFile {
   });
   // 1 is "not ignored"; anything else is git failing, as in a worktree whose repository moved.
   if (ignored.exitCode !== 0 && ignored.exitCode !== 1) {
-    throw new Refusal(`git fails in ${folder}: ${ignored.stderr.toString().trim()}`);
+    const said = ignored.stderr.toString().trim();
+    const moved = /not a git repository/.test(said)
+      ? "; a worktree whose repository moved: git worktree repair"
+      : "";
+    throw new Refusal(
+      `git check-ignore fails in ${folder} (exit ${ignored.exitCode})${said ? `: ${said}` : ""}; the lab asks git whether ${LOCAL_FILE} is ignored${moved}`,
+    );
   }
   if (ignored.exitCode !== 0) {
     throw new Refusal(

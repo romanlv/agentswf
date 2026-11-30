@@ -483,6 +483,7 @@ function planText(args: {
     trials: toRun,
     reused: reuse.count,
     ...(regrade ? { grades: Object.fromEntries(regrade.counts) } : {}),
+    ...(toRun === 0 ? { nothing: "every trial reused: nothing to run" } : {}),
     ...(estimated.json ? { estimate: estimated.json } : {}),
     ...(estimated.unestimated.length > 0 ? { unestimated: estimated.unestimated } : {}),
     ...(args.budget !== undefined ? { budget: args.budget } : {}),
@@ -553,10 +554,16 @@ function columnsEstimate(args: {
             : {}),
         }
       : undefined;
+  const grading = priced.reduce((sum, c) => sum + c.earlier!.grading * c.count, 0);
+  const workflowUnpriced = priced.some((c) => c.earlier!.usd === undefined);
+  const price =
+    json?.usd === undefined
+      ? ""
+      : `, est. ${usd(json.usd)}${grading > 0 ? `, grading ${usd(grading)} of it` : ""}${workflowUnpriced ? `, the workflow partly unpriced` : ""}`;
   const lines = [
     ...(json
       ? [
-          `from earlier trials: about ${seconds(json.ms)}${json.usd !== undefined ? `, est. ${usd(json.usd)}` : ""}${missing.length > 0 ? `, for ${priced.map((c) => c.label).join(", ")} alone` : ""}`,
+          `from earlier trials: about ${seconds(json.ms)}${price}${missing.length > 0 ? `, for ${priced.map((c) => c.label).join(", ")} alone` : ""}`,
         ]
       : []),
     ...missing.map((c) => `no estimate for ${c.label}: no earlier trials under it`),

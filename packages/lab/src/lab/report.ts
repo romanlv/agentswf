@@ -338,6 +338,7 @@ function columnLines(
   others: readonly CaseRow[][],
   trials: readonly StoredTrialView[],
   decisions: readonly ColumnDecision[] | undefined,
+  decidersOf: RunReport["decidersOf"],
 ): string[] {
   const reference = columnLabel(run, 0);
   const width = Math.max(14, ...run.columns.map((_, i) => columnLabel(run, i).length + 2));
@@ -346,7 +347,10 @@ function columnLines(
   ];
   const row = (label: string, list: readonly CaseRow[], column: number) => {
     const n = (v: CaseVerdict) => String(list.filter((r) => r.tally.verdict === v).length);
-    const sums = trialSums(trials.filter((t) => t.record.column === column));
+    const sums = trialSums(
+      trials.filter((t) => t.record.column === column),
+      decidersOf,
+    );
     const ms = sums.msMedian;
     const cost = sums.estimateMedian;
     lines.push(
@@ -414,13 +418,15 @@ function columnLines(
       );
     }
   });
-  if (passFail) {
+  const once = run.asked.every((a) => a.trials === 1);
+  // One trial a case gives examples, which the line below says: rates would claim more.
+  if (passFail && !once) {
     lines.push(`rates, ${reference}: ${describeRates(ratesOf(rows))}`);
     for (const [i, column] of others.entries()) {
       lines.push(`rates, ${columnLabel(run, i + 1)}: ${describeRates(ratesOf(column))}`);
     }
   }
-  if (run.asked.every((a) => a.trials === 1)) {
+  if (once) {
     lines.push("One trial each: these are examples, not rates.");
   } else if (!decisions) {
     lines.push("No compare in grading.ts says which is better. Read the cases.");
@@ -669,7 +675,8 @@ export function renderRun({
     );
   }
   if (lines.at(-1) !== "") lines.push("");
-  if (others.length > 0) lines.push(...columnLines(run, rows, others, trials, compared), "");
+  if (others.length > 0)
+    lines.push(...columnLines(run, rows, others, trials, compared, decidersOf), "");
 
   // Each count once, and only when it is some: a zero says nothing.
   const counted = (label: string, n: number, extra = "") =>
@@ -758,7 +765,7 @@ export function renderRun({
       ? preconditionStop
         ? `the run stopped: ${PRECONDITION_STOP}`
         : budgetStop
-          ? `stopped at --budget${notRun > 0 ? `, ${plural(notRun, "trial")} not run` : ""}; run again to go on`
+          ? "stopped at --budget; run again to go on"
           : partial
             ? run.broke !== undefined
               ? `the run is partial: the lab broke (${run.broke})`

@@ -59,7 +59,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `awf-lab report --json`, and `run --json`, carry what the text says: `stop` (why the run
   stopped starting trials, and how many it didn't run), `code` (the reference column's folder,
   branch, commit, version, sandbox and limits), `sums` per column (median time and estimate per
-  trial, the estimates summed, the reused trials' and grading's share), and `trialIds` per case.
+  trial, the estimates summed, and the reused trials' and grading's shares, `reusedEstimate` and
+  `gradingEstimate`), and `trialIds` per case.
   `runs --json` gives a run's `stopped` and counts known-failing cases as `knownFailing`.
 - `awf-lab report --case` shows, for a failed trial, what each stage that ran returned, cut to
   300 characters, and the report ends with `detail: awf-lab report {run} --case {name}` when a
@@ -68,14 +69,16 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 ### Changed
 
 - A `--vary` or `--against` plan estimates each column from earlier trials under its own
-  parameters and version, and names a column it has none for: a dearer model is no longer priced
-  as the reference. With one column, a version bump starts the estimate afresh. The plan names
-  the parameters, `target.ts`'s defaults included, and says `every trial reused: nothing to run`.
+  parameters and version, grading's share included, and names a column it has none for: a dearer
+  model is no longer priced as the reference. With one column, a version bump starts the estimate afresh. The plan names
+  the parameters, `target.ts`'s defaults included, and says `every trial reused: nothing to run`,
+  in `--json` as `nothing`.
 - `awf-lab case new` writes the key with `draft: true`, so an empty stub is never graded, and
   writes `evals/.gitignore` only when it makes a dataset.
-- `awf-lab score` with every grade current says so and exits 0, without the report; `--json`
-  prints an empty plan.
-- The report says `95% CI` before an interval, leaves out the mean per case when it is the share
+- `awf-lab score` with every grade current says so, without the report, and exits with the run's
+  code; `--json` prints an empty plan.
+- The report says `95% CI` before an interval, gives no `rates` lines for columns at one trial a
+  case, leaves out the mean per case when it is the share
   passed, and, where no case came out differently in a column, says that alone. With columns,
   the medians are each column's, in its row. A history column comes with a legend.
 - `awf-lab runs` counts a run's trials across its columns, says `stopped at --budget` for a
@@ -83,12 +86,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
-- A budget stop's exit line says `stopped at --budget, {n} trials not run; run again to go on`,
+- A budget stop's exit line says `stopped at --budget; run again to go on`,
   and `report` exits 3 for it as `run` does.
 - `awf-lab run --json` with no case to run prints an empty plan, `awf.lab-plan/1`, with the
   reason in `nothing`; a selection that matches no case is refused on stderr, as every refusal is.
 - When git itself fails in the project, as in a worktree whose repository moved, `awf-lab` says
-  `git fails in {folder}: {git's error}` instead of asking you to git-ignore the local file.
+  `git check-ignore fails in {folder} (exit {n}): {git's error}`, with `git worktree repair` for a
+  moved repository, instead of asking you to git-ignore the local file.
 - `--limit run=…` and `loop run --rounds` name their new names, and `label --clear` on a trial
   with no label says so.
 - A case edited during `awf-lab run` doesn't change the run's later trials: each trial copies

@@ -1080,7 +1080,9 @@ describe("run facts: what the run's own record says of its path", () => {
     expect(first.code).toBe(1);
     const ran = fake.calls.length;
     const again = await lab(where, ["score", "--yes"], { runner: fake.runner });
-    expect(again.out).toContain("nothing to grade: every grade in run");
+    // Nothing to grade: the line alone, and the run's own exit code.
+    expect(again.out).toMatch(/^nothing to grade: every grade in run \S+ is current$/);
+    expect(again.code).toBe(1);
     writeDataset(where.ds, {
       facts: "(record) => ({ ok: !(record.values as { ok: boolean }).ok })",
     });
@@ -2834,6 +2836,20 @@ test("the plan's estimate counts the grading earlier trials were given", async (
   expect(again.err).toContain("est. $0.50, grading $0.50 of it");
 });
 
+test("a plan of several columns counts each one's grading too", async () => {
+  const where = project(
+    { a: keyWith("expect:\n  ok: true\n") },
+    { graders: [{ workflow: "graders/judge.ts" }], params: MODEL },
+  );
+  graderWorkflow(where, "judge");
+  const fake = scripted({}, judged("passed", 0.25));
+  for (const model of ["a", "b"]) {
+    await lab(where, ["run", "--yes", "--param", `model=${model}`], { runner: fake.runner });
+  }
+  const plan = await lab(where, ["run", "--dry-run", "--fresh", "--vary", "model=a,b"]);
+  expect(plan.out).toContain("from earlier trials: about 0.0s, est. $0.50, grading $0.50 of it");
+});
+
 describe("--against, its report and refusals", () => {
   function twoFolders(cases: Record<string, CaseSpec>, dataset: DatasetSpec = {}) {
     const where = project(cases, dataset);
@@ -3792,7 +3808,7 @@ describe("tags and rates in the report", () => {
   test("columns give each one's rates and its paired difference from the reference", async () => {
     const where = project({ a: {}, b: {}, c: {} }, { params: MODEL });
     const fake = scripted({}, undefined, {}, { "model=b": { a: [fail], b: [fail], c: [fail] } });
-    const { out } = await lab(where, ["run", "--yes", "--vary", "model=a,b"], {
+    const { out } = await lab(where, ["run", "--yes", "--vary", "model=a,b", "--trials", "2"], {
       runner: fake.runner,
     });
     expect(out).toContain(
@@ -3874,7 +3890,7 @@ describe("run --dry-run, --budget and --json; report --md", () => {
     expect(fake.calls).toHaveLength(2);
     expect(code).toBe(3);
     expect(out).toContain("stopped at --budget: 1 trial not run");
-    expect(out).toContain("exit 3: stopped at --budget, 1 trial not run; run again to go on");
+    expect(out).toContain("exit 3: stopped at --budget; run again to go on");
 
     // The report's JSON says what its text does: the stop, the code, the sums and the trials.
     const report = await lab(where, ["report", "--json"]);
@@ -3887,7 +3903,12 @@ describe("run --dry-run, --budget and --json; report --md", () => {
       dirty: false,
       version: "1.0.0",
     });
-    expect(json.sums).toMatchObject({ estimate: 0.002, reused: 0, grading: 0, unpriced: false });
+    expect(json.sums).toMatchObject({
+      estimate: 0.002,
+      reusedEstimate: 0,
+      gradingEstimate: 0,
+      unpriced: false,
+    });
     expect(json.sums.msMedian).toBe(5);
     expect(json.sums.estimateMedian).toBe(0.001);
     const ids = readTrials(storeOf(where), nthRun(storeOf(where), 1)).map((t) => t.record.trialId);
@@ -3933,6 +3954,14 @@ describe("run --dry-run, --budget and --json; report --md", () => {
     expect(reused.out).toContain("params: model=a\n");
     expect(reused.out).toContain("every trial reused: nothing to run");
     expect(reused.out).not.toContain("about 0.0s");
+    const reusedJson = JSON.parse(
+      (await lab(where, ["run", "--dry-run", "--json", "--param", "model=a"])).out,
+    );
+    expect(reusedJson).toMatchObject({
+      trials: 0,
+      reused: 2,
+      nothing: "every trial reused: nothing to run",
+    });
   });
 
   test("nothing to run under --json is an empty plan; refusals go to stderr", async () => {
@@ -5556,7 +5585,12 @@ describe("the command line says what is wrong, and what to do", () => {
     writeFileSync(join(where.root, ".git"), `gitdir: ${join(where.top, "moved")}\n`);
     const { code, err } = await lab(where, ["runs"]);
     expect(code).toBe(2);
-    expect(err).toStartWith("awf-lab: git fails in evals: fatal: not a git repository");
+    expect(err).toStartWith(
+      "awf-lab: git check-ignore fails in evals (exit 128): fatal: not a git repository",
+    );
+    expect(err).toEndWith(
+      "; the lab asks git whether awf-lab.local.json is ignored; a worktree whose repository moved: git worktree repair",
+    );
     expect(err).not.toContain("not ignored");
   });
 

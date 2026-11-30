@@ -112,7 +112,7 @@ the requests it made. Each dataset's `grading.ts` turns the record into flat **f
 into the case, and the lab says so.
 
 To add a case, run `bun awf-lab case new decide/{name}`. It makes the folder and a key with its
-marker; then write `input/` and `expect`.
+marker; then write `input/` and `expect`, and remove `draft: true`.
 
 `target.ts` also sets what holds for every case's trial. `sandbox: { by: "workflow" }` means the
 agents run in the sandbox the workflow gives them, and the lab checks after each trial that they

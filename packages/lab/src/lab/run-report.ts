@@ -200,8 +200,8 @@ export function reportJson(args: {
       ...(sums.msMedian !== undefined ? { msMedian: sums.msMedian } : {}),
       ...(sums.estimateMedian !== undefined ? { estimateMedian: sums.estimateMedian } : {}),
       estimate: sums.estimate,
-      reused: sums.reused,
-      grading: sums.grading,
+      reusedEstimate: sums.reused,
+      gradingEstimate: sums.grading,
       unpriced: sums.unpriced,
     };
   };

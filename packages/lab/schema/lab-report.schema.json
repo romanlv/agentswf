@@ -216,7 +216,7 @@
     },
     "sums": {
       "type": "object",
-      "required": ["estimate", "reused", "grading", "unpriced"],
+      "required": ["estimate", "reusedEstimate", "gradingEstimate", "unpriced"],
       "properties": {
         "msMedian": {
           "type": "number",
@@ -230,11 +230,11 @@
           "type": "number",
           "minimum": 0
         },
-        "reused": {
+        "reusedEstimate": {
           "type": "number",
           "minimum": 0
         },
-        "grading": {
+        "gradingEstimate": {
           "type": "number",
           "minimum": 0
         },
@@ -969,7 +969,7 @@
           },
           "sums": {
             "type": "object",
-            "required": ["estimate", "reused", "grading", "unpriced"],
+            "required": ["estimate", "reusedEstimate", "gradingEstimate", "unpriced"],
             "properties": {
               "msMedian": {
                 "type": "number",
@@ -983,11 +983,11 @@
                 "type": "number",
                 "minimum": 0
               },
-              "reused": {
+              "reusedEstimate": {
                 "type": "number",
                 "minimum": 0
               },
-              "grading": {
+              "gradingEstimate": {
                 "type": "number",
                 "minimum": 0
               },

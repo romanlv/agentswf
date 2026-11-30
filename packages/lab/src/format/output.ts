@@ -63,9 +63,9 @@ const TrialSumsSchema = Type.Object(
     /** Every trial's estimate, reused ones' included, and the grades'. */
     estimate: Type.Number({ minimum: 0 }),
     /** Of it, the reused trials', run before. */
-    reused: Type.Number({ minimum: 0 }),
+    reusedEstimate: Type.Number({ minimum: 0 }),
     /** Of it, the grades'. */
-    grading: Type.Number({ minimum: 0 }),
+    gradingEstimate: Type.Number({ minimum: 0 }),
     /** A trial ran agents the lab couldn't price. */
     unpriced: Type.Boolean(),
   },
@@ -316,7 +316,10 @@ export const LabPlanSchema = Type.Object(
     /** `loop run`: the tries it makes at most, and whether the start runs twice first. */
     tries: Type.Optional(Type.Integer({ minimum: 1 })),
     spread: Type.Optional(Type.Boolean()),
-    /** `run`: why nothing runs, when nothing does: no case to run, or every trial reused. */
+    /**
+     * Why nothing runs or is graded, when nothing is: `run` with no case to run or every trial
+     * reused, `score` with every grade current, `loop final` with nothing kept.
+     */
     nothing: Type.Optional(Text),
     /** `run`: the columns with no earlier trials under their parameters and version, unpriced. */
     unestimated: Type.Optional(Type.Array(Text)),

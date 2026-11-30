@@ -112,8 +112,7 @@ export async function score(context: Context, names: readonly string[]): Promise
     ...(options.budget !== undefined ? { budget: options.budget } : {}),
     concurrency: atOnce,
   };
-  // With nothing to grade, the report would only say again what the run's already did.
-  if (options.dryRun || plan.items.length === 0) {
+  if (options.dryRun) {
     if (options.json) {
       printPlan(context, {
         ...planJson,
@@ -121,6 +120,26 @@ export async function score(context: Context, names: readonly string[]): Promise
       });
     } else context.stdout(described);
     return 0;
+  }
+  const reported = () =>
+    runReport(context, workspace, {
+      info,
+      run,
+      trials: readTrials(workspace.store, run.id),
+      bars: barsOf(info, cases, graders),
+      graders,
+      criteria: criteriaCount(
+        cases,
+        run.asked.map((a) => a.case),
+      ),
+    });
+  // With nothing to grade, the report would only say again what the run's already did; its exit
+  // code stands.
+  if (plan.items.length === 0) {
+    const { exit } = await reported();
+    if (options.json) printPlan(context, { ...planJson, nothing: "every grade is current" });
+    else context.stdout(described);
+    return exit;
   }
   if (!(await confirmPlan(context, described, "grade them?"))) {
     stderr("declined; nothing graded");
@@ -144,17 +163,7 @@ export async function score(context: Context, names: readonly string[]): Promise
       if (info.records) writeRecords(workspace.store, info.records, run.id);
     }
   });
-  const rendered = await runReport(context, workspace, {
-    info,
-    run,
-    trials: readTrials(workspace.store, run.id),
-    bars: barsOf(info, cases, graders),
-    graders,
-    criteria: criteriaCount(
-      cases,
-      run.asked.map((a) => a.case),
-    ),
-  });
+  const rendered = await reported();
   const exit = budgetExit(done.stopped, rendered.exit);
   if (options.json) {
     const scored = {

@@ -175,7 +175,7 @@ test("a budget stop is the exit line's reason, and exits 3 though every case tha
   });
   expect(exit).toBe(3);
   expect(text).toContain("stopped at --budget: 1 trial not run");
-  expect(text).toEndWith("exit 3: stopped at --budget, 1 trial not run; run again to go on");
+  expect(text).toEndWith("exit 3: stopped at --budget; run again to go on");
   // A case unclear for the trial it never ran has no detail to show.
   const short = renderRun({
     run: stopped,
@@ -183,7 +183,8 @@ test("a budget stop is the exit line's reason, and exits 3 though every case tha
     trials: [ran("a", 0, "passed")],
     criteria: 0,
   }).text;
-  expect(short).toEndWith("exit 3: stopped at --budget, 2 trials not run; run again to go on");
+  expect(short).toEndWith("exit 3: stopped at --budget; run again to go on");
+  expect(short).toContain("stopped at --budget: 2 trials not run\n");
 });
 
 test("history has a legend, only when a row shows it; a failed case ends with its detail command", () => {
@@ -223,6 +224,9 @@ test("columns where no case came out differently say only that; each column's me
   const trials = [0, 1].flatMap((column) => cases.map((c) => ran(c, column, "passed")));
   const { text } = renderRun({ run: run(cases, 2), rows, others: [rows], trials, criteria: 0 });
   expect(text).toContain("no case came out differently in m=v1\n");
+  // One trial a case: examples, so no rates lines beside the line that says so.
+  expect(text).not.toContain("rates,");
+  expect(text).toContain("One trial each: these are examples, not rates.");
   expect(text).not.toContain("more passes");
   expect(text).not.toContain("difference from");
   expect(text).toMatch(/ {2}m=v0 +3 +0 +0 +0 +2\.0s +\$0\.01\n/);
