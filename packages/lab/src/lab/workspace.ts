@@ -138,6 +138,7 @@ export function folderDatasets(evals: string): { name: string; dir: string }[] {
   return folders(evals).flatMap((name) => {
     const dir = join(evals, name);
     if (!existsSync(join(dir, TARGET_FILE))) {
+      if (existsSync(join(dir, "trial.ts"))) throw new Refusal(renamedTrial(dir));
       for (const old of ["dataset.json", "env.ts", "graders.ts"]) {
         if (existsSync(join(dir, old))) {
           throw new Refusal(
@@ -149,6 +150,10 @@ export function folderDatasets(evals: string): { name: string; dir: string }[] {
     }
     return existsSync(join(dir, "cases")) ? [{ name, dir }] : [];
   });
+}
+
+function renamedTrial(dir: string): string {
+  return `${join(dir, "trial.ts")}: trial.ts is renamed ${TARGET_FILE}, defineTrial defineTarget and limits.run limits.workflow`;
 }
 
 /**
@@ -314,6 +319,8 @@ function datasetRefs(args: {
     const evalDir = place("eval");
     const dataDir = place("data");
     if (!existsSync(join(evalDir.value, TARGET_FILE))) {
+      if (existsSync(join(evalDir.value, "trial.ts")))
+        throw new Refusal(renamedTrial(evalDir.value));
       throw new Refusal(
         `${evalDir.from}: dataset ${name}'s eval folder ${evalDir.value} has no ${TARGET_FILE}`,
       );

@@ -1490,6 +1490,13 @@ describe("refusals before any trial: exit 2", () => {
         (where) => writeFileSync(join(where.ds, "dataset.json"), "{}"),
         "dataset.json, env.ts and graders.ts are replaced by target.ts",
       ],
+      [
+        (where) => {
+          mkdirSync(join(where.evals, "old"));
+          writeFileSync(join(where.evals, "old", "trial.ts"), "");
+        },
+        "trial.ts is renamed target.ts, defineTrial defineTarget",
+      ],
       [(where) => writeConfig(where.evals, { clones: "x" }), "clones"],
       [(where) => writeConfig(where.evals, { reuse: { days: -1 } }), "reuse/days"],
       [

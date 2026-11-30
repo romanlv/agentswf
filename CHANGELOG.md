@@ -16,7 +16,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   are left out, and the next `run` runs anew.
   - `trial.ts` is `target.ts`: `defineTrial` is `defineTarget`, `TrialSpec` is `TargetSpec`,
     `TrialDefinition` is `TargetDefinition`, and `grading.ts` imports `import type target from
-    "./target"` for `defineGrading<typeof target>`. A trial is still one run of a case.
+    "./target"` for `defineGrading<typeof target>`. A trial is still one run of a case. An eval
+    folder still holding a `trial.ts` is refused, naming the renames.
   - `limits.run` is `limits.workflow`, and `--limit run=…` is `--limit workflow=…`.
   - `compare` returns a decision: `defineComparison`'s `compare` returns `{ decision, stop,
     reason, metrics }` (was `verdict`), and the `Verdict` type is `Decision`. A case keeps its
