@@ -155,4 +155,4 @@ shows across cases, and agents vary from run to run. What helps a loop keep some
 - [Evals](/guide/evals): cases, graders and `compare`, which the loop is built on.
 - [awf-lab reference: the loop](/reference/awf-lab#loop): its entry, its commands and the files
   it keeps.
-- [Eval words](/guide/eval-words): each word these pages use, in a sentence or two.
+- [Glossary](/guide/glossary): each word these pages use, in a sentence or two, and what other tools call it.

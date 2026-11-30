@@ -287,6 +287,6 @@ The report marks the `sentences` grader "not checked against a person" until you
 
 - [awf-lab reference](/reference/awf-lab): every command, file and rule.
 - [Autoresearch](/guide/autoresearch): let an agent improve the workflow against these cases.
-- [Eval words](/guide/eval-words): each word these pages use, in a sentence or two.
+- [Glossary](/guide/glossary): each word these pages use, in a sentence or two, and what other tools call it.
 - [refund-desk](https://github.com/romanlv/agentswf/tree/main/examples/refund-desk): three
   datasets, a code grader and a grader workflow.

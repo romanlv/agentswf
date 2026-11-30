@@ -55,7 +55,7 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
     items: [
       ["/guide/evals", "Evals"],
       ["/guide/autoresearch", "Autoresearch"],
-      ["/guide/eval-words", "Eval words"],
+      ["/guide/glossary", "Glossary"],
     ],
   },
   {
