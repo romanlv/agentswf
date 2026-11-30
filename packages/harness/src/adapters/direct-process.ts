@@ -340,7 +340,10 @@ export function createHeadlessAdapter(
             if (result.exitCode !== 0) {
               return {
                 state: "failed" as const,
-                detail: `${plan.argv[0]} exited ${result.exitCode}: ${result.stderr.trim().slice(0, 400)}`,
+                // codex reports a refused turn, such as a usage limit, on stdout and leaves stderr empty.
+                detail: `${plan.argv[0]} exited ${result.exitCode}: ${
+                  result.stderr.trim().slice(0, 400) || result.stdout.trim().slice(-400)
+                }`,
                 ...common,
               };
             }

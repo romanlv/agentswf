@@ -16,6 +16,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   failed the trials after it.
 - A pane read while its agent works no longer fails when Herdr refuses its history; awf reads
   the visible screen.
+- A codex agent that exits on a refused turn, such as a usage limit, says why: the failure
+  carries what codex printed last, where it reports it, instead of an empty reason.
 
 ## 0.3.0 — 2026-11-29
 

@@ -1381,6 +1381,22 @@ describe("createHeadlessAdapter", () => {
     });
   });
 
+  test("a nonzero exit with nothing on stderr says what the harness printed last", async () => {
+    const run: RunProcess = async () => ({
+      stdout: '{"type":"turn.failed","error":{"message":"You\u2019ve hit your usage limit."}}\n',
+      stderr: "",
+      exitCode: 1,
+      timedOut: false,
+    });
+    const session = await headless(run);
+    const turn = await session.start(turnSpec, firstBinding);
+
+    await expect(turn.settled).resolves.toMatchObject({
+      state: "failed",
+      detail: expect.stringContaining("usage limit"),
+    });
+  });
+
   test("a harness that cannot sign in fails the turn and says what to run, even on exit 0", async () => {
     const fixture = (name: string) =>
       readFileSync(join(import.meta.dir, "../harnesses/fixtures/login", name), "utf8");
