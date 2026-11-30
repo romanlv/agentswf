@@ -16,7 +16,7 @@ const entry = (extra: object) => ({
 function judgeLine(labeled?: { labeled: number; needsWork: number }): string {
   const { text } = renderRun({
     run: {
-      kind: "awf.case-run/1",
+      kind: "awf.lab-run/1",
       id: "20261117-000000-abcd",
       dataset: "ds",
       folders: [
@@ -40,7 +40,7 @@ function judgeLine(labeled?: { labeled: number; needsWork: number }): string {
         record: { case: "a", column: 0, models: ["gpt-6-luna"], unused: [], kept: [] },
         scores: [
           {
-            kind: "awf.case-score/1",
+            kind: "awf.lab-score/1",
             at: "2026-11-17T00:01:00.000Z",
             entries: [entry({ version: "1.0.0", agent, verdict: "passed", parts: [] })],
           },
@@ -60,17 +60,17 @@ test("the judge is checked at 10 labeled trials it graded, 3 of them needs-work"
 });
 
 test("only labeled trials the current judge graded count, each workflow run once", () => {
-  const trial = (runId: string, extra: object): StoredTrial =>
+  const trial = (trialId: string, extra: object): StoredTrial =>
     ({
       dir: "",
-      record: { runId, case: "a" },
+      record: { trialId, case: "a" },
       scores: [
-        { kind: "awf.case-score/1", at: "2026-11-17T00:00:00.000Z", entries: [entry(extra)] },
+        { kind: "awf.lab-score/1", at: "2026-11-17T00:00:00.000Z", entries: [entry(extra)] },
       ],
     }) as never;
-  const label = (runId: string, mark: LabelRecord["mark"]): [string, LabelRecord] => [
-    runId,
-    { kind: "awf.case-label/1", runId, case: "a", mark, at: "2026-11-17T00:00:00.000Z" },
+  const label = (trialId: string, mark: LabelRecord["mark"]): [string, LabelRecord] => [
+    trialId,
+    { kind: "awf.lab-label/1", trialId, case: "a", mark, at: "2026-11-17T00:00:00.000Z" },
   ];
   const labels = new Map([label("r1", "good"), label("r2", "needs-work"), label("r3", "good")]);
   const graded = { version: "1.0.2", agent, verdict: "passed" };

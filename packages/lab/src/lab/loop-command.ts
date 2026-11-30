@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "nod
 import { join, relative } from "node:path";
 import { HypothesisSchema } from "../format/loop";
 import {
-  type CasePlan,
+  type LabPlan,
   LOOP_REPORT_KIND,
   type LoopReport,
   LoopReportSchema,
@@ -26,18 +26,18 @@ import {
 import { roomOf } from "./compare";
 import { type CaseInfo, comparingFile, type DatasetInfo, fileDigest } from "./dataset";
 import { gitState } from "./git";
-import { checkTrialScript, inspectFolder } from "./inspect";
+import { checkTargetScript, inspectFolder } from "./inspect";
 import {
+  bestSoFarOf,
   changedDefinition,
   codeOf,
   digestOf,
-  incumbentOf,
   keepRuns,
   type LoopDefinition,
   type LoopDeps,
   loopDirOf,
+  loopEstimates,
   loopIdOf,
-  loopSpend,
   newestLoop,
   readFinals,
   readLoop,
@@ -63,7 +63,7 @@ import {
 import { Refusal } from "./refusal";
 import { differingCases } from "./report";
 import { earlierTrials, estimateOf, estimateText, type RunGiven, run } from "./run-command";
-import { columnVerdicts } from "./run-report";
+import { columnDecisions } from "./run-report";
 import { barsOf, type CaseBar, rowsOf } from "./runs";
 import { awfRunsOf, newRunId, readRunRecord, readTrials, runSpan, type StoredTrial } from "./store";
 import { plural, usd } from "./text";
@@ -113,7 +113,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     new Refusal(`no loop ${name} in ${workspace.store}: awf-lab loop run ${name} starts one`);
   if (verb === "patch") {
     if (!newest) throw none();
-    const kept = incumbentOf(readTries(newest.dir));
+    const kept = bestSoFarOf(readTries(newest.dir));
     if (kept === 0) {
       context.stderr(`loop ${loopIdOf(newest.loop)} kept nothing: no patch`);
       return 1;
@@ -147,9 +147,9 @@ export async function loopCommand(context: Context, names: readonly string[]): P
   const dir = resuming?.dir ?? loopDirOf(workspace.store, loopIdOf({ name, started }));
   const { info, cases } = loadDataset(context, workspace, definition.dataset);
   const { cases: held } = loadDataset(context, workspace, info.name, true);
-  if (info.trial.sandbox?.by === "workflow") {
+  if (info.target.sandbox?.by === "workflow") {
     throw new Refusal(
-      `a loop runs code no person wrote: ${info.name}'s trial.ts needs the lab's sandbox, sandbox.by "lab", the default`,
+      `a loop runs code no person wrote: ${info.name}'s target.ts needs the lab's sandbox, sandbox.by "lab", the default`,
     );
   }
   if (!info.grading.compare) {
@@ -179,7 +179,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
 
   if (final) {
     const loop = resuming!.loop;
-    const kept = incumbentOf(readTries(dir));
+    const kept = bestSoFarOf(readTries(dir));
     const plan: LoopPlan = {
       command: "loop final",
       dataset: info.name,
@@ -214,7 +214,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
   const tuning = resuming
     ? cases.filter((c) => resuming.loop.tuning.includes(c.name))
     : tuningOf(name, info.name, cases, definition);
-  const rounds = options.rounds ?? 1;
+  const tries = options.tries ?? 1;
   const spreadFirst = definition.spread && !readSpread(dir) && readTries(dir).length === 0;
   const plan: LoopPlan = {
     command: "loop run",
@@ -223,15 +223,15 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     cases: tuning.map((c) => c.name),
     trials: definition.trials,
     columns: 2,
-    rounds,
+    tries,
     spread: spreadFirst,
     lines: [
-      `loop ${name} · ${info.name} · ${plural(tuning.length, "tuning case")} · ${plural(definition.trials, "trial")} each · up to ${rounds} ${rounds === 1 ? "try" : "tries"}${resuming ? `, going on with ${loopIdOf(resuming.loop)}` : ""}`,
+      `loop ${name} · ${info.name} · ${plural(tuning.length, "tuning case")} · ${plural(definition.trials, "trial")} each · up to ${tries} ${tries === 1 ? "try" : "tries"}${resuming ? `, going on with ${loopIdOf(resuming.loop)}` : ""}`,
       ...(spreadFirst ? ["first: the start twice on the tuning cases"] : []),
-      "each try: the incumbent on the tuning cases, a proposal, then the try against the incumbent",
+      "each try: the best version so far on the tuning cases, a proposal, then the try against it",
     ],
-    // A try runs its own column anew, and the incumbent's reuses what it ran; the spread, two.
-    newTrials: tuning.length * definition.trials * (rounds + (spreadFirst ? 2 : 0)),
+    // A try runs its own column anew, and the best version so far reuses what it ran; the spread, two.
+    newTrials: tuning.length * definition.trials * (tries + (spreadFirst ? 2 : 0)),
     workspace,
   };
   if (options.dryRun) {
@@ -248,7 +248,7 @@ export async function loopCommand(context: Context, names: readonly string[]): P
       workspace,
       tuning,
       holdout: held.map((c) => c.name),
-      rounds,
+      tries,
       budget: options.budget!,
       definition,
       briefFile: fromEntry!.brief,
@@ -330,7 +330,7 @@ type LoopPlan = {
   cases: readonly string[];
   trials: number;
   columns: number;
-  rounds?: number;
+  tries?: number;
   spread?: boolean;
   lines: string[];
   /** The trials it would run at most, none reused. */
@@ -339,13 +339,13 @@ type LoopPlan = {
 };
 
 /** A loop command's plan: what it runs, an estimate from earlier trials, and its budget. */
-function planOf(context: Context, plan: LoopPlan): { text: string; json: CasePlan } {
+function planOf(context: Context, plan: LoopPlan): { text: string; json: LabPlan } {
   const { workspace } = plan;
   const { budget } = context.options;
   const earlier = earlierTrials(workspace.store, plan.dataset, plan.cases);
   const atOnce = workspace.concurrency;
   const estimate = estimateOf(earlier, plan.newTrials, atOnce);
-  const json: CasePlan = {
+  const json: LabPlan = {
     kind: PLAN_KIND,
     command: plan.command,
     dataset: plan.dataset,
@@ -353,7 +353,7 @@ function planOf(context: Context, plan: LoopPlan): { text: string; json: CasePla
     cases: plan.cases.map((c) => ({ case: c, trials: plan.trials })),
     columns: plan.columns,
     trials: plan.newTrials,
-    ...(plan.rounds !== undefined ? { rounds: plan.rounds } : {}),
+    ...(plan.tries !== undefined ? { tries: plan.tries } : {}),
     ...(plan.spread !== undefined ? { spread: plan.spread } : {}),
     ...(estimate ? { estimate } : {}),
     ...(budget !== undefined ? { budget } : {}),
@@ -403,14 +403,14 @@ export function loopReport(context: Context, given: string): number {
       ? "the start twice: not yet"
       : spread === "skipped"
         ? "the start twice: skipped"
-        : `the start twice: ${spread.verdict ?? "no comparison"}, ${spread.unsteady.length} of ${json.tuning.length} cases differed · run ${spread.runId} · est. ${usd(spread.spend)}`,
+        : `the start twice: ${spread.decision ?? "no comparison"}, ${spread.unsteady.length} of ${json.tuning.length} cases differed · run ${spread.labRun} · est. ${usd(spread.estimate)}`,
     ...json.tries.map(
       (t) =>
-        `try ${t.n} against ${from(t.parent)}: ${t.decision}: ${t.why}${t.runId ? ` · run ${t.runId}` : ""} · est. ${usd(t.spend)}`,
+        `try ${t.n} against ${from(t.parent)}: ${t.outcome}: ${t.why}${t.labRun ? ` · run ${t.labRun}` : ""} · est. ${usd(t.estimate)}`,
     ),
     ...json.finals.map(
       (f) =>
-        `final check ${f.k}: try ${f.incumbent} against the start: ${f.why} · est. ${usd(f.spend)}`,
+        `final check ${f.k}: try ${f.kept} against the start: ${f.why} · est. ${usd(f.estimate)}`,
     ),
     `keeps ${json.kept === 0 ? "the start: no try kept" : `try ${json.kept}`} · est. ${usd(json.estimate)} so far`,
   ];
@@ -423,8 +423,8 @@ function loopReportJson(workspace: CaseWorkspace, dir: string): LoopReport {
   const tries = readTries(dir);
   const spread = readSpread(dir);
   const finals = readFinals(dir);
-  const spend = loopSpend(dir, (ids) =>
-    ids.reduce((sum, id) => sum + spendOf(workspace.store, id), 0),
+  const estimates = loopEstimates(dir, (ids) =>
+    ids.reduce((sum, id) => sum + estimatedIn(workspace.store, id), 0),
   );
   const report: LoopReport = {
     kind: LOOP_REPORT_KIND,
@@ -439,34 +439,36 @@ function loopReportJson(workspace: CaseWorkspace, dir: string): LoopReport {
     holdout: [...loop.holdout],
     spread: !spread
       ? null
-      : "runId" in spread
+      : "labRun" in spread
         ? {
-            runId: spread.runId,
-            verdict: spread.verdict,
+            labRun: spread.labRun,
+            decision: spread.decision,
             unsteady: spread.unsteady.map((d) => d.case),
-            spend: spread.spend,
+            estimate: spread.estimate,
           }
         : "skipped",
     tries: tries.map((t) => ({
       n: t.n,
       parent: t.parent,
-      decision: t.decision,
+      outcome: t.outcome,
       why: t.why,
       ...(t.hypothesis ? { change: t.hypothesis.change } : {}),
       changed: [...t.changed],
-      ...(t.runId ? { runId: t.runId } : {}),
-      spend: t.spend.proposer + t.spend.trials,
+      ...(t.labRun ? { labRun: t.labRun } : {}),
+      ...(t.decision !== undefined ? { decision: t.decision } : {}),
+      estimate: t.estimate.proposer + t.estimate.trials,
     })),
-    kept: incumbentOf(tries),
+    kept: bestSoFarOf(tries),
     finals: finals.map((f) => ({
       k: f.k,
-      incumbent: f.incumbent,
-      runId: f.runId,
-      verdict: f.verdict,
+      kept: f.kept,
+      labRun: f.labRun,
+      decision: f.decision,
       why: f.why,
-      spend: f.spend,
+      estimate: f.estimate,
     })),
-    estimate: spend.spread + spend.tries + (spend.pending?.spend ?? 0) + spend.finals,
+    estimate:
+      estimates.spread + estimates.tries + (estimates.pending?.estimate ?? 0) + estimates.finals,
   };
   const checked = checkSchema(LoopReportSchema, report);
   if (!checked.ok) throw new Error(describeProblems("report --loop --json", checked.problems));
@@ -510,7 +512,7 @@ function loopDeps(
       if (wait) await wait({ argv: named() });
     },
     estimatedIn(runIds) {
-      return runIds.reduce((sum, id) => sum + spendOf(workspace.store, id), 0);
+      return runIds.reduce((sum, id) => sum + estimatedIn(workspace.store, id), 0);
     },
     async checkGood({ cases }) {
       const all = loadDataset(context, workspace, info.name, "all").cases;
@@ -551,7 +553,7 @@ function loopDeps(
         rowsOf(workspace.store, asked, trials, bars, 1),
       );
     },
-    async runFolders({ folders, order, budget, stopOnVerdict, holdout, started }) {
+    async runFolders({ folders, order, budget, stopOnDecision, holdout, started }) {
       const { budget: _, ...rest } = options;
       const scoped: Context = {
         ...context,
@@ -577,11 +579,11 @@ function loopDeps(
         ...(loop ? { loop: loopIdOf(loop) } : {}),
         ...(ranOnce ? { waitForStore: true } : {}),
         ...(started ? { started } : {}),
-        ...(stopOnVerdict
+        ...(stopOnDecision
           ? {
               stop: async (run, trials) => {
-                const verdict = (
-                  await columnVerdicts(scoped, {
+                const said = (
+                  await columnDecisions(scoped, {
                     workspace,
                     info,
                     run,
@@ -589,7 +591,7 @@ function loopDeps(
                     bars,
                   })
                 )?.[0];
-                return verdict !== undefined && "verdict" in verdict && verdict.verdict.stop;
+                return said !== undefined && !("error" in said) && said.stop;
               },
             }
           : {}),
@@ -608,7 +610,7 @@ function loopDeps(
       const trials = readTrials(workspace.store, runId);
       const verdicts =
         folders.length > 1
-          ? await columnVerdicts(scoped, {
+          ? await columnDecisions(scoped, {
               workspace,
               info,
               run: record,
@@ -618,7 +620,7 @@ function loopDeps(
           : undefined;
       const first = verdicts?.[0];
       const result: TryRun = {
-        runId,
+        labRun: runId,
         ...(record.stopped ? { stopped: record.stopped } : {}),
         ...(record.stopped === "precondition"
           ? { precondition: preconditionFailure(trials) ?? "no trial says which" }
@@ -628,18 +630,18 @@ function loopDeps(
           : {}),
         ...(first
           ? {
-              verdict:
-                "verdict" in first
-                  ? {
-                      verdict: first.verdict.verdict,
-                      stop: first.verdict.stop,
-                      reason: first.verdict.reason,
-                      metrics: first.verdict.metrics,
-                    }
-                  : { error: first.error },
+              decision:
+                "error" in first
+                  ? { error: first.error }
+                  : {
+                      decision: first.decision,
+                      stop: first.stop,
+                      reason: first.reason,
+                      metrics: first.metrics,
+                    },
             }
           : {}),
-        spend: spendOf(workspace.store, runId),
+        estimate: estimatedIn(workspace.store, runId),
       };
       return result;
     },
@@ -685,7 +687,7 @@ function loopDeps(
       const copyRoot = join(code, relative(at.top, workspace.root));
       const folder = await (environment.inspect ?? inspectFolder)(
         copyRoot,
-        checkTrialScript(join(copyRoot, relative(workspace.root, info.evalDir))),
+        checkTargetScript(join(copyRoot, relative(workspace.root, info.evalDir))),
       );
       const id = newRunId((environment.now ?? (() => new Date()))());
       const own = join(tryDir, "proposer");
@@ -721,10 +723,10 @@ function loopDeps(
       // A proposer cut short prints no record; its folder still says what its agent is estimated at.
       const unrecorded =
         record || !estimate ? undefined : await estimate(folder.awf, runRoot, id, envOf(context));
-      const spend = record?.accounting.totals.estimate ?? unrecorded ?? 0;
+      const estimated = record?.accounting.totals.estimate ?? unrecorded ?? 0;
       if (record?.outcome !== "completed") {
         return {
-          spend,
+          estimate: estimated,
           ...(record ? { runId: record.runId } : {}),
           why: `the proposer's run ${record?.outcome ?? "printed no record"}: ${
             (record && "reason" in record ? record.reason : undefined) ??
@@ -737,18 +739,18 @@ function loopDeps(
       const checked = checkSchema(HypothesisSchema, record.value);
       if (!checked.ok) {
         return {
-          spend,
+          estimate: estimated,
           runId: record.runId,
           why: describeProblems("the proposer's answer", checked.problems),
         };
       }
-      return { spend, runId: record.runId, hypothesis: checked.value };
+      return { estimate: estimated, runId: record.runId, hypothesis: checked.value };
     },
   };
 }
 
 /**
- * The trials of the cases every column has run: a try's run holds the incumbent's reused trials of
+ * The trials of the cases every column has run: a try's run holds the best version so far's reused trials of
  * every case from its start, and a comparison weighs only what both have.
  */
 function bothRan(trials: readonly StoredTrial[], columns: number): StoredTrial[] {
@@ -762,7 +764,7 @@ function bothRan(trials: readonly StoredTrial[], columns: number): StoredTrial[]
 }
 
 /** What a run's trials and their grades are estimated at, as its `--budget` counted them. */
-function spendOf(store: string, id: string): number {
+function estimatedIn(store: string, id: string): number {
   const run = readRunRecord(store, id);
   if (!run) return 0;
   const span = runSpan(store, run);

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // A project whose installed `agentswf` and its `@agentswf/*` packages are copies of their own, of
-// the same name and version as the lab's, with this lab linked in as `bun link` would: its trial.ts
+// the same name and version as the lab's, with this lab linked in as `bun link` would: its target.ts
 // must type-check against its own workflow, by its own `tsc`, and so must its workflow's test. A
 // lab importing `agentswf` would bring its own copy into the project's check, where TypeScript,
 // taking packages of one name and version for one, mixes the two copies' types.
@@ -36,7 +36,7 @@ function copyPackage(name: string, to: string) {
   }
 }
 
-test("a trial.ts type-checks in a project whose agentswf is another copy than the lab's", async () => {
+test("a target.ts type-checks in a project whose agentswf is another copy than the lab's", async () => {
   const modules = join(top, "node_modules");
   mkdirSync(join(modules, "@agentswf"), { recursive: true });
   mkdirSync(join(modules, "@types"), { recursive: true });
@@ -59,7 +59,7 @@ test("a trial.ts type-checks in a project whose agentswf is another copy than th
         skipLibCheck: true,
         allowImportingTsExtensions: true,
       },
-      // trial.ts is read first, as where `evals/` sorts before the workflow's folder: what it
+      // target.ts is read first, as where `evals/` sorts before the workflow's folder: what it
       // imports then stands for every file of that name and version.
       include: ["evals", "triage"],
     }),
@@ -84,10 +84,10 @@ test("a trial.ts type-checks in a project whose agentswf is another copy than th
       "});",
       "",
     ].join("\n"),
-    "evals/ds/trial.ts": [
-      `import { defineTrial } ${from("@agentswf/lab")};`,
+    "evals/ds/target.ts": [
+      `import { defineTarget } ${from("@agentswf/lab")};`,
       "",
-      "export default defineTrial({",
+      "export default defineTarget({",
       '  version: "1.0.0",',
       '  sandbox: { by: "workflow" },',
       `  workflow: () => ${lazy("../../triage/workflow")},`,
@@ -103,9 +103,9 @@ test("a trial.ts type-checks in a project whose agentswf is another copy than th
     ].join("\n"),
     "evals/ds/grading.ts": [
       `import { defineGrading } ${from("@agentswf/lab")};`,
-      'import type trial from "./trial";',
+      'import type target from "./target";',
       "",
-      "export default defineGrading<typeof trial>({",
+      "export default defineGrading<typeof target>({",
       "  facts: (record) => {",
       "    const answer: number | undefined = record.result?.answer;",
       "    const doubled: number | undefined = record.values?.doubled;",

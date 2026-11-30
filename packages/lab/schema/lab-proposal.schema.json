@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "awf-lab loop's proposal.json",
   "type": "object",
-  "required": ["kind", "hypothesis", "spend", "feedback"],
+  "required": ["kind", "hypothesis", "estimate", "feedback"],
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-proposal/1"
+      "const": "awf.lab-proposal/1"
     },
     "hypothesis": {
       "type": "object",
@@ -35,7 +35,7 @@
       },
       "additionalProperties": false
     },
-    "spend": {
+    "estimate": {
       "type": "number",
       "minimum": 0
     },

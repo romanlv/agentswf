@@ -21,7 +21,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-loop/1"
+      "const": "awf.lab-loop/1"
     },
     "name": {
       "type": "string",

@@ -410,8 +410,8 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   19 to 21 done (20: `@agentswf/lab` is released with `agentswf`), 18's resume half done; builds move from workday-web to x-cli, where 6's live check on a
   build runs next; left are the person's: task 1's labels (3's live check follows) and Q16 (18's
   browser half). `awf-lab run` runs a dataset in a project's
-  `evals/`: each trial is the folder's own `awf run` of `trial.ts` (`@agentswf/lab`:
-  `defineTrial`, strict named `trial.mock`, `trial.fake`, `trial.mockFetch` through the lab's `fetch` preload,
+  `evals/`: each trial is the folder's own `awf run` of `target.ts` (`@agentswf/lab`:
+  `defineTarget`, strict named `trial.mock`, `trial.fake`, `trial.mockFetch` through the lab's `fetch` preload,
   `stubStages`, `stopAfterStage` and `evidence`), ending in a trial record that `grading.ts` reads:
   `facts`, the key's `expect`, and one ordered list of graders, code, a workflow (`gradeCase()`)
   or `sentences` for a key's `must` and `must-not`; a verdict per case and an exit code;

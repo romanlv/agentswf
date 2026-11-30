@@ -48,15 +48,15 @@ function git(cwd: string, ...args: string[]) {
 const lazy = (spec: string) => `${"import"}(${JSON.stringify(spec)})`;
 
 const LAB_ENTRY = JSON.stringify(join(import.meta.dir, "../env/index.ts"));
-const IMPORTS = `import { better, defineGrader, defineGrading, defineLab, defineTrial, required, sentences, workflowGrader } from ${LAB_ENTRY};\n`;
+const IMPORTS = `import { better, defineGrader, defineGrading, defineLab, defineTarget, required, sentences, workflowGrader } from ${LAB_ENTRY};\n`;
 
 /**
- * A `trial.ts` the lab reads for its settings. The runner here is scripted, so its workflow and
+ * A `target.ts` the lab reads for its settings. The runner here is scripted, so its workflow and
  * setup never run.
  */
-function trialTs(settings: object = {}, params = "") {
+function targetTs(settings: object = {}, params = "") {
   const spec = { version: "1.0.0", sandbox: { by: "workflow" }, ...settings };
-  return `${IMPORTS}export default defineTrial({
+  return `${IMPORTS}export default defineTarget({
   ...${JSON.stringify(spec)},${params ? `\n  params: ${params},` : ""}
   workflow: async () => ({ default: { run: async () => null } }),
   setup: () => ({}),
@@ -64,9 +64,9 @@ function trialTs(settings: object = {}, params = "") {
 `;
 }
 
-/** Sets the version of a checkout's `trial.ts` for dataset `ds`, as another branch would. */
+/** Sets the version of a checkout's `target.ts` for dataset `ds`, as another branch would. */
 function setVersion(checkout: string, version: string) {
-  const file = join(checkout, "evals", "ds", "trial.ts");
+  const file = join(checkout, "evals", "ds", "target.ts");
   writeFileSync(
     file,
     readFileSync(file, "utf8").replace(/"version":"[^"]*"/, `"version":${JSON.stringify(version)}`),
@@ -75,10 +75,10 @@ function setVersion(checkout: string, version: string) {
 
 /** A dataset's settings, as the tests give them: each goes to the file that holds it now. */
 type DatasetSpec = {
-  /** `trial.ts`'s; `{ by: "workflow" }` unless given, and the lab's default when given undefined. */
+  /** `target.ts`'s; `{ by: "workflow" }` unless given, and the lab's default when given undefined. */
   sandbox?: unknown;
-  limits?: { setup?: string; run?: string; after?: string };
-  /** `trial.ts`'s `params`, as TypeScript. */
+  limits?: { setup?: string; workflow?: string; after?: string };
+  /** `target.ts`'s `params`, as TypeScript. */
   params?: string;
   pass?: string;
   /**
@@ -111,7 +111,7 @@ type DatasetSpec = {
   reuseDays?: number;
 };
 
-/** `trial.ts`'s params for a test that varies the model: no default, so each run names one. */
+/** `target.ts`'s params for a test that varies the model: no default, so each run names one. */
 const MODEL = "{ model: required() }";
 
 const TRIAL_FIELDS = ["sandbox", "limits"];
@@ -153,13 +153,13 @@ function gradingTs(spec: DatasetSpec = {}) {
 /** Each dataset folder's settings as last written, for `writeCode` to add to. */
 const specs = new Map<string, DatasetSpec>();
 
-/** Writes a dataset's `trial.ts` and `grading.ts` from its settings. */
+/** Writes a dataset's `target.ts` and `grading.ts` from its settings. */
 function writeDataset(ds: string, spec: DatasetSpec = {}) {
   specs.set(ds, spec);
   const trial = Object.fromEntries(
     Object.entries(spec).filter(([field]) => TRIAL_FIELDS.includes(field)),
   );
-  writeFileSync(join(ds, "trial.ts"), trialTs(trial, spec.params));
+  writeFileSync(join(ds, "target.ts"), targetTs(trial, spec.params));
   writeFileSync(join(ds, "grading.ts"), gradingTs(spec));
 }
 
@@ -278,10 +278,10 @@ const fail: Behaviour = { facts: { ok: false } };
 function record(request: RunRequest, runDir: string, outcome: string, extra: object): RunOutput {
   return {
     version: OUTPUT_RECORD_VERSION,
-    ref: `case-env-ds/${request.id}`,
+    ref: `lab-trial-ds/${request.id}`,
     runId: request.id,
     attempt: 1,
-    workflow: { name: "case-env-ds", file: request.workflow },
+    workflow: { name: "lab-trial-ds", file: request.workflow },
     accounting: {
       wallMs: 5,
       totals: { agents: 0, known: 0, priced: 0, estimate: 0.001 },
@@ -374,7 +374,7 @@ function scripted(
     const trialFile = env[TRIAL_ENV.trial]!;
     const write = (line: TrialLine) =>
       writeFileSync(trialFile, `${JSON.stringify(line)}\n`, { flag: "a" });
-    const runDir = join(request.runRoot, "case-env-ds", request.id);
+    const runDir = join(request.runRoot, "lab-trial-ds", request.id);
     mkdirSync(runDir, { recursive: true });
     const done = (facts: Record<string, unknown>, extra: object = {}) => {
       write({ phase: "setup" });
@@ -674,7 +674,7 @@ describe("a case's verdict and the exit code, through the command line", () => {
     const where = project({ a: {} }, { graders: ["strict"] });
     writeCode(
       where.ds,
-      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", reads: "trial",
+      `export const strict = { kind: "awf.lab-grader/0", name: "strict", version: "1.0.0", reads: "trial",
         grade: ({ facts }) => ({ verdict: "failed", reasons: [{ about: "ok", text: "ok is " + facts.ok + ", and strict wants more" }] }) };`,
     );
     const fake = scripted({});
@@ -690,7 +690,7 @@ describe("a case's verdict and the exit code, through the command line", () => {
     );
     writeCode(
       where.ds,
-      `const kind = "awf.case-grader/0";
+      `const kind = "awf.lab-grader/0";
       export const counts = { kind, name: "counts", version: "1.0.0", reads: "trial", grade: () => ({ numbers: { hits: { count: 1, of: 2 } } }) };
       export const slow = { kind, name: "slow", version: "1.0.0", reads: "trial", grade: () => new Promise(() => setInterval(() => {}, 1000)) };`,
     );
@@ -1488,7 +1488,7 @@ describe("refusals before any trial: exit 2", () => {
       ],
       [
         (where) => writeFileSync(join(where.ds, "dataset.json"), "{}"),
-        "dataset.json, env.ts and graders.ts are replaced by trial.ts",
+        "dataset.json, env.ts and graders.ts are replaced by target.ts",
       ],
       [(where) => writeConfig(where.evals, { clones: "x" }), "clones"],
       [(where) => writeConfig(where.evals, { reuse: { days: -1 } }), "reuse/days"],
@@ -1509,7 +1509,7 @@ describe("refusals before any trial: exit 2", () => {
     ];
     for (const [make, said] of cases) {
       const where = project({ a: {} });
-      if (said.startsWith("dataset.json")) rmSync(join(where.ds, "trial.ts"));
+      if (said.startsWith("dataset.json")) rmSync(join(where.ds, "target.ts"));
       make(where);
       const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
       expect({ said, code }).toEqual({ said, code: 2 });
@@ -1613,7 +1613,7 @@ describe("refusals before any trial: exit 2", () => {
     }
   });
 
-  test("a missing grading.ts, or a trial.ts whose default export is no trial", async () => {
+  test("a missing grading.ts, or a target.ts whose default export is no trial", async () => {
     const where = project({ a: {} });
     rmSync(join(where.ds, "grading.ts"));
     const fake = scripted({});
@@ -1621,10 +1621,10 @@ describe("refusals before any trial: exit 2", () => {
     expect(missing.code).toBe(2);
     expect(missing.err).toContain("has no grading.ts");
     writeDataset(where.ds);
-    writeFileSync(join(where.ds, "trial.ts"), "export default { sandbox: 'workflow' };\n");
+    writeFileSync(join(where.ds, "target.ts"), "export default { sandbox: 'workflow' };\n");
     const none = await lab(where, ["run", "--yes"], { runner: fake.runner });
     expect(none.code).toBe(2);
-    expect(none.err).toContain("has no trial as its default export: export default defineTrial");
+    expect(none.err).toContain("has no target as its default export: export default defineTarget");
     expect(fake.calls).toHaveLength(0);
   });
 
@@ -1636,10 +1636,10 @@ describe("refusals before any trial: exit 2", () => {
     expect(err).not.toContain("anyOf");
   });
 
-  test("trial.ts's fields from before sandbox and limits, each refused naming what replaced it", async () => {
+  test("target.ts's fields from before sandbox and limits, each refused naming what replaced it", async () => {
     const refused = async (settings: object) => {
       const where = project({ a: {} });
-      writeFileSync(join(where.ds, "trial.ts"), trialTs(settings));
+      writeFileSync(join(where.ds, "target.ts"), targetTs(settings));
       const fake = scripted({});
       const { code, err } = await lab(where, ["run", "--yes"], { runner: fake.runner });
       expect(code).toBe(2);
@@ -1647,9 +1647,9 @@ describe("refusals before any trial: exit 2", () => {
       return err;
     };
     expect(await refused({ agentReach: { network: [] } })).toContain(
-      "defineTrial takes no agentReach: it is sandbox.network",
+      "defineTarget takes no agentReach: it is sandbox.network",
     );
-    expect(await refused({ timeout: "5m" })).toContain("takes no timeout: it is limits.run");
+    expect(await refused({ timeout: "5m" })).toContain("takes no timeout: it is limits.workflow");
     expect(await refused({ setupTimeout: "5m" })).toContain(
       "takes no setupTimeout: it is limits.setup for setup and limits.after for evidence and cleanup",
     );
@@ -1695,7 +1695,7 @@ describe("refusals before any trial: exit 2", () => {
 });
 
 describe("case new", () => {
-  test("writes stub trial.ts and grading.ts, the case and the ignore line; run refuses the stub, then runs", async () => {
+  test("writes stub target.ts and grading.ts, the case and the ignore line; run refuses the stub, then runs", async () => {
     const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-new-test-")));
     roots.push(top);
     const root = join(top, "project");
@@ -1708,7 +1708,7 @@ describe("case new", () => {
     const where = { root, home, tmp, evals: join(root, "evals") };
     const made = await lab(where, ["case", "new", "ds/first"]);
     expect(made.code).toBe(0);
-    for (const file of ["ds/trial.ts", "ds/grading.ts", "ds/cases/first/key.md", ".gitignore"]) {
+    for (const file of ["ds/target.ts", "ds/grading.ts", "ds/cases/first/key.md", ".gitignore"]) {
       expect(existsSync(join(root, "evals", file))).toBe(true);
     }
     expect(existsSync(join(root, "evals/ds/cases/first/input"))).toBe(true);
@@ -1719,13 +1719,13 @@ describe("case new", () => {
     const fake = scripted({});
     const refused = await lab(where, ["run", "--yes"], { runner: fake.runner });
     expect(refused.code).toBe(2);
-    expect(refused.err).toContain("trial.ts");
+    expect(refused.err).toContain("target.ts");
     expect(refused.err).toContain("stub");
     expect(fake.calls).toHaveLength(0);
 
     // The stub's own imports resolve where @agentswf/lab is linked: here it is the lab's path.
-    const stub = readFileSync(join(root, "evals/ds/trial.ts"), "utf8");
-    expect(stub).toContain(`import { defineTrial } ${"from"} "@agentswf/lab";`);
+    const stub = readFileSync(join(root, "evals/ds/target.ts"), "utf8");
+    expect(stub).toContain(`import { defineTarget } ${"from"} "@agentswf/lab";`);
     expect(stub).toContain('  version: "1.0.0",');
     writeDataset(join(root, "evals/ds"));
     writeFileSync(join(root, "evals/ds/cases/first/input/name.txt"), "first");
@@ -1738,7 +1738,7 @@ describe("case new", () => {
     expect(fake.calls).toHaveLength(1);
 
     expect(made.out).toContain(
-      "next: fill evals/ds/trial.ts and delete its first line, then the case's input/ and its key's expect",
+      "next: fill evals/ds/target.ts and delete its first line, then the case's input/ and its key's expect",
     );
     const second = await lab(where, ["case", "new", "second"]);
     expect(second.code).toBe(0);
@@ -1755,7 +1755,7 @@ describe("case new", () => {
     const made = await lab(where, ["case", "new", "far/x"]);
     expect(made.code).toBe(0);
     expect(existsSync(join(data, "cases/x/key.md"))).toBe(true);
-    expect(made.out).not.toContain("trial.ts");
+    expect(made.out).not.toContain("target.ts");
   });
 });
 
@@ -2120,7 +2120,7 @@ describe("grader workflows and score", () => {
     const where = project({ a: {} }, { graders: ["strict", { workflow: "graders/judge.ts" }] });
     writeCode(
       where.ds,
-      `export const strict = { kind: "awf.case-grader/0", name: "strict", version: "1.0.0", reads: "trial",
+      `export const strict = { kind: "awf.lab-grader/0", name: "strict", version: "1.0.0", reads: "trial",
         grade: () => ({ verdict: "failed", reasons: [{ about: "ok", text: "strict wants more" }] }) };`,
     );
     graderWorkflow(where, "judge");
@@ -2206,7 +2206,7 @@ describe("grader workflows and score", () => {
     graderWorkflow(where, "second");
     writeCode(
       where.ds,
-      `export const first = { kind: "awf.case-grader/0", name: "first", version: "1.0.0", reads: "trial", grade: () => ({ verdict: "passed" }) };`,
+      `export const first = { kind: "awf.lab-grader/0", name: "first", version: "1.0.0", reads: "trial", grade: () => ({ verdict: "passed" }) };`,
     );
     const fake = scripted({}, judged("failed"));
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(0);
@@ -2233,7 +2233,7 @@ describe("grader workflows and score", () => {
     writeCode(
       where.ds,
       `import { existsSync } from "node:fs";
-      export const flaky = { kind: "awf.case-grader/0", name: "flaky", version: "1.0.0", reads: "trial",
+      export const flaky = { kind: "awf.lab-grader/0", name: "flaky", version: "1.0.0", reads: "trial",
         grade: () => { if (existsSync(${JSON.stringify(join(where.ds, "broken"))})) throw new Error("no order.json"); return { verdict: "passed" }; } };`,
     );
     writeFileSync(join(where.ds, "broken"), "");
@@ -2252,7 +2252,7 @@ describe("grader workflows and score", () => {
     const where = project({ a: {} }, { graders: ["counts"] });
     writeCode(
       where.ds,
-      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", reads: "trial",
+      `export const counts = { kind: "awf.lab-grader/0", name: "counts", version: "1.0.0", reads: "trial",
         grade: () => ({ numbers: { hits: { count: 1, of: 2 }, words: { value: 40 } } }) };`,
     );
     const { out } = await run({ a: {} }, {}, 1, {}, {});
@@ -2290,7 +2290,7 @@ describe("grader workflows and score", () => {
     expect(fake.graded).toHaveLength(2);
     const json = JSON.parse((await lab(where, ["score", "--dry-run", "--json"])).out);
     expect(json).toMatchObject({
-      kind: "awf.case-plan/1",
+      kind: "awf.lab-plan/1",
       command: "score",
       trials: 2,
       cases: [
@@ -2374,8 +2374,8 @@ describe("grader workflows and score", () => {
     await lab(where, ["run", "--yes"], { runner: fake.runner });
     const report = JSON.parse((await lab(where, ["report", "--json"])).out);
     expect(report).toMatchObject({
-      kind: "awf.case-report/1",
-      run: nthRun(storeOf(where), 1),
+      kind: "awf.lab-report/1",
+      labRun: nthRun(storeOf(where), 1),
       exit: 0,
       stale: 0,
     });
@@ -2386,7 +2386,7 @@ describe("grader workflows and score", () => {
       (await lab(where, ["score", "--yes", "--json"], { runner: fake.runner })).out,
     );
     expect(scored).toMatchObject({
-      kind: "awf.case-report/1",
+      kind: "awf.lab-report/1",
       exit: 0,
       scored: { graded: { judge: 1 }, stopped: false },
     });
@@ -2427,11 +2427,11 @@ describe("the criteria judge, through the command line", () => {
     const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     for (const [i, t] of trials.entries()) {
       const mark = i < 3 ? ["--needs-work", "too long"] : ["--good"];
-      if (i < 9) await lab(where, ["label", t.record.runId!, ...mark]);
+      if (i < 9) await lab(where, ["label", t.record.trialId!, ...mark]);
     }
     const nine = (await lab(where, ["report"])).out;
     expect(nine).toContain("not checked against a person (labeled 9 of 10, needs-work 3 of 3");
-    await lab(where, ["label", trials[9]!.record.runId!, "--good"]);
+    await lab(where, ["label", trials[9]!.record.trialId!, "--good"]);
     const ten = (await lab(where, ["report"])).out;
     expect(ten).toContain("judge: claude/claude-haiku-5-5 ×3\n");
     expect(ten).toContain("labels: 10 trials · good 7, passed 7 · needs-work 3, failed 0");
@@ -2452,7 +2452,7 @@ describe("the criteria judge, through the command line", () => {
     for (const [i, t] of trials.entries()) {
       await lab(where, [
         "label",
-        t.record.runId!,
+        t.record.trialId!,
         ...(i < 2 ? ["--needs-work", "too long"] : ["--good"]),
       ]);
     }
@@ -2607,7 +2607,7 @@ test("a run whose records don't read is left out of history and named by runs al
   const fake = scripted({});
   await lab(where, ["run", "--yes"], { runner: fake.runner });
   const [trial] = readTrials(storeOf(where), nthRun(storeOf(where), 1));
-  writeFileSync(join(trial!.dir, "scores.jsonl"), '{"kind":"awf.case-score/0","old":true}\n');
+  writeFileSync(join(trial!.dir, "scores.jsonl"), '{"kind":"awf.lab-score/0","old":true}\n');
   const again = await lab(where, ["run", "--yes"], { runner: fake.runner });
   expect(again.code).toBe(0);
   const listed = await lab(where, ["runs"]);
@@ -2699,13 +2699,13 @@ describe("--against: the same cases on code in another folder", () => {
     ]);
   });
 
-  test("each folder's trials run on its own awf, started there, on its own trial.ts", async () => {
+  test("each folder's trials run on its own awf, started there, on its own target.ts", async () => {
     const { where, other } = twoFolders({ a: {} });
     setVersion(other, "2.0.0-theirs");
     const fake = scripted({});
     await lab(where, ["run", "--yes", "--against", other], { runner: fake.runner, inspect });
     const theirs = fake.calls.find((c) => c.awf?.dir === other)!;
-    expect(theirs.workflow).toBe(join(other, "evals/ds/trial.ts"));
+    expect(theirs.workflow).toBe(join(other, "evals/ds/target.ts"));
     expect(theirs.env?.[TRIAL_ENV.root]).toBe(other);
     const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     expect(trials.map((t) => [t.record.column, t.record.awf.version])).toEqual([
@@ -2718,11 +2718,15 @@ describe("--against: the same cases on code in another folder", () => {
     expect(report).toContain(", with uncommitted changes · version 2.0.0-theirs");
   });
 
-  test("each column runs under its own trial.ts's sandbox and limits, --limit over every column's", async () => {
+  test("each column runs under its own target.ts's sandbox and limits, --limit over every column's", async () => {
     const { where, other } = twoFolders({ a: {} });
     writeFileSync(
-      join(other, "evals/ds/trial.ts"),
-      trialTs({ version: "1.1.0", sandbox: { by: "lab" }, limits: { run: "5m", after: "2m" } }),
+      join(other, "evals/ds/target.ts"),
+      targetTs({
+        version: "1.1.0",
+        sandbox: { by: "lab" },
+        limits: { workflow: "5m", after: "2m" },
+      }),
     );
     const fake = scripted({});
     const { code } = await lab(
@@ -2736,12 +2740,12 @@ describe("--against: the same cases on code in another folder", () => {
     expect(ours.in).toBeUndefined();
     expect(theirs.in).toBeDefined();
     const told = (request: RunRequest) => JSON.parse(request.env![TRIAL_ENV.settings]!);
-    expect(told(ours)).toMatchObject({ setupMs: 90_000, runMs: 1_800_000, afterMs: 600_000 });
-    expect(told(theirs)).toMatchObject({ setupMs: 90_000, runMs: 300_000, afterMs: 120_000 });
+    expect(told(ours)).toMatchObject({ setupMs: 90_000, workflowMs: 1_800_000, afterMs: 600_000 });
+    expect(told(theirs)).toMatchObject({ setupMs: 90_000, workflowMs: 300_000, afterMs: 120_000 });
     const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
     expect(trials.map((t) => [t.record.sandbox.by, t.record.limits])).toEqual([
-      ["workflow", { setup: "90s", run: "30m", after: "10m" }],
-      ["lab", { setup: "90s", run: "5m", after: "2m" }],
+      ["workflow", { setup: "90s", workflow: "30m", after: "10m" }],
+      ["lab", { setup: "90s", workflow: "5m", after: "2m" }],
     ]);
     const record = JSON.parse(
       readFileSync(join(storeOf(where), "runs", nthRun(storeOf(where), 1), "run.json"), "utf8"),
@@ -2790,8 +2794,8 @@ describe("--against: the same cases on code in another folder", () => {
         },
       }),
     ).toContain("@agentswf/lab does not resolve");
-    rmSync(join(other, "evals/ds/trial.ts"));
-    expect(await refused(["--against", other])).toContain("no evals/ds/trial.ts there");
+    rmSync(join(other, "evals/ds/target.ts"));
+    expect(await refused(["--against", other])).toContain("no evals/ds/target.ts there");
   });
 });
 
@@ -2839,7 +2843,7 @@ describe("--against, its report and refusals", () => {
     const { where, other } = twoFolders({ x: {}, y: {} }, { graders: ["counts"] });
     writeCode(
       where.ds,
-      `export const counts = { kind: "awf.case-grader/0", name: "counts", version: "1.0.0", reads: "trial",
+      `export const counts = { kind: "awf.lab-grader/0", name: "counts", version: "1.0.0", reads: "trial",
         grade: ({ facts }) => ({ numbers: { hits: { count: facts.ok ? 1 : 0, of: 1 } } }) };`,
     );
     const fake = scripted({}, undefined, {
@@ -2987,7 +2991,7 @@ describe("capture: a past run becomes a case", () => {
     );
     writeFileSync(
       join(where.ds, "capture.ts"),
-      `export default { kind: "awf.case-capture/0", capture: ({ run }) =>
+      `export default { kind: "awf.lab-capture/0", capture: ({ run }) =>
         run.result.read.map((m) => ({ name: m.id === "m1" ? "a" : m.id, input: { id: m.id }, files: { "email.md": "mail " + m.id }, facts: { short: m.short } })) };`,
     );
     const { code, out } = await lab(where, ["case", "capture", "R-7", "--good"]);
@@ -3047,7 +3051,7 @@ describe("capture, what it refuses and keeps whole", () => {
     };
     writeFileSync(
       join(where.ds, "capture.ts"),
-      `export default { kind: "awf.case-capture/0", capture: ({ run }) => [{ name: "c", files: run.argv.includes("dot") ? { ".": "x" } : { "a.md": "x" } }] };`,
+      `export default { kind: "awf.lab-capture/0", capture: ({ run }) => [{ name: "c", files: run.argv.includes("dot") ? { ".": "x" } : { "a.md": "x" } }] };`,
     );
     // Attempt 1 completed, attempt 2 is still going: not ended.
     realRun("w", "R-1", [{ outcome: "completed" }, {}], {
@@ -3250,13 +3254,13 @@ describe("--param and --vary: a column per combination of parameters", () => {
     expect(await refused(["--vary", "m=a"])).toContain("one is --param m=a");
     expect(await refused(["--vary", "m=a,,b"])).toContain("none empty");
     expect(await refused(["--vary", "m=a,a"])).toContain("each value once");
-    // trial.ts declares no params, so none is taken.
+    // target.ts declares no params, so none is taken.
     expect(await refused(["--param", "m=a"])).toContain(
-      "parameter m is not one evals/ds/trial.ts declares; it declares no params",
+      "parameter m is not one evals/ds/target.ts declares; it declares no params",
     );
   });
 
-  test("trial.ts's defaults, under the config's entry, under the local file's, under --param", async () => {
+  test("target.ts's defaults, under the config's entry, under the local file's, under --param", async () => {
     const where = project(
       { a: {} },
       { params: '{ model: "base", effort: required(), tz: "utc" }' },
@@ -3269,7 +3273,7 @@ describe("--param and --vary: a column per combination of parameters", () => {
       return code === 0 ? paramsOf(fake.calls)[0] : err;
     };
     expect(await given()).toContain(
-      "evals/ds/trial.ts requires parameter effort: give --param effort={value}",
+      "evals/ds/target.ts requires parameter effort: give --param effort={value}",
     );
     writeConfig(where.evals, { datasets: { ds: { params: { effort: "low", model: "config" } } } });
     expect(await given()).toEqual({ model: "config", effort: "low", tz: "utc" });
@@ -3281,12 +3285,12 @@ describe("--param and --vary: a column per combination of parameters", () => {
       tz: "utc",
     });
     expect(await given(["--param", "other=x"])).toContain(
-      "parameter other is not one evals/ds/trial.ts declares (it declares model, effort, tz)",
+      "parameter other is not one evals/ds/target.ts declares (it declares model, effort, tz)",
     );
     const shown = await lab(where, ["config", "--dataset", "ds"]);
     expect(shown.out).toMatch(/params\.model\s+local\s+evals\/awf-lab\.local\.json/);
     expect(shown.out).toMatch(/params\.effort\s+low\s+evals\/awf-lab\.config\.ts/);
-    expect(shown.out).toMatch(/params\.tz\s+utc\s+evals\/ds\/trial\.ts/);
+    expect(shown.out).toMatch(/params\.tz\s+utc\s+evals\/ds\/target\.ts/);
   });
 });
 
@@ -3403,14 +3407,14 @@ describe("one store per project, run ids, and records to commit", () => {
     expect(existsSync(join(recordsIn(join(data, "records"), where.root), "runs", id))).toBe(true);
   });
 
-  test("ignore names globs inside the project only, and never one that takes in a trial.ts", async () => {
+  test("ignore names globs inside the project only, and never one that takes in a target.ts", async () => {
     const where = project({ a: {} });
     for (const [glob, said] of [
       ["../elsewhere", "must be a glob inside the project"],
       ["/etc", "must be a glob inside the project"],
       [".", "must be a glob inside the project"],
-      ["evals/**", "takes in evals/ds/trial.ts"],
-      ["**/*.ts", "takes in evals/ds/trial.ts"],
+      ["evals/**", "takes in evals/ds/target.ts"],
+      ["**/*.ts", "takes in evals/ds/target.ts"],
     ] as const) {
       writeConfig(where.evals, { ignore: [glob] });
       const { code, err } = await lab(where, ["runs"]);
@@ -3440,7 +3444,7 @@ describe("trials reused when nothing that shaped them changed", () => {
     );
     expect(reused.out).toContain("trials 4 · reused 4");
     const trial = readTrials(storeOf(where), nthRun(storeOf(where), 2))[0]!;
-    expect(trial.record.reused?.run).toBe(nthRun(storeOf(where), 1));
+    expect(trial.record.reused?.labRun).toBe(nthRun(storeOf(where), 1));
     expect(trial.scores).toHaveLength(1);
     // A copy is never counted twice: three trials of a run 1, 2 and 2 again need one new.
     const more = scripted({});
@@ -3500,8 +3504,8 @@ describe("trials reused when nothing that shaped them changed", () => {
     // The lab never looks at the code: the person's version says when it matters.
     writeFileSync(join(where.root, "workflow.ts"), "export const changed = true;\n");
     writeFileSync(
-      join(where.ds, "trial.ts"),
-      `${readFileSync(join(where.ds, "trial.ts"), "utf8")}// changed\n`,
+      join(where.ds, "target.ts"),
+      `${readFileSync(join(where.ds, "target.ts"), "utf8")}// changed\n`,
     );
     expect(await runs()).toEqual([]);
     commit(where.root);
@@ -3530,25 +3534,25 @@ describe("trials reused when nothing that shaped them changed", () => {
     mkdirSync(join(where.ds, "shared"));
     writeFileSync(join(where.ds, "shared/policy.md"), "30 days");
     expect(await runs()).toEqual(["a", "b"]);
-    writeDataset(where.ds, { params: '{ model: "a" }', limits: { run: "5m" } });
+    writeDataset(where.ds, { params: '{ model: "a" }', limits: { workflow: "5m" } });
     expect(await runs()).toEqual(["a", "b"]);
     // What only grades is not: the bar and the graders in grading.ts, and the config's datasets.
-    writeDataset(where.ds, { params: '{ model: "a" }', limits: { run: "5m" }, pass: "2/3" });
+    writeDataset(where.ds, { params: '{ model: "a" }', limits: { workflow: "5m" }, pass: "2/3" });
     writeFileSync(
       join(where.ds, "grading.ts"),
       `${readFileSync(join(where.ds, "grading.ts"), "utf8")}// changed\n`,
     );
     writeConfig(where.evals, { datasets: { other: { eval: "./ds", data: "./ds" } } });
     expect(await runs()).toEqual([]);
-    // A limit is a trial setting, whether trial.ts or --limit gives it; the same value is the same.
-    expect(await runs(["--limit", "run=1h"])).toEqual(["a", "b"]);
-    expect(await runs(["--limit", "run=1h"])).toEqual([]);
-    expect(await runs(["--limit", "run=5m"])).toEqual([]);
+    // A limit is a trial setting, whether target.ts or --limit gives it; the same value is the same.
+    expect(await runs(["--limit", "workflow=1h"])).toEqual(["a", "b"]);
+    expect(await runs(["--limit", "workflow=1h"])).toEqual([]);
+    expect(await runs(["--limit", "workflow=5m"])).toEqual([]);
     // A limit is its length, however it is written.
-    expect(await runs(["--limit", "run=300s"])).toEqual([]);
+    expect(await runs(["--limit", "workflow=300s"])).toEqual([]);
     writeDataset(where.ds, {
       params: '{ model: "a" }',
-      limits: { run: "5m" },
+      limits: { workflow: "5m" },
       pass: "2/3",
       sandbox: { by: "workflow", network: { code: ["api.example.com"] } },
     });
@@ -3566,12 +3570,12 @@ describe("trials reused when nothing that shaped them changed", () => {
       return err;
     };
     expect(await refused("body=5m")).toContain(
-      "--limit body=5m: give {phase}={duration}, the phase setup, run, after",
+      "--limit body=5m: give {phase}={duration}, the phase setup, workflow, after",
     );
-    expect(await refused("run=soon")).toContain("a number and a unit, such as 30m or 90s");
-    expect(await refused("run=5m", "run=6m")).toContain("run is given twice");
+    expect(await refused("workflow=soon")).toContain("a number and a unit, such as 30m or 90s");
+    expect(await refused("workflow=5m", "workflow=6m")).toContain("workflow is given twice");
     expect(
-      (await lab(where, ["score", "--limit", "run=5m"], { runner: scripted({}).runner })).err,
+      (await lab(where, ["score", "--limit", "workflow=5m"], { runner: scripted({}).runner })).err,
     ).toContain("--limit");
   });
 
@@ -3633,7 +3637,7 @@ describe("the person's labels", () => {
   const runIdOf = (where: { home: string }, run: number, name: string, trial = 1) =>
     readTrials(storeOf(where), nthRun(storeOf(where), run)).find(
       (t) => t.record.case === name && t.record.trial === trial,
-    )!.record.runId!;
+    )!.record.trialId!;
 
   test("labels give agreement for good and needs-work apart, with each disagreement", async () => {
     const where = project({ a: {}, b: {}, c: {} });
@@ -3701,7 +3705,7 @@ describe("the person's labels", () => {
     expect((await lab(elsewhere, ["report"])).out).toContain("labels: 1 trial · needs-work 1");
   });
 
-  test("label refuses an unknown trial and a missing or doubled verdict", async () => {
+  test("label refuses an unknown trial and a missing or doubled mark", async () => {
     const where = project({ a: {} });
     await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     const id = runIdOf(where, 1, "a");
@@ -3785,9 +3789,9 @@ describe("compare: a verdict per column, from grading.ts", () => {
     writeCode(
       where.ds,
       `export const compare = {
-  kind: "awf.case-comparison/0",
+  kind: "awf.lab-comparison/0",
   compare: ({ reference, column, planned }) => ({
-    verdict: column.filter((t) => t.passed).length > reference.filter((t) => t.passed).length ? "better" : "worse",
+    decision: column.filter((t) => t.passed).length > reference.filter((t) => t.passed).length ? "better" : "worse",
     stop: true,
     reason: reference.length + " and " + column.length + " trials of " + planned + " cases",
     metrics: [],
@@ -3803,7 +3807,7 @@ describe("compare: a verdict per column, from grading.ts", () => {
     expect(out).toContain("compare, model=b: better · 4 and 4 trials of 2 cases");
     expect(out).not.toContain("No compare in grading.ts");
     const json = JSON.parse((await lab(where, ["report", "--json"])).out);
-    expect(json.columns[0].compare).toMatchObject({ verdict: { verdict: "better" } });
+    expect(json.columns[0].compare).toMatchObject({ decision: "better" });
   });
 
   test("a compare that is not a comparison is refused before any trial", async () => {
@@ -3853,7 +3857,7 @@ describe("run --dry-run, --budget and --json; report --md", () => {
       runner: scripted({}, undefined, {}, { "model=b": { b: [fail] } }).runner,
     });
     const json = JSON.parse(ran.out);
-    expect(json).toMatchObject({ kind: "awf.case-report/1", exit: 0 });
+    expect(json).toMatchObject({ kind: "awf.lab-report/1", exit: 0 });
     expect(json.columns[0].label).toBe("model=b");
     const md = (await lab(where, ["report", "--md"])).out;
     expect(md).toContain("| case | model=a | model=b |");
@@ -3898,7 +3902,7 @@ describe("reuse, history, and which run is newest", () => {
     ).toBe(2);
     expect(fake.calls).toHaveLength(0);
     // A function, called once in that checkout.
-    const file = join(other, "evals/ds/trial.ts");
+    const file = join(other, "evals/ds/target.ts");
     writeFileSync(
       file,
       readFileSync(file, "utf8").replace(
@@ -4077,14 +4081,14 @@ describe("holdouts: cases set aside for a final check", () => {
 
 describe("the loop: a proposer's copy kept only when better", () => {
   const COMPARE = `export const compare = {
-  kind: "awf.case-comparison/0",
+  kind: "awf.lab-comparison/0",
   version: "1.0.0",
   compare: ({ reference, column, planned }) => {
     const r = reference.filter((t) => t.passed).length;
     const c = column.filter((t) => t.passed).length;
     const cases = new Set(column.map((t) => t.case)).size;
-    const verdict = c > r ? "better" : c < r ? "worse" : "tie";
-    return { verdict, stop: verdict === "worse" || cases >= planned, reason: c + " against " + r + " passed of " + cases + " cases", metrics: [] };
+    const decision = c > r ? "better" : c < r ? "worse" : "tie";
+    return { decision, stop: decision === "worse" || cases >= planned, reason: c + " against " + r + " passed of " + cases + " cases", metrics: [] };
   },
 };
 `;
@@ -4183,7 +4187,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
             writeFileSync(join(code, path), text);
           }
         } else if (proposal === "evals")
-          writeFileSync(join(code, "evals/ds/trial.ts"), "// changed\n");
+          writeFileSync(join(code, "evals/ds/target.ts"), "// changed\n");
         else if (proposal === "copy") writeFileSync(join(code, "notes.ts"), `// ${MARKER}\n`);
         else if (proposal === "vendored") {
           // Code where git doesn't look, beside a change it does see.
@@ -4233,7 +4237,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
   test("keeps a better try, drops a worse one, and compares each with the last kept; never shows a holdout", async () => {
     const { where } = loopProject(1);
     const fake = loopRunner([2, 1, 3]);
-    const first = await loop(where, ["run", "l", "--budget", "5", "--rounds", "3"], fake.runner);
+    const first = await loop(where, ["run", "l", "--budget", "5", "--tries", "3"], fake.runner);
     expect(first.err).toContain("try 1: kept");
     expect(first.err).toContain("try 2: discarded: worse");
     expect(first.err).toContain("try 3: kept");
@@ -4242,7 +4246,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const tries = readdirSync(join(dir, "tries"))
       .sort()
       .map((n) => JSON.parse(readFileSync(join(dir, "tries", n, "try.json"), "utf8")));
-    expect(tries.map((t) => [t.n, t.parent, t.decision])).toEqual([
+    expect(tries.map((t) => [t.n, t.parent, t.outcome])).toEqual([
       [1, 0, "kept"],
       [2, 1, "discarded"],
       [3, 1, "kept"],
@@ -4286,7 +4290,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const room = loopProject(1, {}, withRoom(1));
     const kept = await loop(
       room.where,
-      ["run", "l", "--budget", "5", "--rounds", "1"],
+      ["run", "l", "--budget", "5", "--tries", "1"],
       loopRunner([3]).runner,
     );
     expect(kept.err).toContain("try 1: kept");
@@ -4297,7 +4301,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const fake = loopRunner([2, 1, 3]);
     const { code, err } = await loop(
       where,
-      ["run", "l", "--budget", "5", "--rounds", "3"],
+      ["run", "l", "--budget", "5", "--tries", "3"],
       fake.runner,
     );
     expect(code).toBe(0);
@@ -4312,7 +4316,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       trials: 2,
     });
     const fake = loopRunner([3]);
-    const args = ["run", "l", "--budget", "5", "--rounds", "1"];
+    const args = ["run", "l", "--budget", "5", "--tries", "1"];
     expect((await loop(where, args, fake.runner)).err).toContain("try 1: kept");
     const final = await loop(where, ["final", "l", "--budget", "5"], fake.runner);
     expect(final.code).toBe(0);
@@ -4570,7 +4574,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     mkdirSync(old, { recursive: true });
     writeFileSync(
       join(old, "loop.json"),
-      JSON.stringify({ kind: "awf.case-loop/1", name: "l", program: "sha256:0" }),
+      JSON.stringify({ kind: "awf.lab-loop/1", name: "l", program: "sha256:0" }),
     );
     const listed = await lab(where, ["runs"]);
     expect(listed.code).toBe(0);
@@ -4584,7 +4588,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
 
   test("a proposer cut short before its record is priced from its folder", async () => {
     const { where } = loopProject(1);
-    const { code, err } = await lab(where, ["loop", "run", "l", "--budget", "5", "--rounds", "1"], {
+    const { code, err } = await lab(where, ["loop", "run", "l", "--budget", "5", "--tries", "1"], {
       runner: loopRunner(["lost"]).runner,
       estimate: async () => 0.25,
     });
@@ -4606,7 +4610,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     commitAll(where.root, "records");
     const first = await loop(
       where,
-      ["run", "l", "--budget", "5", "--rounds", "2"],
+      ["run", "l", "--budget", "5", "--tries", "2"],
       loopRunner([2, 1]).runner,
     );
     expect(first.err).toContain("try 1: kept");
@@ -4637,7 +4641,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const patch = await loop(elsewhere, ["patch", "l"], loopRunner([]).runner);
     expect(patch.out).toContain("+export const quality = 2;");
     const goes = loopRunner([3]);
-    const on = await loop(elsewhere, ["run", "l", "--budget", "5", "--rounds", "1"], goes.runner);
+    const on = await loop(elsewhere, ["run", "l", "--budget", "5", "--tries", "1"], goes.runner);
     expect(on.err).toContain("try 3: kept");
     // It ran against try 1, its code built again from its change; try 2's was never needed.
     const third = JSON.parse(
@@ -4671,11 +4675,11 @@ describe("the loop: a proposer's copy kept only when better", () => {
 
   test("a dataset graded by numbers alone is compared on them", async () => {
     const byNumbers = `export const compare = {
-  kind: "awf.case-comparison/0",
+  kind: "awf.lab-comparison/0",
   version: "1.0.0",
   compare: ({ column, planned }) => {
     const n = column.filter((t) => t.numbers["judge.recall"] !== undefined).length;
-    return { verdict: n > 0 ? "better" : "tie", stop: n >= planned, reason: n + " with judge.recall", metrics: [] };
+    return { decision: n > 0 ? "better" : "tie", stop: n >= planned, reason: n + " with judge.recall", metrics: [] };
   },
 };
 `;
@@ -4691,18 +4695,18 @@ describe("the loop: a proposer's copy kept only when better", () => {
   test("a try that changes evals/ or copies a tuning key is refused before it runs", async () => {
     const { where } = loopProject(1);
     const fake = loopRunner(["evals", "copy"]);
-    const { err } = await loop(where, ["run", "l", "--budget", "5", "--rounds", "2"], fake.runner);
-    expect(err).toContain("try 1: refused: evals/ds/trial.ts: under evals/");
+    const { err } = await loop(where, ["run", "l", "--budget", "5", "--tries", "2"], fake.runner);
+    expect(err).toContain("try 1: refused: evals/ds/target.ts: under evals/");
     expect(err).toContain("try 2: refused: notes.ts: holds a tuning key's marker");
     const vendored = await loop(
       where,
-      ["run", "l", "--budget", "5", "--rounds", "1"],
+      ["run", "l", "--budget", "5", "--tries", "1"],
       loopRunner(["vendored"]).runner,
     );
     expect(vendored.err).toContain(
       "try 3: refused: lib: outside git, so the scope check can't read it",
     );
-    // Only the incumbent's feedback runs: the refused copies never run a trial.
+    // Only the best version so far's feedback runs: the refused copies never run a trial.
     expect(new Set(fake.ran.map((r) => r.root)).size).toBe(1);
   });
 
@@ -4728,7 +4732,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     ]);
     const { code, err } = await loop(
       where,
-      ["run", "l", "--budget", "5", "--rounds", "4"],
+      ["run", "l", "--budget", "5", "--tries", "4"],
       fake.runner,
     );
     expect(code).toBe(0);
@@ -4743,20 +4747,20 @@ describe("the loop: a proposer's copy kept only when better", () => {
   test("stops at the cap with exit 3; three tries that kept nothing stop the command, and a run again goes on", async () => {
     const { where } = loopProject(1);
     const stalled = loopRunner(["fail", "fail", "fail", 2]);
-    // Said as the third is decided, whatever --rounds asked for.
-    const third = await loop(where, ["run", "l", "--budget", "5", "--rounds", "3"], stalled.runner);
+    // Said as the third is decided, whatever --tries asked for.
+    const third = await loop(where, ["run", "l", "--budget", "5", "--tries", "3"], stalled.runner);
     expect(third.out).toContain("3 tries in a row kept nothing");
     const more = loopProject(1);
     const asked = await loop(
       more.where,
-      ["run", "l", "--budget", "5", "--rounds", "5"],
+      ["run", "l", "--budget", "5", "--tries", "5"],
       loopRunner(["fail", "fail", "fail", 2]).runner,
     );
     expect(asked.out).toContain("3 tries in a row kept nothing");
     expect(asked.err).not.toContain("try 4");
     const again = await loop(
       where,
-      ["run", "l", "--budget", "5", "--rounds", "1"],
+      ["run", "l", "--budget", "5", "--tries", "1"],
       loopRunner([2]).runner,
     );
     // The tries are the loop's own, kept from its start: the next is the fourth.
@@ -4764,7 +4768,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const other = loopProject(1, {}, COMPARE, { spread: false });
     const cheap = await loop(
       other.where,
-      ["run", "l", "--budget", "0.002", "--rounds", "5"],
+      ["run", "l", "--budget", "0.002", "--tries", "5"],
       loopRunner([2, 3]).runner,
     );
     expect(cheap.code).toBe(3);
@@ -4772,14 +4776,14 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(cheap.out).not.toContain("by the start's spread");
   }, 20_000);
 
-  test("a budget the incumbent's run reaches stops before the proposer; the next command has its own", async () => {
+  test("a budget the best version so far's run reaches stops before the proposer; the next command has its own", async () => {
     const { where } = loopProject(1, {}, COMPARE, { spread: false });
     const fake = loopRunner([2]);
     // Three tuning trials at $0.001 each: the cap is reached before the proposer would start.
     const capped = await loop(where, ["run", "l", "--budget", "0.002"], fake.runner);
     expect(capped.code).toBe(3);
     expect(capped.out).toContain(
-      "this command's estimates reach its --budget of $0.0020 by the incumbent's run",
+      "this command's estimates reach its --budget of $0.0020 by the best version so far's run",
     );
     expect(capped.out).toContain("loop run l again goes on");
     expect(fake.shown).toHaveLength(0);
@@ -4788,10 +4792,10 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(raised.err).toContain("try 1: kept");
     const decided = JSON.parse(readFileSync(join(loopDirOf(where), "tries/1/try.json"), "utf8"));
     // The capped run's trials, and the try's: none counted twice, none lost.
-    expect(decided.spend.trials).toBeCloseTo(0.006, 6);
+    expect(decided.estimate.trials).toBeCloseTo(0.006, 6);
   });
 
-  test("an incumbent's run the lab broke during is counted when the try is proposed again", async () => {
+  test("a run of the best version so far the lab broke during is counted when the try is proposed again", async () => {
     const { where } = loopProject(1, {}, COMPARE, { spread: false });
     const fake = loopRunner([2]);
     let ran = 0;
@@ -4806,7 +4810,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const resumed = await loop(where, ["run", "l", "--budget", "5"], fake.runner);
     expect(resumed.err).toContain("try 1: kept");
     const decided = JSON.parse(readFileSync(join(loopDirOf(where), "tries/1/try.json"), "utf8"));
-    expect(decided.spend.trials).toBeCloseTo(0.006, 6);
+    expect(decided.estimate.trials).toBeCloseTo(0.006, 6);
   });
 
   test("a try cut short after its proposal resumes with it, and a loop is refused another holdout", async () => {
@@ -4831,7 +4835,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(fake.shown).toHaveLength(1);
     // Every trial of the try's code counts once, the reused one too: three each column, $0.001 each.
     const decided = JSON.parse(readFileSync(join(loopDirOf(where), "tries/1/try.json"), "utf8"));
-    expect(decided.spend.trials).toBeCloseTo(0.006, 6);
+    expect(decided.estimate.trials).toBeCloseTo(0.006, 6);
     writeFileSync(
       join(where.ds, "cases/c/key.md"),
       readFileSync(join(where.ds, "cases/c/key.md"), "utf8").replace(
@@ -4857,11 +4861,11 @@ describe("the loop: a proposer's copy kept only when better", () => {
       }
       return fake.runner(request);
     };
-    const args = ["run", "l", "--budget", "5", "--rounds", "1"];
+    const args = ["run", "l", "--budget", "5", "--tries", "1"];
     const first = await loop(where, args, runner);
     const dir = loopDirOf(where);
     expect(first.code).toBe(3);
-    expect(first.out).toContain(`try 1: the incumbent's run`);
+    expect(first.out).toContain(`try 1: the best version so far's run`);
     expect(first.out).toContain(
       'stopped: two trials in a row failed a precondition: "the site answers" failed; nothing decided: awf-lab loop run l again once it holds',
     );
@@ -4898,7 +4902,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       }
       return fake.runner(request);
     };
-    const { err } = await lab(where, ["loop", "run", "l", "--budget", "5", "--rounds", "1"], {
+    const { err } = await lab(where, ["loop", "run", "l", "--budget", "5", "--tries", "1"], {
       runner,
       logs: logsByCase({
         a: logsPage("builder:blocked:build"),
@@ -4930,14 +4934,14 @@ describe("the loop: a proposer's copy kept only when better", () => {
       }
       return fake.runner(request);
     };
-    const { code, out } = await lab(where, ["loop", "run", "l", "--budget", "5", "--rounds", "1"], {
+    const { code, out } = await lab(where, ["loop", "run", "l", "--budget", "5", "--tries", "1"], {
       runner,
       logs: async () => ({ text: logsPage("builder:blocked:build") }),
     });
     expect(code).toBe(3);
     expect(fake.shown).toHaveLength(0);
     expect(out).toMatch(
-      /try 1: every trial of the incumbent's run \S+ was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report \S+/,
+      /try 1: every trial of the best version so far's run \S+ was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report \S+/,
     );
     expect(existsSync(join(loopDirOf(where), "tries", "1", "try.json"))).toBe(false);
   });
@@ -4953,7 +4957,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       }
       return fake.runner(request);
     };
-    await lab(where, ["loop", "run", "l", "--budget", "5", "--rounds", "1"], {
+    await lab(where, ["loop", "run", "l", "--budget", "5", "--tries", "1"], {
       runner,
     });
     const feedback = JSON.parse(
@@ -5074,14 +5078,14 @@ describe("the loop: a proposer's copy kept only when better", () => {
       }
       return fake.runner(request);
     };
-    const first = await lab(where, ["loop", "run", "l", "--budget", "5", "--rounds", "1"], {
+    const first = await lab(where, ["loop", "run", "l", "--budget", "5", "--tries", "1"], {
       runner,
       now: ticking(),
     });
     expect(first.code).toBe(0);
     expect(first.err).toContain("the start twice: better, 1 of 3 cases differed (b)");
     const warning =
-      "the comparison told the start from itself (better): its verdicts are noise-prone at 1 trial; raise the entry's trials, and loop run l --new starts another";
+      "the comparison told the start from itself (better): its decisions are noise-prone at 1 trial; raise the entry's trials, and loop run l --new starts another";
     expect(first.err).toContain(warning);
     const dir = loopDirOf(where);
     // Both columns are the loop's copy of the code, named so: never "this checkout".
@@ -5093,17 +5097,17 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(first.out).toContain(warning);
     const spread = JSON.parse(readFileSync(join(dir, "spread.json"), "utf8"));
     expect(spread.unsteady).toEqual([{ case: "b", a: "0/1 failed", b: "1/1 passed" }]);
-    expect(spread.verdict).toBe("better");
-    expect(spread.spend).toBeCloseTo(0.006, 6);
-    // Try 1's incumbent reused the spread's trials: six ran before the proposer, none since.
+    expect(spread.decision).toBe("better");
+    expect(spread.estimate).toBeCloseTo(0.006, 6);
+    // Try 1's run of the start reused the spread's trials: six ran before the proposer, none since.
     expect(ranAtProposer).toBe(6);
     expect(fake.shown[0]).toContain('"unsteady"');
-    // The try failed b, which the incumbent's newest trial passed: noise the start showed too.
+    // The try failed b, which the start's newest trial passed: noise the start showed too.
     const tried = JSON.parse(readFileSync(join(dir, "tries/1/try.json"), "utf8"));
     expect(tried.why).toContain(
       "(1 of the cases it won or lost also differed between two runs of the start)",
     );
-    const again = await lab(where, ["loop", "run", "l", "--budget", "5", "--rounds", "1"], {
+    const again = await lab(where, ["loop", "run", "l", "--budget", "5", "--tries", "1"], {
       runner: loopRunner([2]).runner,
       now: ticking(),
     });
@@ -5137,7 +5141,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const dir = loopDirOf(where);
     expect(existsSync(join(dir, "spread.json"))).toBe(false);
     const ranBefore = fake.ran.length;
-    const again = await loop(where, ["run", "l", "--budget", "5", "--rounds", "1"], fake.runner);
+    const again = await loop(where, ["run", "l", "--budget", "5", "--tries", "1"], fake.runner);
     expect(again.code).toBe(0);
     expect(again.err).toContain("the start twice: ");
     expect(again.err).toContain("reuses 3 of 6 trials");
@@ -5193,7 +5197,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       "try 1: kept: better: 2 against 1 passed of 3 cases (the start's spread not measured)",
     );
     const spread = JSON.parse(readFileSync(join(loopDirOf(where), "spread.json"), "utf8"));
-    expect(spread).toMatchObject({ kind: "awf.case-spread/1", skipped: true });
+    expect(spread).toMatchObject({ kind: "awf.lab-spread/1", skipped: true });
   });
 
   test("loop run --dry-run prints the plan and runs nothing, --budget left out; --json the plan", async () => {
@@ -5210,12 +5214,12 @@ describe("the loop: a proposer's copy kept only when better", () => {
       (await loop(where, ["run", "l", "--dry-run", "--json", "--budget", "2"], fake.runner)).out,
     );
     expect(json).toMatchObject({
-      kind: "awf.case-plan/1",
+      kind: "awf.lab-plan/1",
       command: "loop run",
       dataset: "ds",
       loop: "l",
       columns: 2,
-      rounds: 1,
+      tries: 1,
       spread: true,
       trials: 9,
       budget: 2,
@@ -5229,13 +5233,13 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const fake = loopRunner([2, 1]);
     const ran = await loop(
       where,
-      ["run", "l", "--budget", "5", "--rounds", "2", "--json"],
+      ["run", "l", "--budget", "5", "--tries", "2", "--json"],
       fake.runner,
     );
     expect(ran.code).toBe(0);
-    expect(ran.err).toContain("loop l: 2 rounds run");
+    expect(ran.err).toContain("loop l: 2 tries made");
     const printed = JSON.parse(ran.out);
-    expect(printed).toMatchObject({ kind: "awf.case-loop-report/1", name: "l", kept: 1 });
+    expect(printed).toMatchObject({ kind: "awf.lab-loop-report/1", name: "l", kept: 1 });
     const { started } = JSON.parse(readFileSync(join(loopDirOf(where), "loop.json"), "utf8"));
     const id = `l-${started.replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}`;
     const text = await lab(where, ["report", "--loop", "l"]);
@@ -5248,8 +5252,8 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(byId).toMatchObject({ id, kept: 1, tries: [{ n: 1 }, { n: 2 }] });
     expect(byId.estimate).toBeGreaterThan(0);
     expect(byId.estimate).toBeCloseTo(
-      byId.tries.reduce((sum: number, t: { spend: number }) => sum + t.spend, 0) +
-        byId.spread.spend,
+      byId.tries.reduce((sum: number, t: { estimate: number }) => sum + t.estimate, 0) +
+        byId.spread.estimate,
       6,
     );
     expect((await lab(where, ["report", "--loop", "zz"])).err).toContain(`no loop zz in`);
@@ -5257,17 +5261,17 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const listed = await lab(where, ["runs"]);
     expect(listed.out).toBe(`${id}  ds  loop, 2 tries, keeps try 1`);
     const runsJson = JSON.parse((await lab(where, ["runs", "--json"])).out);
-    expect(runsJson).toMatchObject({ kind: "awf.case-runs/1", runs: [], loops: [{ id, kept: 1 }] });
+    expect(runsJson).toMatchObject({ kind: "awf.lab-runs/1", runs: [], loops: [{ id, kept: 1 }] });
     expect((await lab(where, ["runs", "--dataset", "other"])).out).toBe(
       "no runs yet of other: awf-lab run makes one",
     );
     const none = await lab(where, ["report"]);
     expect(none.code).toBe(2);
     expect(none.err).toContain("no runs in");
-    const loopRun = readTrials(storeOf(where), byId.tries[0].runId)[0]!;
+    const loopRun = readTrials(storeOf(where), byId.tries[0].labRun)[0]!;
     expect(loopRun.record.case).toBeDefined();
-    expect((await lab(where, ["report", byId.tries[0].runId])).out).toContain(
-      `run ${byId.tries[0].runId}`,
+    expect((await lab(where, ["report", byId.tries[0].labRun])).out).toContain(
+      `run ${byId.tries[0].labRun}`,
     );
     await lab(where, ["run", "--yes"], { runner: fake.runner });
     const own = runIds(storeOf(where)).at(-1)!;
@@ -5325,7 +5329,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const dry = await loop(where, ["final", "l", "--dry-run", "--json"], loopRunner([]).runner);
     expect(dry.code).toBe(0);
     expect(JSON.parse(dry.out)).toMatchObject({
-      kind: "awf.case-plan/1",
+      kind: "awf.lab-plan/1",
       command: "loop final",
       cases: [{ case: "h", trials: 1 }],
       trials: 2,
@@ -5583,15 +5587,20 @@ describe("the command line says what is wrong, and what to do", () => {
     expect((await lab(where, ["report"])).out).toContain("all trials $0.00, partly unpriced");
   });
 
-  test("trial.ts's problems in words, its path relative to where the lab runs", async () => {
+  test("target.ts's problems in words, its path relative to where the lab runs", async () => {
     const where = project({ a: {} });
-    writeFileSync(join(where.ds, "trial.ts"), trialTs({ limits: { run: "30 min" }, extra: 1 }));
+    writeFileSync(
+      join(where.ds, "target.ts"),
+      targetTs({ limits: { workflow: "30 min" }, extra: 1 }),
+    );
     const { code, err } = await lab(where, ["run", "--yes"], { runner: scripted({}).runner });
     expect(code).toBe(2);
-    expect(err).toContain("awf-lab: evals/ds/trial.ts is not valid:");
-    expect(err).toContain('limits/run is a number and a unit, such as 30m or 90s, not "30 min"');
+    expect(err).toContain("awf-lab: evals/ds/target.ts is not valid:");
     expect(err).toContain(
-      "unknown field extra; defineTrial's fields: version, workflow, setup, params",
+      'limits/workflow is a number and a unit, such as 30m or 90s, not "30 min"',
+    );
+    expect(err).toContain(
+      "unknown field extra; defineTarget's fields: version, workflow, setup, params",
     );
   });
 
@@ -5603,15 +5612,15 @@ describe("the command line says what is wrong, and what to do", () => {
       expect(code).toBe(2);
       return err;
     };
-    writeFileSync(join(where.ds, "trial.ts"), trialTs({ version: "3.2" }));
+    writeFileSync(join(where.ds, "target.ts"), targetTs({ version: "3.2" }));
     expect(await refused()).toContain(
       "version is semver, such as 1.0.0, 1.1.0-{tag} or 1.0.1+{build}",
     );
-    writeFileSync(join(where.ds, "trial.ts"), trialTs({ version: undefined }));
+    writeFileSync(join(where.ds, "target.ts"), targetTs({ version: undefined }));
     expect(await refused()).toContain("no version");
     writeFileSync(
-      join(where.ds, "trial.ts"),
-      trialTs().replace(
+      join(where.ds, "target.ts"),
+      targetTs().replace(
         '"version":"1.0.0"',
         '"version": "1.0.0", version: () => { throw new Error("no VERSION file"); }',
       ),
@@ -5761,7 +5770,7 @@ describe("known good records: case check, case pin and case capture --good", () 
     const json = JSON.parse(
       (await lab(where, ["case", "check", "--json"], { runner: nothingRuns })).out,
     );
-    expect(json.kind).toBe("awf.case-check/1");
+    expect(json.kind).toBe("awf.lab-check/1");
     expect(json.datasets).toHaveLength(1);
     expect(json.datasets[0]).toMatchObject({
       dataset: "ds",
@@ -5956,7 +5965,7 @@ describe("known good records: case check, case pin and case capture --good", () 
     const fake = scripted({ a: [{ kept: { "out/report.txt": "fine\n" }, facts: { ok: true } }] });
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(1);
     const trials = readTrials(storeOf(where), runIds(storeOf(where))[0]!);
-    const idOf = (name: string) => trials.find((t) => t.record.case === name)!.record.runId!;
+    const idOf = (name: string) => trials.find((t) => t.record.case === name)!.record.trialId!;
     const pinned = await lab(where, ["case", "pin", idOf("a")]);
     expect(pinned.code).toBe(0);
     expect(pinned.out).toContain("wrote evals/ds/cases/a/key/good/record.json");
@@ -5969,7 +5978,7 @@ describe("known good records: case check, case pin and case capture --good", () 
     });
     expect(readFileSync(join(dir, "out/report.txt"), "utf8")).toBe("fine\n");
     const labels = readFileSync(join(storeOf(where), "labels", "ds.jsonl"), "utf8");
-    expect(labels).toContain(`"runId":"${idOf("a")}"`);
+    expect(labels).toContain(`"trialId":"${idOf("a")}"`);
     expect(labels).toContain('"mark":"good"');
     // A second pin replaces only with --replace.
     const again = await lab(where, ["case", "pin", idOf("a")]);
@@ -6000,7 +6009,7 @@ describe("known good records: case check, case pin and case capture --good", () 
     await lab(where, ["run", "--yes"], { runner: fake.runner });
     const trials = readTrials(storeOf(where), runIds(storeOf(where))[0]!);
     const pin = (name: string) =>
-      lab(where, ["case", "pin", trials.find((t) => t.record.case === name)!.record.runId!]);
+      lab(where, ["case", "pin", trials.find((t) => t.record.case === name)!.record.trialId!]);
     const errored = await pin("e");
     expect(errored.code).toBe(2);
     expect(errored.err).toContain("can't be a known good record: it errored by dataset");
@@ -6033,7 +6042,7 @@ describe("known good records: case check, case pin and case capture --good", () 
     const fake = scripted({ a: [{ kept: { "out/report.txt": "fine\n" }, facts: { ok: true } }] });
     expect((await lab(where, ["run", "--yes"], { runner: fake.runner })).code).toBe(0);
     const [trial] = readTrials(storeOf(where), runIds(storeOf(where))[0]!);
-    const captured = await lab(where, ["case", "capture", trial!.record.runId!, "--good"]);
+    const captured = await lab(where, ["case", "capture", trial!.record.trialId!, "--good"]);
     expect(captured.code).toBe(0);
     expect(captured.out).toContain("its record the known good record");
     const dir = join(where.ds, "cases/a-2/key/good");
@@ -6044,7 +6053,7 @@ describe("known good records: case check, case pin and case capture --good", () 
     const noted = await lab(where, [
       "case",
       "capture",
-      trial!.record.runId!,
+      trial!.record.trialId!,
       "--needs-work",
       "too slow",
     ]);
@@ -6110,7 +6119,7 @@ describe("datasets named in the config and the local file, and awf-lab config", 
 
   /** `ds` of its own, an eval folder with no cases, and two data folders outside the project. */
   function named() {
-    const where = project({ a: {} }, { limits: { run: "5m" } });
+    const where = project({ a: {} }, { limits: { workflow: "5m" } });
     const review = join(where.evals, "review");
     mkdirSync(review);
     writeDataset(review, { sandbox: { by: "lab" }, pass: "2/3" });
@@ -6146,7 +6155,7 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     expect(code).toBe(0);
     expect(fake.seen.map((s) => s.name)).toEqual(["p1"]);
     expect(fake.seen[0]!.caseFiles.sort()).toEqual(["name.txt", "policy.md"]);
-    expect(fake.calls[0]!.workflow).toBe(join(where.evals, "review/trial.ts"));
+    expect(fake.calls[0]!.workflow).toBe(join(where.evals, "review/target.ts"));
     // The local file's data over the config's: field by field, its eval kept.
     const bench = scripted({});
     await lab(where, ["run", "--yes", "--dataset", "bench"], { runner: bench.runner });
@@ -6168,16 +6177,16 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     expect(traced).toMatch(/eval\s+evals\/review\s+evals\/awf-lab\.config\.ts/);
     expect(traced).toMatch(/data\s+\S+\/private\s+evals\/awf-lab\.local\.json/);
     expect(traced).toMatch(/pass\s+2\/3\s+evals\/review\/grading\.ts/);
-    expect(traced).toMatch(/limits\.run\s+30m\s+default/);
-    expect(traced).toMatch(/sandbox\.by\s+lab\s+evals\/review\/trial\.ts/);
+    expect(traced).toMatch(/limits\.workflow\s+30m\s+default/);
+    expect(traced).toMatch(/sandbox\.by\s+lab\s+evals\/review\/target\.ts/);
     expect(traced).toMatch(/sandbox\.provider\s+srt\s+default/);
     expect(traced).toMatch(/sandbox\.network\.agents\s+none\s+default/);
     expect(traced).toMatch(/concurrency\s+2\s+evals\/awf-lab\.local\.json/);
     expect(traced).toMatch(/reuse\.days\s+14\s+default/);
     const own = (await lab(where, ["config", "--dataset", "ds"])).out;
-    expect(own).toMatch(/limits\.run\s+5m\s+evals\/ds\/trial\.ts/);
+    expect(own).toMatch(/limits\.workflow\s+5m\s+evals\/ds\/target\.ts/);
     expect(own).toMatch(/limits\.setup\s+10m\s+default/);
-    expect(own).toMatch(/sandbox\.by\s+workflow\s+evals\/ds\/trial\.ts/);
+    expect(own).toMatch(/sandbox\.by\s+workflow\s+evals\/ds\/target\.ts/);
     expect(own).not.toContain("sandbox.provider");
     writeFileSync(
       join(where.ds, "cases/a/key.md"),
@@ -6189,7 +6198,7 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     expect(one).toMatch(/draft\s+no\s+default/);
     const json = JSON.parse((await lab(where, ["config", "--json"])).out);
     expect(json).toMatchObject({
-      kind: "awf.case-config/1",
+      kind: "awf.lab-config/1",
       config: "evals/awf-lab.config.ts",
       local: "evals/awf-lab.local.json",
       loops: [],
@@ -6201,9 +6210,9 @@ describe("datasets named in the config and the local file, and awf-lab config", 
       (await lab(where, ["config", "--dataset", "ds", "--case", "a", "--json"])).out,
     );
     expect(values.dataset.values).toContainEqual({
-      name: "limits.run",
+      name: "limits.workflow",
       value: "5m",
-      from: "evals/ds/trial.ts",
+      from: "evals/ds/target.ts",
     });
     expect(values.case).toMatchObject({ name: "a" });
     expect(values.case.values).toContainEqual({
@@ -6217,11 +6226,11 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     const where = named();
     const spare = join(where.evals, "spare");
     mkdirSync(spare);
-    writeFileSync(join(spare, "trial.ts"), trialTs({ sandbox: { by: "nowhere" } }));
+    writeFileSync(join(spare, "target.ts"), targetTs({ sandbox: { by: "nowhere" } }));
     writeFileSync(join(spare, "grading.ts"), gradingTs());
     const { code, err } = await lab(where, ["config"]);
     expect(code).toBe(2);
-    expect(err).toContain("evals/spare/trial.ts is not valid");
+    expect(err).toContain("evals/spare/target.ts is not valid");
   });
 
   test("a sentences grader with an even count of voters is refused when grading.ts loads, not once its judge runs", async () => {
@@ -6265,7 +6274,7 @@ describe("one grammar: -C, the shared flags and their JSON", () => {
         .out,
     );
     expect(json).toEqual({
-      kind: "awf.case-plan/1",
+      kind: "awf.lab-plan/1",
       command: "run",
       dataset: "ds",
       cases: [

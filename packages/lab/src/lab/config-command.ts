@@ -1,17 +1,17 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type CaseConfig, CaseConfigSchema, CONFIG_KIND } from "../format/output";
-import { LIMIT_PHASES, type TrialFile } from "../format/settings";
+import { CONFIG_KIND, type LabConfig, LabConfigSchema } from "../format/output";
+import { LIMIT_PHASES, type TargetFile } from "../format/settings";
 import { checkSchema, describeProblems } from "../shared/validate";
 import { type Context, helperPlace, shownPath, workspaceOf } from "./command-context";
 import { type DatasetInfo, KEY_FILE, readCases, readDataset } from "./dataset";
 import {
   CONFIG_FILE,
   checkGradingFile,
-  checkTrialFile,
+  checkTargetFile,
   describeFiles,
   GRADING_FILE,
-  TRIAL_FILE,
+  TARGET_FILE,
 } from "./eval-files";
 import { ALWAYS_DENIED } from "./loop-code";
 import { Refusal } from "./refusal";
@@ -60,8 +60,8 @@ export function config(context: Context): number {
       definedIn: l.definedIn.map(shown),
     })),
   };
-  const print = (json: CaseConfig) => {
-    const checked = checkSchema(CaseConfigSchema, json);
+  const print = (json: LabConfig) => {
+    const checked = checkSchema(LabConfigSchema, json);
     if (!checked.ok) throw new Error(describeProblems("config --json", checked.problems));
     context.stdout(JSON.stringify(json, null, 2));
   };
@@ -104,13 +104,13 @@ export function config(context: Context): number {
   for (const loop of workspace.loops) loopValues(loop, shown);
   for (const name of existsSync(workspace.evals) ? readdirSync(workspace.evals) : []) {
     const dir = join(workspace.evals, name);
-    if (used.has(dir) || !existsSync(join(dir, TRIAL_FILE))) continue;
+    if (used.has(dir) || !existsSync(join(dir, TARGET_FILE))) continue;
     const files = {
-      trial: join(dir, TRIAL_FILE),
+      target: join(dir, TARGET_FILE),
       ...(existsSync(join(dir, GRADING_FILE)) ? { grading: join(dir, GRADING_FILE) } : {}),
     };
     const described = describeFiles(files, place);
-    checkTrialFile(files.trial, described.trial);
+    checkTargetFile(files.target, described.target);
     if (files.grading) checkGradingFile(files.grading, described.grading);
   }
   if (options.json) {
@@ -178,11 +178,11 @@ function loopValues(loop: LoopRef, shown: (path: string) => string): Row[] {
   ];
 }
 
-/** `trial.ts`'s sandbox and limits, each part resolved, from the file or the lab's default. */
-function settingRows(trial: TrialFile, file: string): Row[] {
-  const resolved = resolveSettings(trial);
+/** `target.ts`'s sandbox and limits, each part resolved, from the file or the lab's default. */
+function settingRows(target: TargetFile, file: string): Row[] {
+  const resolved = resolveSettings(target);
   const { sandbox, limits } = resolved;
-  const given = trial.sandbox;
+  const given = target.sandbox;
   const list = (xs: readonly string[]) => (xs.length > 0 ? xs.join(", ") : "none");
   const row = (name: string, value: string, set: boolean): Row => [
     name,
@@ -211,7 +211,7 @@ function settingRows(trial: TrialFile, file: string): Row[] {
       given?.network?.sockets !== undefined,
     ),
     ...LIMIT_PHASES.map((phase) =>
-      row(`limits.${phase}`, limits[phase], trial.limits?.[phase] !== undefined),
+      row(`limits.${phase}`, limits[phase], target.limits?.[phase] !== undefined),
     ),
   ];
 }
@@ -223,8 +223,8 @@ function datasetValues(
   info: DatasetInfo,
   shown: (path: string) => string,
 ): { dataset: Row[]; case?: { name: string; rows: Row[] } } {
-  const { ref, trial, grading } = info;
-  const trialFile = shown(join(info.evalDir, TRIAL_FILE));
+  const { ref, target, grading } = info;
+  const targetFile = shown(join(info.evalDir, TARGET_FILE));
   const gradingFile = shown(join(info.evalDir, GRADING_FILE));
   const graders = (grading.graders ?? []).map(
     (g) =>
@@ -241,7 +241,7 @@ function datasetValues(
     ...Object.entries(info.params).map(
       ([name, p]): Row => [`params.${name}`, p.value ?? "required, no value", shown(p.from)],
     ),
-    ...settingRows(trial, trialFile),
+    ...settingRows(target, targetFile),
     ["pass", grading.pass ?? "all", grading.pass ? gradingFile : DEFAULT],
     ["graders", graders.join(", ") || "none", gradingFile],
     ["compare", grading.compare ? "set" : "none", gradingFile],

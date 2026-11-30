@@ -13,7 +13,7 @@ afterAll(() => {
 // The helper checks each grader's kind, not where `defineGrader` came from, so this file needs
 // no linked lab.
 const GRADERS = `
-const kind = "awf.case-grader/0";
+const kind = "awf.lab-grader/0";
 const sees = {
   kind,
   name: "sees",
@@ -61,7 +61,7 @@ const lingers = {
     return new Promise(() => setInterval(() => {}, 1000));
   },
 };
-export default { kind: "awf.case-grading/0", graders: [sees, seesFacts, facts, skips, throws, wrong, slow, plain, versioned, throwsVersioned, badVersion, forgot, both, lingers] };
+export default { kind: "awf.lab-grading/0", graders: [sees, seesFacts, facts, skips, throws, wrong, slow, plain, versioned, throwsVersioned, badVersion, forgot, both, lingers] };
 `;
 
 function setup(names: string[]) {

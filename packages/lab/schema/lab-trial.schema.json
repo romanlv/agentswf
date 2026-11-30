@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "awf-lab case trial",
+  "title": "awf-lab trial",
   "type": "object",
   "required": [
     "kind",
-    "run",
+    "labRun",
     "dataset",
     "case",
     "column",
@@ -26,9 +26,9 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-trial/1"
+      "const": "awf.lab-trial/1"
     },
-    "run": {
+    "labRun": {
       "type": "string",
       "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
     },
@@ -67,9 +67,9 @@
     },
     "reused": {
       "type": "object",
-      "required": ["run", "column", "trial"],
+      "required": ["labRun", "column", "trial"],
       "properties": {
-        "run": {
+        "labRun": {
           "type": "string",
           "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
         },
@@ -197,13 +197,13 @@
     },
     "limits": {
       "type": "object",
-      "required": ["setup", "run", "after"],
+      "required": ["setup", "workflow", "after"],
       "properties": {
         "setup": {
           "type": "string",
           "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
         },
-        "run": {
+        "workflow": {
           "type": "string",
           "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
         },
@@ -239,7 +239,7 @@
       },
       "additionalProperties": false
     },
-    "runId": {
+    "trialId": {
       "type": "string",
       "minLength": 1
     },

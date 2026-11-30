@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { type CasePlan, CasePlanSchema } from "../format/output";
+import { type LabPlan, LabPlanSchema } from "../format/output";
 import type { RunRecord } from "../format/records";
 import { type AllowanceSource, awfAllowance } from "../shared/allowance";
 import {
@@ -58,7 +58,7 @@ export type CasesEnvironment = {
   /** The environment trials start from. */
   env?: Readonly<Record<string, string | undefined>>;
   /** The checks of a folder before the first trial; absent, the real ones. */
-  inspect?: (root: string, trialScript: string) => Promise<FolderSetup>;
+  inspect?: (root: string, targetScript: string) => Promise<FolderSetup>;
   /** `awf allowance --json`, for a loop's wait; absent, the operator's, unless the runner is scripted. */
   allowance?: AllowanceSource;
   /** Graders a test adds after `expect`, before the dataset's own. */
@@ -97,7 +97,7 @@ export type Options = {
   budget?: number;
   json: boolean;
   help: boolean;
-  rounds?: number;
+  tries?: number;
   allowance?: number | "off";
   /** `--concurrency {n}`: trials or grader workflows at once, over the local file's. */
   concurrency?: number;
@@ -289,8 +289,8 @@ export async function withLock<T>(
 }
 
 /** `--dry-run --json`: the plan, checked against its schema before it is printed. */
-export function printPlan(context: Context, plan: CasePlan): void {
-  const checked = checkSchema(CasePlanSchema, plan);
+export function printPlan(context: Context, plan: LabPlan): void {
+  const checked = checkSchema(LabPlanSchema, plan);
   if (!checked.ok) throw new Error(describeProblems("--dry-run --json", checked.problems));
   context.stdout(JSON.stringify(plan, null, 2));
 }
@@ -302,11 +302,11 @@ export const budgetExit = (stopped: boolean, exit: number) => (stopped && exit =
 export function checkoutFolder(
   context: Context,
   workspace: CaseWorkspace,
-  trialScript: () => string,
+  targetScript: () => string,
 ): () => Promise<FolderSetup> {
   let inspected: Promise<FolderSetup> | undefined;
   return () =>
-    (inspected ??= (context.environment.inspect ?? inspectFolder)(workspace.root, trialScript()));
+    (inspected ??= (context.environment.inspect ?? inspectFolder)(workspace.root, targetScript()));
 }
 
 /** A trial's id, its workflow run's: `20261119T054028Z-c13b6e75`. */

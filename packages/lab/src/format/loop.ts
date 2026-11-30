@@ -9,11 +9,11 @@ import Type from "typebox";
  * try. The code itself is `start/` and `tries/{n}/code/`.
  */
 
-export const LOOP_KIND = "awf.case-loop/1";
-export const TRY_KIND = "awf.case-try/1";
-export const PROPOSAL_KIND = "awf.case-proposal/1";
-export const FINAL_KIND = "awf.case-final/1";
-export const SPREAD_KIND = "awf.case-spread/1";
+export const LOOP_KIND = "awf.lab-loop/1";
+export const TRY_KIND = "awf.lab-try/1";
+export const PROPOSAL_KIND = "awf.lab-proposal/1";
+export const FINAL_KIND = "awf.lab-final/1";
+export const SPREAD_KIND = "awf.lab-spread/1";
 
 /** The proposer a loop's entry gets when it names none. */
 export const DEFAULT_PROPOSER = "claude/claude-sonnet-5-5";
@@ -44,8 +44,8 @@ export const ProposalSchema = Type.Object(
     kind: Type.Literal(PROPOSAL_KIND),
     hypothesis: HypothesisSchema,
     /** The proposer's run, its estimate, as the try counts it. */
-    spend: Usd,
-    /** The incumbent's run on the tuning cases the proposer read, its estimate. */
+    estimate: Usd,
+    /** The run of the best version so far on the tuning cases the proposer read, its estimate. */
     feedback: Usd,
     runId: Type.Optional(Text),
   },
@@ -101,7 +101,7 @@ export const TrySchema = Type.Object(
     at: Text,
     /** The try it changed: 0, the start. */
     parent: Type.Integer({ minimum: 0 }),
-    decision: Type.Union([
+    outcome: Type.Union([
       Type.Literal("kept"),
       Type.Literal("discarded"),
       Type.Literal("refused"),
@@ -111,10 +111,11 @@ export const TrySchema = Type.Object(
     hypothesis: Type.Optional(HypothesisSchema),
     /** The files it changed against its parent. */
     changed: Type.Array(Text),
-    /** The run that compared it with its parent. */
-    runId: Type.Optional(Text),
-    verdict: Type.Optional(Type.Union([Text, Type.Null()])),
-    spend: Type.Object({ proposer: Usd, trials: Usd }, { additionalProperties: false }),
+    /** The lab run that compared it with its parent. */
+    labRun: Type.Optional(Text),
+    /** The dataset's `compare`, its decision on it against its parent. */
+    decision: Type.Optional(Type.Union([Text, Type.Null()])),
+    estimate: Type.Object({ proposer: Usd, trials: Usd }, { additionalProperties: false }),
   },
   { additionalProperties: false },
 );
@@ -126,11 +127,11 @@ export const FinalSchema = Type.Object(
     k: Type.Integer({ minimum: 1 }),
     at: Text,
     /** The kept try checked against the start. */
-    incumbent: Type.Integer({ minimum: 1 }),
-    runId: Text,
-    verdict: Type.Union([Text, Type.Null()]),
+    kept: Type.Integer({ minimum: 1 }),
+    labRun: Text,
+    decision: Type.Union([Text, Type.Null()]),
     why: Text,
-    spend: Usd,
+    estimate: Usd,
   },
   { additionalProperties: false },
 );
@@ -154,11 +155,11 @@ export const SpreadSchema = Type.Union([
     {
       kind: Type.Literal(SPREAD_KIND),
       at: Text,
-      runId: Text,
+      labRun: Text,
       trials: Type.Integer({ minimum: 1 }),
       cases: Type.Integer({ minimum: 0 }),
       /** The dataset's `compare`, the start against itself: `better` or `worse` is noise. */
-      verdict: Type.Union([Text, Type.Null()]),
+      decision: Type.Union([Text, Type.Null()]),
       /** The comparison's primary metric, the second run's minus the first's. */
       primary: Type.Optional(
         Type.Object(
@@ -170,7 +171,7 @@ export const SpreadSchema = Type.Union([
       unsteady: Type.Array(
         Type.Object({ case: Text, a: Text, b: Text }, { additionalProperties: false }),
       ),
-      spend: Usd,
+      estimate: Usd,
     },
     { additionalProperties: false },
   ),

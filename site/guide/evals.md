@@ -21,12 +21,12 @@ your own harness logins, as they do in any run. To get `awf-lab`, see
 The [refund-desk example](https://github.com/romanlv/agentswf/tree/main/examples/refund-desk)
 is a workflow with one agent and three stages: `read` fetches a customer's refund ticket and
 their order, `decide` has the agent apply the shop's policy (refund, decline or ask), and `act`
-pays and replies. Its `decide` dataset checks the decision:
+pays and replies. Its `decide` dataset checks what the agent decided:
 
 ```text
 evals/
   decide/                         a dataset: a set of cases run and graded the same way
-    trial.ts                      how to run the workflow on a case
+    target.ts                     how to run the workflow on a case
     grading.ts                    how a trial is graded
     cases/
       day-30/                     a case
@@ -36,10 +36,10 @@ evals/
 ```
 
 `bun awf-lab case new decide/day-30` writes this layout: the case's folder and its key, and, the
-first time, a stub `trial.ts` and `grading.ts` for you to fill in.
+first time, a stub `target.ts` and `grading.ts` for you to fill in.
 
 The case `day-30` is a broken kettle delivered exactly 30 days ago, the last day the policy
-allows. Its key says what a right decision looks like:
+allows. Its key says what a right answer looks like:
 
 <<< @/../examples/refund-desk/evals/decide/cases/day-30/key.md
 
@@ -47,9 +47,9 @@ allows. Its key says what a right decision looks like:
 `case new` puts in the key. The lab searches the trial's folders for them before and after the
 run: if they turn up, the agent could have read the key, and the trial doesn't count.
 
-`trial.ts` connects the case to the workflow:
+`target.ts`, the **target**, connects the case to the workflow:
 
-<<< @/../examples/refund-desk/evals/decide/trial.ts
+<<< @/../examples/refund-desk/evals/decide/target.ts
 
 - **`version`** says when the trials the lab keeps go stale; [below](#not-paying-twice).
 - **`workflow`** loads the workflow, as it ships.
@@ -102,7 +102,7 @@ and either would have looked fine. Add more cases the same way, with `case new`.
 
 ```mermaid
 flowchart LR
-  A["a throwaway folder:<br/>the case's input, no key"] --> B["trial.ts setup:<br/>files, fakes, argv"]
+  A["a throwaway folder:<br/>the case's input, no key"] --> B["target.ts setup:<br/>files, fakes, argv"]
   B --> C["awf run<br/>your workflow"]
   C --> D["the trial record"]
   D --> E["grading.ts:<br/>facts, then graders"]
@@ -117,10 +117,10 @@ flowchart LR
 ## Faking the world
 
 `refunds`, refund-desk's second dataset, runs the whole workflow: it fetches the ticket, decides,
-pays the refund and replies. Its `trial.ts` fakes the helpdesk and the shop, so no money moves and
+pays the refund and replies. Its `target.ts` fakes the helpdesk and the shop, so no money moves and
 no reply is sent:
 
-<<< @/../examples/refund-desk/evals/refunds/trial.ts#fakes
+<<< @/../examples/refund-desk/evals/refunds/target.ts#fakes
 
 - **`trial.mockFetch`** answers the workflow's `fetch` calls by method and URL. The trial record
   keeps each request.
@@ -184,14 +184,14 @@ or unclear case. [All the codes](/reference/awf-lab#exit-codes).
 Run the same cases on two versions side by side. Each version is a **column** of the report:
 
 ```sh
-git worktree add ../desk-new-prompt                             # bun install there, change the prompt, bump trial.ts's version
+git worktree add ../desk-new-prompt                             # bun install there, change the prompt, bump the target's version
 bun awf-lab run --dataset tricky --against ../desk-new-prompt  # your checkout, and that one
 bun awf-lab run --dataset tricky --vary model=claude-haiku-5-5,claude-sonnet-5-5   # a column per value
 ```
 
-`--against` runs another checkout of the project, whose `trial.ts` must carry a different
-`version`. `--vary` hands each value to `trial.ts` as a parameter, `trial.params.model`, and
-`trial.ts` decides what it changes. Your checkout, under the first value, is the **reference**
+`--against` runs another checkout of the project, whose `target.ts` must carry a different
+`version`. `--vary` hands each value to `target.ts` as a parameter, `trial.params.model`, and
+`target.ts` decides what it changes. Your checkout, under the first value, is the **reference**
 that every other column is compared with.
 
 Agents vary, so a column that passed one more case may not be better. What counts as better is
@@ -201,8 +201,8 @@ twelve hard tickets:
 <<< @/../examples/refund-desk/evals/tricky/grading.ts
 
 Its `compare` reads: more cases passed, compared case by case, as long as the cost of a trial
-doesn't go up by more than a cent. The report then compares each column with the reference. This
-is a verdict on a column, not on a case:
+doesn't go up by more than a cent. The report then compares each column with the reference.
+`compare`'s **decision** is about a column, not a case:
 
 - **better**, once the column has won at least six cases and the difference is large enough to
   show; **worse**, as soon as a loss shows, from five cases on;
@@ -218,7 +218,7 @@ differ. [Every option](/reference/awf-lab#compare).
 
 - **Reuse.** The lab keeps every trial and reuses it while its `version`, the parameters, the
   sandbox and limits, and the case's input stay the same. It never looks at your code, so bump
-  `trial.ts`'s `version` when a change should run the trials again: the minor, `1.0.0` to
+  the target's `version` when a change should run the trials again: the minor, `1.0.0` to
   `1.1.0`, or a tag on a branch, `1.1.0-shorter-prompt`. Repeating a command costs nothing;
   `--fresh` runs every trial again.
 - **Grading again.** Editing a key, `facts` or a grader changes no trial, so nothing runs again:
@@ -266,8 +266,8 @@ The report marks the `sentences` grader "not checked against a person" until you
 
 ## The catches
 
-- **`trial.ts` loads the workflow only through `workflow: () => import(…)`.** A module imported
-  at the top of `trial.ts` loads before the fakes are in place, and they don't apply to it.
+- **`target.ts` loads the workflow only through `workflow: () => import(…)`.** A module imported
+  at the top of `target.ts` loads before the fakes are in place, and they don't apply to it.
 - **An agent's own commands can't be faked.** If a case needs to control a service, give it to
   the agent as a [tool](/guide/tools), not as a CLI.
 - **The lab trusts your version.** A change to the workflow without a bump reuses trials made

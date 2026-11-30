@@ -89,7 +89,7 @@ describe("parseKey", () => {
       "unknown field expekt; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, captured",
     ]);
     // A format marker is no field of a file a person writes.
-    expect(said("---\nkind: awf.case-key/0\nmarker: lantern-copper-walrus\n---\n")).toEqual([
+    expect(said("---\nkind: awf.lab-key/0\nmarker: lantern-copper-walrus\n---\n")).toEqual([
       "unknown field kind; a key's fields: marker, expect, must, must-not, known-failing, pass, draft, holdout, tags, captured",
     ]);
     expect(said("---\ntags: [a]\n---\n")).toEqual([

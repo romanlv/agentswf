@@ -5,7 +5,7 @@ import { checkGraderName, readsOf, refuseUnknown } from "./files";
 import type { Fact } from "./index";
 
 /** What a code grader's export carries, checked by the helper that loads `grading.ts`. */
-export const GRADER_KIND = "awf.case-grader/0";
+export const GRADER_KIND = "awf.lab-grader/0";
 
 /** What a grader reads: `"facts"`, the facts alone; `"trial"`, also the record and saved files. */
 export type Reads = "facts" | "trial";

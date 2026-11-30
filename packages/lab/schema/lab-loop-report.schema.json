@@ -22,7 +22,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-loop-report/1"
+      "const": "awf.lab-loop-report/1"
     },
     "id": {
       "type": "string",
@@ -73,13 +73,13 @@
       "anyOf": [
         {
           "type": "object",
-          "required": ["runId", "verdict", "unsteady", "spend"],
+          "required": ["labRun", "decision", "unsteady", "estimate"],
           "properties": {
-            "runId": {
+            "labRun": {
               "type": "string",
               "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
             },
-            "verdict": {
+            "decision": {
               "anyOf": [
                 {
                   "type": "string",
@@ -97,7 +97,7 @@
                 "minLength": 1
               }
             },
-            "spend": {
+            "estimate": {
               "type": "number",
               "minimum": 0
             }
@@ -117,7 +117,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["n", "parent", "decision", "why", "changed", "spend"],
+        "required": ["n", "parent", "outcome", "why", "changed", "estimate"],
         "properties": {
           "n": {
             "type": "integer",
@@ -127,7 +127,7 @@
             "type": "integer",
             "minimum": 0
           },
-          "decision": {
+          "outcome": {
             "type": "string",
             "minLength": 1
           },
@@ -144,11 +144,22 @@
               "minLength": 1
             }
           },
-          "runId": {
+          "labRun": {
             "type": "string",
             "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
           },
-          "spend": {
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate": {
             "type": "number",
             "minimum": 0
           }
@@ -164,21 +175,21 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["k", "incumbent", "runId", "verdict", "why", "spend"],
+        "required": ["k", "kept", "labRun", "decision", "why", "estimate"],
         "properties": {
           "k": {
             "type": "integer",
             "minimum": 1
           },
-          "incumbent": {
+          "kept": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 1
           },
-          "runId": {
+          "labRun": {
             "type": "string",
             "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
           },
-          "verdict": {
+          "decision": {
             "anyOf": [
               {
                 "type": "string",
@@ -192,7 +203,7 @@
           "why": {
             "type": "string"
           },
-          "spend": {
+          "estimate": {
             "type": "number",
             "minimum": 0
           }

@@ -7,15 +7,15 @@ import { comparedTrial } from "./compare";
 import { agreementOf, readLabels } from "./labels";
 import type { StoredTrial } from "./store";
 
-const label = (runId: string, mark: LabelRecord["mark"]): [string, LabelRecord] => [
-  runId,
-  { kind: "awf.case-label/1", runId, case: "a", mark, at: "2026-11-17T00:00:00.000Z" },
+const label = (trialId: string, mark: LabelRecord["mark"]): [string, LabelRecord] => [
+  trialId,
+  { kind: "awf.lab-label/1", trialId, case: "a", mark, at: "2026-11-17T00:00:00.000Z" },
 ];
-const trial = (runId: string, extra: object, entries: object[]): StoredTrial =>
+const trial = (trialId: string, extra: object, entries: object[]): StoredTrial =>
   ({
     dir: "",
-    record: { runId, case: "a", column: 0, trial: 1, refused: [], ms: 1000, ...extra },
-    scores: [{ kind: "awf.case-score/1", at: "2026-11-17T00:00:00.000Z", entries }],
+    record: { trialId, case: "a", column: 0, trial: 1, refused: [], ms: 1000, ...extra },
+    scores: [{ kind: "awf.lab-score/1", at: "2026-11-17T00:00:00.000Z", entries }],
   }) as never;
 const passed = { grader: "expect", key: "0".repeat(64), reasons: [], verdict: "passed" };
 
@@ -54,13 +54,18 @@ test("compare sees the numbers of the graders that decide, not an on-demand one'
   expect(seen).toMatchObject({ passed: true, workflowFailed: false, seconds: 1 });
 });
 
-test("a label that doesn't read stops the command, rather than dropping out of the person's labels", () => {
+test("a label that doesn't read stops the command, rather than dropping out of your marks; an older format's line is left out", () => {
   const store = mkdtempSync(join(tmpdir(), "awf-lab-labels-"));
   try {
     mkdirSync(join(store, "labels"));
     writeFileSync(
       join(store, "labels", "ds.jsonl"),
-      `${JSON.stringify({ kind: "awf.case-label/0", runId: "r", case: "a", mark: "good", at: "2026-11-17T00:00:00.000Z" })}\n`,
+      `${JSON.stringify({ kind: "awf.case-label/1", runId: "r", case: "a", mark: "good", at: "2026-11-17T00:00:00.000Z" })}\n`,
+    );
+    expect(readLabels(store, "ds").size).toBe(0);
+    writeFileSync(
+      join(store, "labels", "ds.jsonl"),
+      `${JSON.stringify({ kind: "awf.lab-label/1", runId: "r", case: "a", mark: "good", at: "2026-11-17T00:00:00.000Z" })}\n`,
     );
     expect(() => readLabels(store, "ds")).toThrow("ds.jsonl");
   } finally {

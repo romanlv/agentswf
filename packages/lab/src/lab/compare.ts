@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ComparedTrial, Room } from "../env/compare";
 import type { RunRecord } from "../format/records";
-import type { Verdict } from "../shared/compare";
+import type { Decision } from "../shared/compare";
 import { runHelper } from "./code-graders";
 import { newestEntries, trialOutcome } from "./outcome";
 import type { CaseBar } from "./runs";
 import type { StoredTrial } from "./store";
 
 /** What `compare` said of one column against the reference, or why it couldn't say. */
-export type ColumnVerdict = { verdict: Verdict } | { error: string };
+export type ColumnDecision = Decision | { error: string };
 
 /** A stored trial as a comparison sees it; an errored or leaked one is left out, as missing. */
 export function comparedTrial(
@@ -53,7 +53,7 @@ export async function compareColumns(args: {
   tmp: string;
   env: Record<string, string>;
   timeoutMs: number;
-}): Promise<ColumnVerdict[] | undefined> {
+}): Promise<ColumnDecision[] | undefined> {
   const file = args.gradingFile;
   if (args.run.columns.length < 2 || file === undefined) return undefined;
   const of = (column: number) =>
@@ -63,7 +63,7 @@ export async function compareColumns(args: {
   const reference = of(0);
   const work = mkdtempSync(join(args.tmp, "awf-lab-compare-"));
   try {
-    const verdicts: ColumnVerdict[] = [];
+    const decisions: ColumnDecision[] = [];
     for (let column = 1; column < args.run.columns.length; column++) {
       let answer: Record<string, unknown>;
       try {
@@ -76,14 +76,14 @@ export async function compareColumns(args: {
           { root: args.root, work, env: args.env, timeoutMs: args.timeoutMs, name: "compare" },
         );
       } catch (error) {
-        verdicts.push({ error: (error as Error).message });
+        decisions.push({ error: (error as Error).message });
         continue;
       }
       if (answer.none) return undefined;
-      if (typeof answer.error === "string") verdicts.push({ error: answer.error });
-      else verdicts.push({ verdict: answer.verdict as Verdict });
+      if (typeof answer.error === "string") decisions.push({ error: answer.error });
+      else decisions.push(answer.decision as Decision);
     }
-    return verdicts;
+    return decisions;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

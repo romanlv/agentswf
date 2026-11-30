@@ -10,7 +10,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { OUTPUT_RECORD_VERSION } from "@agentswf/contract/records";
 import { type AwfBin, probeRecordVersion } from "../shared/runner";
-import { GRADING_FILE, refuseStub, TRIAL_FILE } from "./eval-files";
+import { GRADING_FILE, refuseStub, TARGET_FILE } from "./eval-files";
 import { Refusal } from "./refusal";
 import { LAB_VERSION } from "./reuse";
 import { inside } from "./workspace";
@@ -36,11 +36,11 @@ export type FolderSetup = {
   bin: string;
 };
 
-/** The eval folder's `trial.ts` is there and filled in. */
-export function checkTrialScript(evalDir: string): string {
-  const file = join(evalDir, TRIAL_FILE);
+/** The eval folder's `target.ts` is there and filled in. */
+export function checkTargetScript(evalDir: string): string {
+  const file = join(evalDir, TARGET_FILE);
   if (!existsSync(file)) {
-    throw new Refusal(`${file} is missing: an eval folder's trial.ts sets up each case's world`);
+    throw new Refusal(`${file} is missing: an eval folder's target.ts sets up each case's world`);
   }
   refuseStub(file);
   return file;
@@ -75,10 +75,10 @@ function compareVersions(a: string, b: string): number {
 
 /**
  * The checks on a folder before the first trial: its own `awf`, at least the `agentswf` this lab
- * reads; `@agentswf/lab` and its `fetch` resolving there; and `trial.ts` and `grading.ts`
+ * reads; `@agentswf/lab` and its `fetch` resolving there; and `target.ts` and `grading.ts`
  * type-checked by the folder's own `tsc`, only errors in the eval folder counting.
  */
-export async function inspectFolder(root: string, trialScript: string): Promise<FolderSetup> {
+export async function inspectFolder(root: string, targetScript: string): Promise<FolderSetup> {
   const problems: string[] = [];
   const manifest = upward(root, "agentswf/package.json");
   let awf: Required<AwfBin> | undefined;
@@ -116,8 +116,9 @@ export async function inspectFolder(root: string, trialScript: string): Promise<
     }
   }
   const tsc = upward(root, ".bin/tsc");
-  if (!tsc) problems.push(`no tsc in ${root}: install typescript there, for the check of trial.ts`);
-  else problems.push(...(await typeCheck(root, tsc, trialScript)));
+  if (!tsc)
+    problems.push(`no tsc in ${root}: install typescript there, for the check of target.ts`);
+  else problems.push(...(await typeCheck(root, tsc, targetScript)));
   if (problems.length > 0 || !awf) {
     throw new Refusal(`${root} can't run trials:\n${problems.map((p) => `  ${p}`).join("\n")}`);
   }
@@ -162,7 +163,7 @@ function resolveFrom(root: string, spec: string): string | undefined {
 }
 
 /** `tsc --noEmit` on the eval folder's files alone, through a tsconfig beside the folder's own, extending it. */
-async function typeCheck(root: string, tsc: string, trialScript: string): Promise<string[]> {
+async function typeCheck(root: string, tsc: string, targetScript: string): Promise<string[]> {
   const config = join(root, `tsconfig.awf-lab-${randomBytes(4).toString("hex")}.json`);
   const own = join(root, "tsconfig.json");
   writeFileSync(
@@ -184,7 +185,7 @@ async function typeCheck(root: string, tsc: string, trialScript: string): Promis
               allowImportingTsExtensions: true,
             }),
       },
-      files: [trialScript, join(dirname(trialScript), GRADING_FILE)]
+      files: [targetScript, join(dirname(targetScript), GRADING_FILE)]
         .filter((file) => existsSync(file))
         .map((file) => relative(root, file)),
       include: [],
@@ -203,7 +204,7 @@ async function typeCheck(root: string, tsc: string, trialScript: string): Promis
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    return errorsIn(`${out}\n${err}`, root, dirname(trialScript));
+    return errorsIn(`${out}\n${err}`, root, dirname(targetScript));
   } finally {
     rmSync(config, { force: true });
   }

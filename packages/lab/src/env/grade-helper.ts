@@ -16,7 +16,7 @@ import {
   SENTENCES_KIND,
   type SentencesGrader,
   startDescribing,
-  TRIAL_SPEC,
+  TARGET_SPEC,
   WORKFLOW_GRADER_KIND,
   type WorkflowGrader,
 } from "./files";
@@ -26,14 +26,14 @@ import { type CodeGrader, GRADER_KIND } from "./grader";
  * Runs in a Bun process of its own the lab starts in your checkout, so dataset code never loads
  * into the lab's process. Reads a request file and writes its answer to the file it names:
  *
- * - `describe`: reads `trial.ts`, `grading.ts` and `awf-lab.config.ts`, running nothing they
+ * - `describe`: reads `target.ts`, `grading.ts` and `awf-lab.config.ts`, running nothing they
  *   define; answers each as JSON, or `{ error }` naming the first that doesn't load.
  * - `facts`: runs `grading.ts`'s `facts` on each trial record; answers `{ facts: [...] }`, each
  *   `{ facts }` or `{ problem: { code, reason } }`, or `{ error }` when the file doesn't load.
  * - `grade`: runs one code grader of `grading.ts`; answers `{ grade, version }` or
  *   `{ error, version? }`.
  * - `capture`: runs the dataset's `capture.ts` on a real run; answers `{ cases }` or `{ error }`.
- * - `compare`: runs `grading.ts`'s `compare` on two columns' trials; answers `{ verdict }`,
+ * - `compare`: runs `grading.ts`'s `compare` on two columns' trials; answers `{ decision }`,
  *   `{ none: true }` when it has none, or `{ error }`.
  * - `room`: runs its `room` on the start's trials; answers `{ room }`, `{ none: true }` when it has
  *   none or can't tell, or `{ error }`.
@@ -41,7 +41,7 @@ import { type CodeGrader, GRADER_KIND } from "./grader";
 type Request =
   | {
       mode: "describe";
-      files: { trial?: string; grading?: string; lab?: string };
+      files: { target?: string; grading?: string; lab?: string };
       out: string;
     }
   | {
@@ -221,26 +221,26 @@ async function describeGrading(file: string): Promise<unknown> {
   return described;
 }
 
-async function describeTrial(file: string): Promise<unknown> {
+async function describeTarget(file: string): Promise<unknown> {
   const module = (await import(file)) as { default?: Record<symbol, unknown> };
-  const spec = module.default?.[TRIAL_SPEC];
+  const spec = module.default?.[TARGET_SPEC];
   if (typeof spec !== "object" || spec === null) {
     throw new Error(
-      `${file} has no trial as its default export: export default defineTrial({ … })`,
+      `${file} has no target as its default export: export default defineTarget({ … })`,
     );
   }
   const { version, ...rest } = spec as { version?: unknown };
-  // A version function is the one thing of `trial.ts` the lab runs: once, in this checkout.
+  // A version function is the one thing of `target.ts` the lab runs: once, in this checkout.
   let declared: unknown = version;
   if (typeof version === "function") {
     try {
       declared = await version();
     } catch (error) {
-      throw new Error(`trial: version() threw: ${messageOf(error)}`);
+      throw new Error(`target: version() threw: ${messageOf(error)}`);
     }
   }
   return {
-    ...(asJson(rest, "trial") as object),
+    ...(asJson(rest, "target") as object),
     ...(declared !== undefined ? { version: declared } : {}),
   };
 }
@@ -259,14 +259,14 @@ if (request.mode === "describe") {
   const answered: Record<string, unknown> = {};
   let at = "";
   try {
-    const { trial, grading, lab } = request.files;
+    const { target, grading, lab } = request.files;
     if (lab) {
       at = lab;
       answered.lab = await describeLab(lab);
     }
-    if (trial) {
-      at = trial;
-      answered.trial = await describeTrial(trial);
+    if (target) {
+      at = target;
+      answered.target = await describeTarget(target);
     }
     if (grading) {
       at = grading;
@@ -286,7 +286,7 @@ if (request.mode === "describe") {
         error: `${request.file}'s compare is not a comparison: compare: better.paired({ primary: "passed" })`,
       });
     } else {
-      answer({ verdict: comparison.compare(request.input) });
+      answer({ decision: comparison.compare(request.input) });
     }
   } catch (error) {
     answer({ error: error instanceof Error ? error.message : String(error) });

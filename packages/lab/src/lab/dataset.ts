@@ -3,17 +3,17 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { join, relative } from "node:path";
 import type { Reads } from "../env/grader";
 import { parseKey } from "../format/key";
-import type { GradingFile, Key, TrialFile } from "../format/settings";
+import type { GradingFile, Key, TargetFile } from "../format/settings";
 import type { Agent } from "../shared/config";
 import { describeProblems } from "../shared/validate";
 import {
   checkGradingFile,
-  checkTrialFile,
+  checkTargetFile,
   describeFiles,
   GRADING_FILE,
   type HelperPlace,
   refuseStub,
-  TRIAL_FILE,
+  TARGET_FILE,
 } from "./eval-files";
 import { Refusal } from "./refusal";
 import { type DatasetRef, inside, type Traced } from "./workspace";
@@ -29,13 +29,13 @@ export type ParamValue = Traced<string | undefined>;
 
 export type DatasetInfo = {
   name: string;
-  /** The eval folder: `trial.ts`, `grading.ts`, `graders/`, `capture.ts`. */
+  /** The eval folder: `target.ts`, `grading.ts`, `graders/`, `capture.ts`. */
   evalDir: string;
   /** The data folder: `cases/` and `shared/`. */
   dataDir: string;
-  trial: TrialFile;
+  target: TargetFile;
   grading: GradingFile;
-  /** Every parameter `trial.ts` declares: its default, under the dataset entries' values. */
+  /** Every parameter `target.ts` declares: its default, under the dataset entries' values. */
   params: Record<string, ParamValue>;
   /** Where a copy of the dataset's records is kept. */
   records?: string;
@@ -73,33 +73,33 @@ function folders(dir: string): string[] {
 }
 
 /**
- * A dataset: its eval folder's `trial.ts` and `grading.ts`, loaded in the helper in your checkout
+ * A dataset: its eval folder's `target.ts` and `grading.ts`, loaded in the helper in your checkout
  * and checked, and its parameters resolved against the dataset's entries.
  */
 export function readDataset(ref: DatasetRef, place: HelperPlace): DatasetInfo {
   const evalDir = ref.eval.value;
-  const trialFile = join(evalDir, TRIAL_FILE);
+  const targetFile = join(evalDir, TARGET_FILE);
   const gradingFile = join(evalDir, GRADING_FILE);
   if (!existsSync(gradingFile)) {
     throw new Refusal(
       `${evalDir} has no ${GRADING_FILE}: export default defineGrading({}) grades by the keys alone`,
     );
   }
-  refuseStub(trialFile);
-  const described = describeFiles({ trial: trialFile, grading: gradingFile }, place);
-  const trial = checkTrialFile(trialFile, described.trial);
+  refuseStub(targetFile);
+  const described = describeFiles({ target: targetFile, grading: gradingFile }, place);
+  const target = checkTargetFile(targetFile, described.target);
   const grading = checkGradingFile(gradingFile, described.grading);
   const params: Record<string, ParamValue> = {};
-  for (const [name, declared] of Object.entries(trial.params ?? {})) {
+  for (const [name, declared] of Object.entries(target.params ?? {})) {
     params[name] = {
       value: typeof declared === "string" ? declared : undefined,
-      from: trialFile,
+      from: targetFile,
     };
   }
   for (const [name, value] of Object.entries(ref.params)) {
     if (!(name in params)) {
       throw new Refusal(
-        `${value.from}: dataset ${ref.name} gives parameter ${name}, which ${trialFile} doesn't declare${declaredList(params)}`,
+        `${value.from}: dataset ${ref.name} gives parameter ${name}, which ${targetFile} doesn't declare${declaredList(params)}`,
       );
     }
     params[name] = value;
@@ -116,7 +116,7 @@ export function readDataset(ref: DatasetRef, place: HelperPlace): DatasetInfo {
     name: ref.name,
     evalDir,
     dataDir: ref.data.value,
-    trial,
+    target,
     grading,
     params,
     ...(ref.records ? { records: ref.records.value } : {}),

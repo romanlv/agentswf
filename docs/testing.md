@@ -203,7 +203,7 @@ What they cover between them:
   `tests/run-sandbox.test.ts` checks these checks for free. 3 agents; srt ~1 min, ~$0.05–0.17;
   docker ~1½ min, ~$0.12–0.16.
 - `lab-cases` — awf-lab's cases for a workflow (story 044): one case of a throwaway project whose
-  agent calls a workflow tool; its handler calls a module `trial.ts` mocks by name, whose real
+  agent calls a workflow tool; its handler calls a module `target.ts` mocks by name, whose real
   export throws, and must answer with the fake. `grading.ts`'s `facts` reads the room and the
   fake's calls off the trial record. Checks the trial passed `expect`, the fake was called once and
   no call was refused. `tests/lab-cases.test.ts` checks these checks for free. 1 claude haiku agent
@@ -280,7 +280,7 @@ as story 002 did to check accounting against the session files.
 - **Before a release:** level 1, then `bun run eval`, then `bun run release --dry-run`, which packs
   every package and checks what it holds. For the lab, from `examples/refund-desk`, with `awf-lab`
   as `bun ../../packages/lab/src/cli.ts`:
-  - free: `awf-lab config` loads every `trial.ts`, `grading.ts` and the config, and
+  - free: `awf-lab config` loads every `target.ts`, `grading.ts` and the config, and
     `awf-lab case check` reads every key and grades each known good record; `bun test` runs both;
   - live, a few cents on Haiku: `awf-lab run --dataset decide --cases day-30`, a stubbed stage and
     `stopAfterStage`; `awf-lab run --dataset refunds --cases damaged-mug`, the fakes, a code grader

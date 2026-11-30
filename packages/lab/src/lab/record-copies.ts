@@ -156,7 +156,7 @@ function reusedRuns(runDir: string): string[] {
       trialSlots(runDir).flatMap((slot) => {
         const pointer = join(runDir, slot, REUSED_FILE);
         return existsSync(pointer)
-          ? [(JSON.parse(readFileSync(pointer, "utf8")) as TrialRef).run]
+          ? [(JSON.parse(readFileSync(pointer, "utf8")) as TrialRef).labRun]
           : [];
       }),
     ),

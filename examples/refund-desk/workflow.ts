@@ -34,7 +34,7 @@ const READ = typed(
     daysSinceDelivery: Type.Number(),
   }),
 );
-const DECISION = typed(
+const RULING = typed(
   Type.Object(
     {
       action: Type.Union([Type.Literal("refund"), Type.Literal("decline"), Type.Literal("ask")]),
@@ -47,10 +47,10 @@ const DECISION = typed(
   ),
 );
 
-export type Decision = Type.Static<typeof DECISION>;
+export type Ruling = Type.Static<typeof RULING>;
 export type RefundResult = {
   ticket: string;
-  action: Decision["action"];
+  action: Ruling["action"];
   /** What was paid back, which can be less than the agent asked for. */
   refunded: number;
 };
@@ -77,7 +77,7 @@ export default defineWorkflow<{ ticket: string; model: string }, RefundResult>({
       return { ticket, order, daysSinceDelivery: daysBetween(order.deliveredAt, today()) };
     });
 
-    const decision = await wf.stage("decide", { result: DECISION }, async () => {
+    const ruling = await wf.stage("decide", { result: RULING }, async () => {
       // The ticket is untrusted text: the agent reads, writes nothing and reaches only its model.
       const agent = await wf.agents.open({
         key: "desk",
@@ -95,7 +95,7 @@ export default defineWorkflow<{ ticket: string; model: string }, RefundResult>({
           ...read.order.items.map((item) => `- ${item.name}: $${item.price}`),
           `\nTicket from ${read.ticket.from}:\n<ticket>\n${read.ticket.text}\n</ticket>`,
         ].join("\n"),
-        schema: DECISION,
+        schema: RULING,
         timeout: "3m",
       });
       await agent.close();
@@ -106,13 +106,12 @@ export default defineWorkflow<{ ticket: string; model: string }, RefundResult>({
     // Code, not the agent, moves money: nothing unless the action is refund, never more than the
     // order's total.
     const total = read.order.items.reduce((sum, item) => sum + item.price, 0);
-    const refunded =
-      decision.action === "refund" ? Math.max(0, Math.min(decision.amount, total)) : 0;
+    const refunded = ruling.action === "refund" ? Math.max(0, Math.min(ruling.amount, total)) : 0;
     await wf.stage("act", async () => {
       if (refunded > 0) await refund(read.order.id, refunded);
-      await postReply(read.ticket.id, decision.reply);
+      await postReply(read.ticket.id, ruling.reply);
     });
 
-    return { ticket: args.ticket, action: decision.action, refunded };
+    return { ticket: args.ticket, action: ruling.action, refunded };
   },
 });

@@ -203,7 +203,7 @@ export function writeGood(caseDir: string, trial: StoredTrial): string {
   const keptDir = join(trial.dir, "kept");
   if (existsSync(join(keptDir, GOOD_RECORD))) {
     throw new Refusal(
-      `trial ${trial.record.runId}'s evidence saved a file named ${GOOD_RECORD}, which the known good record's own name would hide`,
+      `trial ${trial.record.trialId}'s evidence saved a file named ${GOOD_RECORD}, which the known good record's own name would hide`,
     );
   }
   const target = join(caseDir, "key", GOOD_DIR);

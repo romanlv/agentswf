@@ -10,22 +10,22 @@ import {
   LocalFileSchema,
   passProblem,
   SETTINGS_PATTERNS,
-  type TrialFile,
-  TrialFileSchema,
+  type TargetFile,
+  TargetFileSchema,
 } from "../format/settings";
 import { checkSchema, describeProblems, explainProblems } from "../shared/validate";
 import { Refusal } from "./refusal";
 
-// The files a person writes for the lab: `trial.ts` and `grading.ts` in an eval folder,
+// The files a person writes for the lab: `target.ts` and `grading.ts` in an eval folder,
 // `evals/awf-lab.config.ts`, and the one JSON file, `evals/awf-lab.local.json`. The TypeScript ones
 // are read in the grade helper, in your checkout, which runs nothing they define; each comes back
 // as JSON and is checked here, strictly.
 
-export const TRIAL_FILE = "trial.ts";
+export const TARGET_FILE = "target.ts";
 export const GRADING_FILE = "grading.ts";
 export const CONFIG_FILE = "awf-lab.config.ts";
 export const LOCAL_FILE = "awf-lab.local.json";
-/** The line `case new` writes into a stub `trial.ts`; `run` refuses the file while it is there. */
+/** The line `case new` writes into a stub `target.ts`; `run` refuses the file while it is there. */
 export const STUB_LINE = "// awf-lab: a stub.";
 
 /** Refuses the stub `case new` wrote, before anything loads it. */
@@ -44,11 +44,11 @@ const DESCRIBE_MS = 120_000;
 /** Where the helper runs: your checkout, its environment, and a folder for its request. */
 export type HelperPlace = { root: string; env: Record<string, string>; tmp: string };
 
-type Described = { trial?: unknown; grading?: unknown; lab?: unknown };
+type Described = { target?: unknown; grading?: unknown; lab?: unknown };
 
 /** Loads the TypeScript files in the helper, as JSON; refused naming the first that doesn't load. */
 export function describeFiles(
-  files: { trial?: string; grading?: string; lab?: string },
+  files: { target?: string; grading?: string; lab?: string },
   place: HelperPlace,
 ): Described {
   const work = mkdtempSync(join(place.tmp, "awf-lab-describe-"));
@@ -100,11 +100,11 @@ function checked<S extends Type.TSchema>(
   return result.value;
 }
 
-/** The fields `trial.ts` no longer takes, each with what replaced it. */
-const GONE_TRIAL_FIELDS: Readonly<Record<string, string>> = {
+/** The fields `target.ts` no longer takes, each with what replaced it. */
+const GONE_TARGET_FIELDS: Readonly<Record<string, string>> = {
   agentReach:
     "it is sandbox.network: its network is agents, and webSearch and sockets (now a list of socket paths) moved with it",
-  timeout: "it is limits.run",
+  timeout: "it is limits.workflow",
   setupTimeout: "it is limits.setup for setup and limits.after for evidence and cleanup",
   realHosts: "it is sandbox.network.code",
 };
@@ -120,15 +120,15 @@ function goneSandbox(sandbox: unknown): string | undefined {
   return undefined;
 }
 
-export function checkTrialFile(file: string, raw: unknown): TrialFile {
+export function checkTargetFile(file: string, raw: unknown): TargetFile {
   if (raw && typeof raw === "object") {
-    const gone = Object.keys(raw).find((field) => field in GONE_TRIAL_FIELDS);
+    const gone = Object.keys(raw).find((field) => field in GONE_TARGET_FIELDS);
     if (gone)
-      throw new Refusal(`${file}: defineTrial takes no ${gone}: ${GONE_TRIAL_FIELDS[gone]}`);
+      throw new Refusal(`${file}: defineTarget takes no ${gone}: ${GONE_TARGET_FIELDS[gone]}`);
     const sandbox = goneSandbox((raw as { sandbox?: unknown }).sandbox);
     if (sandbox) throw new Refusal(`${file}: ${sandbox}`);
   }
-  return checked(TrialFileSchema, file, "defineTrial", raw);
+  return checked(TargetFileSchema, file, "defineTarget", raw);
 }
 
 export function checkGradingFile(file: string, raw: unknown): GradingFile {

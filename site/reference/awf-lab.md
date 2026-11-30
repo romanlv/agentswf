@@ -1,6 +1,6 @@
 ---
 title: awf-lab
-description: "Every awf-lab command, file and rule: trial.ts, grading.ts, cases and keys, the config and local files, versions and reuse, compare, verdicts, exit codes, the box, the loop and what the lab keeps."
+description: "Every awf-lab command, file and rule: target.ts, grading.ts, cases and keys, the config and local files, versions and reuse, compare, verdicts, exit codes, the box, the loop and what the lab keeps."
 outline: [2, 3]
 ---
 
@@ -15,7 +15,7 @@ teach it. This page is the reference.
 In your project, which must be a git repository with at least one commit:
 
 ```sh
-bun add -d agentswf @agentswf/lab typescript   # the lab type-checks trial.ts and grading.ts with your tsc
+bun add -d agentswf @agentswf/lab typescript   # the lab type-checks target.ts and grading.ts with your tsc
 ```
 
 `@agentswf/lab` and `agentswf` are released together, at one version: keep them at the same one.
@@ -24,28 +24,31 @@ Every command runs as `bun awf-lab`, which runs the project's own install and st
 flags and exit codes.
 
 Before the first trial, `run` checks each folder of code it will run: its `agentswf` is the lab's
-release or later, `@agentswf/lab` resolves to this lab, and `trial.ts` and `grading.ts` type-check
+release or later, `@agentswf/lab` resolves to this lab, and `target.ts` and `grading.ts` type-check
 with that folder's `tsc`. A miss exits 2.
 
 ## Words {#words}
 
 | Word | Means |
 | --- | --- |
-| eval folder | a folder with `trial.ts` and `grading.ts`: how cases are run and graded |
+| eval folder | a folder with `target.ts` and `grading.ts`: how cases are run and graded |
+| target | `target.ts`: how a case becomes a run of the workflow, with its sandbox and limits |
 | data folder | a folder with `cases/`, and optionally `shared/`, input every case gets |
 | dataset | a name, an eval folder and a data folder; what `--dataset` picks |
 | case | one input, and its **key**: what a good result looks like |
 | trial | one run of the workflow on one case |
+| trial id | a trial's name, its workflow run's id; `trialId` in the JSON |
 | trial record | what a trial leaves for grading: what the workflow and its stages returned, the fakes' calls, the requests, and `evidence` |
 | facts | the flat values `grading.ts`'s `facts` reads off a trial record |
 | grader | what turns a trial into a verdict or numbers |
-| run | one `awf-lab run`, with all its trials; each trial is a workflow's own `awf run` |
+| lab run | one `awf-lab run`, with all its trials; each trial is a workflow's own `awf run`. `labRun` in the JSON |
 | verdict | a case's, from its trials: passed, failed, flaky or unclear |
-| column | one version of the code under one set of parameters; the first is the **reference**. Each other column's comparison with it is better, worse, tie or undecided |
+| column | one version of the code under one set of parameters; the first is the **reference** |
+| decision | `compare`'s answer on a column against the reference: better, worse, tie or undecided |
 
-A run is named by its id, `20261117-142233-a3f9`, or by its last four characters,
-`awf-lab report a3f9`. A trial is named by its workflow run's id, `20261117T142240Z-c13b6e75`,
-which `report --case` lists. A bare `report` or `score` takes your checkout's newest run that no
+A lab run is named by its id, `20261117-142233-a3f9`, or by its last four characters,
+`awf-lab report a3f9`. A trial is named by its trial id, its workflow run's id,
+`20261117T142240Z-c13b6e75`, which `report --case` lists. A bare `report` or `score` takes your checkout's newest run that no
 loop made.
 
 ## Commands {#commands}
@@ -71,7 +74,7 @@ A flag means the same thing on every command that takes it.
 | `--concurrency {n}` | `run`, `score`, `loop run`, `loop final` | trials or grader workflows at once, over the local file's `concurrency` |
 | `--yes` | `run`, `score` | no question before the work |
 | `--json` | every command that prints a result | the result as JSON, in the format its help names |
-| `--good`, `--needs-work "{note}"` | `label`, `case capture` | a person's verdict |
+| `--good`, `--needs-work "{note}"` | `label`, `case capture` | your mark on a trial |
 
 **The plan.** Before paid work, `run`, `score`, `loop run` and `loop final` print what they will
 run and an estimate from earlier trials. `run` and `score` then ask, on a terminal; `--yes` skips
@@ -91,7 +94,7 @@ run, it waits.
 <!--@include: @/../packages/lab/src/help/case.txt-->
 ```
 
-The stub `trial.ts` starts with a line saying it is a stub, and `run` refuses it until you delete
+The stub `target.ts` starts with a line saying it is a stub, and `run` refuses it until you delete
 that line. The stub key's `expect` is commented out: a case grades nothing until `expect` or
 `must` says something. [Known good records](#known-good) has more on `case pin` and `case check`,
 and [Labels and capture](#labels) on `case capture`.
@@ -141,10 +144,10 @@ beside the file it came from, as `git config --show-origin` does:
 
 ```text
 dataset tricky
-  params.model               claude-haiku-5-5                        evals/tricky/trial.ts
-  sandbox.by                 lab                                     evals/tricky/trial.ts
+  params.model               claude-haiku-5-5                        evals/tricky/target.ts
+  sandbox.by                 lab                                     evals/tricky/target.ts
   sandbox.network.agents     none                                    default
-  limits.run                 5m                                      evals/tricky/trial.ts
+  limits.workflow            5m                                      evals/tricky/target.ts
   pass                       all                                     default
   compare                    set                                     evals/tricky/grading.ts
   concurrency                1                                       default
@@ -158,7 +161,7 @@ my-project/
     awf-lab.config.ts         optional: project settings, loops, and datasets whose data is elsewhere
     awf-lab.local.json        optional, git-ignored: this machine's settings, datasets and loops
     decide/                   an eval folder that is also its data folder: the dataset "decide"
-      trial.ts                how a case becomes a run
+      target.ts               how a case becomes a run
       grading.ts              how a trial is graded
       graders/tone.ts         optional: a grader workflow
       capture.ts              optional: turns a real run's input into cases
@@ -171,12 +174,12 @@ my-project/
           key/                optional: files graders need
             good/record.json  optional: the known good record
     review/                   an eval folder with no cases/: only datasets that name it use it
-      trial.ts
+      target.ts
       grading.ts
 ```
 
 **Finding datasets.** The project is the folder holding the nearest `evals/`, from where the
-command starts or above. A folder in `evals/` with a `trial.ts` is an eval folder; if it also has
+command starts or above. A folder in `evals/` with a `target.ts` is an eval folder; if it also has
 `cases/`, it is a dataset of its own name. Every other dataset is an entry in the config or the
 local file, naming its `eval` and `data` folders. An entry with a folder dataset's name adds to
 it, and a local entry with a config entry's name adds to that, field by field and `params`
@@ -185,23 +188,23 @@ parameter by parameter, the local value winning.
 **Which checkout decides.** Everything that measures comes from the checkout that ran the
 command: the dataset list, the data folders, `grading.ts`, `graders/`, `compare`, the config and the
 local file. Only the code under test comes from each column. An `--against` column runs its own
-code with the `trial.ts` at the same path in it, under that file's version, sandbox and limits,
+code with the `target.ts` at the same path in it, under that file's version, sandbox and limits,
 so every column is judged by the same rules.
 
-## `trial.ts` {#trial-ts}
+## `target.ts` {#target-ts}
 
-Everything that shapes a trial.
+The target: how a case becomes a run of your workflow, and everything else that shapes a trial.
 
 ```ts
 import { $ } from "bun";
-import { defineTrial, required } from "@agentswf/lab";
+import { defineTarget, required } from "@agentswf/lab";
 
-export default defineTrial({
+export default defineTarget({
   version: "3.2.0",
   workflow: () => import("../../workflow"),
   params: { model: "claude-haiku-5-5", helpdesk: required() },
   sandbox: { by: "lab", network: { agents: ["registry.npmjs.org"] } },
-  limits: { setup: "2m", run: "5m" },
+  limits: { setup: "2m", workflow: "5m" },
 
   async setup(trial) {
     const ticket = trial.readJson("ticket.json");
@@ -225,11 +228,11 @@ A trial runs in three steps: `setup` builds the case's world, the workflow runs 
 | Field | Means |
 | --- | --- |
 | `version` | required semver: when kept trials go stale. Bump it for any change to the workflow, `setup`, a fake or anything else a trial runs that should rerun trials. A function, `() => pkg.version`, is called once per command. [Versions](#versions) |
-| `workflow(trial)` | loads the workflow, as it ships. It is the only way `trial.ts` may reach the workflow's code: a module imported at the top of `trial.ts` loads before the fakes, and keeps the real functions. Import types with `import type`. It may load a copy `setup` made in `trial.scratch`, for a workflow that finds its project from its own file; mock that copy's modules. A workflow with `events` can't be run on a case |
+| `workflow(trial)` | loads the workflow, as it ships. It is the only way `target.ts` may reach the workflow's code: a module imported at the top of `target.ts` loads before the fakes, and keeps the real functions. Import types with `import type`. It may load a copy `setup` made in `trial.scratch`, for a workflow that finds its project from its own file; mock that copy's modules. A workflow with `events` can't be run on a case |
 | `setup(trial)` | builds the case's world: reads its input, starts the fakes, checks preconditions. It may set `process.env`, which only this trial sees. It returns what the run needs, below |
 | `params` | every parameter, each with its default or `required()`. `trial.params` is typed from it; a parameter not declared here is refused, and a `required()` one with no value refuses the run |
 | `sandbox` | who isolates the trial, and where it may go; [below](#sandbox) |
-| `limits` | `{ setup, run, after }`: `setup`'s limit, the workflow's, and `evidence`'s and cleanup's; `10m`, `30m` and `10m` unless set. `after` also limits `facts`, the code graders, `compare` and `capture.ts`; a grader workflow's default timeout is `run` |
+| `limits` | `{ setup, workflow, after }`: `setup`'s limit, the workflow's, and `evidence`'s and cleanup's; `10m`, `30m` and `10m` unless set. `after` also limits `facts`, the code graders, `compare` and `capture.ts`; a grader workflow's default timeout is `workflow` |
 
 What `setup` returns, each part optional:
 
@@ -245,7 +248,7 @@ as the dataset's (exit 5) and stops the run, since it is nearly always a misspel
 repeat in every case. This applies when the workflow ended without an error. A case whose
 workflow should end before that stage leaves it out of what `setup` returns for that case.
 
-**When something throws.** A workflow that throws or runs past `limits.run` fails the trial as
+**When something throws.** A workflow that throws or runs past `limits.workflow` fails the trial as
 the workflow's: the record keeps the error, `evidence` still runs, and no grader runs. An
 `evidence` that throws or runs past `limits.after` errors the trial as the dataset's.
 
@@ -268,7 +271,7 @@ the workflow's: the record keeps the error, `evidence` still runs, and no grader
 | `trial.cleanup(fn)` | runs after `evidence`, even when the run failed; the last given runs first |
 
 A name is used once across `trial.mock` and `trial.fake`. A module that reads a setting from
-`process.env` as it loads, and throws without it, is never imported at the top of `trial.ts`:
+`process.env` as it loads, and throws without it, is never imported at the top of `target.ts`:
 `setup` sets `process.env`, `await import`s the module, and passes it to `trial.mock`. Only a
 module that does more as it loads, such as connecting, needs `mock.module` before its import.
 
@@ -321,14 +324,14 @@ reruns no trial: `score` grades the kept records again.
 
 ```ts
 import { better, defineGrading, sentences, workflowGrader } from "@agentswf/lab";
-import type { Decision } from "../../workflow";
+import type { Ruling } from "../../workflow";
 import { amountNamed } from "./graders/amount";
-import type trial from "./trial";
+import type target from "./target";
 
-export default defineGrading<typeof trial>({
+export default defineGrading<typeof target>({
   facts: (record) => {
-    const decision = record.stages.decide as Decision;
-    return { action: decision.action, amount: decision.amount };
+    const ruling = record.stages.decide as Ruling;
+    return { action: ruling.action, amount: ruling.amount };
   },
   graders: [
     amountNamed,
@@ -347,9 +350,9 @@ export default defineGrading<typeof trial>({
 | `pass` | the bar for every case: `"all"`, the default, or a fraction such as `"2/3"`; a key's `pass` wins |
 | `compare` | what "better" means when two columns are compared; [below](#compare) |
 
-`defineGrading<typeof trial>`, with `import type trial from "./trial"`, types `record.result` as
+`defineGrading<typeof target>`, with `import type target from "./target"`, types `record.result` as
 the workflow's result (`undefined` for a run that stopped) and `record.values` as what `evidence`
-returns. The import is type-only, so grading never loads the trial or the workflow. The values in
+returns. The import is type-only, so grading never loads the target or the workflow. The values in
 `record.stages` and `record.stubbedStages`, and the arguments in `record.calls`, are `unknown`
 and are cast, since a workflow doesn't declare its stages and the calls went through JSON.
 
@@ -432,10 +435,11 @@ first. It is built for 5 to 40 cases with a few trials each.
 - **Undecided**: the reason says roughly how many more cases would settle it.
 
 **`better.mean(fn, { direction?, onFailure? })`** compares the mean of your own number per trial,
-paired by case. **`defineComparison({ compare })`** is a rule of your own: `compare`
-gets `{ reference, column, planned }`, each trial with its `passed`, `numbers`, `cost` and
-`seconds`, and returns `{ verdict, stop, reason, metrics }`. `stop` matters only to the loop:
-`run` runs every trial it planned. Its optional `room({ reference, planned })` says, from the
+paired by case. **`defineComparison({ compare })`** is a rule of your own: `compare` gets
+`{ reference, column, planned }`, each trial with its `passed`, `numbers`, `cost` and `seconds`,
+and returns its decision, `{ decision, stop, reason, metrics }`, where `decision` is `better`,
+`worse`, `tie` or `undecided`. `stop` matters only to the loop: `run` runs every trial it
+planned. Its optional `room({ reference, planned })` says, from the
 start's trials alone, how many cases a column could still win and how many it must:
 `{ canWin, needed, what }`. `better.paired` on `passed` gives one (a case the start passed in
 every trial can't be won; `needed` is `minWon`); on any other primary it can't tell.
@@ -554,7 +558,7 @@ export default defineLab({
 | `store` | where every run of the project is kept, in place of `~/.awf/lab/{project}-{first commit}`; the local file's wins |
 | `reuse.days` | days a kept trial may stand in for a new one; 14, or 0 for never |
 | `ignore` | files that aren't code under test, such as docs: the box hides them, and a loop's copy leaves them out. It has nothing to do with reuse |
-| `datasets` | entries by name: `eval` and `data`, each the folder of the entry's name unless set; `params`, over `trial.ts`'s defaults; and `records`, below |
+| `datasets` | entries by name: `eval` and `data`, each the folder of the entry's name unless set; `params`, over `target.ts`'s defaults; and `records`, below |
 | `loops` | entries by name; [the loop](#loop) |
 
 **`records`** is a folder, usually in the data's repository, where `run`, `score` and `label`
@@ -598,9 +602,9 @@ Most fields are set in one file. Where more than one level can set a field, the 
 | Field | Default | Set in, in order |
 | --- | --- | --- |
 | `pass` | `all` | `grading.ts`, the key |
-| `params` | none | `trial.ts`'s defaults, the dataset entry, the loop entry, `--param` and `--vary` on `run` |
+| `params` | none | `target.ts`'s defaults, the dataset entry, the loop entry, `--param` and `--vary` on `run` |
 | `trials` | 1 | the loop entry, `--trials` on `run` |
-| `limits` | `10m`, `30m`, `10m` | `trial.ts`, `--limit {phase}={duration}` on `run` |
+| `limits` | `10m`, `30m`, `10m` | `target.ts`, `--limit {phase}={duration}` on `run` |
 | `store` | `~/.awf/lab/{project}-{first commit}` | the config, the local file |
 | `concurrency` | 1 | the local file, `--concurrency` |
 | `allowance` | 90% | the local file, `--allowance` on `loop run` |
@@ -615,7 +619,7 @@ Two things carry a version, each written where it is defined:
 
 | What | Where | A new version means |
 | --- | --- | --- |
-| the trial | `defineTrial({ version })` | its kept trials are stale |
+| the target | `defineTarget({ version })` | its kept trials are stale |
 | a grader | `defineGrader`, `workflowGrader`, `sentences` | its grades are stale; `score` grades again, and no trial runs |
 
 A version is semver, `MAJOR.MINOR.PATCH`, with an optional pre-release tag and build part, matched
@@ -634,7 +638,7 @@ main reuses the branch's trials, or drop it to `3.3.0` and main runs them fresh.
 
 **A kept trial is reused**, for at most `reuse.days`, while all of these match:
 
-- the trial's version;
+- the target's version;
 - the versions of `agentswf` and `@agentswf/lab`, exactly;
 - the resolved parameters, `sandbox` and `limits`, as values (`60s` and `1m` are one limit);
 - the built case, `input/` over `shared/`, by its content.
@@ -662,7 +666,7 @@ A trial's outcome is the first of these that applies:
 | Outcome | When |
 | --- | --- |
 | leaked | the marker, or a copy of a `key/` file other than `key/good/`, turned up |
-| errored | the trial measured nothing about the workflow. The report says whose it was: the **dataset's** (`trial.ts` threw, a fake missing, a precondition failed, a stage never entered, reach, `facts-missing`), **grading's** (a grader threw), the **harness's** (the agent's harness stopped it), the **provider's** (a login was missing; tried once more), or the **lab's** |
+| errored | the trial measured nothing about the workflow. The report says whose it was: the **dataset's** (`target.ts` threw, a fake missing, a precondition failed, a stage never entered, reach, `facts-missing`), **grading's** (a grader threw), the **harness's** (the agent's harness stopped it), the **provider's** (a login was missing; tried once more), or the **lab's** |
 | stopped | the workflow stopped itself with `wf.stop`; it counts as failed in the case's verdict |
 | failed | `expect` or a grader failed it, or the workflow failed or timed out. A turn that timed out or went unanswered is the workflow's failure |
 | undecided | a grader couldn't tell |
@@ -723,13 +727,13 @@ interval is 95%.
 - With several trials a case, the **mean of each case's pass fraction**, and **pass^k** (cases
   whose k trials all passed) and **pass@k** (cases where any passed).
 - With columns, each column's **difference from the reference on the same cases**: "no
-  difference shown" until at least six cases changed the same way. Then `compare`'s verdict.
+  difference shown" until at least six cases changed the same way. Then `compare`'s decision.
 - With tags, a line per tag.
 
 ## Labels and capture {#labels}
 
-`label` keeps your verdict on a trial, on its workflow run, so a reused copy keeps it; a newer
-label replaces an older one. The report gives each agent grader's agreement with your labels: of
+`label` keeps your mark on a trial, good or needs-work, by its trial id, so a reused copy keeps
+it; a newer mark replaces an older one. The report gives each agent grader's agreement with your labels: of
 the trials you marked good, how many it passed; of those you marked needs-work, how many it
 failed, each disagreement with your note. The first deciding `sentences` grader is marked "not
 checked against a person" until ten trials it graded are labelled, three of them needs-work.
@@ -744,7 +748,7 @@ whose last attempt completed. A captured key is a draft until you remove `draft:
 
 ## The box {#the-box}
 
-With `sandbox: { by: "lab" }`, the default, each whole trial, `trial.ts`, the workflow and its
+With `sandbox: { by: "lab" }`, the default, each whole trial, `target.ts`, the workflow and its
 agents, runs as `awf run --in` in one [srt](/guide/sandboxes) sandbox, so it runs where srt does, on
 macOS.
 
@@ -754,7 +758,7 @@ macOS.
   dataset's data: only its own dataset's `shared/`. Nor any eval folder's `grading.ts`,
   `graders/`, `capture.ts` and `brief.md`, a loop's brief, the config, `.git` (a committed key is
   in its history), files git ignores but `node_modules` (such as `.env` and the local file), the
-  records folders, `ignore`'s files, the lab's store or your home folder. `trial.ts` and what it
+  records folders, `ignore`'s files, the lab's store or your home folder. `target.ts` and what it
   imports, such as a helper beside the eval folders, stay readable.
 - **It writes** only the trial's own folders.
 - **It reaches** `network.agents`, `network.code` and each logged-in harness's model domains, and
@@ -790,7 +794,7 @@ loops: {
 | `edit.deny` | globs a try may not edit though `allow` matches them |
 | `proposer` | `{harness}/{model}`; `claude/claude-sonnet-5-5` unless set |
 | `trials` | trials per case in each try's run; 1 |
-| `params` | over `trial.ts`'s and the dataset entry's, for every trial of the loop |
+| `params` | over `target.ts`'s and the dataset entry's, for every trial of the loop |
 | `cases`, `tags` | tune only on these cases, or those with one of these tags, among the cases not held out |
 | `spread` | `false` skips running the start twice before the first try; `true` unless set |
 
@@ -815,7 +819,7 @@ command.
   left out of the proposer's feedback, and up to ten are listed for you; with no trial of the
   workflow's to read, the command stops, exit 3.
 - **The spread**: if `compare` tells the start apart from itself, the loop warns that its
-  verdicts are noise-prone, and suggests a new loop with higher `trials`.
+  decisions are noise-prone, and suggests a new loop with higher `trials`.
 - **The room**: after the spread, when `compare` has a `room` and it says fewer cases can be won
   than are needed, the loop stops before its first try, exit 3: no try could be kept, however
   good. Add cases the workflow fails, or lower `minWon`.
@@ -832,7 +836,7 @@ What the loop keeps, in the store under `loops/{id}/`:
 | --- | --- |
 | `loop.json`, `brief.md` | what the entry said when the loop started, and the brief it read |
 | `spread.json` | the start run twice: the cases that came out differently |
-| `tries/{n}/try.json` | the try's decision, why, and its estimate |
+| `tries/{n}/try.json` | the try's outcome (kept, discarded, refused or failed), `compare`'s decision, why, and its estimated cost |
 | `tries/{n}/proposal.json` | the proposer's hypothesis |
 | `tries/{n}/change.patch` | the try's change against the code it started from |
 | `tries/{n}/code/`, `tries/{n}/bundle/` | the try's copy of the code, and what the proposer read |

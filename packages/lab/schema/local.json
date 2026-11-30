@@ -31,7 +31,7 @@
             "eval": {
               "type": "string",
               "minLength": 1,
-              "description": "The eval folder, holding trial.ts and grading.ts, relative to evals/; the folder of the dataset's name when absent."
+              "description": "The eval folder, holding target.ts and grading.ts, relative to evals/; the folder of the dataset's name when absent."
             },
             "data": {
               "type": "string",
@@ -46,7 +46,7 @@
                   "minLength": 1
                 }
               },
-              "description": "Values over trial.ts's defaults, each a parameter it declares."
+              "description": "Values over target.ts's defaults, each a parameter it declares."
             },
             "records": {
               "type": "string",
@@ -118,7 +118,7 @@
                   "minLength": 1
                 }
               },
-              "description": "Values over trial.ts's and the dataset entry's, for every trial of the loop."
+              "description": "Values over target.ts's and the dataset entry's, for every trial of the loop."
             },
             "cases": {
               "type": "array",

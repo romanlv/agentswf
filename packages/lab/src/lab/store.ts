@@ -34,7 +34,7 @@ export const SCORES_FILE = "scores.jsonl";
 /** In a run's trial folder in place of `trial.json`: the trial it reuses, where that one ran. */
 export const REUSED_FILE = "reused.json";
 
-export type TrialRef = { run: string; column: number; trial: number };
+export type TrialRef = { labRun: string; column: number; trial: number };
 
 export const awfRunsOf = (store: string) => join(store, "awf-runs");
 export const runDirOf = (store: string, id: string) => join(store, "runs", id);
@@ -364,13 +364,13 @@ export function readTrials(store: string, id: string): StoredTrial[] {
       const pointer = join(dir, REUSED_FILE);
       if (existsSync(pointer)) {
         const ref = readJson(pointer) as TrialRef;
-        const at = trialDirOf(store, ref.run, name, ref.column, ref.trial);
+        const at = trialDirOf(store, ref.labRun, name, ref.column, ref.trial);
         const ran = readSlot(at);
         if (!ran) continue; // the run it reuses is gone from this store
         const [column, trial] = slot.split("-").map(Number) as [number, number];
         found.push({
           dir: at,
-          record: { ...ran.record, run: id, column, trial, reused: ref },
+          record: { ...ran.record, labRun: id, column, trial, reused: ref },
           scores: ran.scores,
         });
         continue;

@@ -1,17 +1,17 @@
 import {
   type CaseScore,
+  type Decision,
   type MetricSpec,
   type PairedOptions,
   pairedComparison,
-  type Verdict,
 } from "../shared/compare";
 
-// What "better" means for a dataset: `export const compare = …` in its graders.ts. The lab gives
+// What "better" means for a dataset: `compare` in its grading.ts. The lab gives
 // it every trial of the reference column and of one other, and it says whether the other is
 // better, worse, a tie or undecided, with a reason and whether more trials could change that.
 
-/** What a comparison export carries, checked by the helper that loads `graders.ts`. */
-export const COMPARISON_KIND = "awf.case-comparison/0";
+/** What a comparison export carries, checked by the helper that loads `grading.ts`. */
+export const COMPARISON_KIND = "awf.lab-comparison/0";
 
 /** One trial, as a comparison sees it. */
 export type ComparedTrial = {
@@ -51,16 +51,16 @@ export type Room = { canWin: number; needed: number; what: string };
 
 export type CaseComparison = {
   readonly kind: typeof COMPARISON_KIND;
-  compare(call: ComparisonCall): Verdict;
+  compare(call: ComparisonCall): Decision;
   /** Optional: undefined, or no `room`, when the rule can't tell from the start alone. */
   room?(call: RoomCall): Room | undefined;
 };
 
-export type { Verdict };
+export type { Decision };
 
 /** A comparison of your own: `compare` gets both columns' trials and returns the verdict. */
 export function defineComparison(options: {
-  compare(call: ComparisonCall): Verdict;
+  compare(call: ComparisonCall): Decision;
   /** How many cases a column could still win against the start, and how many it must. */
   room?(call: RoomCall): Room | undefined;
 }): CaseComparison {

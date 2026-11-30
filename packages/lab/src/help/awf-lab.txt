@@ -13,7 +13,7 @@ Run and grade
   run                         the workflow on the cases, graded
   score [{run}]               a run's kept trials graded again, with no trial run
   report [{run}]              a run's report again, or a loop's, or one case in full
-  label {trial id}            your verdict on a trial
+  label {trial id}            your mark on a trial
 
 Improve
   loop run {name}             start or go on with a loop

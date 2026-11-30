@@ -1,10 +1,10 @@
 import { basename } from "node:path";
-import { type CaseRuns, CaseRunsSchema, RUNS_KIND } from "../format/output";
+import { type LabRuns, LabRunsSchema, RUNS_KIND } from "../format/output";
 import type { RunRecord } from "../format/records";
 import { checkSchema, describeProblems } from "../shared/validate";
 import { type Context, loadDataset, workspaceOf } from "./command-context";
 import { graderSpecs } from "./dataset";
-import { incumbentOf, loopIdOf, readLoopFolders, readTries } from "./loop";
+import { bestSoFarOf, loopIdOf, readLoopFolders, readTries } from "./loop";
 import { trialOutcome } from "./outcome";
 import { barsOf, type CaseBar } from "./runs";
 import { readRunRecord, readTrials, runIds, type StoredTrial, UnreadableRecord } from "./store";
@@ -13,9 +13,9 @@ import { caseVerdict } from "./verdict";
 import type { CaseWorkspace } from "./workspace";
 
 type Listed =
-  | { at: string; run: CaseRuns["runs"][number] }
-  | { at: string; loop: CaseRuns["loops"][number] }
-  | { at: string; unread: CaseRuns["unread"][number]; dataset?: string };
+  | { at: string; run: LabRuns["runs"][number] }
+  | { at: string; loop: LabRuns["loops"][number] }
+  | { at: string; unread: LabRuns["unread"][number]; dataset?: string };
 
 /** `runs`: the store's runs and loops, newest first, and any run whose records don't read. */
 export function runs(context: Context): number {
@@ -65,19 +65,19 @@ export function runs(context: Context): number {
         dataset: loop.dataset,
         started: loop.started,
         tries: tries.length,
-        kept: incumbentOf(tries),
+        kept: bestSoFarOf(tries),
       },
     });
   }
   listed.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   if (context.options.json) {
-    const json: CaseRuns = {
+    const json: LabRuns = {
       kind: RUNS_KIND,
       runs: listed.flatMap((l) => ("run" in l ? [l.run] : [])),
       loops: listed.flatMap((l) => ("loop" in l ? [l.loop] : [])),
       unread: listed.flatMap((l) => ("unread" in l ? [l.unread] : [])),
     };
-    const checked = checkSchema(CaseRunsSchema, json);
+    const checked = checkSchema(LabRunsSchema, json);
     if (!checked.ok) throw new Error(describeProblems("runs --json", checked.problems));
     context.stdout(JSON.stringify(json, null, 2));
     return 0;
@@ -138,8 +138,8 @@ function runOf(
   run: RunRecord,
   trials: readonly StoredTrial[],
   bars: ReadonlyMap<string, CaseBar>,
-): CaseRuns["runs"][number] {
-  const verdicts: CaseRuns["runs"][number]["verdicts"] = {};
+): LabRuns["runs"][number] {
+  const verdicts: LabRuns["runs"][number]["verdicts"] = {};
   for (const { case: name, trials: asked } of run.asked) {
     const bar = bars.get(name);
     const outcomes = trials

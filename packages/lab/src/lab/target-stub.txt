@@ -1,14 +1,14 @@
 Fill in workflow and setup, then delete this line: run refuses the file until then.
-import { defineTrial } from "@agentswf/lab";
+import { defineTarget } from "@agentswf/lab";
 
-export default defineTrial({
+export default defineTarget({
   // Bump the minor, or add a -{tag}, for a change that should rerun the kept trials.
   version: "1.0.0",
   // The workflow as it ships, imported lazily so the mocks setup makes exist before it loads.
   workflow: () => import("../../path/to/workflow"),
   // The whole trial runs in the lab's sandbox, everything closed, unless sandbox says otherwise:
   // sandbox: { by: "workflow" } runs the agents in the sandboxes the workflow opens instead, and
-  // sandbox.network opens what a trial may reach. limits: { setup, run, after } are 10m, 30m, 10m.
+  // sandbox.network opens what a trial may reach. limits: { setup, workflow, after } are 10m, 30m, 10m.
 
   setup(trial) {
     // Build the case's world from trial.readJson(...) and trial.readText(...), the case's input/, with trial.mock("name", module, { … }), trial.fake and trial.mockFetch.

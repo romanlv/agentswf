@@ -2,7 +2,7 @@ import type { TurnRecord } from "@agentswf/contract/records";
 import Type from "typebox";
 import { SEMVER } from "../shared/version";
 
-// The files a person writes: `trial.ts`, `grading.ts`, `awf-lab.config.ts` and a case's `key.md`,
+// The files a person writes: `target.ts`, `grading.ts`, `awf-lab.config.ts` and a case's `key.md`,
 // with no format marker (story 044, principle 8), and the one JSON file, `awf-lab.local.json`,
 // checked by its `$schema`. The TypeScript files are loaded in a helper process in your checkout,
 // which hands their values over as JSON: a function as `{ "$function": true }`, a `required()`
@@ -67,7 +67,7 @@ export const NetworkSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/** `trial.ts`'s `sandbox`: who isolates a trial, with what, and where it may go. */
+/** `target.ts`'s `sandbox`: who isolates a trial, with what, and where it may go. */
 export const SandboxSchema = Type.Object(
   {
     by: Type.Optional(
@@ -87,14 +87,14 @@ export const SandboxSchema = Type.Object(
 );
 export type Sandbox = Type.Static<typeof SandboxSchema>;
 
-export const LIMIT_PHASES = ["setup", "run", "after"] as const;
+export const LIMIT_PHASES = ["setup", "workflow", "after"] as const;
 export type LimitPhase = (typeof LIMIT_PHASES)[number];
 
-/** `trial.ts`'s `limits`: each phase's, as a duration. */
+/** `target.ts`'s `limits`: each phase's, as a duration. */
 export const LimitsSchema = Type.Object(
   {
     setup: Type.Optional({ ...DurationSchema, description: 'setup\'s limit; "10m" when absent.' }),
-    run: Type.Optional({
+    workflow: Type.Optional({
       ...DurationSchema,
       description: 'The workflow\'s limit; "30m" when absent.',
     }),
@@ -132,9 +132,9 @@ export const ResolvedSandboxSchema = Type.Union([
 ]);
 export type ResolvedSandbox = Type.Static<typeof ResolvedSandboxSchema>;
 
-/** The limits a trial ran under, resolved: every phase's, `--limit` over `trial.ts` over the defaults. */
+/** The limits a trial ran under, resolved: every phase's, `--limit` over `target.ts` over the defaults. */
 export const ResolvedLimitsSchema = Type.Object(
-  { setup: DurationSchema, run: DurationSchema, after: DurationSchema },
+  { setup: DurationSchema, workflow: DurationSchema, after: DurationSchema },
   { additionalProperties: false },
 );
 export type ResolvedLimits = Type.Static<typeof ResolvedLimitsSchema>;
@@ -148,8 +148,8 @@ const FunctionSchema = Type.Object(
 /** A dataset's or eval folder's name, and a case's. */
 export const NameSchema = Type.String({ pattern: NAME_PATTERN });
 
-/** `trial.ts`'s `defineTrial`: everything that shapes a trial. */
-export const TrialFileSchema = Type.Object(
+/** `target.ts`'s `defineTarget`: everything that shapes a trial. */
+export const TargetFileSchema = Type.Object(
   {
     /** As declared, or as its function returned it in this checkout. */
     version: VersionSchema,
@@ -174,7 +174,7 @@ export const TrialFileSchema = Type.Object(
   { additionalProperties: false },
 );
 
-export type TrialFile = Type.Static<typeof TrialFileSchema>;
+export type TargetFile = Type.Static<typeof TargetFileSchema>;
 
 /** What a grader reads: the facts alone, or the trial's record and saved files too. */
 const Reads = Type.Union([Type.Literal("facts"), Type.Literal("trial")]);
@@ -242,7 +242,7 @@ export const DatasetEntrySchema = Type.Object(
       Type.String({
         minLength: 1,
         description:
-          "The eval folder, holding trial.ts and grading.ts, relative to evals/; the folder of the dataset's name when absent.",
+          "The eval folder, holding target.ts and grading.ts, relative to evals/; the folder of the dataset's name when absent.",
       }),
     ),
     data: Type.Optional(
@@ -254,7 +254,7 @@ export const DatasetEntrySchema = Type.Object(
     ),
     params: Type.Optional(
       Type.Record(Type.String({ pattern: PARAM_PATTERN }), Type.String({ minLength: 1 }), {
-        description: "Values over trial.ts's defaults, each a parameter it declares.",
+        description: "Values over target.ts's defaults, each a parameter it declares.",
       }),
     ),
     records: Type.Optional(
@@ -330,7 +330,8 @@ export const LoopEntrySchema = Type.Object(
     ),
     params: Type.Optional(
       Type.Record(Type.String({ pattern: PARAM_PATTERN }), Type.String({ minLength: 1 }), {
-        description: "Values over trial.ts's and the dataset entry's, for every trial of the loop.",
+        description:
+          "Values over target.ts's and the dataset entry's, for every trial of the loop.",
       }),
     ),
     cases: Type.Optional(

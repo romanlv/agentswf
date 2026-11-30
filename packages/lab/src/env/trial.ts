@@ -38,7 +38,7 @@ export type Trial<P extends Readonly<Record<string, string>> = Readonly<Record<s
   /** The code folder: your checkout, or the folder `--against` names. */
   readonly root: string;
   /**
-   * The trial's parameters: each one `trial.ts` declares, from its default, a dataset entry,
+   * The trial's parameters: each one `target.ts` declares, from its default, a dataset entry,
    * `--param` or `--vary`. Turn them into argv or a module to load; a value is always a string.
    */
   readonly params: P;

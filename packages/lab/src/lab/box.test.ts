@@ -35,7 +35,7 @@ function project() {
   writeFileSync(join(root, ".gitignore"), ".env\nnode_modules/\n");
   writeFileSync(join(root, ".env"), "SECRET=1\n");
   writeFileSync(join(root, "node_modules/dep/index.js"), "module.exports = 1;\n");
-  writeFileSync(join(evals, "ds/trial.ts"), "export default {};\n");
+  writeFileSync(join(evals, "ds/target.ts"), "export default {};\n");
   writeFileSync(join(caseDir, "key.md"), "the key\n");
   writeFileSync(join(caseDir, "key/answer.txt"), "the answer\n");
   mkdirSync(join(caseDir, "input"), { recursive: true });
@@ -50,7 +50,7 @@ function project() {
   // Another dataset, its eval folder its data folder; a helper beside the eval folders; the config.
   mkdirSync(join(evals, "other/cases/c/input"), { recursive: true });
   mkdirSync(join(evals, "other/shared"), { recursive: true });
-  writeFileSync(join(evals, "other/trial.ts"), "export default {};\n");
+  writeFileSync(join(evals, "other/target.ts"), "export default {};\n");
   writeFileSync(join(evals, "other/brief.md"), "the brief\n");
   writeFileSync(join(evals, "other/cases/c/input/email.json"), "{}\n");
   writeFileSync(join(evals, "other/shared/policy.md"), "the other policy\n");
@@ -139,8 +139,8 @@ describe("the lab's box", () => {
       caseDir,
       join(caseDir, "input"),
       join(evals, "ds/shared"),
-      join(evals, "ds/trial.ts"),
-      join(evals, "other/trial.ts"),
+      join(evals, "ds/target.ts"),
+      join(evals, "other/target.ts"),
       join(evals, "case-files.ts"),
       evals,
     ]) {
@@ -346,7 +346,7 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
     });
     const cases: [string, boolean][] = [
       [`r:${join(root, "workflow.ts")}`, true],
-      [`r:${join(evals, "ds/trial.ts")}`, true],
+      [`r:${join(evals, "ds/target.ts")}`, true],
       [`r:${join(evals, "case-files.ts")}`, true],
       [`r:${join(caseDir, "input/email.json")}`, true],
       [`r:${join(evals, "ds/shared/policy.md")}`, true],

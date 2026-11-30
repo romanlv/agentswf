@@ -25,14 +25,14 @@ describe("what better means for a dataset", () => {
       column: cases.map((c) => trial(c, true)),
       planned: cases.length,
     });
-    expect(verdict.verdict).toBe("better");
+    expect(verdict.decision).toBe("better");
     expect(verdict.stop).toBe(true);
     const reverse = compare.compare({
       reference: cases.map((c) => trial(c, true)),
       column: cases.map((c) => trial(c, false)),
       planned: cases.length,
     });
-    expect(reverse.verdict).toBe("worse");
+    expect(reverse.decision).toBe("worse");
   });
 
   test("a guard on cost: cheaper is never worse on cost, a costlier column is", () => {
@@ -45,7 +45,7 @@ describe("what better means for a dataset", () => {
       column: cases.map((c) => trial(c, true, { cost: 0.5 })),
       planned: cases.length,
     });
-    expect(verdict.verdict).toBe("worse");
+    expect(verdict.decision).toBe("worse");
   });
 
   test("a grader's number, with what a failed workflow scores", () => {
@@ -58,13 +58,13 @@ describe("what better means for a dataset", () => {
       column: cases.map((c) => trial(c, false, { workflowFailed: true })),
       planned: cases.length,
     });
-    expect(verdict.verdict).toBe("worse");
+    expect(verdict.decision).toBe("worse");
     const missing = better.paired({ primary: "match.recall" }).compare({
       reference: cases.map((c) => trial(c, true, { numbers: { "match.recall": 0.4 } })),
       column: cases.map((c) => trial(c, false, { workflowFailed: true })),
       planned: cases.length,
     });
-    expect(missing.verdict).not.toBe("worse");
+    expect(missing.decision).not.toBe("worse");
   });
 
   test("better.mean on a number of your own", () => {
@@ -74,7 +74,7 @@ describe("what better means for a dataset", () => {
       column: cases.map((c) => trial(c, true, { seconds: 5 })),
       planned: cases.length,
     });
-    expect(verdict.verdict).toBe("better");
+    expect(verdict.decision).toBe("better");
   });
 });
 
@@ -100,7 +100,7 @@ describe("the room above the start", () => {
   test("on another primary, and on a comparison of your own without one, it says nothing", () => {
     expect(better.paired({ primary: "match.recall" }).room).toBeUndefined();
     const own = defineComparison({
-      compare: () => ({ verdict: "tie", stop: true, reason: "", metrics: [] }),
+      compare: () => ({ decision: "tie", stop: true, reason: "", metrics: [] }),
     });
     expect(own.room).toBeUndefined();
   });

@@ -9,6 +9,31 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Breaking
+
+- `awf-lab`'s words are renamed, with no aliases and no converter for kept records: rename the
+  files and fields below. The store's and the records folder's earlier runs, trials and labels
+  are left out, and the next `run` runs anew.
+  - `trial.ts` is `target.ts`: `defineTrial` is `defineTarget`, `TrialSpec` is `TargetSpec`,
+    `TrialDefinition` is `TargetDefinition`, and `grading.ts` imports `import type target from
+    "./target"` for `defineGrading<typeof target>`. A trial is still one run of a case.
+  - `limits.run` is `limits.workflow`, and `--limit run=…` is `--limit workflow=…`.
+  - `compare` returns a decision: `defineComparison`'s `compare` returns `{ decision, stop,
+    reason, metrics }` (was `verdict`), and the `Verdict` type is `Decision`. A case keeps its
+    verdict, and a grader its own.
+  - In every record and `--json`: a lab run's id is `labRun` (was `run`, and `runId` in a loop's
+    records and `report --loop`), and a trial's workflow run id is `trialId` (was `runId`), in a
+    label too; `reused` is `{ labRun, column, trial }`. `compare`'s answer is `decision` (was
+    `verdict`) in a try, a final check, the spread and `report --loop`, whose tries now carry it
+    too; the report's `columns[].compare` is `{ decision, stop, reason, metrics }`, flat.
+  - A try's kept, discarded, refused or failed is `outcome` (was `decision`), a final check's
+    `incumbent` is `kept`, and `spend` is `estimate` in a try, a proposal, a final check, the
+    spread and `report --loop`, as it is in a trial record.
+  - Format kinds and schemas are `lab-` for `case-`: `awf.case-report/1` is `awf.lab-report/1`,
+    and so on for every kind, and `schema/case-*.schema.json` is `schema/lab-*.schema.json`. A
+    trial's workflow is named `lab-trial-{dataset}` (was `case-env-{dataset}`).
+  - `loop run --rounds` is `--tries`, and `--dry-run --json`'s `rounds` is `tries`.
+
 ### Fixed
 
 - A case edited during `awf-lab run` doesn't change the run's later trials: each trial copies

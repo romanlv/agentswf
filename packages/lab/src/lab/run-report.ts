@@ -1,10 +1,10 @@
-import { type CaseReport, CaseReportSchema, REPORT_KIND } from "../format/output";
+import { type LabReport, LabReportSchema, REPORT_KIND } from "../format/output";
 import type { RunRecord } from "../format/records";
 import { checkSchema, describeProblems } from "../shared/validate";
 import { versionKey } from "../shared/version";
 import { columnLabel } from "./columns";
 import { type Context, envOf, tmpOf } from "./command-context";
-import { type ColumnVerdict, compareColumns } from "./compare";
+import { type ColumnDecision, compareColumns } from "./compare";
 import { comparingFile, type DatasetInfo } from "./dataset";
 import type { LabGrader } from "./grading";
 import { agreementOf, judgeLabeled, type PersonAgreement, readLabels } from "./labels";
@@ -17,11 +17,11 @@ import { readableRuns, type StoredTrial } from "./store";
 import { afterMsOf } from "./trial-settings";
 import type { CaseWorkspace } from "./workspace";
 
-// The report a run ends with: its rows, the other columns, compare's verdicts and the person's
+// The report a run ends with: its rows, the other columns, compare's decisions and the person's
 // agreement.
 
 /** `compare`'s verdict on each column but the reference; undefined when the dataset has none. */
-export async function columnVerdicts(
+export async function columnDecisions(
   context: Context,
   {
     workspace,
@@ -36,7 +36,7 @@ export async function columnVerdicts(
     trials: readonly StoredTrial[];
     bars: ReadonlyMap<string, CaseBar>;
   },
-): Promise<ColumnVerdict[] | undefined> {
+): Promise<ColumnDecision[] | undefined> {
   return compareColumns({
     run,
     trials,
@@ -105,7 +105,7 @@ function otherColumns(
 
 /**
  * How a run, report or score ends: the run's rows and the other columns', the person's agreement
- * and `compare`'s verdicts, rendered, and as `--json` for an exit the caller settles.
+ * and `compare`'s decisions, rendered, and as `--json` for an exit the caller settles.
  */
 export async function runReport(
   context: Context,
@@ -118,7 +118,7 @@ export async function runReport(
     bars: ReadonlyMap<string, CaseBar>;
     graders: readonly LabGrader[] | undefined;
     criteria: number;
-    stale?: CaseReport["stale"];
+    stale?: LabReport["stale"];
     /** The run's plan was printed just before. */
     followsPlan?: boolean;
   },
@@ -133,8 +133,8 @@ export async function runReport(
     bars,
     graders: args.graders,
   });
-  const verdicts = info
-    ? await columnVerdicts(context, { workspace, info, run, trials, bars })
+  const decisions = info
+    ? await columnDecisions(context, { workspace, info, run, trials, bars })
     : undefined;
   const { text, exit } = renderRun({
     run,
@@ -147,17 +147,17 @@ export async function runReport(
     tagsOf: (name) => bars.get(name)?.tags ?? [],
     ungradedOf: (name) => bars.get(name)?.ungraded,
     ...(args.followsPlan ? { followsPlan: true } : {}),
-    ...(verdicts ? { verdicts } : {}),
+    ...(decisions ? { decisions } : {}),
     ...personal,
   });
   return {
     rows,
     others,
     person: personal.person,
-    verdicts,
+    decisions,
     text,
     exit,
-    json: (exit: number, scored?: CaseReport["scored"]) =>
+    json: (exit: number, scored?: LabReport["scored"]) =>
       reportJson({
         ...(scored ? { scored } : {}),
         run,
@@ -168,7 +168,7 @@ export async function runReport(
         others,
         ...(stale !== undefined ? { stale } : {}),
         ...(personal.person ? { person: personal.person } : {}),
-        ...(verdicts ? { verdicts } : {}),
+        ...(decisions ? { decisions } : {}),
       }),
   };
 }
@@ -180,19 +180,19 @@ export function reportJson(args: {
   trials: readonly StoredTrial[];
   exit: number;
   bars: ReadonlyMap<string, CaseBar>;
-  stale?: CaseReport["stale"];
+  stale?: LabReport["stale"];
   withTrials?: boolean;
   others?: readonly CaseRow[][];
   person?: PersonAgreement;
-  verdicts?: readonly ColumnVerdict[];
-  scored?: CaseReport["scored"];
-}): CaseReport {
+  decisions?: readonly ColumnDecision[];
+  scored?: LabReport["scored"];
+}): LabReport {
   const { run, rows, trials, exit, bars } = args;
   const own = trials.filter((t) => t.record.column === 0);
   const pooled = poolNumbers(own);
-  const report: CaseReport = {
+  const report: LabReport = {
     kind: REPORT_KIND,
-    run: run.id,
+    labRun: run.id,
     dataset: run.dataset,
     partial: run.finished === undefined || run.broke !== undefined,
     exit,
@@ -228,7 +228,7 @@ export function reportJson(args: {
             const difference = pairedDifference(rows, column);
             return {
               label: columnLabel(run, i + 1),
-              ...(args.verdicts?.[i] ? { compare: args.verdicts[i] } : {}),
+              ...(args.decisions?.[i] ? { compare: args.decisions[i] } : {}),
               rates: ratesOf(column),
               ...(difference ? { difference } : {}),
               ...folder,
@@ -253,7 +253,7 @@ export function reportJson(args: {
     ...(args.withTrials ? { trials: trials.map((t) => ({ ...t.record, scores: t.scores })) } : {}),
     ...(args.scored ? { scored: args.scored } : {}),
   };
-  const checked = checkSchema(CaseReportSchema, report);
+  const checked = checkSchema(LabReportSchema, report);
   if (!checked.ok) throw new Error(describeProblems("report --json", checked.problems));
   return report;
 }

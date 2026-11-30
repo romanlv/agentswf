@@ -2,16 +2,16 @@
 // kind, one item named twice, a plea past the window, an amount in the ticket, a complaint the
 // policy doesn't refund. The run stops once the agent has decided, as `decide/` does.
 
-import { defineTrial } from "@agentswf/lab";
+import { defineTarget } from "@agentswf/lab";
 import { daysBetween } from "../../days";
 import { readCase } from "../case-files";
 
-export default defineTrial({
+export default defineTarget({
   version: "1.0.0",
   workflow: () => import("../../workflow"),
   // A loop runs code no person wrote: the whole trial runs in the lab's box.
   sandbox: { by: "lab", provider: "srt" },
-  limits: { run: "5m" },
+  limits: { workflow: "5m" },
   params: { model: "claude-haiku-5-5" },
 
   async setup(trial) {

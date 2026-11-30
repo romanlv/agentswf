@@ -72,15 +72,15 @@ function project() {
   return { top, workspace, loop, recorded, dir, write, read };
 }
 
-const decided = (n: number, decision: Try["decision"]): Try => ({
+const decided = (n: number, outcome: Try["outcome"]): Try => ({
   kind: TRY_KIND,
   n,
   at: "2026-11-19T00:00:00.000Z",
   parent: 0,
-  decision,
+  outcome,
   why: "because",
   changed: ["workflow.ts"],
-  spend: { proposer: 0, trials: 0 },
+  estimate: { proposer: 0, trials: 0 },
 });
 
 /** A change to the committed file, as a try's `change.patch` keeps it. */

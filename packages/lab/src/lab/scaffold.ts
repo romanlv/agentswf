@@ -1,11 +1,11 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KEY_FILE } from "./dataset";
-import { GRADING_FILE, LOCAL_FILE, STUB_LINE, TRIAL_FILE } from "./eval-files";
+import { GRADING_FILE, LOCAL_FILE, STUB_LINE, TARGET_FILE } from "./eval-files";
 import GRADING_STUB from "./grading-stub.txt" with { type: "text" };
 import { newMarker } from "./marker";
 import { Refusal } from "./refusal";
-import STUB_BODY from "./trial-stub.txt" with { type: "text" };
+import STUB_BODY from "./target-stub.txt" with { type: "text" };
 import { type CaseWorkspace, folderDatasets } from "./workspace";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -28,7 +28,7 @@ export type Made = { written: string[]; caseDir: string };
 /**
  * `case new {dataset}/{case}`: the case folder, its `input/` and its key's marker, in the
  * dataset's data folder; for a dataset not yet there, the folder `evals/{dataset}/` with stub
- * `trial.ts` and `grading.ts`, and the line in `evals/.gitignore` that keeps the local file out
+ * `target.ts` and `grading.ts`, and the line in `evals/.gitignore` that keeps the local file out
  * of git.
  */
 export function newCase(
@@ -73,7 +73,7 @@ export function newCase(
   };
   if (!known.some((d) => d.name === datasetName)) {
     mkdirSync(dataDir, { recursive: true });
-    const trialFile = join(dataDir, TRIAL_FILE);
+    const trialFile = join(dataDir, TARGET_FILE);
     if (!existsSync(trialFile)) write(trialFile, `${STUB_LINE} ${STUB_BODY}`);
     const gradingFile = join(dataDir, GRADING_FILE);
     if (!existsSync(gradingFile)) write(gradingFile, GRADING_STUB);

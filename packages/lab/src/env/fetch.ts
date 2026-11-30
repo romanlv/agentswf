@@ -45,7 +45,7 @@ export function installFetch(codeHosts: readonly string[] = []): void {
       throw refuse(
         `${request.method} ${request.url}`,
         "host",
-        `reached ${url.hostname}: add a route, list it in trial.ts's sandbox.network.code, or trial.mockFetch.allow it`,
+        `reached ${url.hostname}: add a route, list it in target.ts's sandbox.network.code, or trial.mockFetch.allow it`,
       );
     }
     found.route.calls += 1;

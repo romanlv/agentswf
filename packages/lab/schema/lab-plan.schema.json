@@ -6,7 +6,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-plan/1"
+      "const": "awf.lab-plan/1"
     },
     "command": {
       "enum": ["run", "score", "loop run", "loop final"]
@@ -15,7 +15,7 @@
       "type": "string",
       "minLength": 1
     },
-    "run": {
+    "labRun": {
       "type": "string",
       "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
     },
@@ -78,7 +78,7 @@
         "minLength": 1
       }
     },
-    "rounds": {
+    "tries": {
       "type": "integer",
       "minimum": 1
     },

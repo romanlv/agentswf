@@ -33,7 +33,7 @@ import type { StoredTrial } from "./store";
 import { afterMsOf } from "./trial-settings";
 import { type CaseWorkspace, recordsOf } from "./workspace";
 
-// `case capture`, `case pin` and `label`: a person's verdict on a trial, a case made from a trial
+// `case capture`, `case pin` and `label`: your mark on a trial, a case made from a trial
 // or a real run, and a trial's record kept as its case's known good record.
 
 /**
@@ -105,9 +105,9 @@ async function captureLocked(
     if (mark.mark === "good") writeGood(dir, trial);
     say(
       dir,
-      `from trial ${trial.record.trial} of case ${trial.record.case} in run ${trial.record.run}${mark.mark === "good" ? ", its record the known good record" : ""}`,
+      `from trial ${trial.record.trial} of case ${trial.record.case} in run ${trial.record.labRun}${mark.mark === "good" ? ", its record the known good record" : ""}`,
     );
-    // The case says what a good result is; the trial it came from keeps the person's verdict.
+    // The case says what a good result is; the trial it came from keeps the person's mark.
     labelTrial(
       workspace,
       trial,
@@ -189,7 +189,7 @@ function folderDigestOfCase(info: DatasetInfo, name: string, under: string): str
 }
 
 /**
- * `label`: the person's verdict on one trial, found by its workflow run's id, as `capture` finds
+ * `label`: your mark on one trial, found by its trial id, as `capture` finds
  * it. A coding agent the person told what was wrong runs it too, and a web interface would.
  */
 export function label(context: Context, names: readonly string[]): number {
@@ -267,7 +267,7 @@ export async function casePin(context: Context, names: readonly string[]): Promi
     const file = writeGood(found.dir, trial);
     labelTrial(workspace, trial, "good", undefined, context.environment.now ?? (() => new Date()));
     context.stdout(
-      `wrote ${relative(context.cwd, file) || file}, trial ${record.trial} of case ${record.case} in run ${record.run}, and labeled the trial good`,
+      `wrote ${relative(context.cwd, file) || file}, trial ${record.trial} of case ${record.case} in run ${record.labRun}, and labeled the trial good`,
     );
     if (folderDigestOfCase(info, record.case, tmpOf(context)) !== record.input) {
       context.stderr(
@@ -287,7 +287,7 @@ function labelTrial(
 ): void {
   appendLabel(workspace.store, trial.record.dataset, {
     kind: LABEL_KIND,
-    runId: trial.record.runId!,
+    trialId: trial.record.trialId!,
     case: trial.record.case,
     mark,
     ...(note ? { note } : {}),

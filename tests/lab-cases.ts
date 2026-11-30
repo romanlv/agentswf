@@ -16,7 +16,7 @@ import { readTrials, runIds } from "../packages/lab/src/lab/store";
 /**
  * A tool handler calling a mocked module, live (story 044): awf-lab runs one case of a project
  * whose workflow gives a real agent a `lookup` tool. Its handler calls `directory.find`, whose real
- * export throws; the case's `trial.ts` mocks it to return {@link FAKE}. The agent must call the tool
+ * export throws; the case's `target.ts` mocks it to return {@link FAKE}. The agent must call the tool
  * and answer with what it got, so the handler ran in the trial's process, where the mocks are.
  */
 const REPO = join(import.meta.dir, "..");
@@ -77,9 +77,9 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
   ].join("\n"),
   "evals/lookup/grading.ts": [
     `import { defineGrading } ${from("@agentswf/lab")};`,
-    'import type trial from "./trial";',
+    'import type target from "./target";',
     "",
-    "export default defineGrading<typeof trial>({",
+    "export default defineGrading<typeof target>({",
     "  facts: (record) => ({",
     "    room: record.result?.room ?? null,",
     "    outcome: record.result?.outcome ?? null,",
@@ -88,14 +88,14 @@ const files = ({ runtime, box }: Scenario): Record<string, string> => ({
     "});",
     "",
   ].join("\n"),
-  "evals/lookup/trial.ts": [
-    `import { defineTrial } ${from("@agentswf/lab")};`,
+  "evals/lookup/target.ts": [
+    `import { defineTarget } ${from("@agentswf/lab")};`,
     `import * as directory ${from("../../app/directory")};`,
     "",
-    "export default defineTrial({",
+    "export default defineTarget({",
     '  version: "1.0.0",',
     `  sandbox: ${JSON.stringify({ by: box ? "lab" : "workflow" })},`,
-    '  limits: { setup: "1m", run: "5m", after: "1m" },',
+    '  limits: { setup: "1m", workflow: "5m", after: "1m" },',
     `  workflow: () => ${lazy("../../app/workflow")},`,
     "  setup(trial) {",
     `    trial.mock("directory", directory, { find: () => "${FAKE}" });`,

@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "awf-lab loop's try.json",
   "type": "object",
-  "required": ["kind", "n", "at", "parent", "decision", "why", "changed", "spend"],
+  "required": ["kind", "n", "at", "parent", "outcome", "why", "changed", "estimate"],
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-try/1"
+      "const": "awf.lab-try/1"
     },
     "n": {
       "type": "integer",
@@ -20,7 +20,7 @@
       "type": "integer",
       "minimum": 0
     },
-    "decision": {
+    "outcome": {
       "anyOf": [
         {
           "type": "string",
@@ -78,11 +78,11 @@
         "minLength": 1
       }
     },
-    "runId": {
+    "labRun": {
       "type": "string",
       "minLength": 1
     },
-    "verdict": {
+    "decision": {
       "anyOf": [
         {
           "type": "string",
@@ -93,7 +93,7 @@
         }
       ]
     },
-    "spend": {
+    "estimate": {
       "type": "object",
       "required": ["proposer", "trials"],
       "properties": {

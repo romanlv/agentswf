@@ -84,7 +84,10 @@ function workflowGrader(lab: WorkflowGraderLab, spec: WorkflowSpec): LabGrader {
   return {
     ...graderWorkflow(
       { runner: lab.runner, runRoot: lab.runRoot, now: lab.now, awf: lab.awf },
-      { ...spec, timeout: spec.timeout ?? lab.dataset.trial.limits?.run ?? LIMIT_DEFAULTS.run },
+      {
+        ...spec,
+        timeout: spec.timeout ?? lab.dataset.target.limits?.workflow ?? LIMIT_DEFAULTS.workflow,
+      },
     ),
     version: spec.version,
   };

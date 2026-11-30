@@ -3,7 +3,7 @@ import type { ScoreRecord, TrialRecord } from "../format/records";
 import { trialSpend } from "./outcome";
 
 const score = (at: string, estimate: number): ScoreRecord => ({
-  kind: "awf.case-score/1",
+  kind: "awf.lab-score/1",
   at,
   entries: [{ grader: "judge", estimate } as ScoreRecord["entries"][number]],
 });

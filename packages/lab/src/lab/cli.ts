@@ -11,7 +11,7 @@ import {
   workspaceOf,
 } from "./command-context";
 import { config } from "./config-command";
-import { TRIAL_FILE } from "./eval-files";
+import { TARGET_FILE } from "./eval-files";
 import { gitTop } from "./git";
 import { loopCommand, loopReport } from "./loop-command";
 import { Refusal } from "./refusal";
@@ -153,10 +153,10 @@ function parse(argv: readonly string[]): {
         options.budget = usd;
         break;
       }
-      case "--rounds": {
+      case "--tries": {
         const text = value(arg);
-        if (!/^[1-9][0-9]*$/.test(text)) throw new Refusal("--rounds is a whole number from 1");
-        options.rounds = Number(text);
+        if (!/^[1-9][0-9]*$/.test(text)) throw new Refusal("--tries is a whole number from 1");
+        options.tries = Number(text);
         break;
       }
       case "--allowance": {
@@ -314,10 +314,10 @@ async function caseCommand(context: Context, names: readonly string[]): Promise<
   const made = newCase(evals, address, found ? workspaceOf(context) : undefined);
   const shown = (file: string) => relative(context.cwd, file) || file;
   for (const file of made.written) context.stdout(`wrote ${shown(file)}`);
-  const trialScript = made.written.find((file) => basename(file) === TRIAL_FILE);
+  const targetScript = made.written.find((file) => basename(file) === TARGET_FILE);
   context.stdout(
-    trialScript
-      ? `next: fill ${shown(trialScript)} and delete its first line, then the case's input/ and its key's expect`
+    targetScript
+      ? `next: fill ${shown(targetScript)} and delete its first line, then the case's input/ and its key's expect`
       : `case ${shown(made.caseDir)}: write its key.md and input/`,
   );
   return 0;

@@ -45,7 +45,7 @@ export type CapturedCase = Type.Static<typeof CasesSchema>[number];
 /** The trial whose workflow run had this id, in any run of the store. */
 export function findTrial(store: string, trialId: string): StoredTrial | undefined {
   for (const { trials } of readableRuns(store, { newest: true })) {
-    const found = trials.find((t) => t.record.runId === trialId);
+    const found = trials.find((t) => t.record.trialId === trialId);
     if (found) return found;
   }
   return undefined;

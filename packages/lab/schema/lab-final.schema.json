@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "awf-lab loop's final check",
   "type": "object",
-  "required": ["kind", "k", "at", "incumbent", "runId", "verdict", "why", "spend"],
+  "required": ["kind", "k", "at", "kept", "labRun", "decision", "why", "estimate"],
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-final/1"
+      "const": "awf.lab-final/1"
     },
     "k": {
       "type": "integer",
@@ -16,15 +16,15 @@
       "type": "string",
       "minLength": 1
     },
-    "incumbent": {
+    "kept": {
       "type": "integer",
       "minimum": 1
     },
-    "runId": {
+    "labRun": {
       "type": "string",
       "minLength": 1
     },
-    "verdict": {
+    "decision": {
       "anyOf": [
         {
           "type": "string",
@@ -39,7 +39,7 @@
       "type": "string",
       "minLength": 1
     },
-    "spend": {
+    "estimate": {
       "type": "number",
       "minimum": 0
     }

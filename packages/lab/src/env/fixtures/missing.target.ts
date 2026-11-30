@@ -1,6 +1,6 @@
-import { defineTrial } from "../index";
+import { defineTarget } from "../index";
 
-export default defineTrial({
+export default defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
   // @ts-expect-error A path that doesn't exist, as a template string tsc can't check would be.

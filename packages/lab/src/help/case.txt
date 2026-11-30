@@ -5,7 +5,7 @@ usage: awf-lab [-C {folder}] case new {dataset}/{case}
        awf-lab [-C {folder}] case check [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--json]
 
 case new: a case folder, its input/ and its key's marker, in the dataset's data folder; for a new
-  dataset, the folder evals/{dataset}/ with stub trial.ts and grading.ts, and awf-lab.local.json in
+  dataset, the folder evals/{dataset}/ with stub target.ts and grading.ts, and awf-lab.local.json in
   evals/.gitignore
 case capture: a case from a trial, by its id, from the case it ran; or from a real run, by its awf
   run id, through the dataset's capture.ts; its key a draft to finish. With --good, a case from a
@@ -31,7 +31,7 @@ case check: every case, held out and drafts too: its key reads and carries its m
   --cases {a,b}     check only these cases, in whichever dataset holds them
   --tags {a,b}      check only the cases whose key lists one of these tags; with --cases, those
                     of them that do
-  --json            case check's result as JSON, awf.case-check/1: a list of datasets, each with
+  --json            case check's result as JSON, awf.lab-check/1: a list of datasets, each with
                     its cases that failed or have a known good record
 
 exit: 0 done, every case checked passed; 1 case check: a key or a known good record failed;

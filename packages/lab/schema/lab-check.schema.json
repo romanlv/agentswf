@@ -6,7 +6,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-check/1"
+      "const": "awf.lab-check/1"
     },
     "datasets": {
       "type": "array",

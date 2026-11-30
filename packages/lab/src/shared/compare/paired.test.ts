@@ -76,18 +76,18 @@ describe("pairedComparison", () => {
     const base = scores([[0.1], [0.2], [0.3], [0.4]]);
     const other = scores([[0.5], [0.2], [0.6], [0.1]]);
     const four = compare(base, other);
-    expect(four).toMatchObject({ verdict: "undecided", stop: false });
+    expect(four).toMatchObject({ decision: "undecided", stop: false });
     expect(four.reason).toBe(
       "4 cases with score: too few for an interval; won 2, tied 1, lost 1; at 4 of 16 cases, next look at 8",
     );
     expect(four.metrics[0]!.interval).toBeUndefined();
-    expect(compare(base, other, 4)).toMatchObject({ verdict: "undecided", stop: true });
+    expect(compare(base, other, 4)).toMatchObject({ decision: "undecided", stop: true });
     expect(compare(base, other, 4).reason).toEndWith("; 1 more case would give one");
   });
 
   test("worse stops at any case count, not only at a look", () => {
     const verdict = compare(scores(around(6, 0.6)), scores(around(6, 0.15)));
-    expect(verdict).toMatchObject({ verdict: "worse", stop: true });
+    expect(verdict).toMatchObject({ decision: "worse", stop: true });
     expect(verdict.reason).toStartWith("stopped, looked worse: score −0.45");
   });
 
@@ -96,11 +96,11 @@ describe("pairedComparison", () => {
     const up = base.map(([x], i) => [x! + 0.3 + (i % 2) * 0.05]);
     const at = (n: number, errors?: number[]) =>
       compare(scores(base.slice(0, n)), scores(up.slice(0, n), errors ? { errors } : {}));
-    expect(at(7)).toMatchObject({ verdict: "undecided", stop: false });
+    expect(at(7)).toMatchObject({ decision: "undecided", stop: false });
     expect(at(7).reason).toContain("next look at 8");
-    expect(at(8)).toMatchObject({ verdict: "better", stop: true });
+    expect(at(8)).toMatchObject({ decision: "better", stop: true });
     const noisy = at(8, [0, 0.3, 0, 0, 0.2, 0, 0, 0]);
-    expect(noisy).toMatchObject({ verdict: "undecided", stop: false });
+    expect(noisy).toMatchObject({ decision: "undecided", stop: false });
     expect(noisy.reason).toContain("past the bound, but not shown within margin: errors");
   });
 
@@ -115,7 +115,7 @@ describe("pairedComparison", () => {
       scores(up, { errors }),
       8,
     );
-    expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
+    expect(verdict).toMatchObject({ decision: "undecided", stop: true });
     expect(verdict.reason).toEndWith(
       "past the bound, but not shown within margin: errors; about 2 more cases at this spread would show errors within 0.05",
     );
@@ -127,7 +127,7 @@ describe("pairedComparison", () => {
       ),
       10,
     );
-    expect(atTen.verdict).toBe("better");
+    expect(atTen.decision).toBe("better");
     // A guard whose mean is past its margin is not a matter of more cases.
     const worse = compare(
       scores(base, { errors: base.map(() => 0.1) }),
@@ -144,7 +144,7 @@ describe("pairedComparison", () => {
     const up = base.map(([x], i) => [x! + 0.3 + (i % 2) * 0.05]);
     const sparse = [0, null, null, 0, null, null, null, 0];
     const verdict = compare(scores(base, { errors: sparse }), scores(up, { errors: sparse }), 8);
-    expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
+    expect(verdict).toMatchObject({ decision: "undecided", stop: true });
     expect(verdict.reason).toContain("not shown within margin: errors (3 cases)");
   });
 
@@ -153,7 +153,7 @@ describe("pairedComparison", () => {
       scores(around(8, 0.2)),
       scores(around(8, 0.9), { errors: [0.5, 0.6, 0.5, 0.4, 0.5, 0.6, 0.5, 0.5] }),
     );
-    expect(verdict).toMatchObject({ verdict: "worse", stop: true });
+    expect(verdict).toMatchObject({ decision: "worse", stop: true });
     expect(verdict.reason).toStartWith("stopped, errors worse by more than 0.05");
   });
 
@@ -161,14 +161,14 @@ describe("pairedComparison", () => {
     const base = around(16, 0.5);
     const same = base.map(([x], i) => [x! + (i % 2 ? 0.01 : -0.01)]);
     const cost = (level: number) => base.map((_, i) => level + (i % 3) * 0.01);
-    expect(compare(scores(base), scores(same))).toMatchObject({ verdict: "tie", stop: true });
+    expect(compare(scores(base), scores(same))).toMatchObject({ decision: "tie", stop: true });
     const cheaper = compare(scores(base, { cost: cost(1) }), scores(same, { cost: cost(0.5) }));
-    expect(cheaper).toMatchObject({ verdict: "better", stop: true });
+    expect(cheaper).toMatchObject({ decision: "better", stop: true });
     expect(cheaper.reason).toContain("decided by cost −0.5");
     const barely = compare(scores(base, { cost: cost(1) }), scores(same, { cost: cost(0.95) }));
-    expect(barely.verdict).toBe("tie");
+    expect(barely.decision).toBe("tie");
     const dearer = compare(scores(base, { cost: cost(0.5) }), scores(same, { cost: cost(1) }));
-    expect(dearer).toMatchObject({ verdict: "worse", stop: true });
+    expect(dearer).toMatchObject({ decision: "worse", stop: true });
   });
 
   test("no tie-breaker decides while the primary may still differ by more than the equivalence", () => {
@@ -178,7 +178,7 @@ describe("pairedComparison", () => {
       scores(base, { cost: base.map(() => 1) }),
       scores(lower, { cost: base.map(() => 0.1) }),
     );
-    expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
+    expect(verdict).toMatchObject({ decision: "undecided", stop: true });
     expect(verdict.reason).toContain("no difference shown, nor one within ±0.1");
   });
 
@@ -205,7 +205,7 @@ describe("pairedComparison", () => {
       planned: 16,
     });
     expect(verdict.metrics[0]!.interval![0]).toBeGreaterThan(0);
-    expect(verdict).toMatchObject({ verdict: "better", stop: true });
+    expect(verdict).toMatchObject({ decision: "better", stop: true });
     expect(verdict.reason).toContain("decided by cost −0.50");
   });
 
@@ -229,7 +229,7 @@ describe("pairedComparison", () => {
       metrics: METRICS,
       planned: 16,
     });
-    expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
+    expect(verdict).toMatchObject({ decision: "undecided", stop: true });
     expect(verdict.reason).toStartWith("decided by cost −0.50");
     expect(verdict.reason).toEndWith(
       "but not shown within margin: errors (3 cases); 2 more cases with errors would give it an interval",
@@ -254,7 +254,7 @@ describe("pairedComparison", () => {
         ),
         metrics: METRICS,
         planned: 20,
-      }).verdict;
+      }).decision;
     // Cheaper: better stays better as the primary rises through the band's upper edge.
     for (const shift of [0, 0.02, 0.03, 0.04, 0.06]) expect(at(shift, 0.8)).toBe("better");
     // Dearer: worse stays worse as the primary falls through its lower edge.
@@ -282,7 +282,7 @@ describe("pairedComparison", () => {
       metrics: METRICS,
       planned: 16,
     });
-    expect(verdict).toMatchObject({ verdict: "tie", stop: true });
+    expect(verdict).toMatchObject({ decision: "tie", stop: true });
     expect(verdict.reason).toContain("cost not shown within its margin");
   });
 
@@ -312,7 +312,7 @@ describe("pairedComparison", () => {
         ),
         metrics: METRICS2,
         planned: 16,
-      }).verdict;
+      }).decision;
     // Faster by a minute; cost from the same to past its margin, through its edge.
     for (const saving of [0, 0.02, 0.04, 0.05, 0.06, 0.1]) expect(at(saving)).toBe("better");
   });
@@ -332,7 +332,7 @@ describe("pairedComparison", () => {
     expect(at(0).reason).toContain(
       "only 5 cases won, 6 needed; 1 more case won would meet the floor",
     );
-    expect(at(-0.001).verdict).not.toBe("better");
+    expect(at(-0.001).decision).not.toBe("better");
   });
 
   test("an outcome the rule doesn't know counts as missing, not as a finished case", () => {
@@ -340,7 +340,7 @@ describe("pairedComparison", () => {
     const ours = scores(around(6, 0.5)).map((s) =>
       s.case === "c5" ? { ...s, outcome: "environment-failed" as never } : s,
     );
-    expect(compare(base, ours, 6)).toMatchObject({ verdict: "undecided", stop: false });
+    expect(compare(base, ours, 6)).toMatchObject({ decision: "undecided", stop: false });
   });
 
   test("a primary shown within the equivalence is a tie, even a little better", () => {
@@ -358,7 +358,7 @@ describe("pairedComparison", () => {
       planned: 16,
     });
     expect(verdict.metrics[0]!.interval![0]).toBeGreaterThan(0);
-    expect(verdict).toMatchObject({ verdict: "tie", stop: true });
+    expect(verdict).toMatchObject({ decision: "tie", stop: true });
     expect(verdict.reason).toStartWith("within ±0.3");
   });
 
@@ -372,12 +372,12 @@ describe("pairedComparison", () => {
         metrics: METRICS,
         planned: 16,
       });
-    expect(at(7, 0.02)).toMatchObject({ verdict: "undecided", stop: false });
+    expect(at(7, 0.02)).toMatchObject({ decision: "undecided", stop: false });
     const futile = at(8, 0.02);
-    expect(futile).toMatchObject({ verdict: "undecided", stop: true });
+    expect(futile).toMatchObject({ decision: "undecided", stop: true });
     expect(futile.reason).toStartWith("stopped at look 1 of 2, no gain of 0.1 in reach: score 0 [");
     // Wide enough that a gain of 0.1 may still show: it runs on.
-    expect(at(8, 0.3)).toMatchObject({ verdict: "undecided", stop: false });
+    expect(at(8, 0.3)).toMatchObject({ decision: "undecided", stop: false });
     // The plan's end is decided as without it.
     expect(at(16, 0.02).reason).not.toContain("no gain");
     const small = rule.compare({
@@ -386,7 +386,7 @@ describe("pairedComparison", () => {
       metrics: METRICS,
       planned: 16,
     });
-    expect(small).toMatchObject({ verdict: "better", stop: true });
+    expect(small).toMatchObject({ decision: "better", stop: true });
     // Past the bound but short of minWon: it carries on, whatever minGain says.
     const blocked = pairedComparison({
       primary: "score",
@@ -399,7 +399,7 @@ describe("pairedComparison", () => {
       metrics: METRICS,
       planned: 16,
     });
-    expect(blocked).toMatchObject({ verdict: "undecided", stop: false });
+    expect(blocked).toMatchObject({ decision: "undecided", stop: false });
     expect(blocked.reason).toContain("past the bound, but only 8 cases won, 9 needed");
   });
 
@@ -413,7 +413,7 @@ describe("pairedComparison", () => {
         metrics: METRICS,
         planned: 16,
       });
-    expect(at(0.02)).toMatchObject({ verdict: "undecided", stop: true });
+    expect(at(0.02)).toMatchObject({ decision: "undecided", stop: true });
     expect(at(0.02).reason).toContain("no gain of 0.1 in reach: cost 0 [");
     const cheaper = rule.compare({
       reference: scores(base, { cost: base.map(([x]) => x!) }),
@@ -421,7 +421,7 @@ describe("pairedComparison", () => {
       metrics: METRICS,
       planned: 16,
     });
-    expect(cheaper).toMatchObject({ verdict: "better", stop: true });
+    expect(cheaper).toMatchObject({ decision: "better", stop: true });
   });
 
   test("options that can't mean anything are refused when the rule is made", () => {
@@ -465,7 +465,7 @@ describe("pairedComparison", () => {
       planned: 16,
     });
     expect(verdict.metrics[0]!.interval![0]).toBeGreaterThan(0);
-    expect(verdict).toMatchObject({ verdict: "undecided", stop: true });
+    expect(verdict).toMatchObject({ decision: "undecided", stop: true });
     expect(verdict.reason).toContain("a gain, but not past the bound");
     expect(verdict.reason).toEndWith("; about 2 more cases at this spread would pass the bound");
   });
@@ -478,7 +478,7 @@ describe("pairedComparison", () => {
       s.case === "c3" ? { ...s, metrics: { ...s.metrics, score: null } } : s,
     );
     const verdict = compare(scores(base), column, 12);
-    expect(verdict).toMatchObject({ verdict: "better", stop: true });
+    expect(verdict).toMatchObject({ decision: "better", stop: true });
     expect(verdict.metrics[0]!.cases).toBe(11);
   });
 
@@ -487,7 +487,7 @@ describe("pairedComparison", () => {
     const column = Array.from({ length: 8 }, () => [0.4, 0.1, 0.1]);
     const verdict = compare(scores(base), scores(column), 8);
     expect(verdict.metrics[0]).toMatchObject({ won: 0, tied: 8, lost: 0 });
-    expect(verdict.verdict).toBe("tie");
+    expect(verdict.decision).toBe("tie");
   });
 
   test("a failed trial scores the metric's failure value, or is left out", () => {
@@ -564,8 +564,8 @@ describe("pairedComparison", () => {
           planned: 16,
         });
         if (verdict.stop) {
-          if (verdict.verdict === "better") tally.better++;
-          if (verdict.verdict === "worse") tally.worse++;
+          if (verdict.decision === "better") tally.better++;
+          if (verdict.decision === "worse") tally.worse++;
           break;
         }
       }

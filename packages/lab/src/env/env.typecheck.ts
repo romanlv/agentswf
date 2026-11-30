@@ -1,4 +1,4 @@
-// Checked by `tsc --noEmit`, never run: what `defineTrial` and the rest let a trial.ts write, and what
+// Checked by `tsc --noEmit`, never run: what `defineTarget` and the rest let a target.ts write, and what
 // they refuse before any trial.
 
 import type * as service from "./fixtures/app/service";
@@ -7,13 +7,13 @@ import {
   defineGrader,
   defineGrading,
   defineLab,
-  defineTrial,
+  defineTarget,
   required,
   sentences,
   workflowGrader,
 } from "./index";
 
-export const typed = defineTrial({
+export const typed = defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
@@ -107,7 +107,7 @@ export const badFacts = defineGrading<typeof typed>({
 });
 
 /** Stopped after a stage: no evidence, so no values. */
-export const stopAfter = defineTrial({
+export const stopAfter = defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
@@ -123,7 +123,7 @@ export const stopAfterGrading = defineGrading<typeof stopAfter>({
 });
 
 // `trial.params` holds what `params` declares, a default or `required()`, and nothing else.
-export const declared = defineTrial({
+export const declared = defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
   params: { model: "claude-haiku-5-5", helpdesk: required() },
@@ -136,7 +136,7 @@ export const declared = defineTrial({
   },
 });
 
-export const undeclared = defineTrial({
+export const undeclared = defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
@@ -191,14 +191,14 @@ defineGrader({ name: "unversioned", reads: "facts", grade: () => ({}) });
 defineGrader({ name: "unread", version: "1.0.0", grade: () => ({}) });
 
 // @ts-expect-error A trial is versioned.
-defineTrial({
+defineTarget({
   sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({}),
 });
 
 /** A version may come from a function, called once per command in the column's own checkout. */
-export const versionedByFunction = defineTrial({
+export const versionedByFunction = defineTarget({
   version: () => "3.2.0",
   sandbox: { by: "workflow" },
   workflow: () => import("./fixtures/app/workflow"),
@@ -206,14 +206,14 @@ export const versionedByFunction = defineTrial({
 });
 
 /** No sandbox: the lab's box, everything closed; limits by phase. */
-export const boxedByDefault = defineTrial({
+export const boxedByDefault = defineTarget({
   version: "1.0.0",
-  limits: { setup: "2m", run: "5m", after: "2m" },
+  limits: { setup: "2m", workflow: "5m", after: "2m" },
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({}),
 });
 
-export const opened = defineTrial({
+export const opened = defineTarget({
   version: "1.0.0",
   sandbox: {
     by: "lab",
@@ -224,7 +224,7 @@ export const opened = defineTrial({
   setup: () => ({}),
 });
 
-defineTrial({
+defineTarget({
   version: "1.0.0",
   // @ts-expect-error The sandbox is an object: { by: "workflow" }.
   sandbox: "workflow",
@@ -232,9 +232,9 @@ defineTrial({
   setup: () => ({}),
 });
 
-defineTrial({
+defineTarget({
   version: "1.0.0",
-  // @ts-expect-error A limit names its phase: limits: { run: "5m" }.
+  // @ts-expect-error A limit names its phase: limits: { workflow: "5m" }.
   timeout: "5m",
   workflow: () => import("./fixtures/app/workflow"),
   setup: () => ({}),

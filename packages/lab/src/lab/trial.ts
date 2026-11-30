@@ -65,14 +65,14 @@ export type TrialLab = {
 
 export type TrialDone = { record: TrialRecord; score?: ScoreRecord; dir: string };
 
-/** What a column's trials run under: its `trial.ts`, parameters, version and settings. */
+/** What a column's trials run under: its `target.ts`, parameters, version and settings. */
 export type ColumnShape = {
-  /** The column's `trial.ts`: your checkout's, or the same file in a folder `--against` names. */
-  trialScript: string;
+  /** The column's `target.ts`: your checkout's, or the same file in a folder `--against` names. */
+  targetScript: string;
   params: Params;
-  /** The column's version: its `trial.ts`'s, or the loop's id of its code. */
+  /** The column's version: its `target.ts`'s, or the loop's id of its code. */
   version: string;
-  /** Its `trial.ts`'s sandbox and limits, resolved, `--limit` over them. */
+  /** Its `target.ts`'s sandbox and limits, resolved, `--limit` over them. */
   settings: ResolvedSettings;
   /** The trial's reuse key, from its built case's digest; absent, never reused. */
   reuseOf?: (input: string) => string | undefined;
@@ -80,7 +80,7 @@ export type ColumnShape = {
 
 /**
  * One trial: the case folder copied as the run started, without the key, the marker looked for,
- * the folder's own `awf` run on `trial.ts`, its ending blamed, its agents' reach checked, the
+ * the folder's own `awf` run on `target.ts`, its ending blamed, its agents' reach checked, the
  * marker looked for again, the facts graded; then both folders deleted.
  */
 export async function runTrial(
@@ -94,7 +94,7 @@ export async function runTrial(
   shape: ColumnShape,
 ): Promise<TrialDone> {
   const { workspace, dataset } = lab;
-  const { trialScript, params, version, settings: shaped } = shape;
+  const { targetScript, params, version, settings: shaped } = shape;
   const { sandbox } = shaped;
   const started = Date.now();
   const dir = trialDirOf(workspace.store, lab.run, info.name, column, trial);
@@ -115,7 +115,7 @@ export async function runTrial(
     const needle: Needle = { marker: info.key.marker, keyFiles: info.keyFiles };
     const base: TrialRecord = {
       kind: TRIAL_KIND,
-      run: lab.run,
+      labRun: lab.run,
       dataset: dataset.name,
       case: info.name,
       column,
@@ -172,7 +172,7 @@ export async function runTrial(
       [TRIAL_ENV.params]: JSON.stringify(params),
     };
     const result = await lab.runner({
-      workflow: trialScript,
+      workflow: targetScript,
       cwd: folders.scratch,
       timeout: backstopOf(settings),
       argv: [],
@@ -260,7 +260,7 @@ export async function runTrial(
     const record: TrialRecord = {
       ...base,
       ...(blamed.workflow ? { workflow: blamed.workflow } : {}),
-      ...(run ? { runId: run.runId, runOutcome: run.outcome } : {}),
+      ...(run ? { trialId: run.runId, runOutcome: run.outcome } : {}),
       ...(run && run.outcome !== "completed" ? { runReason: run.reason } : {}),
       models: accounting ? accounting.byModel.map((m) => m.model) : [],
       ms: accounting?.wallMs ?? result.ms,

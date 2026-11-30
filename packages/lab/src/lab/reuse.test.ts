@@ -29,7 +29,7 @@ describe("the reuse key: what a kept trial must match", () => {
     expect(reuseKey({ ...base, params: { helpdesk: "none", model: "a" } })).toBe(key);
     const limited = resolveSettings(
       { sandbox: { by: "workflow" } } as never,
-      readLimits(["run=5m"]),
+      readLimits(["workflow=5m"]),
     );
     expect(reuseKey({ ...base, settings: limited })).not.toBe(key);
     const boxed = resolveSettings({} as never);
@@ -55,29 +55,29 @@ describe("a trial's sandbox and limits, resolved", () => {
         provider: "srt",
         network: { agents: [], code: [], webSearch: false, sockets: [] },
       },
-      limits: { setup: "10m", run: "30m", after: "10m" },
+      limits: { setup: "10m", workflow: "30m", after: "10m" },
     });
   });
 
-  test("by workflow takes no provider; --limit wins over trial.ts's limits, phase by phase", () => {
+  test("by workflow takes no provider; --limit wins over target.ts's limits, phase by phase", () => {
     const resolved = resolveSettings(
       {
         sandbox: { by: "workflow", provider: "srt", network: { agents: ["a.example"] } },
-        limits: { setup: "2m", run: "5m" },
+        limits: { setup: "2m", workflow: "5m" },
       } as never,
-      readLimits(["run=1h"]),
+      readLimits(["workflow=1h"]),
     );
     expect(resolved.sandbox).toEqual({
       by: "workflow",
       network: { agents: ["a.example"], code: [], webSearch: false, sockets: [] },
     });
-    expect(resolved.limits).toEqual({ setup: "2m", run: "1h", after: "10m" });
+    expect(resolved.limits).toEqual({ setup: "2m", workflow: "1h", after: "10m" });
   });
 
   test("--limit refuses an unknown phase, a bad duration and a phase twice", () => {
-    expect(() => readLimits(["body=5m"])).toThrow("the phase setup, run, after");
-    expect(() => readLimits(["run=soon"])).toThrow("a number and a unit");
-    expect(() => readLimits(["run=5m", "run=6m"])).toThrow("run is given twice");
+    expect(() => readLimits(["body=5m"])).toThrow("the phase setup, workflow, after");
+    expect(() => readLimits(["workflow=soon"])).toThrow("a number and a unit");
+    expect(() => readLimits(["workflow=5m", "workflow=6m"])).toThrow("workflow is given twice");
     expect(readLimits(["setup=90s", "after=2m"])).toEqual({ setup: "90s", after: "2m" });
   });
 });

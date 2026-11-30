@@ -6,7 +6,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-runs/1"
+      "const": "awf.lab-runs/1"
     },
     "runs": {
       "type": "array",

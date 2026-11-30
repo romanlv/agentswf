@@ -4,8 +4,8 @@ import type {
   ComparedMetric,
   Comparison,
   ComparisonInput,
+  Decision,
   MetricSpec,
-  Verdict,
 } from "./types";
 
 /** Below this many paired cases no interval is given, only cases won, tied and lost. */
@@ -179,7 +179,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
     if (!(margin >= 0)) throw new Error(`${metric}'s margin is ${margin}; a margin is 0 or more`);
   }
   return {
-    compare(input): Verdict {
+    compare(input): Decision {
       if (!(Number.isInteger(input.planned) && input.planned >= 1)) {
         throw new Error(`planned is a count of cases, from 1: ${input.planned}`);
       }
@@ -208,8 +208,8 @@ export function pairedComparison(options: PairedOptions): Comparison {
       const primary = byName.get(options.primary)!;
       const n = primary.cases;
       const counts = `won ${primary.won}, tied ${primary.tied}, lost ${primary.lost}`;
-      const verdict = (v: Verdict["verdict"], stop: boolean, reason: string): Verdict => ({
-        verdict: v,
+      const decision = (d: Decision["decision"], stop: boolean, reason: string): Decision => ({
+        decision: d,
         stop,
         reason,
         metrics,
@@ -235,12 +235,12 @@ export function pairedComparison(options: PairedOptions): Comparison {
       if (n < FEWEST) {
         const few = `${n} ${n === 1 ? "case" : "cases"} with ${options.primary}: too few for an interval; ${counts}`;
         return last
-          ? verdict("undecided", true, `${few}; ${more(FEWEST - n)} would give one`)
-          : verdict("undecided", false, `${few}; ${pending}`);
+          ? decision("undecided", true, `${few}; ${more(FEWEST - n)} would give one`)
+          : decision("undecided", false, `${few}; ${pending}`);
       }
       const primaryGain = gainInterval(primary, primarySpec)!;
       if (primaryGain[1] < 0) {
-        return verdict("worse", true, `stopped, looked worse: ${shown(primary)}`);
+        return decision("worse", true, `stopped, looked worse: ${shown(primary)}`);
       }
       const guardState = guards.map((g) => {
         const m = byName.get(g.metric)!;
@@ -254,7 +254,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
       });
       const failed = guardState.find((g) => g.failed);
       if (failed) {
-        return verdict(
+        return decision(
           "worse",
           true,
           `stopped, ${failed.m.name} worse by more than ${failed.margin}: ${shown(failed.m)}`,
@@ -277,7 +277,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
           const k = Math.ceil(m.cases * ((high - low) / 2 / room) ** 2) - m.cases;
           return `about ${more(Math.max(1, k))} at this spread would show ${m.name} within ${margin}`;
         });
-      if (look < 0) return verdict("undecided", false, `${shown(primary)} ${pending}`);
+      if (look < 0) return decision("undecided", false, `${shown(primary)} ${pending}`);
 
       const c = obrienFleming(
         looks.map((l) => l / input.planned),
@@ -302,7 +302,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
           : unproven.length > 0
             ? `not shown within margin: ${unproven.join(", ")}`
             : undefined;
-      if (past && !blocked) return verdict("better", true, `better at ${at}: ${shown(primary)}`);
+      if (past && !blocked) return decision("better", true, `better at ${at}: ${shown(primary)}`);
       // At the last look, what would settle it: the cases the rule itself can count.
       const settle = (bound: boolean) => {
         const clauses = [
@@ -319,7 +319,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
         return clauses.length > 0 ? `; ${clauses.join("; ")}` : "";
       };
       if (!last && !past && options.minGain !== undefined && primaryGain[1] < options.minGain) {
-        return verdict(
+        return decision(
           "undecided",
           true,
           `stopped at ${at}, no gain of ${options.minGain} in reach: ${shown(primary)}; ${counts}`,
@@ -327,7 +327,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
       }
       if (!last) {
         const why = past ? `past the bound, but ${blocked}` : `not past the bound at ${at}`;
-        return verdict("undecided", false, `${shown(primary)} ${why}; ${pending}`);
+        return decision("undecided", false, `${shown(primary)} ${why}; ${pending}`);
       }
 
       // The plan has run. The tie-breakers go in order, each one-sided on the primary: a better
@@ -349,14 +349,14 @@ export function pairedComparison(options: PairedOptions): Comparison {
           }
           const decided = `decided by ${shown(m)}, past its margin of ${margin}, with ${shown(primary)}`;
           if (mayBetter && gain[0] > margin) {
-            if (unproven.length === 0) return verdict("better", true, decided);
-            return verdict(
+            if (unproven.length === 0) return decision("better", true, decided);
+            return decision(
               "undecided",
               true,
               `${decided}, but not shown within margin: ${unproven.join(", ")}${settle(false)}`,
             );
           }
-          if (mayWorse && gain[1] < -margin) return verdict("worse", true, decided);
+          if (mayWorse && gain[1] < -margin) return decision("worse", true, decided);
           mayBetter &&= gain[0] >= -margin;
           mayWorse &&= gain[1] <= margin;
           if (!mayBetter || !mayWorse)
@@ -365,7 +365,7 @@ export function pairedComparison(options: PairedOptions): Comparison {
       }
       const why = notes.length > 0 ? `; ${notes.join("; ")}` : "";
       if (past)
-        return verdict(
+        return decision(
           "undecided",
           true,
           `${shown(primary)} past the bound, but ${blocked}${settle(false)}`,
@@ -375,23 +375,23 @@ export function pairedComparison(options: PairedOptions): Comparison {
         primaryGain[0] >= -equivalence &&
         primaryGain[1] <= equivalence;
       if (equivalent) {
-        return verdict("tie", true, `within ±${equivalence}: ${shown(primary)}; ${counts}${why}`);
+        return decision("tie", true, `within ±${equivalence}: ${shown(primary)}; ${counts}${why}`);
       }
       if (primaryGain[0] > 0) {
-        return verdict(
+        return decision(
           "undecided",
           true,
           `${shown(primary)}: a gain, but not past the bound that planned looks require${settle(true)}`,
         );
       }
       if (equivalence !== undefined) {
-        return verdict(
+        return decision(
           "undecided",
           true,
           `no difference shown, nor one within ±${equivalence}: ${shown(primary)}; ${counts}${why}`,
         );
       }
-      return verdict("tie", true, `no difference shown: ${shown(primary)}; ${counts}`);
+      return decision("tie", true, `no difference shown: ${shown(primary)}; ${counts}`);
     },
   };
 }

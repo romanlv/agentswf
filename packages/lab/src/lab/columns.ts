@@ -1,6 +1,6 @@
 import { type Column, PARAM_NAME, type Params, type RunRecord } from "../format/records";
 import { type DatasetInfo, declaredList } from "./dataset";
-import { TRIAL_FILE } from "./eval-files";
+import { TARGET_FILE } from "./eval-files";
 import { Refusal } from "./refusal";
 
 /** `--param` and `--vary`, read: the values every column shares, and each varied name's values. */
@@ -54,12 +54,12 @@ export function combinations({ fixed, varied }: ParamPlan): Params[] {
 }
 
 /**
- * Each combination over the dataset's parameters: `trial.ts`'s defaults under its entries' values,
- * under the flags'. A name `trial.ts` doesn't declare is refused, and so is a required one that
+ * Each combination over the dataset's parameters: `target.ts`'s defaults under its entries' values,
+ * under the flags'. A name `target.ts` doesn't declare is refused, and so is a required one that
  * nothing gives.
  */
 export function withDeclared(info: DatasetInfo, combos: readonly Params[]): Params[] {
-  const file = `${info.evalDir}/${TRIAL_FILE}`;
+  const file = `${info.evalDir}/${TARGET_FILE}`;
   return combos.map((combo) => {
     const params: Params = {};
     for (const [name, { value }] of Object.entries(info.params)) {
@@ -68,7 +68,7 @@ export function withDeclared(info: DatasetInfo, combos: readonly Params[]): Para
     for (const [name, value] of Object.entries(combo)) {
       if (!(name in info.params)) {
         throw new Refusal(
-          `parameter ${name} is not one ${file} declares${declaredList(info.params)}: declare it in defineTrial's params`,
+          `parameter ${name} is not one ${file} declares${declaredList(info.params)}: declare it in defineTarget's params`,
         );
       }
       params[name] = value;

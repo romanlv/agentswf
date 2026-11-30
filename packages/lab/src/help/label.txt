@@ -1,7 +1,7 @@
 usage: awf-lab [-C {folder}] label {trial id} (--good | --needs-work "{note}" | --clear)
 
-the person's verdict on a trial, by its id (report --case lists them); the report gives the lab's
-agreement with it
+your mark on a trial, good or needs work, by its id (report --case lists them); the report
+gives the lab's agreement with it
 
   -C {folder}       run as if started in {folder}
   --good            the trial went well

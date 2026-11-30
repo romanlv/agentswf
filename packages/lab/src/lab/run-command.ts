@@ -1,8 +1,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { type CasePlan, PLAN_KIND } from "../format/output";
+import { type LabPlan, PLAN_KIND } from "../format/output";
 import { type Column, type Params, RUN_KIND, type RunRecord } from "../format/records";
-import type { Limits, TrialFile } from "../format/settings";
+import type { Limits, TargetFile } from "../format/settings";
 import { versionKey } from "../shared/version";
 import {
   columnLabel,
@@ -30,12 +30,12 @@ import {
   workspaceOf,
 } from "./command-context";
 import { type CaseInfo, type DatasetInfo, judgesSentences } from "./dataset";
-import { checkTrialFile, describeFiles, TRIAL_FILE } from "./eval-files";
+import { checkTargetFile, describeFiles, TARGET_FILE } from "./eval-files";
 import type { FactsReader } from "./facts";
 import { clearStale } from "./folders";
 import { gitState } from "./git";
 import type { LabGrader } from "./grading";
-import { checkTrialScript, type FolderSetup, inspectFolder } from "./inspect";
+import { checkTargetScript, type FolderSetup, inspectFolder } from "./inspect";
 import { failedPrecondition, gradingSpend, scoresInRun, trialOutcome, trialSpend } from "./outcome";
 import { writeRecords } from "./record-copies";
 import { Refusal } from "./refusal";
@@ -64,7 +64,7 @@ import { type CaseWorkspace, codeFolderOf, inside } from "./workspace";
  * the next case; and after each case whether to stop, from the trials so far.
  */
 export type RunGiven = {
-  /** Each with the loop's id of its code, which stands in for a version: no `trial.ts` is asked. */
+  /** Each with the loop's id of its code, which stands in for a version: no `target.ts` is asked. */
   folders?: readonly { dir: string; version: string }[];
   order?: readonly string[];
   stop?: (run: RunRecord, trials: readonly StoredTrial[]) => Promise<boolean>;
@@ -85,12 +85,12 @@ export type RunDone = { exit: number; id?: string; unstarted?: string };
 class LabBroke extends Error {}
 
 /**
- * A folder of code, its `trial.ts`, the version its trials run under, the sandbox and limits its
- * own `trial.ts` gives with `--limit` over them, and its git state.
+ * A folder of code, its `target.ts`, the version its trials run under, the sandbox and limits its
+ * own `target.ts` gives with `--limit` over them, and its git state.
  */
 type CodeFolder = {
   folder: FolderSetup;
-  trialScript: string;
+  targetScript: string;
   version: string;
   settings: ResolvedSettings;
   state: ReturnType<typeof gitState>;
@@ -118,9 +118,9 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   }
   const now = environment.now ?? (() => new Date());
   const limits = readLimits(options.limit);
-  let checkedTrial: string | undefined;
-  const trialScriptOf = () => (checkedTrial ??= checkTrialScript(info.evalDir));
-  const folderOf = checkoutFolder(context, workspace, trialScriptOf);
+  let checkedTarget: string | undefined;
+  const targetScriptOf = () => (checkedTarget ??= checkTargetScript(info.evalDir));
+  const folderOf = checkoutFolder(context, workspace, targetScriptOf);
   const graders = await datasetGraders(context, workspace, info, folderOf, now);
   const facts = datasetFacts(context, workspace, info);
   const bars = barsOf(info, cases, graders);
@@ -132,7 +132,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
     return { exit: chosen.exit, unstarted: chosen.nothing };
   }
   const { selected, trialsOf } = chosen;
-  const trialScript = trialScriptOf();
+  const targetScript = targetScriptOf();
   const criteria = criteriaCount(
     selected,
     selected.map((c) => c.name),
@@ -145,7 +145,7 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   const codeFolders: CodeFolder[] = [];
   if (given.folders) {
     // A loop's copies hold your checkout's evals/ as the loop started, which no try may change.
-    const settings = resolveSettings(info.trial, limits);
+    const settings = resolveSettings(info.target, limits);
     for (const { dir, version } of given.folders) {
       // A loop may name one folder twice: the start against itself, for its spread.
       codeFolders.push(
@@ -155,9 +155,9 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   } else {
     codeFolders.push({
       folder: await folderOf(),
-      trialScript,
-      version: info.trial.version,
-      settings: resolveSettings(info.trial, limits),
+      targetScript,
+      version: info.target.version,
+      settings: resolveSettings(info.target, limits),
       state: gitState(workspace.root),
     });
     for (const dir of options.against) {
@@ -403,10 +403,10 @@ async function planReuse(args: {
   for (const c of args.selected) {
     for (const n of columns.keys()) {
       const found = (stored.get(keyOf(n, args.built.get(c.name)!.input)) ?? []).filter(
-        (t) => t.record.case === c.name && !taken.has(t.record.runId!),
+        (t) => t.record.case === c.name && !taken.has(t.record.trialId!),
       );
       const chosen = found.slice(0, args.trialsOf(c.name));
-      for (const t of chosen) taken.add(t.record.runId!);
+      for (const t of chosen) taken.add(t.record.trialId!);
       if (chosen.length > 0) slots.set(slotOf(c.name, n), { column: n, trials: chosen });
     }
   }
@@ -442,7 +442,7 @@ function planText(args: {
   columns: readonly Column[];
   reuse: Reuse;
   budget?: number;
-}): { text: string; json: CasePlan } {
+}): { text: string; json: LabPlan } {
   const { info, selected, trialsOf, columns, reuse } = args;
   const total = selected.reduce((n, c) => n + trialsOf(c.name), 0);
   const counts = new Set(selected.map((c) => trialsOf(c.name)));
@@ -475,7 +475,7 @@ function planText(args: {
     ...(atOnce > 1 ? [`runs up to ${plural(atOnce, "trial")} at once`] : []),
     estimateText(earlier, toRun, atOnce),
   ].join("\n");
-  const json: CasePlan = {
+  const json: LabPlan = {
     kind: PLAN_KIND,
     command: "run",
     dataset: info.name,
@@ -529,7 +529,7 @@ async function runPasses(args: {
     const column = columns[n]!;
     const code = codeFolders[column.folder]!;
     return runTrial(lab, code.folder, info, built.get(info.name)!, n, trial, {
-      trialScript: code.trialScript,
+      targetScript: code.targetScript,
       params: column.params,
       version: code.version,
       settings: code.settings,
@@ -705,7 +705,7 @@ export function earlierTrials(
   for (const { run, trials } of readableRuns(store, { dataset })) {
     const span = runSpan(store, run);
     for (const { record: trial, scores } of trials) {
-      if (!names.includes(trial.case) || !trial.runId || trial.reused) continue;
+      if (!names.includes(trial.case) || !trial.trialId || trial.reused) continue;
       if (trialOutcome(trial, scores).outcome === "errored") continue;
       const graded = scoresInRun(scores, span);
       ms.push(trial.ms + graded.flatMap((s) => s.entries).reduce((sum, e) => sum + (e.ms ?? 0), 0));
@@ -724,7 +724,7 @@ export function estimateOf(
   earlier: Earlier | undefined,
   count: number,
   atOnce: number,
-): CasePlan["estimate"] | undefined {
+): LabPlan["estimate"] | undefined {
   if (!earlier) return undefined;
   const priced =
     earlier.usd !== undefined || earlier.grading > 0
@@ -766,8 +766,8 @@ function paramLines(plan: ParamPlan, columns: number): string[] {
 
 /**
  * A folder `--against` names: another checkout of the project, holding the dataset at the same
- * path as yours. Only its `trial.ts`, its code and its `awf` are used; its cases, keys and grading
- * are never read. Its `trial.ts` gives its version, sandbox and limits, `--limit` over them.
+ * path as yours. Only its `target.ts`, its code and its `awf` are used; its cases, keys and grading
+ * are never read. Its `target.ts` gives its version, sandbox and limits, `--limit` over them.
  * Checked as your checkout is before the first trial.
  */
 async function againstFolder(
@@ -777,7 +777,7 @@ async function againstFolder(
   given: string,
   taken: readonly CodeFolder[],
   limits: Limits,
-  /** A loop's id of the code and its settings, in place of what its `trial.ts` declares. */
+  /** A loop's id of the code and its settings, in place of what its `target.ts` declares. */
   loop?: { version: string; settings: ResolvedSettings },
 ): Promise<CodeFolder> {
   const at = resolve(context.cwd, given);
@@ -786,9 +786,9 @@ async function againstFolder(
   const top = workspace.repository ?? workspace.root;
   const evalDir = join(dir, relative(top, info.evalDir));
   const evals = join(dir, relative(top, workspace.evals));
-  if (!existsSync(join(evalDir, TRIAL_FILE))) {
+  if (!existsSync(join(evalDir, TARGET_FILE))) {
     throw new Refusal(
-      `--against ${given}: no ${relative(top, join(info.evalDir, TRIAL_FILE))} there; it names another checkout of this project, holding the eval folder at the same path`,
+      `--against ${given}: no ${relative(top, join(info.evalDir, TARGET_FILE))} there; it names another checkout of this project, holding the eval folder at the same path`,
     );
   }
   if (dir === workspace.root || dir === workspace.repository) {
@@ -804,48 +804,48 @@ async function againstFolder(
   if (taken.some((c) => c.folder.root === root)) {
     throw new Refusal(`--against ${given}: ${root} is named twice`);
   }
-  let trialScript: string;
+  let targetScript: string;
   try {
-    trialScript = checkTrialScript(evalDir);
+    targetScript = checkTargetScript(evalDir);
   } catch (error) {
     throw new Refusal(`--against ${given}: ${(error as Error).message}`);
   }
-  const shaped = loop ?? againstTrial(context, root, trialScript, given, taken, limits);
-  const folder = await (context.environment.inspect ?? inspectFolder)(root, trialScript);
-  return { folder, trialScript, ...shaped, state: gitState(root) };
+  const shaped = loop ?? againstTarget(context, root, targetScript, given, taken, limits);
+  const folder = await (context.environment.inspect ?? inspectFolder)(root, targetScript);
+  return { folder, targetScript, ...shaped, state: gitState(root) };
 }
 
 /**
- * The version, sandbox and limits an `--against` folder's `trial.ts` declares, read in that
+ * The version, sandbox and limits an `--against` folder's `target.ts` declares, read in that
  * folder. Its version must differ from every other column's in its major, minor or pre-release
  * tag: the lab never looks at the code, so the same version would share the other's kept trials.
  */
-function againstTrial(
+function againstTarget(
   context: Context,
   root: string,
-  trialScript: string,
+  targetScript: string,
   given: string,
   taken: readonly CodeFolder[],
   limits: Limits,
 ): { version: string; settings: ResolvedSettings } {
-  let trial: TrialFile;
+  let target: TargetFile;
   try {
     const described = describeFiles(
-      { trial: trialScript },
+      { target: targetScript },
       { root, env: envOf(context), tmp: tmpOf(context) },
     );
-    trial = checkTrialFile(trialScript, described.trial);
+    target = checkTargetFile(targetScript, described.target);
   } catch (error) {
     throw new Refusal(`--against ${given}: ${(error as Error).message}`);
   }
-  const { version } = trial;
+  const { version } = target;
   const same = taken.find((c) => versionKey(c.version) === versionKey(version));
   if (same) {
     throw new Refusal(
       `--against ${given}: both columns are version ${versionKey(version)}, so they would share each other's kept trials: bump it in the one you changed`,
     );
   }
-  return { version, settings: resolveSettings(trial, limits) };
+  return { version, settings: resolveSettings(target, limits) };
 }
 
 function progress(

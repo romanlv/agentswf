@@ -5,6 +5,6 @@ verdicts; each loop's id, tries and the try it keeps. A loop's own runs are in r
 
   -C {folder}       run as if started in {folder}
   --dataset {name}  only this dataset's runs and loops
-  --json            the list as JSON, awf.case-runs/1
+  --json            the list as JSON, awf.lab-runs/1
 
 exit: 0 done, 2 refused, 4 the lab broke

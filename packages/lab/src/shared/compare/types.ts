@@ -1,4 +1,4 @@
-// How two columns' per-case numbers become a verdict. Knows nothing of one workflow's domain: the
+// How two columns' per-case numbers become a decision. Knows nothing of one workflow's domain: the
 // caller names the metrics, and this reads only their numbers.
 
 /** One number each trial gives. */
@@ -48,8 +48,8 @@ export type ComparedMetric = {
  * `undecided` with `stop` means the plan ran out without an answer, as when too few cases are won,
  * or the rule stopped early because more cases could not give an answer worth having.
  */
-export type Verdict = {
-  verdict: "better" | "worse" | "tie" | "undecided";
+export type Decision = {
+  decision: "better" | "worse" | "tie" | "undecided";
   /** Whether a run should run no more trials of this pair. */
   stop: boolean;
   /** One sentence a person reads first. */
@@ -71,5 +71,5 @@ export type ComparisonInput = {
 
 /** A rule over two columns' numbers, which `better.paired` wraps as a comparison export. */
 export type Comparison = {
-  compare(input: ComparisonInput): Verdict;
+  compare(input: ComparisonInput): Decision;
 };

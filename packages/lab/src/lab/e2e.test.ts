@@ -81,13 +81,13 @@ write({
     "",
   ].join("\n"),
   "evals/tiny/grading.ts": GRADING,
-  "evals/tiny/trial.ts": [
-    `import { defineTrial } ${from("@agentswf/lab")};`,
+  "evals/tiny/target.ts": [
+    `import { defineTarget } ${from("@agentswf/lab")};`,
     "",
-    "export default defineTrial({",
+    "export default defineTarget({",
     '  version: "1.0.0",',
     '  sandbox: { by: "workflow" },',
-    '  limits: { setup: "1m", run: "1m", after: "1m" },',
+    '  limits: { setup: "1m", workflow: "1m", after: "1m" },',
     `  workflow: () => ${lazy("../../app/workflow")},`,
     "  setup(trial) {",
     "    const input: { n: number } = trial.input;",
@@ -117,13 +117,13 @@ write({
     "",
   ].join("\n"),
   "evals/boxed/grading.ts": GRADING,
-  "evals/boxed/trial.ts": [
-    `import { defineTrial } ${from("@agentswf/lab")};`,
+  "evals/boxed/target.ts": [
+    `import { defineTarget } ${from("@agentswf/lab")};`,
     "",
-    "export default defineTrial({",
+    "export default defineTarget({",
     '  version: "1.0.0",',
     '  sandbox: { by: "workflow", network: { agents: ["example.com"] } },',
-    '  limits: { setup: "1m", run: "2m", after: "1m" },',
+    '  limits: { setup: "1m", workflow: "2m", after: "1m" },',
     `  workflow: () => ${lazy("../../app/boxed")},`,
     "  setup: () => ({}),",
     "});",
@@ -160,15 +160,15 @@ write({
     "",
   ].join("\n"),
   "evals/spy/grading.ts": GRADING,
-  "evals/spy/trial.ts": [
+  "evals/spy/target.ts": [
     `import { mkdirSync, writeFileSync } ${from("node:fs")};`,
     `import { join } ${from("node:path")};`,
-    `import { defineTrial } ${from("@agentswf/lab")};`,
+    `import { defineTarget } ${from("@agentswf/lab")};`,
     "",
-    "export default defineTrial({",
+    "export default defineTarget({",
     '  version: "1.0.0",',
     '  sandbox: { by: "lab" },',
-    '  limits: { setup: "1m", run: "2m", after: "1m" },',
+    '  limits: { setup: "1m", workflow: "2m", after: "1m" },',
     `  workflow: () => ${lazy("../../app/spy")},`,
     // A review's setup restores a checkout into the scratch folder, as git does.
     "  setup(trial) {",
@@ -188,10 +188,10 @@ write({
   // A workflow that must never load: case check runs none.
   "app/never.ts": 'throw new Error("case check loaded the workflow");\n',
   "evals/answered/grading.ts": GRADING,
-  "evals/answered/trial.ts": [
-    `import { defineTrial } ${from("@agentswf/lab")};`,
+  "evals/answered/target.ts": [
+    `import { defineTarget } ${from("@agentswf/lab")};`,
     "",
-    "export default defineTrial({",
+    "export default defineTarget({",
     '  version: "1.0.0",',
     '  sandbox: { by: "workflow" },',
     `  workflow: () => ${lazy("../../app/never")},`,
@@ -252,22 +252,22 @@ test("a tiny dataset runs on the folder's own awf, and its runs read back from t
   expect(rightTrial.scores[0]?.facts).toEqual({ answer: 42, cwd: project });
   expect(right.reach).toMatchObject({ ok: true, sandboxes: [] });
   const runs = join(store, "awf-runs");
-  expect(readdirSync(runs).some((workflow) => existsSync(join(runs, workflow, right.runId!)))).toBe(
-    true,
-  );
+  expect(
+    readdirSync(runs).some((workflow) => existsSync(join(runs, workflow, right.trialId!))),
+  ).toBe(true);
   expect(readdirSync(tmp).filter((n) => n.startsWith("awf-lab-case-"))).toEqual([]);
 
   // The run reads back through the project's own awf with --run-root, as the marker search does.
   const logs = await awfLogs(
     { bin: right.awf.bin, dir: project },
     runs,
-    `case-env-tiny/${right.runId}`,
+    `lab-trial-tiny/${right.trialId}`,
     env,
   );
   if (!("text" in logs)) throw new Error(logs.unread);
   const events = (JSON.parse(logs.text) as { events: { kind?: string }[] }).events;
   expect(events.length).toBeGreaterThan(0);
-  expect(logs.text).toContain(right.runId!);
+  expect(logs.text).toContain(right.trialId!);
 }, 180_000);
 
 const docker = (...args: string[]) => {
@@ -416,7 +416,7 @@ test("case pin keeps a real trial's record, which case check then grades as the 
     readdirSync(join(home, ".awf/lab")).find((n) => n.startsWith(".e2e-"))!,
   );
   const [trial] = readTrials(store, runIds(store)[0]!);
-  const pinned = await lab(["case", "pin", trial!.record.runId!]);
+  const pinned = await lab(["case", "pin", trial!.record.trialId!]);
   expect(pinned).toMatchObject({ code: 0 });
   const file = join(project, "evals/tiny/cases/right/key/good/record.json");
   try {
@@ -432,14 +432,14 @@ test("case pin keeps a real trial's record, which case check then grades as the 
   }
 }, 180_000);
 
-test("a type error in trial.ts stops run with exit 2 before any trial", async () => {
+test("a type error in target.ts stops run with exit 2 before any trial", async () => {
   const home = join(outside, "home2");
   mkdirSync(home);
   writeFileSync(
-    join(project, "evals/tiny/trial.ts"),
+    join(project, "evals/tiny/target.ts"),
     [
-      `import { defineTrial } ${from("@agentswf/lab")};`,
-      "export default defineTrial({",
+      `import { defineTarget } ${from("@agentswf/lab")};`,
+      "export default defineTarget({",
       '  version: "1.0.0",',
       '  sandbox: { by: "workflow" },',
       `  workflow: () => ${lazy("../../app/workflow")},`,
@@ -458,6 +458,6 @@ test("a type error in trial.ts stops run with exit 2 before any trial", async ()
     stderr: (t) => err.push(t),
   });
   expect(code).toBe(2);
-  expect(err.join("\n")).toMatch(/type error: evals\/tiny\/trial\.ts\(\d+,\d+\): TS\d+:/);
+  expect(err.join("\n")).toMatch(/type error: evals\/tiny\/target\.ts\(\d+,\d+\): TS\d+:/);
   expect(existsSync(join(home, ".awf/lab"))).toBe(false);
 }, 180_000);

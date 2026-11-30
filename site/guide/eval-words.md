@@ -16,9 +16,9 @@ You keep a set of **cases**, inputs whose right answer you know, written down in
 **key**. A **trial** runs your workflow on one case with a real agent and keeps a **trial
 record** of what happened. **Grading** reads **facts** off that record and checks them against
 the key. A case run several times gets one **verdict** from all its trials. To see whether a
-change helps, you run two versions side by side, each a **column**, and **`compare`** says which
-is better. **Autoresearch** puts an agent, the **proposer**, in charge of making changes, and
-keeps a change only when `compare` says it is better.
+change helps, you run two versions side by side, each a **column**, and **`compare`** makes a
+**decision**: is one better? **Autoresearch** puts an agent, the **proposer**, in charge of
+making changes, and keeps a change only when `compare` decides it is better.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
   C --> D["facts"]
   D --> E["graders:<br/>pass or fail"]
   E --> F["verdict<br/>for the case"]
-  F --> G["compare:<br/>is version B better than A?"]
+  F --> G["compare decides:<br/>is version B better than A?"]
 ```
 
 ## Cases and datasets
@@ -46,17 +46,19 @@ about is one case. [A case](/reference/awf-lab#case-folder).
 input every case gets.
 
 **Dataset.** A set of cases that are run and graded the same way: usually one folder with a
-`trial.ts`, a `grading.ts` and the cases. `--dataset` picks one. [Words](/reference/awf-lab#words).
+`target.ts`, a `grading.ts` and the cases. `--dataset` picks one. [Words](/reference/awf-lab#words).
 
-**Eval folder, data folder.** The folder with `trial.ts` and `grading.ts`, and the folder with the
+**Eval folder, data folder.** The folder with `target.ts` and `grading.ts`, and the folder with the
 cases. Usually they are one folder; a dataset kept elsewhere, such as private data, names the two
 apart. [Files](/reference/awf-lab#files).
 
 **Tags.** Words in a key, `tags: [damage]`, that the report groups cases by and `--tags` picks
 them by.
 
-**`trial.ts`.** How a case becomes a run of your workflow: which workflow, its arguments, and
-the fakes it needs. [`trial.ts`](/reference/awf-lab#trial-ts).
+**Target, `target.ts`.** How a case becomes a run of your workflow: which workflow, its
+arguments, the fakes it needs, its sandbox and its limits. `defineTarget` makes one. This is the
+lab's target, not `awf emit --target`.
+[`target.ts`](/reference/awf-lab#target-ts).
 
 **`grading.ts`.** How a trial is graded: which facts to read, which graders to run, and the
 dataset's `compare`. [`grading.ts`](/reference/awf-lab#grading-ts).
@@ -67,10 +69,16 @@ until you check it and remove the mark.
 ## Running
 
 **Trial.** One run of the workflow on one case. `--trials 3` runs each case three times, because
-an agent can answer the same input differently each time.
+an agent can answer the same input differently each time. Each trial has a **trial id**, which
+`report --case` lists and `label` and `case pin` take.
 
 **Lab run.** One `awf-lab run` command: every trial it ran, with its report. Each trial inside it
-is an ordinary `awf run` of your workflow.
+is an ordinary `awf run` of your workflow. `report` and `score` take a lab run's id; the JSON
+calls it `labRun`, and a trial's id `trialId`.
+
+**Limits.** How long each part of a trial may take, set in the target: `setup`, `workflow` (the
+run itself) and `after` (evidence and cleanup), 10, 30 and 10 minutes unless set.
+`--limit workflow=1h` changes one for a command.
 
 **Trial record.** What a trial leaves behind for grading: what the workflow and each stage
 returned, the calls the fakes took and the requests it made.
@@ -191,7 +199,7 @@ per value. [Comparing two versions](/guide/evals#comparing-two-versions).
 **Reference.** The first column: your own checkout, under the first value of each `--vary`.
 Every other column is compared with it.
 
-**Parameter.** A setting `trial.ts` declares, such as `model`, that `--vary` can change per
+**Parameter.** A setting `target.ts` declares, such as `model`, that `--vary` can change per
 column.
 
 **`compare`.** The rule in `grading.ts` that says what "better" means for this dataset, for
@@ -208,10 +216,10 @@ margin.
 **Win, lose a case.** A column wins a case when it does better there than the reference on the
 primary metric, and loses it when it does worse.
 
-**Better, worse, tie, undecided.** `compare`'s verdict on a column, not on a case. **Better**
-needs the column to win enough cases, six by default (`minWon`). **Worse** is said as soon as the
-column is shown to do worse, from five cases on.
-**Tie** means no difference showed. **Undecided** means there isn't enough evidence yet, and is
+**Decision: better, worse, tie, undecided.** What `compare` says of a column, not of a case: a
+case gets a verdict, a column a decision. **Better** needs the column to win enough cases, six by
+default (`minWon`). **Worse** is said as soon as the column is shown to do worse, from five cases
+on. **Tie** means no difference showed. **Undecided** means there isn't enough evidence yet, and is
 a common, honest answer.
 
 ## Keeping it honest
@@ -227,7 +235,7 @@ repository.
 **Marker.** A few random words the lab writes into each key. If they turn up where the trial
 ran, the agent may have read the key, and the trial is leaked.
 
-**Label.** Your own verdict on a trial, good or needs work. The report then says how often each
+**Label.** Your mark on a trial, good or needs work. The report then says how often each
 judging grader agrees with you. [Is the grader right?](/guide/evals#is-the-grader-right).
 
 **Known good record.** A trial record you vouch for, kept with the case. `case check` grades it
@@ -239,7 +247,7 @@ from what happened.
 
 ## Not paying twice
 
-**Version.** A number in `trial.ts`, such as `1.2.0`, that says when kept trials are out of
+**Version.** A number in the target, such as `1.2.0`, that says when kept trials are out of
 date. The lab never looks at your code, so bump the version when a change should run trials
 again. Graders carry a version too. [Versions and reuse](/reference/awf-lab#versions).
 
@@ -273,15 +281,15 @@ which files it may edit. [The loop](/reference/awf-lab#loop).
 **Brief.** A short note for the proposer: what to improve and what you already know about the
 problem.
 
-**Try.** One round of the loop: one change, tested against the best version so far.
-`--rounds` counts tries. Most tries are discarded, and that is the loop working.
+**Try.** One step of the loop: one change, tested against the best version so far.
+`--tries` says how many one command makes. A try's `outcome` is kept, discarded, refused or
+failed, and `compare`'s `decision` is why. Most tries are discarded, and that is the loop working.
 
 **Hypothesis.** What the proposer says with each change: what it changed, why, and what it
 expects to happen.
 
-**The start.** Your code as it was when the loop began. **The best version so far**, which
-`loop --help` calls the **incumbent**, is the start plus every change kept since; each try builds
-on it.
+**The start.** Your code as it was when the loop began. **The best version so far** is the start
+plus every change kept since; each try builds on it.
 
 **`edit`.** The files a try may change (`allow`) and may not (`deny`). Code enforces it, and
 `evals/` is always off limits, so a try changes the workflow, never how it is measured.

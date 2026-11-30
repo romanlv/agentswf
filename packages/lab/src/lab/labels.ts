@@ -1,14 +1,16 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type LabelRecord, LabelRecordSchema } from "../format/records";
+import { LABEL_KIND, type LabelRecord, LabelRecordSchema } from "../format/records";
 import { checkSchema, describeProblems } from "../shared/validate";
 import { versionKey } from "../shared/version";
 import { newestEntries, trialOutcome, votersOf } from "./outcome";
 import { Refusal } from "./refusal";
 import type { StoredTrial } from "./store";
 
-// The person's labels: `{store}/labels/{dataset}.jsonl`, one line per label, newest last. They
-// are on the trial, found by its workflow run's id, not on each criterion; a note says why.
+// Your marks: `{store}/labels/{dataset}.jsonl`, one line per label, newest last. They are on the
+// trial, found by its trial id, not on each criterion; a note says why.
+
+const LABEL_FAMILY = LABEL_KIND.slice(0, LABEL_KIND.indexOf("/") + 1);
 
 export const labelsFileOf = (store: string, dataset: string) =>
   join(store, "labels", `${dataset}.jsonl`);
@@ -33,21 +35,24 @@ function readLines(file: string): LabelRecord[] {
       } catch {
         return [];
       }
-      // The person's labels never drop out unseen: one that doesn't read stops the command.
+      // A line of another format, such as an older one, is left out, as other records are; a label
+      // of this format that doesn't read stops the command rather than drop out unseen.
+      const kind = (value as { kind?: unknown } | null)?.kind;
+      if (typeof kind !== "string" || !kind.startsWith(LABEL_FAMILY)) return [];
       const checked = checkSchema(LabelRecordSchema, value);
       if (!checked.ok) throw new Refusal(describeProblems(file, checked.problems));
       return [checked.value];
     });
 }
 
-/** Each labeled trial's newest label, by its workflow run id; a cleared one is no label. */
+/** Each labeled trial's newest label, by its trial id; a cleared one is no label. */
 export function readLabels(store: string, dataset: string): Map<string, LabelRecord> {
   const labels = new Map<string, LabelRecord>();
   const lines = readLines(labelsFileOf(store, dataset));
   // A stable sort: two labels made in the same instant keep the order they were written in.
   for (const line of [...lines].sort((x, y) => x.at.localeCompare(y.at))) {
-    if (line.mark === "cleared") labels.delete(line.runId);
-    else labels.set(line.runId, line);
+    if (line.mark === "cleared") labels.delete(line.trialId);
+    else labels.set(line.trialId, line);
   }
   return labels;
 }
@@ -128,7 +133,7 @@ export function agreementOf(
   const disagreements: PersonAgreement["disagreements"] = [];
   let notCompared = 0;
   for (const { record, scores } of trials) {
-    const label = record.runId ? labels.get(record.runId) : undefined;
+    const label = record.trialId ? labels.get(record.trialId) : undefined;
     if (!label || label.mark === "cleared") continue;
     const deciders = decidersOf(record.case);
     const { outcome } = trialOutcome(record, scores, deciders);
@@ -184,8 +189,8 @@ export function judgeLabeled(
   const seen = new Map<string, LabelRecord>();
   for (const trials of runs) {
     for (const { record, scores } of trials) {
-      const label = record.runId ? labels.get(record.runId) : undefined;
-      if (!label || seen.has(record.runId!)) continue;
+      const label = record.trialId ? labels.get(record.trialId) : undefined;
+      if (!label || seen.has(record.trialId!)) continue;
       const entry = newestEntries(scores).find((e) => e.grader === judge.grader);
       if (!entry || entry.skipped || entry.errored || !entry.verdict) continue;
       const minor = versionKey(entry.version);
@@ -195,7 +200,7 @@ export function judgeLabeled(
         minor !== judge.minor
       )
         continue;
-      seen.set(record.runId!, label);
+      seen.set(record.trialId!, label);
     }
   }
   const marks = [...seen.values()];

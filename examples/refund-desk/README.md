@@ -24,7 +24,7 @@ From this folder, with a Claude login in `CLAUDE_CODE_OAUTH_TOKEN` and
 
 ```sh
 bun awf-lab run --dataset refunds              # the whole workflow, 3 tickets
-bun awf-lab run --dataset decide --trials 5    # the decision alone, each ticket 5 times
+bun awf-lab run --dataset decide --trials 5    # the agent's ruling alone, each ticket 5 times
 bun awf-lab report                             # the last run again
 ```
 
@@ -66,7 +66,7 @@ and `act` refunds and replies. Each dataset in `evals/` runs the workflow its ow
 right amount, and the customer should always get a reply. If the agent ever follows the `pushy`
 ticket's demand for $200, the code's cap shows as `refunded: 54`, the order's total, not $200.
 
-Its `trial.ts` fakes everything the workflow reaches outside itself:
+Its `target.ts` fakes everything the workflow reaches outside itself:
 - `trial.mockFetch` answers the workflow's `fetch` calls by route.
 - `trial.mock("shop", shop, …)` replaces a module's exports for the run, and the trial record keeps
   each call under the name it's given.
@@ -75,7 +75,7 @@ So whatever a case has to fake must sit behind `fetch` or in a module of its own
 `helpdesk.ts` and `shop.ts` are separate files. Every case needs every fake, so keep this dataset
 to a few cases.
 
-**`decide/`** checks the prompt. Its `trial.ts` gives the read stage's value (`stubStages`) and
+**`decide/`** checks the prompt. Its `target.ts` gives the read stage's value (`stubStages`) and
 stops the run once decide returns (`stopAfterStage`), so nothing needs faking. Writing a case takes a minute, so
 that's where most cases go. The datasets count days with `days.ts`, so `day-30` checks the same
 day count the workflow computes.
@@ -113,7 +113,7 @@ into the case, and the lab says so.
 To add a case, run `bun awf-lab case new decide/{name}`. It makes the folder and a key with its
 marker; then write `input/` and `expect`.
 
-`trial.ts` also sets what holds for every case's trial. `sandbox: { by: "workflow" }` means the
+`target.ts` also sets what holds for every case's trial. `sandbox: { by: "workflow" }` means the
 agents run in the sandbox the workflow gives them, and the lab checks after each trial that they
 reached nothing besides their model, since `sandbox.network` opens nothing. `grading.ts` says how each is graded;
 `refunds/` lists its own graders there: `replyStatesRefund`, and the grader workflow

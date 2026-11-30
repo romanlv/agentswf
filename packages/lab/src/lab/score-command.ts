@@ -1,4 +1,4 @@
-import { type CasePlan, PLAN_KIND } from "../format/output";
+import { type LabPlan, PLAN_KIND } from "../format/output";
 import {
   budgetExit,
   type Context,
@@ -17,7 +17,7 @@ import {
 } from "./command-context";
 import { clearStale } from "./folders";
 import type { LabGrader } from "./grading";
-import { checkTrialScript } from "./inspect";
+import { checkTargetScript } from "./inspect";
 import { writeRecords } from "./record-copies";
 import { Refusal } from "./refusal";
 import { runReport } from "./run-report";
@@ -27,7 +27,7 @@ import { readTrials } from "./store";
 import { usd } from "./text";
 
 /**
- * Grades a kept run again, without running a trial: never `trial.ts` or the workflow. `facts`
+ * Grades a kept run again, without running a trial: never `target.ts` or the workflow. `facts`
  * reads each trial record again.
  * Graders in `grading.ts`'s order, each skipped again while one before it still fails the trial.
  * `--grader` names one alone, a `manual` one included.
@@ -42,7 +42,7 @@ export async function score(context: Context, names: readonly string[]): Promise
     context,
     workspace,
     info,
-    checkoutFolder(context, workspace, () => checkTrialScript(info.evalDir)),
+    checkoutFolder(context, workspace, () => checkTargetScript(info.evalDir)),
     now,
   );
   let chosen: LabGrader[];
@@ -90,11 +90,11 @@ export async function score(context: Context, names: readonly string[]): Promise
     perCase.set(item.trial.record.case, (perCase.get(item.trial.record.case) ?? 0) + 1);
   }
   const atOnce = workspace.concurrency;
-  const planJson: CasePlan = {
+  const planJson: LabPlan = {
     kind: PLAN_KIND,
     command: "score",
     dataset: info.name,
-    run: run.id,
+    labRun: run.id,
     cases: [...perCase].map(([name, n]) => ({ case: name, trials: n })),
     columns: run.columns.length,
     trials: plan.items.length,

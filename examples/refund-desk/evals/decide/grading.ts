@@ -1,11 +1,11 @@
 import { defineGrading } from "@agentswf/lab";
-import type { Decision } from "../../workflow";
-import type trial from "./trial";
+import type { Ruling } from "../../workflow";
+import type target from "./target";
 
-// Each case's key grades it: its expect checks the decision, read off the decide stage.
-export default defineGrading<typeof trial>({
+// Each case's key grades it: its expect checks the ruling, read off the decide stage.
+export default defineGrading<typeof target>({
   facts: (record) => {
-    const decision = record.stages.decide as Decision;
-    return { action: decision.action, amount: decision.amount };
+    const ruling = record.stages.decide as Ruling;
+    return { action: ruling.action, amount: ruling.amount };
   },
 });

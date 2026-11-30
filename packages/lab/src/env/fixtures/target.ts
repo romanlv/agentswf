@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineTrial } from "../index";
+import { defineTarget } from "../index";
 import * as service from "./app/service";
 
 // One environment for the end-to-end tests: `input.json` names the scenario.
@@ -13,11 +13,11 @@ type Input = {
   stubValues?: Record<string, unknown>;
   allow?: string[];
   evidence?: "throws" | "slow" | "bad" | "outside" | "none";
-  /** Returns `answer` from setup, as a trial.ts written before known good records did. */
+  /** Returns `answer` from setup, as a target.ts written before known good records did. */
   answer?: true;
 };
 
-export default defineTrial({
+export default defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
   workflow: () => import("./app/workflow"),

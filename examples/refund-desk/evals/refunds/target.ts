@@ -1,15 +1,15 @@
 // The whole workflow on one ticket: the helpdesk answers from the case's ticket, the shop from its
 // order and day. The agent is real; no money moves and no reply is sent.
 
-import { defineTrial } from "@agentswf/lab";
+import { defineTarget } from "@agentswf/lab";
 import * as shop from "../../shop";
 import { readCase } from "../case-files";
 
-export default defineTrial({
+export default defineTarget({
   version: "1.0.0",
   workflow: () => import("../../workflow"),
   sandbox: { by: "workflow" },
-  limits: { run: "5m" },
+  limits: { workflow: "5m" },
 
   async setup(trial) {
     const { ticket, order, today } = await readCase(trial);

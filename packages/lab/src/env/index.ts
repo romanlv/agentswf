@@ -1,6 +1,6 @@
 import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-env";
 import type { DatasetError, Gathered, Phase } from "../format/trial-file";
-import { describing, type RequiredParam, TRIAL_SPEC } from "./files";
+import { describing, type RequiredParam, TARGET_SPEC } from "./files";
 import { asJson, fileOf, Mocks } from "./mock";
 import { copiedModule } from "./sources";
 import { type HttpRequest, shared, trialParams, trialSettings, writeLine } from "./state";
@@ -17,11 +17,11 @@ export {
   type CaseComparison,
   type ComparedTrial,
   type ComparisonCall,
+  type Decision,
   defineComparison,
   type MetricOptions,
   type Room,
   type RoomCall,
-  type Verdict,
 } from "./compare";
 export {
   defineGrading,
@@ -120,7 +120,7 @@ export type TrialRecord<R = unknown, V = unknown> = {
 
 declare const RECORD: unique symbol;
 
-/** The trial record a `trial.ts`'s trials end in, typed from it. */
+/** The trial record a `target.ts`'s trials end in, typed from it. */
 export type RecordOf<T> = T extends {
   readonly [RECORD]?: { result: infer R; values: infer V };
 }
@@ -140,7 +140,7 @@ export type ParamValues<P extends ParamsSpec> = { readonly [K in keyof P]: strin
 
 type Duration = `${number}${"ms" | "s" | "m" | "h"}`;
 
-export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec, V = undefined> = {
+export type TargetSpec<M extends WorkflowModule, P extends ParamsSpec, V = undefined> = {
   /**
    * Semver, required: when kept trials go stale. Bump its major or minor, or give it a pre-release
    * tag, for any change to the workflow, `setup`, a fake or anything else a trial runs that should
@@ -171,15 +171,15 @@ export type TrialSpec<M extends WorkflowModule, P extends ParamsSpec, V = undefi
       sockets?: readonly string[];
     };
   };
-  /** Each phase's limit: `setup` 10m, the workflow's `run` 30m, `after` (evidence and cleanup) 10m unless set. */
-  limits?: { setup?: Duration; run?: Duration; after?: Duration };
+  /** Each phase's limit: `setup` 10m, `workflow` 30m, `after` (evidence and cleanup) 10m unless set. */
+  limits?: { setup?: Duration; workflow?: Duration; after?: Duration };
 };
 
 /**
- * The workflow `defineTrial` makes, which `awf run` loads; opaque to `trial.ts`. It carries the
+ * The workflow `defineTarget` makes, which `awf run` loads; opaque to `target.ts`. It carries the
  * types of its record for `defineGrading<typeof trial>`.
  */
-export type TrialDefinition<R = unknown, V = unknown> = {
+export type TargetDefinition<R = unknown, V = unknown> = {
   readonly kind: string;
   readonly meta: { readonly name: string };
   readonly [RECORD]?: { result: R; values: V };
@@ -187,17 +187,17 @@ export type TrialDefinition<R = unknown, V = unknown> = {
 
 const NOT_IN_A_TRIAL = `this is a trial, run by awf-lab: \`awf-lab run\` in the project runs its cases, and sets ${TRIAL_ENV.case} and the rest for each trial`;
 
-/** How a case becomes a run of one workflow, as `trial.ts`'s default export. */
-export function defineTrial<
+/** How a case becomes a run of one workflow, as `target.ts`'s default export. */
+export function defineTarget<
   M extends WorkflowModule,
   const P extends ParamsSpec = Record<never, never>,
   V = undefined,
->(spec: TrialSpec<M, P, V>): TrialDefinition<ResultOf<M>, V> {
+>(spec: TargetSpec<M, P, V>): TargetDefinition<ResultOf<M>, V> {
   const made = describing()
     ? {}
     : defineWorkflow({
         meta: {
-          name: trialSettings()?.dataset ? `case-env-${trialSettings()?.dataset}` : "case-env",
+          name: trialSettings()?.dataset ? `lab-trial-${trialSettings()?.dataset}` : "lab-trial",
           description: "Runs a workflow on one case of an awf-lab dataset.",
         },
         prepare: () => {
@@ -206,10 +206,10 @@ export function defineTrial<
         },
         // biome-ignore lint/suspicious/noExplicitAny: the engine's context, typed structurally here.
         run: async (wf: any) =>
-          (await runInTrial(spec as unknown as TrialSpec<M, ParamsSpec, unknown>, wf)) as never,
+          (await runInTrial(spec as unknown as TargetSpec<M, ParamsSpec, unknown>, wf)) as never,
       });
-  Object.defineProperty(made, TRIAL_SPEC, { value: spec });
-  return made as TrialDefinition<ResultOf<M>, V>;
+  Object.defineProperty(made, TARGET_SPEC, { value: spec });
+  return made as TargetDefinition<ResultOf<M>, V>;
 }
 
 /**
@@ -405,7 +405,7 @@ async function runCleanups(cleanups: readonly (() => unknown)[]): Promise<void> 
 }
 
 async function runInTrial<M extends WorkflowModule>(
-  spec: TrialSpec<M, ParamsSpec, unknown>,
+  spec: TargetSpec<M, ParamsSpec, unknown>,
   wf: EngineContext,
 ): Promise<EnvValue> {
   const settings = trialSettings();
@@ -520,7 +520,7 @@ async function runInTrial<M extends WorkflowModule>(
   };
 
   run.enter("body");
-  const body = run.timer("body", settings.runMs);
+  const body = run.timer("body", settings.workflowMs);
   let module: unknown;
   try {
     module = await body.race(Promise.resolve().then(() => spec.workflow(trial)));
@@ -550,7 +550,7 @@ async function runInTrial<M extends WorkflowModule>(
   if (file && loadedBefore.has(file)) {
     return refuse(
       "workflow-loaded-early",
-      `${file} was loaded before setup, so mocks missed what it took as it loaded: trial.ts reaches the workflow only through its lazy workflow import, and imports its types with import type`,
+      `${file} was loaded before setup, so mocks missed what it took as it loaded: target.ts reaches the workflow only through its lazy workflow import, and imports its types with import type`,
     );
   }
   if (inner.events !== undefined) {

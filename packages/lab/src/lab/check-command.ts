@@ -1,4 +1,4 @@
-import { type CaseCheck, CaseCheckSchema, CHECK_KIND } from "../format/output";
+import { CHECK_KIND, type LabCheck, LabCheckSchema } from "../format/output";
 import { checkSchema, describeProblems } from "../shared/validate";
 import {
   type Context,
@@ -157,7 +157,7 @@ export async function caseCheck(context: Context, names: readonly string[]): Pro
   const checked = await checkCases(context);
   const failed = checked.reduce((n, d) => n + d.failing.length, 0);
   if (context.options.json) {
-    const json: CaseCheck = {
+    const json: LabCheck = {
       kind: CHECK_KIND,
       datasets: checked.map((d) => ({
         dataset: d.dataset,
@@ -167,7 +167,7 @@ export async function caseCheck(context: Context, names: readonly string[]): Pro
         cases: d.cases.map((c) => ({ case: c.case, passed: c.passed, said: c.line })),
       })),
     };
-    const valid = checkSchema(CaseCheckSchema, json);
+    const valid = checkSchema(LabCheckSchema, json);
     if (!valid.ok) throw new Error(describeProblems("case check --json", valid.problems));
     context.stdout(JSON.stringify(json, null, 2));
   } else {

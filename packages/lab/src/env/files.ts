@@ -2,23 +2,23 @@ import type { DatasetEntry, LoopEntry } from "../format/settings";
 import { checkVersion } from "../shared/version";
 import type { CaseComparison } from "./compare";
 import type { CodeGrader, Reads } from "./grader";
-import type { Facts, RecordOf, TrialDefinition } from "./index";
+import type { Facts, RecordOf, TargetDefinition } from "./index";
 
 // What `grading.ts` and `evals/awf-lab.config.ts` export, and what marks each value the lab's
 // helper hands over. The marks live in code, never in the files a person writes.
 
-/** The spec `defineTrial` was given, on what it returns: what the lab reads of `trial.ts`. */
-export const TRIAL_SPEC = Symbol.for("agentswf.lab.trial");
+/** The spec `defineTarget` was given, on what it returns: what the lab reads of `target.ts`. */
+export const TARGET_SPEC = Symbol.for("agentswf.lab.target");
 const REQUIRED = Symbol.for("agentswf.lab.required");
 const DESCRIBING = Symbol.for("agentswf.lab.describing");
 
-export const GRADING_KIND = "awf.case-grading/0";
-export const LAB_KIND = "awf.case-lab/0";
-export const WORKFLOW_GRADER_KIND = "awf.case-workflow-grader/0";
-export const SENTENCES_KIND = "awf.case-sentences/0";
+export const GRADING_KIND = "awf.lab-grading/0";
+export const LAB_KIND = "awf.lab-settings/0";
+export const WORKFLOW_GRADER_KIND = "awf.lab-workflow-grader/0";
+export const SENTENCES_KIND = "awf.lab-sentences/0";
 
 /**
- * Whether these files are being read by the lab's helper, rather than run: `defineTrial` then
+ * Whether these files are being read by the lab's helper, rather than run: `defineTarget` then
  * makes no workflow, and loads no engine.
  */
 export function describing(): boolean {
@@ -29,14 +29,14 @@ export function startDescribing(): void {
   (globalThis as { [DESCRIBING]?: boolean })[DESCRIBING] = true;
 }
 
-/** A parameter `trial.ts` declares with no default: a run is refused until it is given a value. */
+/** A parameter `target.ts` declares with no default: a run is refused until it is given a value. */
 export type RequiredParam<T extends string = string> = {
   readonly [REQUIRED]: true;
   /** Never set: carries the value's type. */
   readonly value?: T;
 };
 
-/** A parameter with no default, in `defineTrial`'s `params`. */
+/** A parameter with no default, in `defineTarget`'s `params`. */
 export function required<T extends string = string>(): RequiredParam<T> {
   return { [REQUIRED]: true };
 }
@@ -167,7 +167,7 @@ export function sentences(options: {
 
 export type Grader = CodeGrader | WorkflowGrader | SentencesGrader;
 
-export type GradingSpec<T = TrialDefinition> = {
+export type GradingSpec<T = TargetDefinition> = {
   /**
    * Turns a trial record into flat facts: strings, numbers, booleans or `null`. The key's `expect`
    * checks them, and graders read them. A plain function of the record, run outside the trial in
@@ -189,10 +189,10 @@ export type GradingSpec<T = TrialDefinition> = {
 export type Grading = GradingSpec<never> & { readonly kind: typeof GRADING_KIND };
 
 /**
- * `grading.ts`'s default export: everything that decides a grade. `defineGrading<typeof trial>`,
- * with `import type trial from "./trial"`, types the record `facts` reads.
+ * `grading.ts`'s default export: everything that decides a grade. `defineGrading<typeof target>`,
+ * with `import type target from "./target"`, types the record `facts` reads.
  */
-export function defineGrading<T = TrialDefinition>(spec: GradingSpec<T>): Grading {
+export function defineGrading<T = TargetDefinition>(spec: GradingSpec<T>): Grading {
   return { ...(spec as GradingSpec<never>), kind: GRADING_KIND };
 }
 

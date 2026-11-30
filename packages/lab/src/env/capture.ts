@@ -1,7 +1,7 @@
 import type { Fact } from "./index";
 
 /** What a dataset's `capture.ts` default export carries, checked by the helper that loads it. */
-export const CAPTURE_KIND = "awf.case-capture/0";
+export const CAPTURE_KIND = "awf.lab-capture/0";
 
 /** A real run of the workflow, as `capture` is given it: its record, read from its folder. */
 export type CapturedRun = {

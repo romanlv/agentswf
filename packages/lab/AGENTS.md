@@ -5,7 +5,7 @@ command line, `awf-lab`, is `src/cli.ts`; the rules for a dataset's author are t
 `site/reference/awf-lab.md`, taught by `site/guide/evals.md` and `site/guide/autoresearch.md`, kept
 current as it changes.
 
-**The lab**, `src/` (story 044): `format/` (pure: the schemas of `trial.ts`, `grading.ts`,
+**The lab**, `src/` (story 044): `format/` (pure: the schemas of `target.ts`, `grading.ts`,
 `awf-lab.config.ts` as the helper hands them over, `awf-lab.local.json` and `key.md` in
 `settings.ts`, the strict key reader `key.ts`, the trial file, the env variables, the run, trial and
 score records, and the loop's), `env/` (`@agentswf/lab` and the `fetch` preload: what runs in
@@ -39,7 +39,7 @@ checker holds it. `lab/` is pure but for `box.ts`, `capture.ts`, `capture-comman
 argv, starting this checkout's `awf` or a folder's own bin with a preload, record parsing),
 the agent the lab starts itself (`config.ts`), the plan-window wait (`allowance.ts`), and the schema checks (`validate.ts`). It imports
 nothing of the rest of `src/` and is pure but for `runner.ts` and `allowance.ts`.
-`src/shared/compare/` turns two columns' per-case numbers into a verdict:
+`src/shared/compare/` turns two columns' per-case numbers into a decision:
 `pairedComparison`, which `better.paired` wraps. It imports nothing, and is pure.
 
 It is a consumer of the engine (ADR 0002): it may import `@agentswf/contract`, never a harness;
@@ -51,7 +51,7 @@ Every file it writes in a format of its own has a TypeBox schema in `format/`, p
 `schema/*.schema.json`, and is checked before it is written and when it is read. After changing a
 schema, regenerate `schema/` with `bun packages/lab/src/write-schemas.ts`. The records and the grade
 folder's `grade.json` are `/1`; one that fails its schema is refused or left out, never converted.
-The files a person writes carry no format marker: `trial.ts`, `grading.ts` and
+The files a person writes carry no format marker: `target.ts`, `grading.ts` and
 `awf-lab.config.ts` are read in the grade helper and checked against their schemas, and
 `awf-lab.local.json` against `schema/local.json`, its `$schema`.
 

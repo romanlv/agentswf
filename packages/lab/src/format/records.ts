@@ -7,11 +7,11 @@ import { DATASET_ERRORS, GatheredSchema, RefusedSchema } from "./trial-file";
 // folder's `grade.json`. Each is checked against its schema before it is written and when it is
 // read.
 
-export const RUN_KIND = "awf.case-run/1";
-export const TRIAL_KIND = "awf.case-trial/1";
-export const SCORE_KIND = "awf.case-score/1";
-export const GRADE_KIND = "awf.case-grade/1";
-export const LABEL_KIND = "awf.case-label/1";
+export const RUN_KIND = "awf.lab-run/1";
+export const TRIAL_KIND = "awf.lab-trial/1";
+export const SCORE_KIND = "awf.lab-score/1";
+export const GRADE_KIND = "awf.lab-grade/1";
+export const LABEL_KIND = "awf.lab-label/1";
 
 const Text = Type.String({ minLength: 1 });
 const Time = Type.String({ format: "date-time" });
@@ -27,13 +27,13 @@ export const FolderSchema = Type.Object(
     commit: Type.Union([Text, Type.Null()]),
     dirty: Type.Boolean(),
     /**
-     * The version its trials ran under: its `trial.ts`'s, semver, or under a loop the lab's own id
+     * The version its trials ran under: its `target.ts`'s, semver, or under a loop the lab's own id
      * of the code, `loop {name} {started}` for the start and `… try {n}` for a try.
      */
     version: Text,
-    /** The sandbox its trials ran under, from its own `trial.ts`, resolved. */
+    /** The sandbox its trials ran under, from its own `target.ts`, resolved. */
     sandbox: ResolvedSandboxSchema,
-    /** The limits its trials ran under: `--limit` over its own `trial.ts`'s over the defaults. */
+    /** The limits its trials ran under: `--limit` over its own `target.ts`'s over the defaults. */
     limits: ResolvedLimitsSchema,
   },
   { additionalProperties: false },
@@ -41,7 +41,7 @@ export const FolderSchema = Type.Object(
 export type Folder = Type.Static<typeof FolderSchema>;
 
 /**
- * A parameter's name: plain words a `trial.ts` declares and reads as `trial.params`. A dot is kept for the
+ * A parameter's name: plain words a `target.ts` declares and reads as `trial.params`. A dot is kept for the
  * lab's own parameters.
  */
 export const PARAM_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -169,13 +169,13 @@ const ReachSchema = Type.Object(
 export const TrialRecordSchema = Type.Object(
   {
     kind: Type.Literal(TRIAL_KIND),
-    run: RunId,
+    labRun: RunId,
     dataset: Text,
     case: Text,
     /** The column's index in the run's `columns`. */
     column: Type.Integer({ minimum: 0 }),
     trial: Type.Integer({ minimum: 1 }),
-    /** The column's parameters, as `trial.ts` and the graders were given them. */
+    /** The column's parameters, as `target.ts` and the graders were given them. */
     params: ParamsSchema,
     /**
      * The column's version, as its folder's: kept whole, though only its major, minor and
@@ -184,7 +184,7 @@ export const TrialRecordSchema = Type.Object(
     version: Text,
     /**
      * What a later trial must match to stand in for this one, as one digest: the version's major,
-     * minor and pre-release tag, the `agentswf` and lab versions, the resolved trial settings and
+     * minor and pre-release tag, the `agentswf` and lab versions, the resolved target settings and
      * parameters, and the built case.
      */
     reuse: Type.Optional(Digest),
@@ -195,7 +195,7 @@ export const TrialRecordSchema = Type.Object(
     reused: Type.Optional(
       Type.Object(
         {
-          run: RunId,
+          labRun: RunId,
           column: Type.Integer({ minimum: 0 }),
           trial: Type.Integer({ minimum: 1 }),
         },
@@ -207,7 +207,7 @@ export const TrialRecordSchema = Type.Object(
     input: Digest,
     /** The column's sandbox as it resolved: `by: "lab"`, the lab's box around the whole trial. */
     sandbox: ResolvedSandboxSchema,
-    /** The column's limits as they resolved, `--limit` over `trial.ts`'s over the defaults. */
+    /** The column's limits as they resolved, `--limit` over `target.ts`'s over the defaults. */
     limits: ResolvedLimitsSchema,
     models: Type.Array(Text),
     at: Time,
@@ -217,8 +217,11 @@ export const TrialRecordSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
-    /** The workflow run: absent when the trial ended before one started (leaked, the lab). */
-    runId: Type.Optional(Text),
+    /**
+     * The trial's id: its workflow run's, as `awf` named it. Absent when the trial ended before
+     * one started (leaked, the lab).
+     */
+    trialId: Type.Optional(Text),
     runOutcome: Type.Optional(Text),
     runReason: Type.Optional(Type.String()),
     ms: Type.Number({ minimum: 0 }),
@@ -420,15 +423,15 @@ const MARKS = ["good", "needs-work", "cleared"] as const;
 export type Mark = (typeof MARKS)[number];
 
 /**
- * A line of `{store}/labels/{dataset}.jsonl`: the person's verdict on one trial, found by its
- * workflow run's id, so a reused copy keeps it. The newest line of a trial wins; `cleared` takes
+ * A line of `{store}/labels/{dataset}.jsonl`: the person's mark on one trial, found by its
+ * trial id, so a reused copy keeps it. The newest line of a trial wins; `cleared` takes
  * a label back.
  */
 export const LabelRecordSchema = Type.Object(
   {
     kind: Type.Literal(LABEL_KIND),
-    /** The trial's workflow run id, as `awf` named it: not the lab's run id. */
-    runId: Text,
+    /** The trial's id, its workflow run's as `awf` named it: not the lab run's. */
+    trialId: Text,
     case: Text,
     mark: Type.Enum(MARKS),
     /** Why it needs work. */

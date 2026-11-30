@@ -4,7 +4,7 @@
   "type": "object",
   "required": [
     "kind",
-    "run",
+    "labRun",
     "dataset",
     "partial",
     "exit",
@@ -20,9 +20,9 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-report/1"
+      "const": "awf.lab-report/1"
     },
-    "run": {
+    "labRun": {
       "type": "string",
       "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$"
     },
@@ -485,27 +485,20 @@
             "anyOf": [
               {
                 "type": "object",
-                "required": ["verdict"],
+                "required": ["decision", "stop", "reason", "metrics"],
                 "properties": {
-                  "verdict": {
-                    "type": "object",
-                    "required": ["verdict", "stop", "reason", "metrics"],
-                    "properties": {
-                      "verdict": {
-                        "enum": ["better", "worse", "tie", "undecided"]
-                      },
-                      "stop": {
-                        "type": "boolean"
-                      },
-                      "reason": {
-                        "type": "string"
-                      },
-                      "metrics": {
-                        "type": "array",
-                        "items": {}
-                      }
-                    },
-                    "additionalProperties": false
+                  "decision": {
+                    "enum": ["better", "worse", "tie", "undecided"]
+                  },
+                  "stop": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "metrics": {
+                    "type": "array",
+                    "items": {}
                   }
                 },
                 "additionalProperties": false
@@ -751,13 +744,13 @@
           },
           "limits": {
             "type": "object",
-            "required": ["setup", "run", "after"],
+            "required": ["setup", "workflow", "after"],
             "properties": {
               "setup": {
                 "type": "string",
                 "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
               },
-              "run": {
+              "workflow": {
                 "type": "string",
                 "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
               },

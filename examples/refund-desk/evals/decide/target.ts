@@ -2,16 +2,16 @@
 // needed, and the run stops once the agent has decided. A prompt change is checked here, on
 // many tickets, for the cost of one agent turn each.
 
-import { defineTrial } from "@agentswf/lab";
+import { defineTarget } from "@agentswf/lab";
 import { daysBetween } from "../../days";
 import { readCase } from "../case-files";
 
-export default defineTrial({
+export default defineTarget({
   version: "1.0.0",
   workflow: () => import("../../workflow"),
   // The desk's agents run in the sandboxes the workflow opens: it works on no repository.
   sandbox: { by: "workflow" },
-  limits: { run: "5m" },
+  limits: { workflow: "5m" },
   // `--vary model=…` compares the desk's model on the same tickets.
   params: { model: "claude-haiku-5-5" },
 

@@ -1,6 +1,6 @@
 import type { LabelRecord, RunRecord } from "../format/records";
 import { columnLabel, sharedParams } from "./columns";
-import type { ColumnVerdict } from "./compare";
+import type { ColumnDecision } from "./compare";
 import { familyOf } from "./families";
 import { type Agreement, JUDGE_CHECK, type PersonAgreement } from "./labels";
 import type { CaseRow, StoredTrialView } from "./outcome";
@@ -32,8 +32,8 @@ export type RunReport = {
   others?: readonly CaseRow[][];
   /** The person's labels on this run's trials, and how the lab agrees with them. */
   person?: PersonAgreement;
-  /** `compare`'s verdict on each column but the reference, in `columns` order. */
-  verdicts?: readonly ColumnVerdict[];
+  /** `compare`'s decision on each column but the reference, in `columns` order. */
+  decisions?: readonly ColumnDecision[];
   /** Each case's tags, from its key as it is now. */
   tagsOf?: (caseName: string) => readonly string[];
   /** The labeled trials the current judge graded, across the dataset's runs. */
@@ -336,7 +336,7 @@ function columnLines(
   rows: readonly CaseRow[],
   others: readonly CaseRow[][],
   trials: readonly StoredTrialView[],
-  verdicts: readonly ColumnVerdict[] | undefined,
+  decisions: readonly ColumnDecision[] | undefined,
 ): string[] {
   const reference = columnLabel(run, 0);
   const width = Math.max(14, ...run.columns.map((_, i) => columnLabel(run, i).length + 2));
@@ -345,7 +345,7 @@ function columnLines(
   ];
   const row = (label: string, list: readonly CaseRow[], column: number) => {
     const n = (v: CaseVerdict) => String(list.filter((r) => r.tally.verdict === v).length);
-    const ran = trials.filter((t) => t.record.column === column && t.record.runId);
+    const ran = trials.filter((t) => t.record.column === column && t.record.trialId);
     const ms = median(ran.map((t) => t.record.ms));
     const cost = median(
       ran.flatMap((t) => (t.record.estimate !== undefined ? [t.record.estimate] : [])),
@@ -404,12 +404,11 @@ function columnLines(
       const difference = pairedDifference(rows, column);
       if (difference) lines.push(`difference from ${reference}: ${describeDifference(difference)}`);
     }
-    const said = verdicts?.[i];
+    const said = decisions?.[i];
     if (said && "error" in said) lines.push(`compare, ${label}: could not tell: ${said.error}`);
     else if (said) {
-      const { verdict } = said;
       lines.push(
-        `compare, ${label}: ${verdict.verdict}${verdict.stop ? "" : ", more trials may tell"} · ${verdict.reason}`,
+        `compare, ${label}: ${said.decision}${said.stop ? "" : ", more trials may tell"} · ${said.reason}`,
       );
     }
   });
@@ -421,7 +420,7 @@ function columnLines(
   }
   if (run.asked.every((a) => a.trials === 1)) {
     lines.push("One trial each: these are examples, not rates.");
-  } else if (!verdicts) {
+  } else if (!decisions) {
     lines.push("No compare in grading.ts says which is better. Read the cases.");
   }
   return lines;
@@ -437,7 +436,7 @@ const cell = (row: CaseRow | undefined) =>
  * by column, each column's rates and its difference and verdict against the reference.
  */
 export function markdownOf(report: RunReport): string {
-  const { run, rows, others = [], verdicts } = report;
+  const { run, rows, others = [], decisions } = report;
   const { exit } = renderRun(report);
   const labels = run.columns.map((_, i) => columnLabel(run, i));
   const lines = [
@@ -456,9 +455,9 @@ export function markdownOf(report: RunReport): string {
   ];
   for (const [i, column] of others.entries()) {
     const difference = pairedDifference(rows, column);
-    const said = verdicts?.[i];
+    const said = decisions?.[i];
     lines.push(
-      `- **${labels[i + 1]}**: ${describeRates(ratesOf(column))}${difference ? `; ${describeDifference(difference)}` : ""}${said && !("error" in said) ? `; compare: ${said.verdict.verdict}, ${said.verdict.reason}` : ""}`,
+      `- **${labels[i + 1]}**: ${describeRates(ratesOf(column))}${difference ? `; ${describeDifference(difference)}` : ""}${said && !("error" in said) ? `; compare: ${said.decision}, ${said.reason}` : ""}`,
     );
   }
   return lines.join("\n");
@@ -480,7 +479,7 @@ export function renderRun({
   tagsOf = () => [],
   ungradedOf = () => undefined,
   followsPlan = false,
-  verdicts: compared,
+  decisions: compared,
 }: RunReport): {
   text: string;
   exit: ExitCode;
@@ -638,7 +637,7 @@ export function renderRun({
       ...counted("leaked", views.filter((t) => t.view.outcome === "leaked").length),
     ].join(" · "),
   );
-  const ran = views.filter((t) => t.view.outcome !== "errored" && t.record.runId);
+  const ran = views.filter((t) => t.view.outcome !== "errored" && t.record.trialId);
   const ms = median(ran.map((t) => t.record.ms));
   const priced = ran.filter((t) => t.record.estimate !== undefined);
   const cost = median(priced.map((t) => t.record.estimate!));
@@ -743,12 +742,12 @@ export function renderCase({
     const view = trialOutcome(record, trial.scores, deciders);
     lines.push(
       "",
-      `trial ${record.trial}${record.column > 0 ? ` (${columnLabel(run, record.column)})` : ""}: ${view.outcome}${record.runId ? ` · id ${record.runId}` : ""} · ${seconds(record.ms)}`,
+      `trial ${record.trial}${record.column > 0 ? ` (${columnLabel(run, record.column)})` : ""}: ${view.outcome}${record.trialId ? ` · id ${record.trialId}` : ""} · ${seconds(record.ms)}`,
     );
-    const label = record.runId ? labels.get(record.runId) : undefined;
+    const label = record.trialId ? labels.get(record.trialId) : undefined;
     if (label) lines.push(`  labeled ${label.mark}${label.note ? `: ${label.note}` : ""}`);
-    else if (record.runId)
-      lines.push(`  label: awf-lab label ${record.runId} --good | --needs-work "{note}"`);
+    else if (record.trialId)
+      lines.push(`  label: awf-lab label ${record.trialId} --good | --needs-work "{note}"`);
     if (record.errored) {
       lines.push(
         `  errored by ${record.errored.by} in ${record.errored.phase}${record.errored.code ? ` (${record.errored.code})` : ""}: ${record.errored.reason}`,
@@ -816,7 +815,7 @@ export function renderCase({
       }
     }
     if (record.files.length > 0) lines.push(`  files: ${record.files.join(", ")}`);
-    if (record.runId) lines.push(`  logs: ${logsCommand(record.runId)}`);
+    if (record.trialId) lines.push(`  logs: ${logsCommand(record.trialId)}`);
   }
   return lines.join("\n");
 }
@@ -826,7 +825,7 @@ const SANDBOX_TEXT = {
   workflow: "the workflow's own, its agents' reach checked against sandbox.network",
 } as const;
 
-/** Who isolated the trials: one line, naming each column's when their `trial.ts`s differ. */
+/** Who isolated the trials: one line, naming each column's when their `target.ts`s differ. */
 function sandboxLine(run: RunRecord): string {
   const byColumn = run.columns.map((c) => run.folders[c.folder]?.sandbox.by ?? "lab");
   const kinds = new Set(byColumn);

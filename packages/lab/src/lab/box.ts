@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import type { ResolvedNetwork } from "../format/settings";
 import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
-// The "lab" box: a whole trial, `awf run --in` with trial.ts, the workflow's code and its agents
+// The "lab" box: a whole trial, `awf run --in` with target.ts, the workflow's code and its agents
 // inside, so code an agent wrote reads no key. awf makes the box and carries the logins in; the
 // lab decides only what it reaches: these paths, and the hosts the case's code reaches.
 

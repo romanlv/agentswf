@@ -6,7 +6,7 @@
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-config/1"
+      "const": "awf.lab-config/1"
     },
     "project": {
       "type": "string",

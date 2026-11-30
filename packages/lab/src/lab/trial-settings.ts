@@ -4,7 +4,7 @@ import {
   type Limits,
   type ResolvedLimits,
   type ResolvedSandbox,
-  type TrialFile,
+  type TargetFile,
 } from "../format/settings";
 import type { TrialSettings } from "../format/trial-env";
 import type { DatasetInfo } from "./dataset";
@@ -17,8 +17,8 @@ import { Refusal } from "./refusal";
  */
 export const ENGINE_HOSTS = ["openrouter.ai"] as const;
 
-/** Each phase's limit when neither `trial.ts` nor `--limit` gives one. */
-export const LIMIT_DEFAULTS: ResolvedLimits = { setup: "10m", run: "30m", after: "10m" };
+/** Each phase's limit when neither `target.ts` nor `--limit` gives one. */
+export const LIMIT_DEFAULTS: ResolvedLimits = { setup: "10m", workflow: "30m", after: "10m" };
 
 /** What shapes a column's trials beyond its parameters: its sandbox and limits, resolved. */
 export type ResolvedSettings = { sandbox: ResolvedSandbox; limits: ResolvedLimits };
@@ -33,7 +33,7 @@ export function durationMs(text: string): number {
   return Number(match[1]) * UNIT[match[2] as keyof typeof UNIT];
 }
 
-/** `--limit {phase}={duration}`, each repeatable: a phase once, of setup, run and after. */
+/** `--limit {phase}={duration}`, each repeatable: a phase once, of setup, workflow and after. */
 export function readLimits(given: readonly string[]): Limits {
   const limits: Limits = {};
   for (const each of given) {
@@ -56,9 +56,9 @@ export function readLimits(given: readonly string[]): Limits {
   return limits;
 }
 
-/** A `trial.ts`'s sandbox and limits, every part given: `--limit` over the file over the defaults. */
-export function resolveSettings(trial: TrialFile, limits: Limits = {}): ResolvedSettings {
-  const given = trial.sandbox ?? {};
+/** A `target.ts`'s sandbox and limits, every part given: `--limit` over the file over the defaults. */
+export function resolveSettings(target: TargetFile, limits: Limits = {}): ResolvedSettings {
+  const given = target.sandbox ?? {};
   const network = {
     agents: [...(given.network?.agents ?? [])],
     code: [...(given.network?.code ?? [])],
@@ -70,7 +70,7 @@ export function resolveSettings(trial: TrialFile, limits: Limits = {}): Resolved
     given.by === "workflow"
       ? { by: "workflow", network }
       : { by: "lab", provider: given.provider ?? "srt", network };
-  return { sandbox, limits: { ...LIMIT_DEFAULTS, ...trial.limits, ...limits } };
+  return { sandbox, limits: { ...LIMIT_DEFAULTS, ...target.limits, ...limits } };
 }
 
 /** What the trial's process is told: the dataset, its limits in ms and the hosts its code may reach. */
@@ -79,7 +79,7 @@ export function trialSettingsOf(info: DatasetInfo, settings: ResolvedSettings): 
     dataset: info.name,
     datasetDir: info.evalDir,
     setupMs: durationMs(settings.limits.setup),
-    runMs: durationMs(settings.limits.run),
+    workflowMs: durationMs(settings.limits.workflow),
     afterMs: durationMs(settings.limits.after),
     codeHosts: [...new Set([...settings.sandbox.network.code, ...ENGINE_HOSTS])],
   };
@@ -87,14 +87,14 @@ export function trialSettingsOf(info: DatasetInfo, settings: ResolvedSettings): 
 
 /**
  * The limit of what the lab runs in your checkout's helper after a trial: code graders, `facts`,
- * `compare` and `capture.ts`, under `trial.ts`'s `limits.after`.
+ * `compare` and `capture.ts`, under `target.ts`'s `limits.after`.
  */
 export function afterMsOf(info: DatasetInfo): number {
-  return durationMs(info.trial.limits?.after ?? LIMIT_DEFAULTS.after);
+  return durationMs(info.target.limits?.after ?? LIMIT_DEFAULTS.after);
 }
 
 /** `awf run --timeout`: a backstop the engine records as `timed-out`, past every phase's own. */
 export function backstopOf(settings: TrialSettings): string {
-  const ms = settings.setupMs + settings.runMs + settings.afterMs + 60_000;
+  const ms = settings.setupMs + settings.workflowMs + settings.afterMs + 60_000;
   return `${Math.ceil(ms / 1000)}s`;
 }

@@ -18,7 +18,7 @@ dataset's `compare` says it is better. You get the result back as a patch to rev
 - **Held-out cases**, each with `holdout: true` in its key. The proposer never sees them
   ([why](#why-some-cases-are-held-out)).
 - **[The box](/guide/evals#keeping-the-answer-hidden)**, the lab's own sandbox, which a
-  `trial.ts` uses unless it says `by: "workflow"`. The proposer and every trial run inside it.
+  `target.ts` uses unless it says `by: "workflow"`. The proposer and every trial run inside it.
 - **Room to improve.** A change wins a case when it does better there than the best version so
   far, so it can only win cases the workflow gets wrong now. By default, `compare` calls a change
   better only after it wins at least six cases. If the workflow already passes 9 cases of 10,
@@ -44,10 +44,10 @@ reach, so a try changes the workflow, never how it is measured.
 Start the loop with a budget of $5 and up to ten tries:
 
 ```sh
-bun awf-lab loop run desk --budget 5 --rounds 10
+bun awf-lab loop run desk --budget 5 --tries 10
 ```
 
-`--rounds` is how many tries this command makes; without it, you get one. Running
+`--tries` is how many tries this command makes; without it, you get one. Running
 `bun awf-lab loop run desk --budget 5` again later goes on from where it stopped.
 `bun awf-lab config --loop desk` shows everything the loop resolves to.
 
@@ -101,7 +101,7 @@ Review the patch as you would any change.
 
 Before the first try, the loop runs your unchanged code twice on the tuning cases. A case whose
 result differs between two runs of the same code changes by luck alone. The proposer is told
-which cases those are, and each try's verdict says how many of the cases it won or lost were
+which cases those are, and each try's reason says how many of the cases it won or lost were
 among them. A try whose wins are all on such cases was probably lucky, not better.
 `spread: false` in the loop's entry skips this run.
 
@@ -118,7 +118,7 @@ and says how many it has and needs: the dataset needs more cases the workflow fa
   total so far.
 - **Three tries in a row that kept nothing**, within one command. The command stops so you can
   look at them. Run it again and the loop goes on.
-- **The rounds**, when `--rounds` tries are done.
+- **The count**, once the command has made its `--tries` tries.
 - **A [precondition](/reference/awf-lab#trial) that fails** in two cases in a row, such as a
   service the cases need being down. Once it holds again, run the loop again.
 

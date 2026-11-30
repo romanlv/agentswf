@@ -6,7 +6,7 @@ import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-en
 import type { TrialLine } from "../format/trial-file";
 import { blame, readTrialLines } from "../lab/blame";
 
-// End to end: a fixture workflow and its trial.ts, run by this checkout's own `awf run` with the
+// End to end: a fixture workflow and its target.ts, run by this checkout's own `awf run` with the
 // lab's preload, as a trial is. No agents, no cost.
 
 const REPO = join(import.meta.dir, "../../../..");
@@ -33,7 +33,7 @@ type Run = {
   settings?: Partial<TrialSettings>;
   /** The trial's parameters, as `--param` and `--vary` give them. */
   params?: Record<string, string>;
-  /** Run without the lab's variables, as a person running trial.ts by hand would. */
+  /** Run without the lab's variables, as a person running target.ts by hand would. */
   bare?: boolean;
   /** Sent to the trial's process once its body has begun. */
   signal?: "SIGTERM" | "SIGINT";
@@ -49,7 +49,7 @@ async function trial(run: Run): Promise<Trial> {
   const settings: TrialSettings = {
     dataset: "fixture",
     setupMs: 10_000,
-    runMs: 20_000,
+    workflowMs: 20_000,
     afterMs: 10_000,
     codeHosts: [],
     ...run.settings,
@@ -82,7 +82,7 @@ async function trial(run: Run): Promise<Trial> {
       store!,
       "--timeout",
       "2m",
-      join(FIXTURES, run.env ?? "trial.ts"),
+      join(FIXTURES, run.env ?? "target.ts"),
     ],
     { cwd: REPO, env, stdout: "pipe", stderr: "pipe", stdin: "ignore" },
   );
@@ -199,7 +199,7 @@ const runs = {
     // `limits.setup` alone: after's own limit stays long.
     settings: { setupMs: 300, afterMs: 60_000 },
   },
-  bodySlow: { input: { scenario: "plain", argv: ["slow"] }, settings: { runMs: 500 } },
+  bodySlow: { input: { scenario: "plain", argv: ["slow"] }, settings: { workflowMs: 500 } },
   mockNode: { input: { scenario: "mock-node", argv: ["plain"] } },
   envModule: { input: { scenario: "env-module", argv: ["configured"] } },
   preconditionFalsy: { input: { scenario: "precondition-falsy", argv: ["plain"] } },
@@ -212,10 +212,10 @@ const runs = {
   preconditionLate: { input: { scenario: "precondition-late", argv: ["plain"] } },
   requireEvidence: { input: { scenario: "require-evidence", argv: ["plain"] } },
   prepare: { input: { scenario: "plain", argv: ["bad"] } },
-  events: { env: "events.trial.ts" },
-  loadedEarly: { env: "early.trial.ts" },
-  located: { env: "located.trial.ts" },
-  missing: { env: "missing.trial.ts" },
+  events: { env: "events.target.ts" },
+  loadedEarly: { env: "early.target.ts" },
+  located: { env: "located.target.ts" },
+  missing: { env: "missing.target.ts" },
   bare: { bare: true },
   cancelTerm: { input: { scenario: "plain", argv: ["slow"] }, signal: "SIGTERM" },
   cancelInt: { input: { scenario: "plain", argv: ["slow"] }, signal: "SIGINT" },
@@ -227,7 +227,7 @@ const runs = {
   refusedFailed: { input: { scenario: "plain", argv: ["catch-refused-throw"] } },
   refusedTimedOut: {
     input: { scenario: "plain", argv: ["catch-refused-slow"] },
-    settings: { runMs: 1_500 },
+    settings: { workflowMs: 1_500 },
   },
 } satisfies Record<string, Run>;
 
@@ -359,7 +359,7 @@ describe("refused calls", () => {
     const t = results.fetchAllowed;
     expect(t.value?.result).toMatchObject({
       notes: [
-        "refused: reached elsewhere.test: add a route, list it in trial.ts's sandbox.network.code, or trial.mockFetch.allow it",
+        "refused: reached elsewhere.test: add a route, list it in target.ts's sandbox.network.code, or trial.mockFetch.allow it",
         "200 real",
       ],
     });
@@ -378,7 +378,7 @@ describe("refused calls", () => {
       notes: [
         '200 {"id":"7"}',
         "refused: no route for GET https://api.test/nope in this case: add one to trial.mockFetch",
-        "refused: reached elsewhere.test: add a route, list it in trial.ts's sandbox.network.code, or trial.mockFetch.allow it",
+        "refused: reached elsewhere.test: add a route, list it in target.ts's sandbox.network.code, or trial.mockFetch.allow it",
         "200 real",
       ],
     });
@@ -634,7 +634,7 @@ describe("whose error", () => {
     expect(errorOf(results.events)).toMatchObject({ by: "dataset", code: "events" });
   });
 
-  test("a workflow trial.ts imported before setup is refused", () => {
+  test("a workflow target.ts imported before setup is refused", () => {
     expect(errorOf(results.loadedEarly)).toMatchObject({
       by: "dataset",
       code: "workflow-loaded-early",
@@ -645,7 +645,7 @@ describe("whose error", () => {
     expect(errorOf(results.missing)).toMatchObject({ by: "dataset", code: "workflow-missing" });
   });
 
-  test("trial.ts run without the lab is refused, saying how to run it", () => {
+  test("target.ts run without the lab is refused, saying how to run it", () => {
     const t = results.bare;
     expect(t.exitCode).toBe(2);
     expect(t.stdout).toContain("awf-lab run");

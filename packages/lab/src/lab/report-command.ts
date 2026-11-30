@@ -1,4 +1,4 @@
-import type { CaseReport } from "../format/output";
+import type { LabReport } from "../format/output";
 import {
   type Context,
   chooseRun,
@@ -70,7 +70,7 @@ export async function report(context: Context, names: readonly string[]): Promis
     );
   }
   let graders: LabGrader[] | undefined;
-  let stale: CaseReport["stale"];
+  let stale: LabReport["stale"];
   const trials = readTrials(workspace.store, run.id);
   if (info) {
     try {
@@ -93,7 +93,7 @@ export async function report(context: Context, names: readonly string[]): Promis
     ),
     ...(stale !== undefined ? { stale } : {}),
   });
-  const { rows, others, verdicts, exit } = report;
+  const { rows, others, decisions, exit } = report;
   if (context.options.case) {
     const row = rows.find((r) => r.name === context.options.case);
     if (!row) {
@@ -127,7 +127,7 @@ export async function report(context: Context, names: readonly string[]): Promis
         row,
         trials: own,
         logsCommand: (trialId) => {
-          const trial = own.find((t) => t.record.runId === trialId)?.record;
+          const trial = own.find((t) => t.record.trialId === trialId)?.record;
           const bin = trial?.awf.bin ?? "awf";
           const folder =
             run.folders[run.columns[trial?.column ?? 0]?.folder ?? 0] ?? run.folders[0]!;
@@ -146,7 +146,7 @@ export async function report(context: Context, names: readonly string[]): Promis
         others,
         trials,
         criteria: 0,
-        ...(verdicts ? { verdicts } : {}),
+        ...(decisions ? { decisions } : {}),
       }),
     );
   } else if (context.options.json) {

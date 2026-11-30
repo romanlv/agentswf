@@ -1,6 +1,6 @@
-import { defineTrial } from "../index";
+import { defineTarget } from "../index";
 
-export default defineTrial({
+export default defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
   workflow: () => import("./app/events"),

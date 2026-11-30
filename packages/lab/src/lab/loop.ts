@@ -48,9 +48,9 @@ import { Refusal } from "./refusal";
 import { usd } from "./text";
 import type { CaseWorkspace } from "./workspace";
 
-// The loop: a proposer changes a copy of the incumbent's code, the copy runs against the incumbent
-// on the tuning cases until the dataset's `compare` stops it, and it becomes the incumbent only on
-// `better`. Its code and records live in the store, `loops/{id}/`.
+// The loop: a proposer changes a copy of the best version so far, the copy runs against it on the
+// tuning cases until the dataset's `compare` stops it, and it becomes the best version so far only
+// on `better`. Its code and records live in the store, `loops/{id}/`.
 
 /** The entry's brief as the loop started with it, beside `loop.json`. */
 export const BRIEF_FILE = "brief.md";
@@ -159,7 +159,7 @@ export const codeOf = (dir: string, n: number) =>
   n === 0 ? join(dir, "start") : join(dir, "tries", String(n), "code");
 
 /**
- * The version a loop's code runs under, in place of `trial.ts`'s: the loop's own id of it, the
+ * The version a loop's code runs under, in place of `target.ts`'s: the loop's own id of it, the
  * start's from the loop's name and when it started, a try's with its number. A loop started again
  * has another, so it shares no trial with the one before it.
  */
@@ -172,13 +172,13 @@ const columnOf = (loop: Loop, dir: string, n: number) => ({
   version: loopVersionOf(loop, n),
 });
 
-/** The incumbent: the last kept try, or the start. */
-export const incumbentOf = (tries: readonly Try[]) =>
-  tries.filter((t) => t.decision === "kept").at(-1)?.n ?? 0;
+/** The best version so far: the last kept try, or the start. */
+export const bestSoFarOf = (tries: readonly Try[]) =>
+  tries.filter((t) => t.outcome === "kept").at(-1)?.n ?? 0;
 
-/** What a try's run gave the loop: its run, how it ended, the verdict on the second column. */
+/** What a try's run gave the loop: its run, how it ended, the decision on the second column. */
 export type TryRun = {
-  runId: string;
+  labRun: string;
   /**
    * `budget`, the cap stopped it; `compare`, the comparison did; `precondition`, the environment;
    * `stage`, a case named a stage its run never entered.
@@ -188,9 +188,9 @@ export type TryRun = {
   precondition?: string;
   /** Under a stage stop, the trial's reason. */
   stage?: string;
-  verdict?:
+  decision?:
     | {
-        verdict: string;
+        decision: string;
         stop: boolean;
         reason: string;
         /** The comparison's metrics, the second column's minus the first's. */
@@ -198,7 +198,7 @@ export type TryRun = {
       }
     | { error: string };
   /** The estimates of its own trials and grades, not those it reused. */
-  spend: number;
+  estimate: number;
 };
 
 /** A case that came out differently between a run's two columns, each one's passes. */
@@ -212,7 +212,7 @@ export type LoopDeps = {
     folders: readonly { dir: string; version: string }[];
     order: readonly string[];
     budget: number;
-    stopOnVerdict: boolean;
+    stopOnDecision: boolean;
     holdout?: boolean;
     /** Called with the run's id as it starts, before any trial. */
     started?: (runId: string) => void;
@@ -244,7 +244,7 @@ export type LoopDeps = {
     code: string;
     bundle: string;
     proposer: string;
-  }): Promise<{ hypothesis?: Hypothesis; why?: string; spend: number; runId?: string }>;
+  }): Promise<{ hypothesis?: Hypothesis; why?: string; estimate: number; runId?: string }>;
   /** Waits while a plan window the loop draws on is nearly used. */
   waitForAllowance(): Promise<void>;
   /** The comparison's version, from `grading.ts`, as a loop records it. */
@@ -261,7 +261,7 @@ export type LoopRequest = {
   /** The tuning cases: those the entry picks of the cases the dataset doesn't hold out. */
   tuning: readonly CaseInfo[];
   holdout: readonly string[];
-  rounds: number;
+  tries: number;
   /** This command's cap on its estimates: a loop keeps none of its own. */
   budget: number;
   /** What the entry says now; a new loop records it, and a resumed one was checked against it. */
@@ -387,10 +387,10 @@ function startOrResume(request: LoopRequest, deps: LoopDeps): Loop {
  * What a loop's records are estimated at so far: its spread, every try decided and one cut short,
  * and every final check. `report --loop` gives it; a command's `--budget` counts only its own.
  */
-export function loopSpend(
+export function loopEstimates(
   dir: string,
   estimatedIn: LoopDeps["estimatedIn"],
-): { spread: number; tries: number; pending?: { n: number; spend: number }; finals: number } {
+): { spread: number; tries: number; pending?: { n: number; estimate: number }; finals: number } {
   const deps = { estimatedIn } as Pick<LoopDeps, "estimatedIn">;
   const file = join(dir, SPREAD_FILE);
   const spread = existsSync(file) ? readChecked<Spread>(file, SpreadSchema) : undefined;
@@ -399,10 +399,12 @@ export function loopSpend(
   const pending = tryLedger(join(dir, "tries", String(n)), deps).total();
   return {
     spread:
-      spread && "spend" in spread ? spread.spend : tryLedger(join(dir, "spread"), deps).total(),
-    tries: tries.reduce((sum, t) => sum + t.spend.proposer + t.spend.trials, 0),
-    ...(pending > 0 ? { pending: { n, spend: pending } } : {}),
-    finals: readFinals(dir).reduce((sum, f) => sum + f.spend, 0),
+      spread && "estimate" in spread
+        ? spread.estimate
+        : tryLedger(join(dir, "spread"), deps).total(),
+    tries: tries.reduce((sum, t) => sum + t.estimate.proposer + t.estimate.trials, 0),
+    ...(pending > 0 ? { pending: { n, estimate: pending } } : {}),
+    finals: readFinals(dir).reduce((sum, f) => sum + f.estimate, 0),
   };
 }
 
@@ -423,7 +425,7 @@ function tryLedger(tryDir: string, deps: Pick<LoopDeps, "estimatedIn">) {
           .filter(Boolean)
           .reduce((sum, line) => sum + (JSON.parse(line) as { usd: number }).usd, 0)
       : 0;
-  const spend = () => ({ proposer: proposer(), trials: deps.estimatedIn(runs()) });
+  const estimate = () => ({ proposer: proposer(), trials: deps.estimatedIn(runs()) });
   return {
     started(runId: string) {
       mkdirSync(tryDir, { recursive: true });
@@ -432,9 +434,9 @@ function tryLedger(tryDir: string, deps: Pick<LoopDeps, "estimatedIn">) {
     proposed(usd: number, runId?: string) {
       appendFileSync(proposerFile, `${JSON.stringify({ usd, ...(runId ? { runId } : {}) })}\n`);
     },
-    spend,
+    estimate,
     total: () => {
-      const { proposer, trials } = spend();
+      const { proposer, trials } = estimate();
       return proposer + trials;
     },
   };
@@ -444,9 +446,9 @@ export const digestOf = (bytes: Uint8Array) =>
   `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 
 /**
- * Tries until the rounds, the cap or a stall. Each try: the incumbent runs on the tuning cases (its
+ * Tries until --tries, the cap or a stall. Each try: the best version so far runs on the tuning cases (its
  * trials reused where nothing changed), the proposer changes a copy of it from that feedback, the
- * change's scope is checked, and the copy runs against the incumbent case by case until `compare`
+ * change's scope is checked, and the copy runs against it case by case until `compare`
  * stops it. Every try is written once, so a loop resumes where it stopped, its estimates summed
  * from its own records.
  */
@@ -472,21 +474,21 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   if (!fresh) deps.log(`loop ${loopIdOf(loop)} goes on`);
   // The budget is this command's: what the loop's records already hold is counted under it, so
   // the sums below run over the loop's whole history.
-  const spent = loopSpend(dir, deps.estimatedIn);
-  const cap = request.budget + spent.spread + spent.tries + (spent.pending?.spend ?? 0);
-  let estimated = tries.reduce((sum, t) => sum + t.spend.proposer + t.spend.trials, 0);
+  const earlier = loopEstimates(dir, deps.estimatedIn);
+  const cap = request.budget + earlier.spread + earlier.tries + (earlier.pending?.estimate ?? 0);
+  let estimated = tries.reduce((sum, t) => sum + t.estimate.proposer + t.estimate.trials, 0);
   const capped = (what: string): LoopOutcome => ({
     exit: 3,
     why: `this command's estimates reach its --budget of ${usd(request.budget)}${what}: loop run ${loop.name} again goes on`,
   });
   const unready = (ran: TryRun, what: string): LoopOutcome => ({
     exit: 3,
-    why: `${what} ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop run ${loop.name} again once it holds`,
+    why: `${what} ${ran.labRun} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; nothing decided: awf-lab loop run ${loop.name} again once it holds`,
   });
   // A stage never entered is the dataset's, and would be again in every run: nothing decided.
   const misnamed = (ran: TryRun, what: string): LoopOutcome => ({
     exit: 3,
-    why: `${what} ${ran.runId} stopped: ${ran.stage ?? "a stage the case named was never entered"}; nothing decided`,
+    why: `${what} ${ran.labRun} stopped: ${ran.stage ?? "a stage the case named was never entered"}; nothing decided`,
   });
   const spreadFile = join(dir, SPREAD_FILE);
   const spreadLedger = tryLedger(join(dir, "spread"), deps);
@@ -500,32 +502,32 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       if (left() <= 0) return capped(" by the start's spread");
       await deps.waitForAllowance();
       deps.log(`the start twice, on ${tuning.length} tuning cases`);
-      // Two columns of the same code: reuse gives each its own trials, and try 1's incumbent
-      // reuses them, so the spread costs one more run of the start, once.
+      // Two columns of the same code: reuse gives each its own trials, and try 1's run of the
+      // start reuses them, so the spread costs one more run of the start, once.
       const ran = await deps.runFolders({
         folders: [columnOf(loop, dir, 0), columnOf(loop, dir, 0)],
         order: loop.tuning,
         budget: left(),
-        stopOnVerdict: false,
+        stopOnDecision: false,
         started: spreadLedger.started,
       });
       if (ran.stopped === "budget" || left() <= 0) {
-        return capped(` by the start's spread, run ${ran.runId}`);
+        return capped(` by the start's spread, run ${ran.labRun}`);
       }
       if (ran.stopped === "precondition") return unready(ran, "the start's spread: its run");
       if (ran.stopped === "stage") return misnamed(ran, "the start's spread: its run");
       // A column with no trial of the workflow's measures nothing; unrecorded, a resume measures again.
-      if ([0, 1].some((column) => deps.feedback(ran.runId, column).trials.length === 0)) {
+      if ([0, 1].some((column) => deps.feedback(ran.labRun, column).trials.length === 0)) {
         return {
           exit: 3,
-          why: `the start's spread: every trial of a column of run ${ran.runId} was errored or leaked, so it measures nothing; nothing decided: awf-lab report ${ran.runId}`,
+          why: `the start's spread: every trial of a column of run ${ran.labRun} was errored or leaked, so it measures nothing; nothing decided: awf-lab report ${ran.labRun}`,
         };
       }
-      const measured = spreadOf(ran, deps.differed(ran.runId), {
+      const measured = spreadOf(ran, deps.differed(ran.labRun), {
         at: deps.now().toISOString(),
         trials: loop.trials,
         cases: tuning.length,
-        spend: spreadLedger.total(),
+        estimate: spreadLedger.total(),
       });
       writeJson(spreadFile, measured, "wx");
       deps.log(spreadLine(measured));
@@ -536,8 +538,8 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   }
   // Before the first try: a try is kept only once it wins enough cases, and it can win only one the
   // start doesn't always pass. Too few such, and no try could be kept, however good.
-  if (tries.length === 0 && spread && "runId" in spread) {
-    const room = await deps.room(spread.runId);
+  if (tries.length === 0 && spread && "labRun" in spread) {
+    const room = await deps.room(spread.labRun);
     if (room && room.canWin < room.needed) {
       return {
         exit: 3,
@@ -545,7 +547,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       };
     }
   }
-  estimated += spread && "spend" in spread ? spread.spend : spreadLedger.total();
+  estimated += spread && "estimate" in spread ? spread.estimate : spreadLedger.total();
   const unsteady = spread && "unsteady" in spread ? spread.unsteady : undefined;
   /** What a try's why says of the start's spread: the cases it moved on that also moved alone. */
   const againstSpread = (runId: string) => {
@@ -560,7 +562,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
   /** One try, decided; or why the loop stops before it is. */
   const oneTry = async (): Promise<LoopOutcome | undefined> => {
     const n = tries.length + 1;
-    const parent = incumbentOf(tries);
+    const parent = bestSoFarOf(tries);
     const tryDir = join(dir, "tries", String(n));
     const code = codeOf(dir, n);
     // What this try is estimated at, from records it keeps across a cut: the runs it started, read from
@@ -568,19 +570,19 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
     const ledger = tryLedger(tryDir, deps);
     const left = () => cap - estimated - ledger.total();
     if (left() <= 0) return capped("");
-    const decide = (fields: Omit<Try, "kind" | "n" | "at" | "parent" | "spend">) => {
+    const decide = (fields: Omit<Try, "kind" | "n" | "at" | "parent" | "estimate">) => {
       const record: Try = {
         kind: TRY_KIND,
         n,
         at: deps.now().toISOString(),
         parent,
         ...fields,
-        spend: ledger.spend(),
+        estimate: ledger.estimate(),
       };
       writeJson(join(tryDir, "try.json"), record, "wx");
       tries.push(record);
-      estimated += record.spend.proposer + record.spend.trials;
-      deps.log(`try ${n}: ${record.decision}: ${record.why}`);
+      estimated += record.estimate.proposer + record.estimate.trials;
+      deps.log(`try ${n}: ${record.outcome}: ${record.why}`);
       return record;
     };
 
@@ -597,19 +599,22 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       }
       mkdirSync(tryDir, { recursive: true });
       await deps.waitForAllowance();
-      deps.log(`try ${n}: the incumbent, try ${parent}, on ${tuning.length} tuning cases`);
+      deps.log(
+        `try ${n}: the best version so far, try ${parent}, on ${tuning.length} tuning cases`,
+      );
       const fed = await deps.runFolders({
         folders: [columnOf(loop, dir, parent)],
         order: loop.tuning,
         budget: left(),
-        stopOnVerdict: false,
+        stopOnDecision: false,
         started: ledger.started,
       });
       if (fed.stopped === "budget" || left() <= 0)
-        return capped(` by the incumbent's run ${fed.runId}`);
-      if (fed.stopped === "precondition") return unready(fed, `try ${n}: the incumbent's run`);
-      if (fed.stopped === "stage") return misnamed(fed, `try ${n}: the incumbent's run`);
-      const feedback = deps.feedback(fed.runId, 0);
+        return capped(` by the best version so far's run ${fed.labRun}`);
+      if (fed.stopped === "precondition")
+        return unready(fed, `try ${n}: the best version so far's run`);
+      if (fed.stopped === "stage") return misnamed(fed, `try ${n}: the best version so far's run`);
+      const feedback = deps.feedback(fed.labRun, 0);
       const others = feedback.others;
       if (others.length > 0) {
         const shown = others.slice(0, OTHERS_SHOWN);
@@ -618,13 +623,13 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
           `try ${n}: ${others.length} trial${others.length === 1 ? "" : "s"} not the workflow's, left out of the proposer's feedback:`,
         );
         for (const line of shown) deps.log(`  ${line}`);
-        if (more > 0) deps.log(`  and ${more} more: awf-lab report ${fed.runId}`);
+        if (more > 0) deps.log(`  and ${more} more: awf-lab report ${fed.labRun}`);
       }
       // Nothing of the workflow's to learn from: a proposal would be a guess, at the proposer's cost.
       if (feedback.trials.length === 0) {
         return {
           exit: 3,
-          why: `try ${n}: every trial of the incumbent's run ${fed.runId} was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report ${fed.runId}`,
+          why: `try ${n}: every trial of the best version so far's run ${fed.labRun} was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report ${fed.labRun}`,
         };
       }
       branchCode(codeOf(dir, parent), code, request.top);
@@ -634,10 +639,10 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       writeJson(join(bundle, "feedback.json"), feedback.trials);
       writeJson(
         join(bundle, "history.json"),
-        tries.map(({ n, parent, decision, why, hypothesis, changed }) => ({
+        tries.map(({ n, parent, outcome, why, hypothesis, changed }) => ({
           n,
           parent,
-          decision,
+          outcome,
           why,
           ...(hypothesis ? { hypothesis } : {}),
           changed,
@@ -647,7 +652,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
         comparison: loop.comparison,
         cases: tuning.length,
         trials: loop.trials,
-        spendLeft: Number(left().toFixed(2)),
+        budgetLeft: Number(left().toFixed(2)),
         // The files a try may edit, relative to `code/{root}`: `allow` and not `deny`, and never
         // `alwaysDenied`'s.
         edit: {
@@ -662,10 +667,10 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       await deps.waitForAllowance();
       deps.log(`try ${n}: proposing against try ${parent}`);
       const answer = await deps.propose({ tryDir, code, bundle, proposer: loop.proposer });
-      ledger.proposed(answer.spend, answer.runId);
+      ledger.proposed(answer.estimate, answer.runId);
       if (!answer.hypothesis) {
         decide({
-          decision: "failed",
+          outcome: "failed",
           why: answer.why ?? "the proposer gave no hypothesis",
           changed: [],
         });
@@ -676,8 +681,8 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       proposal = {
         kind: PROPOSAL_KIND,
         hypothesis: answer.hypothesis,
-        spend: answer.spend,
-        feedback: fed.spend,
+        estimate: answer.estimate,
+        feedback: fed.estimate,
         ...(answer.runId ? { runId: answer.runId } : {}),
       };
       writeJson(proposalFile, proposal, "wx");
@@ -694,7 +699,7 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       ...outsideGit(code, request.top),
     ];
     if (problems.length > 0) {
-      decide({ decision: "refused", why: problems.join("; "), hypothesis, changed });
+      decide({ outcome: "refused", why: problems.join("; "), hypothesis, changed });
       return undefined;
     }
     if (left() <= 0) return capped(` by try ${n}'s proposer`);
@@ -703,41 +708,41 @@ export async function runLoop(request: LoopRequest, deps: LoopDeps): Promise<Loo
       folders: [columnOf(loop, dir, parent), columnOf(loop, dir, n)],
       order: loop.tuning,
       budget: left(),
-      stopOnVerdict: true,
+      stopOnDecision: true,
       started: ledger.started,
     });
-    if (ran.stopped === "budget") return capped(` during try ${n}'s run ${ran.runId}`);
+    if (ran.stopped === "budget") return capped(` during try ${n}'s run ${ran.labRun}`);
     if (ran.stopped === "precondition") return unready(ran, `try ${n}: its run`);
     if (ran.stopped === "stage") return misnamed(ran, `try ${n}: its run`);
-    const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
+    const decided = ran.decision && "decision" in ran.decision ? ran.decision : undefined;
     decide({
-      decision: !verdict ? "failed" : verdict.verdict === "better" ? "kept" : "discarded",
-      why: verdict
-        ? `${verdict.verdict}${verdict.stop ? "" : ", not stopped"}: ${verdict.reason}${againstSpread(ran.runId)}`
-        : ran.verdict && "error" in ran.verdict
-          ? `the comparison failed: ${ran.verdict.error}`
+      outcome: !decided ? "failed" : decided.decision === "better" ? "kept" : "discarded",
+      why: decided
+        ? `${decided.decision}${decided.stop ? "" : ", not stopped"}: ${decided.reason}${againstSpread(ran.labRun)}`
+        : ran.decision && "error" in ran.decision
+          ? `the comparison failed: ${ran.decision.error}`
           : "no comparison: the dataset has no compare",
       hypothesis,
       changed,
-      runId: ran.runId,
-      verdict: verdict?.verdict ?? null,
+      labRun: ran.labRun,
+      decision: decided?.decision ?? null,
     });
     return undefined;
   };
   // A stall stops this command, not the loop: run it again, after a look, and it goes on.
   const before = tries.length;
-  for (let round = 0; round < request.rounds; round++) {
+  for (let made = 0; made < request.tries; made++) {
     const stopped = await oneTry();
     if (stopped) return stopped;
     const recent = tries.slice(before).slice(-STALL);
-    if (recent.length === STALL && recent.every((t) => t.decision !== "kept")) {
+    if (recent.length === STALL && recent.every((t) => t.outcome !== "kept")) {
       return {
         exit: 0,
         why: `${STALL} tries in a row kept nothing: look at them before running more; run the loop again to go on`,
       };
     }
   }
-  return { exit: 0, why: `${request.rounds} round${request.rounds === 1 ? "" : "s"} run` };
+  return { exit: 0, why: `${request.tries} ${request.tries === 1 ? "try" : "tries"} made` };
 }
 
 /**
@@ -753,7 +758,7 @@ export async function runFinal(
   if (loop.holdout.length === 0) {
     throw new Refusal(`${loop.dataset} holds out no case: nothing for a final check`);
   }
-  const kept = incumbentOf(readTries(request.dir));
+  const kept = bestSoFarOf(readTries(request.dir));
   if (kept === 0)
     return { exit: 1, why: `loop ${loop.name} kept nothing: there is nothing to check` };
   await checkGood(deps, loop.holdout, "held-out");
@@ -761,40 +766,40 @@ export async function runFinal(
     folders: [columnOf(loop, request.dir, 0), columnOf(loop, request.dir, kept)],
     order: loop.holdout,
     budget: request.budget,
-    stopOnVerdict: false,
+    stopOnDecision: false,
     holdout: true,
   });
   // Not a check: nothing recorded, so the next is not counted as asked again.
   if (ran.stopped === "precondition") {
     return {
       exit: 3,
-      why: `the final check's run ${ran.runId} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; run it again once it holds`,
+      why: `the final check's run ${ran.labRun} stopped: ${PRECONDITION_STOP}: ${ran.precondition ?? "no trial says which"}; run it again once it holds`,
     };
   }
   if (ran.stopped === "stage") {
     return {
       exit: 3,
-      why: `the final check's run ${ran.runId} stopped: ${ran.stage ?? "a stage the case named was never entered"}`,
+      why: `the final check's run ${ran.labRun} stopped: ${ran.stage ?? "a stage the case named was never entered"}`,
     };
   }
   const finals = join(request.dir, "finals");
   mkdirSync(finals, { recursive: true });
   const k = readFinals(request.dir).length + 1;
-  const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
-  const why = verdict
-    ? `${verdict.verdict}: ${verdict.reason}`
-    : ran.verdict && "error" in ran.verdict
-      ? `the comparison failed: ${ran.verdict.error}`
+  const decided = ran.decision && "decision" in ran.decision ? ran.decision : undefined;
+  const why = decided
+    ? `${decided.decision}: ${decided.reason}`
+    : ran.decision && "error" in ran.decision
+      ? `the comparison failed: ${ran.decision.error}`
       : "no comparison";
   const record: Final = {
     kind: FINAL_KIND,
     k,
     at: deps.now().toISOString(),
-    incumbent: kept,
-    runId: ran.runId,
-    verdict: verdict?.verdict ?? null,
+    kept,
+    labRun: ran.labRun,
+    decision: decided?.decision ?? null,
     why,
-    spend: ran.spend,
+    estimate: ran.estimate,
   };
   writeJson(join(finals, `${k}.json`), record, "wx");
   const again = k > 1 ? ` (checked ${k - 1} time${k > 2 ? "s" : ""} before)` : "";
@@ -804,26 +809,26 @@ export async function runFinal(
   };
 }
 
-type MeasuredSpread = Extract<Spread, { runId: string }>;
+type MeasuredSpread = Extract<Spread, { labRun: string }>;
 
 /** The spread's record, from its run: the comparison of the start with itself. */
 function spreadOf(
   ran: TryRun,
   unsteady: Differed[],
-  at: { at: string; trials: number; cases: number; spend: number },
+  at: { at: string; trials: number; cases: number; estimate: number },
 ): MeasuredSpread {
-  const verdict = ran.verdict && "verdict" in ran.verdict ? ran.verdict : undefined;
-  const primary = verdict?.metrics?.find((m) => m.role === "primary");
+  const decided = ran.decision && "decision" in ran.decision ? ran.decision : undefined;
+  const primary = decided?.metrics?.find((m) => m.role === "primary");
   return {
     kind: SPREAD_KIND,
     at: at.at,
-    runId: ran.runId,
+    labRun: ran.labRun,
     trials: at.trials,
     cases: at.cases,
-    verdict: verdict?.verdict ?? null,
+    decision: decided?.decision ?? null,
     ...(primary ? { primary: { name: primary.name, difference: primary.difference } } : {}),
     unsteady,
-    spend: at.spend,
+    estimate: at.estimate,
   };
 }
 
@@ -832,7 +837,7 @@ function spreadLine(spread: MeasuredSpread): string {
   const { primary, unsteady } = spread;
   const by = primary
     ? `${primary.name} ${primary.difference === null ? "no difference" : `${primary.difference >= 0 ? "+" : ""}${primary.difference.toFixed(2)}`}`
-    : (spread.verdict ?? "no comparison");
+    : (spread.decision ?? "no comparison");
   const names = unsteady.length > 0 ? ` (${unsteady.map((d) => d.case).join(", ")})` : "";
   return `the start twice: ${by}, ${unsteady.length} of ${spread.cases} cases differed${names}`;
 }
@@ -848,9 +853,9 @@ export function spreadWarningOf(dir: string): string | undefined {
 
 /** The warning when the comparison told the start from itself; a resume can't change trials. */
 function spreadWarning(spread: Spread | undefined, name: string): string | undefined {
-  if (!spread || !("runId" in spread)) return undefined;
-  if (spread.verdict !== "better" && spread.verdict !== "worse") return undefined;
-  return `the comparison told the start from itself (${spread.verdict}): its verdicts are noise-prone at ${spread.trials} trial${spread.trials === 1 ? "" : "s"}; raise the entry's trials, and loop run ${name} --new starts another`;
+  if (!spread || !("labRun" in spread)) return undefined;
+  if (spread.decision !== "better" && spread.decision !== "worse") return undefined;
+  return `the comparison told the start from itself (${spread.decision}): its decisions are noise-prone at ${spread.trials} trial${spread.trials === 1 ? "" : "s"}; raise the entry's trials, and loop run ${name} --new starts another`;
 }
 
 /** Copies a boxed run's records into the store's, where `awf logs` finds them. */

@@ -3,9 +3,9 @@ import { basename, dirname, join } from "node:path";
 import { git } from "./git";
 import {
   BRIEF_FILE,
+  bestSoFarOf,
   CHANGE_FILE,
   codeOf,
-  incumbentOf,
   loopDirOf,
   newestLoop,
   readLoop,
@@ -17,7 +17,7 @@ import { Refusal } from "./refusal";
 import type { CaseWorkspace } from "./workspace";
 
 // A loop's own records in the records folder, `{records}/loops/{id}/`, beside its runs': what it
-// was started with, each try's decision, proposal, ledger and change, and each final check. The
+// was started with, each try's outcome, proposal, ledger and change, and each final check. The
 // code is not kept: a store that lacks it builds it again from the start commit and the changes
 // of the tries it needs, so a loop goes on from a clone of the project that ran it.
 
@@ -107,7 +107,7 @@ function rebuildCode(dir: string, name: string, top: string, workspace: CaseWork
   if (!loop) return;
   const tries = readTries(dir);
   const decided = new Set(tries.map((t) => t.n));
-  const kept = new Set(tries.filter((t) => t.decision === "kept").map((t) => t.n));
+  const kept = new Set(tries.filter((t) => t.outcome === "kept").map((t) => t.n));
   // An undecided try resumes with its change: its proposal was made and paid for.
   const open = existsSync(join(dir, "tries"))
     ? readdirSync(join(dir, "tries"))
@@ -134,8 +134,8 @@ function rebuildCode(dir: string, name: string, top: string, workspace: CaseWork
   }
   const parentOf = (n: number) =>
     tries.find((t) => t.n === n)?.parent ??
-    // An undecided try's parent is the incumbent of the tries decided before it.
-    incumbentOf(tries.filter((t) => t.n < n));
+    // An undecided try's parent is the best version so far among the tries decided before it.
+    bestSoFarOf(tries.filter((t) => t.n < n));
   for (const n of needed) {
     if (existsSync(codeOf(dir, n))) continue;
     const change = readFileSync(join(dir, "tries", String(n), CHANGE_FILE), "utf8");

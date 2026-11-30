@@ -8,7 +8,7 @@ the workflow, as it is in your checkout, on each case, each trial in a throwaway
 against its key. It prints the plan and an estimate from earlier trials, then asks on a terminal
 
   -C {folder}       run as if started in {folder}
-  --dataset {name}  the dataset: a folder of evals/ with trial.ts and cases/, or one the config or
+  --dataset {name}  the dataset: a folder of evals/ with target.ts and cases/, or one the config or
                     the local file names; needed only when there is more than one
   --cases {a,b}     only these cases
   --tags {a,b}      only the cases whose key lists one of these tags; with --cases, those of them
@@ -23,23 +23,23 @@ against its key. It prints the plan and an estimate from earlier trials, then as
                     then trial 2
   --against {folder}
                     also run the cases on the code in another checkout of the project, as a column
-                    beside yours; repeatable. Its trial.ts and code run, under its trial.ts's
-                    sandbox and limits; its cases, keys and graders are never read. Its trial.ts's
+                    beside yours; repeatable. Its target.ts and code run, under that target's
+                    sandbox and limits; its cases, keys and graders are never read. Its target's
                     version must differ from every other column's in major, minor or pre-release
                     tag
   --param {name}={value}
-                    a parameter trial.ts declares, for every trial, which it reads as trial.params
+                    a parameter target.ts declares, for every trial, which it reads as trial.params
                     and graders as params; repeatable, over its default and the dataset entry's; a
                     value is a string
   --vary {name}={a,b}
                     a column for each value, each folder; repeatable, every combination run. The
                     reference column is your checkout under each --vary's first value: the exit
                     code, history and --failed are its. For many named settings, one parameter
-                    that trial.ts looks up in a table: --vary variant=lenses,fork
+                    that target.ts looks up in a table: --vary variant=lenses,fork
   --limit {phase}={duration}
-                    a phase's limit for every column, over trial.ts's limits: setup, run (the
-                    workflow) or after (evidence and cleanup), such as --limit run=1h; repeatable,
-                    each phase once. The limits are trial settings, so a trial kept under others
+                    a phase's limit for every column, over target.ts's limits: setup, workflow or
+                    after (evidence and cleanup), such as --limit workflow=1h; repeatable, each
+                    phase once. The limits are target settings, so a trial kept under others
                     isn't reused; 60s and 1m are the same
   --fresh           run every trial anew; without it, a trial kept from an earlier run stands in
                     while its version, the agentswf and lab versions, the parameters, the
@@ -50,8 +50,8 @@ against its key. It prints the plan and an estimate from earlier trials, then as
   --budget {usd}    stop starting trials once their estimates reach it: exit 3; the trials already
                     running finish
   --yes             no question before the run; there is none when the input isn't a terminal
-  --json            the report as JSON, awf.case-report/1; with --dry-run, the plan,
-                    awf.case-plan/1
+  --json            the report as JSON, awf.lab-report/1; with --dry-run, the plan,
+                    awf.lab-plan/1
 
 exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any
   work; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no

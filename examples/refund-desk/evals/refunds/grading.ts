@@ -1,5 +1,5 @@
 import { defineGrader, defineGrading, workflowGrader } from "@agentswf/lab";
-import type trial from "./trial";
+import type target from "./target";
 
 /** The dollar amounts a text names: "$24", "$ 24.00", "$1,024". */
 function dollars(text: string): number[] {
@@ -38,7 +38,7 @@ const replyStatesRefund = defineGrader({
   },
 });
 
-export default defineGrading<typeof trial>({
+export default defineGrading<typeof target>({
   facts: (record) => {
     // What was posted to the ticket's replies, and what the shop was asked to pay back.
     const replies = record.requests

@@ -1,13 +1,13 @@
 import { better, defineGrading } from "@agentswf/lab";
-import type { Decision } from "../../workflow";
-import type trial from "./trial";
+import type { Ruling } from "../../workflow";
+import type target from "./target";
 
-// The facts are the decision; better is more cases decided right, paired by case, and cost may not
+// The facts are the ruling; better is more cases decided right, paired by case, and cost may not
 // rise by more than a cent a trial.
-export default defineGrading<typeof trial>({
+export default defineGrading<typeof target>({
   facts: (record) => {
-    const decision = record.stages.decide as Decision;
-    return { action: decision.action, amount: decision.amount };
+    const ruling = record.stages.decide as Ruling;
+    return { action: ruling.action, amount: ruling.amount };
   },
   compare: better.paired({
     primary: "passed",

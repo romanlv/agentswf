@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "awf-lab run of cases",
+  "title": "awf-lab lab run",
   "type": "object",
   "required": ["kind", "id", "dataset", "folders", "columns", "asked", "started"],
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-run/1"
+      "const": "awf.lab-run/1"
     },
     "id": {
       "type": "string",
@@ -149,13 +149,13 @@
           },
           "limits": {
             "type": "object",
-            "required": ["setup", "run", "after"],
+            "required": ["setup", "workflow", "after"],
             "properties": {
               "setup": {
                 "type": "string",
                 "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
               },
-              "run": {
+              "workflow": {
                 "type": "string",
                 "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
               },

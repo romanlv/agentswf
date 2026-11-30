@@ -7,7 +7,7 @@ the estimates so far
 
   -C {folder}       run as if started in {folder}
   --case {name}     one case in full: each trial, its id, facts and grades
-  --json            the report as JSON, awf.case-report/1; with --loop, awf.case-loop-report/1
+  --json            the report as JSON, awf.lab-report/1; with --loop, awf.lab-loop-report/1
   --md              the report as Markdown, to paste into a pull request or an issue
   --loop {name or id}
                     a loop's report: by its name, the newest loop of that name; by its id, from

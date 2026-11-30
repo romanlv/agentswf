@@ -7,7 +7,7 @@ import type { Gathered, Refused } from "./trial-file";
 export const TRIAL_ENV = {
   /** The built case folder: the data folder's `shared/` and the case's `input/`. No key. */
   case: "AWF_LAB_CASE",
-  /** The trial file `defineTrial` appends to. */
+  /** The trial file `defineTarget` appends to. */
   trial: "AWF_LAB_TRIAL",
   /** The trial's empty scratch folder, also the run's `--cwd`. */
   scratch: "AWF_LAB_SCRATCH",
@@ -23,7 +23,7 @@ export const TRIAL_ENV = {
 
 /** The files of a grade folder, as the lab writes them and `gradeCase()` reads them. */
 export const GRADE_FILES = {
-  /** `grade.json`, `kind: awf.case-grade/1`. */
+  /** `grade.json`, `kind: awf.lab-grade/1`. */
   grade: "grade.json",
   /** The built case folder. */
   case: "case",
@@ -40,15 +40,15 @@ export const GRADE_FILES = {
   previous: "previous.json",
 } as const;
 
-/** From `trial.ts`, resolved by the lab. */
+/** From `target.ts`, resolved by the lab. */
 export type TrialSettings = {
   dataset: string;
   /** The eval folder, whose files are never the workflow's source. */
   datasetDir?: string;
   /** `limits.setup`, in ms. */
   setupMs: number;
-  /** `limits.run`, the workflow's limit, in ms. */
-  runMs: number;
+  /** `limits.workflow`, the workflow's limit, in ms. */
+  workflowMs: number;
   /** `limits.after`, `evidence`'s and cleanup's, in ms. */
   afterMs: number;
   /** Hosts the workflow's code may reach for real: `sandbox.network.code` and the engine's own. */

@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "awf-lab case score",
+  "title": "awf-lab trial score",
   "type": "object",
   "required": ["kind", "at", "entries"],
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-score/1"
+      "const": "awf.lab-score/1"
     },
     "at": {
       "type": "string",

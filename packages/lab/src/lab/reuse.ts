@@ -12,7 +12,7 @@ import { durationMs } from "./trial-settings";
 
 // A stored trial is reused while what it was declared and given matches (lab-config, Versions):
 // the version's major, minor and pre-release tag, the `agentswf` and lab versions, the resolved
-// trial settings and parameters as values, and the built case by its content. The lab never looks
+// target settings and parameters as values, and the built case by its content. The lab never looks
 // at the code: a change the person didn't version reuses the trials, and `--fresh` runs them again.
 
 export { REUSE_DAYS } from "./workspace";
@@ -23,7 +23,7 @@ export const LAB_VERSION: string = JSON.parse(
 ).version;
 
 export function reuseKey(parts: {
-  /** The column's version: its `trial.ts`'s, or a loop's id of its code. */
+  /** The column's version: its `target.ts`'s, or a loop's id of its code. */
   version: string;
   params: Params;
   input: string;
@@ -37,7 +37,7 @@ export function reuseKey(parts: {
     ...parts.settings,
     limits: {
       setup: durationMs(limits.setup),
-      run: durationMs(limits.run),
+      run: durationMs(limits.workflow),
       after: durationMs(limits.after),
     },
   };
@@ -50,7 +50,7 @@ export function reuseKey(parts: {
 function reusable(record: TrialRecord, now: Date, days: number): boolean {
   // One whose grading couldn't start is kept: `grading.ts` is what to fix, and grades it again.
   const errored = record.errored && record.errored.phase !== "facts";
-  if (!record.reuse || !record.runId || record.leaked || errored) return false;
+  if (!record.reuse || !record.trialId || record.leaked || errored) return false;
   if (record.stopped !== undefined) return false;
   return now.getTime() - Date.parse(record.at) <= days * 86_400_000;
 }
@@ -70,8 +70,8 @@ export function reusableTrials(
   for (const { trials } of readableRuns(store, { dataset, newest: true })) {
     for (const trial of trials.sort((a, b) => b.record.at.localeCompare(a.record.at))) {
       const { record } = trial;
-      if (!reusable(record, now, days) || seen.has(record.runId!)) continue;
-      seen.add(record.runId!);
+      if (!reusable(record, now, days) || seen.has(record.trialId!)) continue;
+      seen.add(record.trialId!);
       // A trial the lab couldn't grade for its own reasons is run again rather than kept, and so is
       // one whose workflow threw: a fix to the bug should show on the next run, bumped or not.
       if (
@@ -97,7 +97,7 @@ export function reuseTrial(
   const dir = trialDirOf(store, run, from.record.case, column, trial);
   mkdirSync(dir, { recursive: true });
   const ref: TrialRef = from.record.reused ?? {
-    run: from.record.run,
+    labRun: from.record.labRun,
     column: from.record.column,
     trial: from.record.trial,
   };

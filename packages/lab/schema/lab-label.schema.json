@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "awf-lab label",
   "type": "object",
-  "required": ["kind", "runId", "case", "mark", "at"],
+  "required": ["kind", "trialId", "case", "mark", "at"],
   "properties": {
     "kind": {
       "type": "string",
-      "const": "awf.case-label/1"
+      "const": "awf.lab-label/1"
     },
-    "runId": {
+    "trialId": {
       "type": "string",
       "minLength": 1
     },

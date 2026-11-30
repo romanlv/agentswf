@@ -5,7 +5,7 @@ import { renderRun } from "./report";
 import { resolveSettings } from "./trial-settings";
 
 const run = (cases: readonly string[], columns: number): RunRecord => ({
-  kind: "awf.case-run/1",
+  kind: "awf.lab-run/1",
   id: "20261125-000000-abcd",
   dataset: "ds",
   folders: [
@@ -46,7 +46,7 @@ const trial = (name: string, column: number, numbers: boolean): StoredTrialView 
     record: { case: name, column, runId: "r", ms: 1000, unused: [], kept: [], agents: 0 },
     scores: [
       {
-        kind: "awf.case-score/1",
+        kind: "awf.lab-score/1",
         at: "2026-11-25T00:01:00.000Z",
         entries: [
           numbers

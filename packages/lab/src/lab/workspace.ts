@@ -10,7 +10,7 @@ import {
   type HelperPlace,
   LOCAL_FILE,
   readLocalFile,
-  TRIAL_FILE,
+  TARGET_FILE,
 } from "./eval-files";
 import { gitTop, projectOf } from "./git";
 import { Refusal } from "./refusal";
@@ -24,11 +24,11 @@ export const DEFAULT = "default";
 /** A dataset as the project names it: an eval folder and a data folder, and its own values. */
 export type DatasetRef = {
   name: string;
-  /** The eval folder: `trial.ts`, `grading.ts`, `graders/`, `capture.ts`. */
+  /** The eval folder: `target.ts`, `grading.ts`, `graders/`, `capture.ts`. */
   eval: Traced<string>;
   /** The data folder: `cases/`, and optionally `shared/`. */
   data: Traced<string>;
-  /** Values over `trial.ts`'s defaults, by parameter. */
+  /** Values over `target.ts`'s defaults, by parameter. */
   params: Record<string, Traced<string>>;
   /** Where a copy of the dataset's records is kept: `{records}/{first commit}`. */
   records?: Traced<string>;
@@ -126,7 +126,7 @@ function folders(dir: string): string[] {
 }
 
 /**
- * The folders of `evals/` that are datasets of their own: each with a `trial.ts` and `cases/`. A
+ * The folders of `evals/` that are datasets of their own: each with a `target.ts` and `cases/`. A
  * folder still holding the files they replaced is refused, saying so.
  */
 export function folderDatasets(evals: string): { name: string; dir: string }[] {
@@ -137,11 +137,11 @@ export function folderDatasets(evals: string): { name: string; dir: string }[] {
   }
   return folders(evals).flatMap((name) => {
     const dir = join(evals, name);
-    if (!existsSync(join(dir, TRIAL_FILE))) {
+    if (!existsSync(join(dir, TARGET_FILE))) {
       for (const old of ["dataset.json", "env.ts", "graders.ts"]) {
         if (existsSync(join(dir, old))) {
           throw new Refusal(
-            `${join(dir, old)}: dataset.json, env.ts and graders.ts are replaced by trial.ts (defineTrial) and grading.ts (defineGrading)`,
+            `${join(dir, old)}: dataset.json, env.ts and graders.ts are replaced by target.ts (defineTarget) and grading.ts (defineGrading)`,
           );
         }
       }
@@ -177,7 +177,7 @@ function checkIgnore(project: string, evals: string, file: string, globs: readon
       );
     }
     const trial = folders(evals)
-      .map((name) => relative(project, join(evals, name, TRIAL_FILE)))
+      .map((name) => relative(project, join(evals, name, TARGET_FILE)))
       .find((path) => new Bun.Glob(clean).match(path) || path.startsWith(`${clean}/`));
     if (trial) {
       throw new Refusal(`${file}: ignore ${glob} takes in ${trial}, which shapes every trial`);
@@ -313,9 +313,9 @@ function datasetRefs(args: {
     };
     const evalDir = place("eval");
     const dataDir = place("data");
-    if (!existsSync(join(evalDir.value, TRIAL_FILE))) {
+    if (!existsSync(join(evalDir.value, TARGET_FILE))) {
       throw new Refusal(
-        `${evalDir.from}: dataset ${name}'s eval folder ${evalDir.value} has no ${TRIAL_FILE}`,
+        `${evalDir.from}: dataset ${name}'s eval folder ${evalDir.value} has no ${TARGET_FILE}`,
       );
     }
     if (!inside(root, evalDir.value)) {
