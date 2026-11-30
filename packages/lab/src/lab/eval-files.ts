@@ -174,7 +174,7 @@ export function readLocalFile(file: string): LocalFile {
   // 1 is "not ignored"; anything else is git failing, as in a worktree whose repository moved.
   if (ignored.exitCode !== 0 && ignored.exitCode !== 1) {
     const said = ignored.stderr.toString().trim();
-    const moved = /not a git repository/.test(said)
+    const moved = /not a git repository|does not point to a valid repository/.test(said)
       ? "; a worktree whose repository moved: git worktree repair"
       : "";
     throw new Refusal(

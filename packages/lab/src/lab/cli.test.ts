@@ -5585,9 +5585,7 @@ describe("the command line says what is wrong, and what to do", () => {
     writeFileSync(join(where.root, ".git"), `gitdir: ${join(where.top, "moved")}\n`);
     const { code, err } = await lab(where, ["runs"]);
     expect(code).toBe(2);
-    expect(err).toStartWith(
-      "awf-lab: git check-ignore fails in evals (exit 128): fatal: not a git repository",
-    );
+    expect(err).toStartWith("awf-lab: git check-ignore fails in evals (exit 128): fatal: ");
     expect(err).toEndWith(
       "; the lab asks git whether awf-lab.local.json is ignored; a worktree whose repository moved: git worktree repair",
     );
