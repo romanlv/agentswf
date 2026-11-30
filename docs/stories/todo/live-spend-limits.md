@@ -2,7 +2,7 @@
 title: Stop governed work at an observed spend threshold
 type: story
 status: todo
-priority: P2
+priority: P3
 epic: long-runs
 discovered_in: "021 turn liveness design review, 2026-10-04"
 depends_on: ["021"]
@@ -13,6 +13,10 @@ depends_on: ["021"]
 Let an operator stop a run when its observed spend reaches a chosen threshold. Admit this policy
 only where the live reader covers the work being governed. Delayed usage and in-flight requests
 can overshoot the threshold; it is not a promise of an exact bill ceiling.
+
+Headless claude now draws on the plan, as a pane's does, so most spend is plan usage, not a bill.
+The first question is which basis a limit governs on: a percentage of the plan's window, or
+list-price USD.
 
 Split from [[021-turn-liveness-and-limits]] so incomplete live accounting does not delay fixing
 premature operation completion. The [[turn-liveness-and-limits|source research]]

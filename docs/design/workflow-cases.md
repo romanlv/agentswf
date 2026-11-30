@@ -308,6 +308,6 @@ Each comes back only with the named trigger, and with its own decision.
 
 - Events and participants: what came in and what a person answered, as part of a case's input.
 - A criterion that runs a command against what a trial built.
-- Criteria grown from what trials find, as [[key-growth-from-runs]] grows a key.
+- Criteria grown from what trials find, as a review answer key grows from scored runs.
 - Rating a run as it ends, straight into a case with no key.
 - An `awf` command over this, once the case format has held for two workflows.

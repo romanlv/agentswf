@@ -35,7 +35,7 @@ exists, the code is right, then this page.
   one event `--full`, and `--json`.
 - A pane turn, message operation or compaction that ends without an answer, or whose agent fails to
   start, keeps what the pane showed in `ops/{key}.{n}/screen.txt`, and `awf logs` names it on
-  the turn's line ([`non-answered-evidence`](stories/todo/non-answered-evidence.md)).
+  the turn's line.
 - Each agent answers through `wfa result`, over a socket the engine opened for that agent alone. At
   most one result is accepted per operation, validated against its schema. Quiet agents receive
   recovery prompts; supported Claude TUI agents can declare waiting and take repeated check-ins within
@@ -51,9 +51,9 @@ exists, the code is right, then this page.
 - The cost a harness or provider printed (claude's `total_cost_usd`, OpenRouter's for a decision)
   is `reportedCost` in the record, `charged` before 2026-11-06, and `awf run` prints it as
   `$0.42 reported`, never "charged": claude prints it on a subscription too. `out.json` is
-  version 6, and each JSON file in `ops/{key}.{n}/` carries a `version`, which a reader checks;
-  whether billing was observed or assumed is still
-  [`billing-provenance`](stories/todo/billing-provenance.md).
+  version 6, and each JSON file in `ops/{key}.{n}/` carries a `version`, which a reader checks.
+  Every agent's `billing` is read from its harness's login, a headless claude's included: it draws
+  on the plan.
 - Two workflows have run live:
   - `examples/minimum-review/review-loop.ts`, two reviewers in parallel (story 001);
   - catalogue review, 21 codex agents over lenses with a verifier per finding, from an entry point
@@ -437,15 +437,10 @@ The inbox of possible stories is [`stories/todo/`](stories/todo/).
 The aim, set 2026-11-02: someone can use agents.wf seriously and get value from it, as the site
 promises (durable runs, an engine that handles a quiet or hung agent, a run that parks with no
 process left). The autoresearch loop is a long-term bet, so [`comparison-efficiency`](stories/todo/comparison-efficiency.md) and
-[`loop-next`](stories/todo/loop-next.md) drop to P2, and security edge cases wait; story 044's
-tasks 7 to 13 (2026-11-16) moved the loop onto cases, and weigh both todos as they do. The todo inbox
-is prioritised in [`stories/todo/README.md`](stories/todo/README.md#Priorities). The P0s:
+[`loop-next`](stories/todo/loop-next.md) are P3, and security edge cases wait; story 044 moved the
+loop onto cases and built much of the first. The todo inbox, re-triaged 2026-11-29, is prioritised
+in [`stories/todo/README.md`](stories/todo/README.md#Priorities). The P0:
 
-- [`stopped-run-recovery`](stories/todo/stopped-run-recovery.md): a stop says where and how to go
-  on, and can keep its agent open for a person to finish the step.
-- [`non-answered-evidence`](stories/todo/non-answered-evidence.md): the screen is kept (built
-  2026-11-04); left are checking that a failed start's screen and Herdr's start errors carry no
-  credential (M1, M2), and whether `awf run`'s closing block names the screen.
 - [`crash-leftovers-reaper`](stories/todo/crash-leftovers-reaper.md): a later awf ends what a dead
   one left running.
 
@@ -470,7 +465,14 @@ is prioritised in [`stories/todo/README.md`](stories/todo/README.md#Priorities).
   there. With `by: "workflow"` the workflow's own code runs outside any box, with an open network.
 - In `awf run --in srt`, a codex turn that wrote a valid `result.json` can still end
   `cleanup-unresolved` when its release is quarantined, failing the turn and the run with it (2 of
-  19 mixed trials on story 044's factory rounds, 2026-11-26); claude and cursor did not. A
-  liveness follow-up for the engine.
+  19 mixed trials on story 044's factory rounds, 2026-11-26); claude and cursor did not
+  ([`concurrent-agents`](stories/todo/concurrent-agents.md), Q6).
 - A box `awf run --in` made is left in `~/.awf/boxes`, its copied credentials with it, when the
-  outer awf is killed hard; nothing reaps it yet.
+  outer awf is killed hard; nothing reaps it yet
+  ([`crash-leftovers-reaper`](stories/todo/crash-leftovers-reaper.md)).
+- A sandbox confines an agent while it runs; what it wrote in a writable path is the operator's to
+  review before host tools run there. A repository's hooks are kept read-only, but not what they
+  run from the worktree (`node_modules/.bin/…`, a hook manager's config). Under docker on a
+  case-insensitive macOS disk, a case variant of a protected file's name (`.git/CONFIG`) gets past
+  its read-only mount; srt refuses every variant
+  ([`sandbox-host-protection`](stories/todo/sandbox-host-protection.md)).

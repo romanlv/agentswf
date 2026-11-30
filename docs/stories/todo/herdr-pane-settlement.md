@@ -10,32 +10,26 @@ depends_on: []
 
 # Measure and classify Herdr pane settlement
 
-Make interactive prompt delivery and native completion observable without unsafe retries.
+Make a pane's release provable and a session's identity observed, so an agent can continue in a new
+pane, and so a stalled prompt ends with a diagnostic rather than a bare timeout.
 
-Why it matters: the pane path now runs reliably, but it still cannot tell an undelivered prompt
-from a delivered prompt whose pane state has not moved, and no provider reports turn-scoped
-completion. Story 001 removed the one cause it could identify and left the ambiguity itself
-standing, so the host's response to it is to spend the whole operation deadline waiting.
+Why it matters: claude and codex now have a turn record (`packages/harness/src/turns/`): their
+session files say whether the prompt was taken, answered and ended, so delivery and completion are
+settled from the record, not from Herdr's lifecycle state. pi and cursor have none
+(`turnRecord` in `packages/harness/src/harnesses/pi.ts` and `cursor.ts` says why), so on a stalled
+prompt the host still waits out the operation deadline without looking at the pane, and a wedged
+or dead agent costs the whole deadline and reports a bare timeout. And no harness can yet prove a
+pane's process gone, which is what continuing a session in a new pane, or releasing one agent while
+its run stays live, needs.
 
-What Story 001 settled, and what it left here: Task 4 removed every place an ambiguous Herdr
-observation decided something. `agent_prompt_stalled` no longer settles or resends. Story 015
-brought continuation back without release: a TUI agent keeps its pane, and each later operation
-is prompted into it once the agent has settled
-([ADR 0008](../../adr/0008-a-pane-agent-continues-in-its-pane.md)). What is left here is for
-anything that reopens or moves a session.
+Background: story 001's Task 4 removed every place an ambiguous Herdr observation decided
+something; `agent_prompt_stalled` no longer settles or resends. Story 015 brought continuation back
+without release: a TUI agent keeps its pane, and each later operation is prompted into it once the
+agent has settled ([ADR 0008](../../adr/0008-a-pane-agent-continues-in-its-pane.md)). Herdr's wait
+tracks lifecycle state rather than an individual turn, and that state comes from screen manifests,
+so output matching, revision changes and quiet windows are diagnostics, not settlement authority.
 
-Evidence: the two earlier run roots under `/var/folders/.../T/awf-minimum-review-Du89Pi` and
-`-msrKbu` were temporary and have since been purged. Story 001 re-measured on 2026-09-18 rather
-than citing them, and its Task 7 section is the current record. The stall those runs saw is real
-and reproduced: Herdr answered `agent_prompt_stalled` with
-`status is idle and state_change_seq remained <n>`, which is the same shape `msrKbu` showed.
-
-Story 001's Task 4 carries the upstream citations: Herdr's wait tracks lifecycle state rather than
-an individual turn, and lifecycle classification comes from screen manifests even where Claude and
-Codex report native session identity. What matters here is the consequence — output matching,
-revision changes and quiet windows are diagnostics, not settlement authority.
-
-Three things Story 001 deliberately did not build, each because it is a measurement problem:
+## What remains
 
 - **Verified pane release.** A close acknowledgement is not proof the agent process is gone. A first
   attempt followed `pane close` with `pane get` and required the code `pane_not_found` — the code is
@@ -45,35 +39,55 @@ Three things Story 001 deliberately did not build, each because it is a measurem
   consumption only where it authorizes something.
 - **A concurrent identity observer.** Session identity should be observed and cached while the
   operation runs, independently of lifecycle state, so that continuation rests on identity plus
-  verified release rather than on `idle`. Note that on the accepted-result path the engine releases
-  by cancelling, which aborts the prompt command before any identity is read — so an observer is
-  the only way this evidence ever exists.
+  verified release rather than on `idle`. On the accepted-result path the engine releases by
+  cancelling, which aborts the prompt command before any identity is read, so an observer is the
+  only way this evidence ever exists.
 - **Continuation in a new pane**, which depends on both of the above. Continuation in the same
   pane needs neither, and landed in story 015.
+- **A read on a stall.** For pi and cursor, a single `agent read --source detection` before a
+  stalled prompt's timeout returns would give a diagnostic. `agent_prompt_stalled` and the exact
+  short-timeout prompt-observation response stay nonterminal; story 001 classifies only
+  `agent_prompt_stalled`, because `timeout` is also what a pre-submission daemon failure returns,
+  and separating them needs the full response shape, not the code alone.
 
-`agent_prompt_stalled` and the exact short-timeout prompt-observation response remain nonterminal.
-Story 001 classifies only `agent_prompt_stalled`, because `timeout` is also what a pre-submission
-daemon failure returns; separating them needs the full response shape, not the code alone.
+Story 001 found two variants of a lost prompt, which need different repairs: the text composed in
+the pane but unsent, where one submit keystroke recovers the turn, and the text discarded, where
+only a resend helps. Herdr's message reports the status and whether `state_change_seq` moved, but a
+host without a turn record cannot act on that until it can tell a non-delivery from a turn that is
+simply still quiet.
 
-Story 001's live runs found and removed its dominant cause: an agent that has just dismissed its
-startup trust block reports `interactive_ready` about 200 ms before its terminal UI accepts input,
-and a prompt submitted into that window is lost. With two seconds of settling it did not recur.
-Two variants were observed and they need different repairs, which is why neither shipped. In one
-the text is composed in the pane but unsent, and a single submit keystroke recovers the turn; that
-keystroke was written and reverted, because in the other variant the text is discarded outright and
-only a resend would help. Herdr's message distinguishes them at the source —
-it reports the status and whether `state_change_seq` moved — but this host cannot act on that
-until it can tell a non-delivery from a turn that is simply still quiet. That is the same
-measurement as verified release.
+## Releasing one agent while its run stays live
 
-On a stalled prompt the host waits out the operation deadline without looking at the pane, so it
-sees no decisive native failure: a wedged or dead agent costs the whole deadline and reports a bare
-timeout. A single `agent read --source detection` before returning would give a diagnostic. Usage
-no longer depends on it: story 002 reads a TUI agent's session files when the run ends, as it does
-a headless agent's.
+After [[036-agent-keep-alive|story 036]], an agent with `keepAlive` keeps the whole run live, and
+every agent's pane stays with it until the run parks. A run holding an investigator worth keeping
+beside an agent that is done keeps both panes for the window. Releasing one agent alone would close
+its pane and keep its session, and its next turn would resume the session in a new pane within the
+same attempt. Today nothing can:
 
-Two constraints on whatever lands here: do not add a retry until delivery is provably absent, and
-do not promote a heuristic to author-facing semantics without an explicit design decision.
+- the harness refuses a session whose pane closed: switching, forking, compacting and continuing
+  each throw "this agent's pane was closed, so its session cannot be …"
+  (`packages/harness/src/adapters/herdr.ts`, about lines 1502, 1564, 1697 and 1709);
+- ADR 0008 says why: a close acknowledgement doesn't prove the process gone, and a codex session a
+  killed process held refused a second writer;
+- the only per-agent close, `LogicalAgent.close`, is terminal, and the run's record shows one pane
+  per agent per attempt.
 
-The evidence of a pane that didn't answer, start failures and non-answered outcomes, is
-[[non-answered-evidence]].
+It needs verified release, above, as `relaunchAt` settles before it replaces a pane; a release in
+the logical agent that is queued with its operations and is not `LogicalAgent.close`; rules for
+`keepPane` and the caller agent; and a record of several panes per attempt. Worth building once a
+workflow holds a second agent beside a kept one.
+
+## Constraints
+
+Do not add a retry until delivery is provably absent, and do not promote a heuristic to
+author-facing semantics without an explicit design decision.
+
+## To measure
+
+Both are left from the screen evidence a non-answered turn keeps (`ops/{key}.{n}/screen.txt`):
+
+- **M1.** Whether Herdr's `agent start` errors ever echo the command they ran. The error is already
+  cut to 400 characters (`herdr.ts`, about line 280), but a start command can carry a credential.
+- **M2.** A sandboxed TUI agent whose pane is a login shell has its launch line typed in
+  (`typeInto`), so a failed start's screen shows that line. Confirm the line carries no credential;
+  if it can, a typed start keeps no screen.

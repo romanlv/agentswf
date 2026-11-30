@@ -124,7 +124,7 @@ In scope:
 Out of scope:
 
 - releasing one agent while the run stays live, its pane closed and its session resumed in a new
-  pane at its next turn ([[agent-release]]): the harness refuses a session whose pane closed (ADR
+  pane at its next turn ([[herdr-pane-settlement#Releasing one agent while its run stays live|herdr-pane-settlement]]): the harness refuses a session whose pane closed (ADR
   0008), and no workflow yet has a second agent beside a kept one;
 - compacting on size: the harness's own compaction when the context fills goes on as now, and a
   compaction the workflow asks for past a size needs the size first ([[context-size]]);
@@ -206,7 +206,7 @@ Out of scope:
   implemented them. `keepAlive` comes back with its implementation and the workflow that needs it,
   as 0001 asks. `foundation.md` §10's row "agent retention … pane release is measured (Story
   001)" is amended with it: no pane is released alone, so that precondition belongs to
-  [[agent-release]].
+  [[herdr-pane-settlement#Releasing one agent while its run stays live|herdr-pane-settlement]].
 - Constraint: ADR 0008, a pane agent keeps one pane for its operations: since 034 that holds per
   attempt. The ADR says so; this story changes nothing else in it.
 - Assumption: a compacted investigator is much smaller (M1). The compaction's value rests on it;
@@ -283,7 +283,7 @@ Alternatives rejected:
   only agents with `keepAlive` would be kept, but the harness can't resume a session whose pane
   closed, and ADR 0008 says why: a close doesn't prove the process gone. It needs a harness
   operation, a release that isn't a close, and a record of several panes per attempt; no workflow
-  needs it yet ([[agent-release]]).
+  needs it yet ([[herdr-pane-settlement#Releasing one agent while its run stays live|herdr-pane-settlement]]).
 - **A `keepAlive` on the workflow or the wait**, `receive({ keepAlive })`: a second knob for the
   same window, and it doesn't say whose turns start it, so a side agent's quick turn would keep the
   run live as long as the investigator's. A version where the code tracks the window itself also

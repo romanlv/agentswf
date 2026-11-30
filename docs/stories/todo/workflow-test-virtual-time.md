@@ -27,11 +27,12 @@ Notes:
   `executionTime`).
 - It needs a quiescence signal, and today's fake turns go over real I/O: the result socket
   (`node:net`) and whatever files a script writes.
-- The engine's timers aren't in one place: `deadlines.ts`, `result-slots.ts`, `run-usage.ts`, 19
-  `Date.now()` calls in `workflow-runner.ts`, and `session-core`'s `finishGraceMs` in harness.
-- Author code reads the clock too. `{ unixMilliseconds }` is author-visible, and a workflow may
-  compute a deadline from `Date.now()`, so an engine-only clock would disagree with the
-  workflow's own arithmetic.
+- The engine's timers aren't in one place: `deadlines.ts`, `result-slots.ts`, `run-usage.ts`, 29
+  `Date.now()` calls in `workflow-runner.ts` (2026-11-29), and `session-core`'s `finishGraceMs` in
+  harness. Deadlines are still on the real clock (`deadlines.ts`).
+- Author code already reads the test's clock: `wf.now()` is the virtual clock in a test. So only
+  the engine's own deadlines are left to move onto it.
+- A test's start time and a clock a script can read are [[test-clock-start]], a separate change.
 - Once this ships, `reply.hang()` and the stall limit change meaning (instant; virtual), and a
   scripted answer can say how long its turn took. Story 012 sketches it as
   `answer(WORK, value).took("12m")`, beside `.spent(…)` for a turn's cost once a workflow can

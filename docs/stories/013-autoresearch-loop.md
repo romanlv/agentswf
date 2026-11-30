@@ -96,7 +96,7 @@ Out of scope:
 
 - A generic case side; the loop stays review-specific until
   [story 044](044-cases-for-a-workflow.md), tasks 7 to 13 (user, 2026-09-30: loop first).
-- Growing the dataset to ~40 + 20 ([`key-growth-from-runs`](todo/key-growth-from-runs.md)). With
+- Growing the dataset to ~40 + 20 (`key-growth-from-runs`, since moved to the data repository). With
   10 held-out cases × 2 trials the final check resolves ~0.2: it catches a collapse, not a small
   overfit. Accepted for now (user, 2026-09-30).
 - Acceptance that tightens over rounds, a Pareto front for parents, the stall round that sorts

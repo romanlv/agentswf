@@ -28,7 +28,8 @@ Notes:
   is the same thing outside a sandbox, as an option.
 - The cost is the login. Claude keeps the operator's login in the macOS keychain, so a clean claude
   needs a long-lived token (`claude setup-token`), as a sandboxed one does. codex and pi copy a
-  login file.
+  login file. So this comes after [[claude-file-login]]: a file login makes a clean claude home on
+  the host affordable.
 - Decide: the option's name and where it is set (workflow, agent, operator settings —
   [[operator-settings]]); which parts of the operator's setup a workflow may ask for back (a skill,
   `AGENTS.md`); whether the default changes at once or after a release with a warning.

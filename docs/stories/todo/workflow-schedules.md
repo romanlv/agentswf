@@ -59,5 +59,6 @@ Notes, to settle when it is refined:
   each firing, were left out of [[037-workflow-timers|story 037]]: a reminder per round is a timer
   per round. A daily digest inside one run, named from `Date.now()`, can skip a day on a rerun
   after midnight; an occurrence per run, or `every`, would fix it.
-- **Testing:** a test that moves the clock past an occurrence needs
-  [[workflow-test-virtual-time]], or a narrower clock for schedules only.
+- **Testing:** a test's virtual clock already skips to a workflow's next timer (story 037), and
+  a workflow reads it as `wf.now()`; a schedule's occurrences should be timers that clock skips
+  to. A test that starts at a chosen time is [[test-clock-start]].

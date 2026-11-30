@@ -17,9 +17,13 @@ Why it matters: on 2026-11-27, three factory review runs ended about 6 minutes i
 attempt. A lens fork had passed its fixed 60 s and rejected with the run deadline's
 `DeadlineExceededError`, whose message gave only a timestamp. The factory's `flow.ts` took it for
 the run's deadline and ended the run. Its fix compares `error.deadline` with `wf.deadline`, so a
-failed fork now costs only its lens. The message now names the fork:
+failed fork now costs only its lens. Since 737892b2 the message names the fork:
 `the fork of agent {parent} as {key} took longer than 60s (deadline exceeded at …)`. In code, that
 date comparison is still the only way to tell the two apart.
+
+What remains: the choice below; a copied fork's activation, which still rejects with a bare
+"Deadline exceeded" (`FORK_ACTIVATION_MS`, `packages/harness/src/adapters/fork.ts`); and measuring
+which part of the 60 s breaks under load.
 
 ## Design question: how an author tells a fork's timeout apart
 

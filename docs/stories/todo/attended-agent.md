@@ -26,15 +26,17 @@ missing is the agent being the operator's to talk to while the run drives it.
 ## What is missing
 
 1. **Attended lifecycle.** The real work, and it needs an ADR amending ADR 0008 and story 021 §5.
-   [[stopped-run-recovery]]'s debug mode, a failed turn's agent kept open for a person, is the
+   [[stopped-run-recovery]]'s debug wait, a failed turn's agent kept open for a person, is the
    same lifecycle; design them together.
    Today an opened agent is treated as the run's alone:
    - any outcome but answered closes its pane, never reopened (`session-core.ts` cancel,
      `closeAfterFailure` in `workflow-runner.ts`);
    - an Esc or an unanswered end is nudged after 30 s, pasted into whatever the operator is saying;
    - the operator keeping it busy past `releaseMs` (30 s) after it answered fails the run
-     `cleanup-unresolved`;
-   - the pane closes at run end, and the conversation with it (`claude --resume` recovers it by hand).
+     `cleanup-unresolved`.
+
+   After the run, `awf open` (story 042) recovers the session, so only the lifecycle during the run
+   is missing.
 
    The calling session (`--here`, ADR 0010) already has the rules an attended agent needs: an
    interrupt settles `cancelled`, nudges are off where an interrupt can't be told apart, no

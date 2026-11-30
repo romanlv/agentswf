@@ -21,6 +21,7 @@ Notes:
 
 - **M3:** a sample app on the Vercel Chat SDK reads `awf inbox --all` from a saved cursor, keeps
   one thread per subject, answers with `--to`, and survives an app restart and a laptop sleep.
+  Better run against [[045-http-api|story 045]]'s inbox stream once it is built.
 - **M2:** Hermes or OpenClaw runs `awf inbox` and `awf reply` through its own extension point. Does
   it fit how the host binds a thread to a session, or does it need glue awf should have provided?
 - Any glue awf should provide is a change the user approves first: the surface is published.

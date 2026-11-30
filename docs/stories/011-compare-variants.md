@@ -178,7 +178,7 @@ For the human review. The user's answers of 2026-09-30 are recorded.
 - **Task 1, done:** the data repository's `awf-lab.json` named the retired `panel`; it names
   `match-first` since the approval (the file is untracked there, so nothing was committed).
 - **Task 1, answered, "measure it":** how often a noise label Jev settled alone is wrong. Moved to
-  [[jev-noise-audit]].
+  `jev-noise-audit`, since moved to the data repository.
 - **Task 7, still open:** extend the live run to all 33 cases (about $25)? The stored records reach
   16 cases, past the look at 8 where 1.1.0 would have stopped; at 16 the upper end is +0.058, so
   `run --cases 33` would carry on to the last look.
@@ -205,7 +205,7 @@ Settled with the user on 2026-09-30.
      shown within ±0.05;
    - "better" is claimed at 8 and 16 cases and at the end.
 3. **Match first's voters are codex for now:** sol in codex and terra in pi, luna to break ties.
-   Claude voters wait ([[judge-opus-voter]]).
+   Claude voters wait (`judge-opus-voter`, since moved to the data repository).
 4. **One review scorer: match first; the panel retires.**
    - Jev settles the findings the key already answers, and voters label the rest.
    - The panel is match first with nothing settled (`--sure 1`).
@@ -214,7 +214,7 @@ Settled with the user on 2026-09-30.
    - Whether a finding is vague is a matter of its text, which Jev reads. A claim is shown false
      only in the code.
    - Noise counts in precision, a guard, so how often Jev is wrong on it is to be measured
-     ([[jev-noise-audit]]).
+     (`jev-noise-audit`, since moved to the data repository).
 6. **`default`'s `minGain` is 0.05** (left to me).
    - A gain the dataset can't show is not one a comparison can keep. At 33 cases × 2 trials, a gain
      must be about +0.06–0.08 for its interval to clear 0 at all, so stopping for gains under 0.05
@@ -229,13 +229,13 @@ built here.
 
 | Idea | Where |
 | --- | --- |
-| Measure how often a noise label Jev settled alone is wrong | [[jev-noise-audit]] |
+| Measure how often a noise label Jev settled alone is wrong | `jev-noise-audit`, since moved to the data repository |
 | The keep rule for equals: the same quality, faster and cheaper, is better; a non-inferiority margin the dataset resolves | [[comparison-efficiency]] |
 | Run the baseline once on the whole dataset; `run --ahead n`; a cost estimate for a new variant; a progress line | [[comparison-efficiency]] |
 | A held-out set, chosen before the first proposal and checked rarely; the headline is fresh trials of the kept variant | [[013-autoresearch-loop]] |
 | Proposer input, one hypothesis per try, predicted effect, refusing proposals under the resolution, root-cause rounds, stricter later rounds, GEPA's Pareto front for parents, a model × effort staircase, a thin agent skill | [[013-autoresearch-loop]]; what it left, [[loop-next]] |
 | A second kind of case (triage), and scorers that declare their own metrics | [[044-cases-for-a-workflow|story 044]] |
-| Claude voters for match first | [[judge-opus-voter]] |
+| Claude voters for match first | `judge-opus-voter`, since moved to the data repository |
 | A betting e-process when looks can't be planned; marking verdicts under 10 cases indicative; flagging a trial whose profile differs from the baseline's; a page showing every case in full; rebuild variance | later, no todo yet |
 
 ## Task details

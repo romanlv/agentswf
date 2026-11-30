@@ -68,53 +68,49 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
 - **P3** — the loop's research, the rest of the launch, or nice to have.
 
 `_list.base` shows the same in Obsidian, sorted by priority. Reset 2026-11-02, from the
-2026-10-04 list.
+2026-10-04 list, and re-triaged against the code 2026-11-29.
 
 ### P0
 
-- [[stopped-run-recovery]] — a stop says where and how to go on, and can keep its agent open
-  for a person to finish the step.
-- [[non-answered-evidence]] — a turn that didn't answer keeps its screen, so a misread `blocked`
-  can be told apart.
-- [[crash-leftovers-reaper]] — a later awf ends the agents, sandboxes and control-plane
-  directories a dead one left. A record format: designed first.
-- [[039-one-way-author-api|039]] — one way to do each thing in the author API, now a numbered
-  story, before more people build on the beta.
+- [[crash-leftovers-reaper]] — a later awf ends the agents, sandboxes, boxes and control-plane
+  directories a dead one left, and what left a sandbox's process group. A record format: designed
+  first.
 
 ### P1
 
-- [[concurrent-agents]] — a dozen agents at once stay reliable: E4 measured, a turn read from its
-  harness's records, a limit if the numbers call for one.
+- [[stopped-run-recovery]] — a stop names each agent's `awf open`, and can keep its agent open for
+  a person to finish the step.
+- [[concurrent-agents]] — a dozen agents at once stay reliable: an answered agent past its release
+  stopped, E4 measured, a limit if the numbers call for one.
 - [[woken-run-bounds]] — a woken run gets a deadline, and `awf tick` reaps an ended attempt still
   alive; one reading of liveness when `ps` can't answer.
-- [[agent-own-config]] — an agent runs on the setup the workflow gives it, not the operator's.
-- [[agent-permission-mode]] — host claude runs in auto mode, a classifier on every command.
-- [[claude-file-login]] — a sandboxed claude signs in from a login file, not a setup token.
-- [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
-- [[interrupted-accounting-read]] — a Ctrl-C after the work is done keeps the spend.
 - [[fork-deadline]] — a fork's timeout is its own and says so, not the run's deadline.
-- [[unattended-safety-prompts]] — an unwatched claude denies safety-check prompts, sandboxed or not.
+- [[unattended-runs]] — a run nobody watches denies safety-check prompts and opens no panes.
+- [[agent-permission-mode]] — host claude runs in auto mode, a classifier on every command.
+- [[agent-own-config]] — an agent runs on the setup the workflow gives it, not the operator's.
+- [[interrupted-accounting-read]] — a Ctrl-C after the work is done keeps the spend.
 
 ### P2
 
-- [[herdr-pane-settlement]] — measuring delivery and release in a pane.
-- [[live-spend-limits]], [[billing-provenance]], [[plan-percent-value]] — what spend records claim
-  and enforce.
+- [[herdr-pane-settlement]] — verified release, a new pane for a session, releasing one agent
+  while its run stays live.
+- [[claude-file-login]] — a sandboxed claude signs in from a login file; a prototype to promote or
+  drop.
+- [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
 - [[operator-settings]], [[context-size]], [[agent-identity]], [[attended-agent]].
 - [[run-in-background]], [[mid-turn-messages]], [[workflow-state]], [[workflow-schedules]].
+- [[test-clock-start]] — a workflow test's clock starts when the test says, and scripts read it.
 - [[coordinator-app-trials]] — an app and an existing host drive a run as its coordinator.
-- [[comparison-efficiency]], [[loop-next]] — the loop's next version, when it runs again.
-- [[workflow-in-sandbox]], [[sandbox-host-protection]], [[sandbox-setsid-escape]] — containment's
-  edge cases.
 - [[linux-host-sandbox]] — a sandbox on the host on Linux, where awf refuses srt (X24).
-- [[srt-install-check]] — srt is found however Node is switched.
 - [[split-large-modules]] — the repository's own.
-- [[land-workflow-cases-fixes]] — the box fixes held back on workflow-cases, landed with 046.
 
 ### P3
 
-- [[review-shapes-and-models]], [[key-growth-from-runs]], [[jev-noise-audit]],
-  [[judge-opus-voter]] — the loop's research and the lab's data.
+- [[comparison-efficiency]], [[loop-next]] — the loop's next version, when it runs again.
+- [[live-spend-limits]], [[plan-percent-value]] — what spend records enforce and are worth.
+- [[serve-several-projects]] — one server, and `awf runs`, across projects.
+- [[workflow-in-sandbox]], [[sandbox-host-protection]], [[srt-install-check]] — containment's
+  edge cases.
 - [[npm-launch]], [[scrub-private-references]], [[node-runtime]], [[live-eval-disclosure]] —
   the launch.
-- [[agent-release]], [[workflow-test-generated-answers]], [[workflow-test-virtual-time]].
+- [[workflow-test-generated-answers]], [[workflow-test-virtual-time]].

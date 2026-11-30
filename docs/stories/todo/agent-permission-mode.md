@@ -50,5 +50,7 @@ Notes:
   (`/tmp/awf-{id}/{id}/wfa`), so the rule is written per agent.
 - `output.json` should record each agent's mode as it ran: claude writes it into its transcript
   (`"permissionMode"`), and the sandbox probe already checks it there.
+- [[unattended-runs]] waits on this: a host claude nobody watches should deny safety-check
+  prompts, and `denyInsteadOfPrompting` would deny every other prompt with them.
 - Measure first: one host claude turn of several shell commands in `auto` against `dontAsk` with
   the same allow rule, to price the classifier before choosing a default.

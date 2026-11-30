@@ -18,7 +18,7 @@ provider destinations. That ambiguity blocked Story 001's approved evaluation be
 launched. `bun run eval` now sets `AWF_LIVE_EVAL=1` itself (`scripts/eval.ts`): running the command
 is the consent, and it names no payload or provider either.
 
-Known context: there are fourteen live evals (`tests/*.eval.ts`), across claude, codex, pi and
+Known context: there are 24 live evals (`tests/*.eval.ts`, counted 2026-11-29), across claude, codex, pi and
 cursor, sandboxes and the review judge. `minimum-review` sends only the disposable contents copied
 from `examples/minimum-review/fixtures/review-target.ts`; it rejects metered credentials,
 fingerprints the repository, retains private evidence, and does not retry. Other evals and general

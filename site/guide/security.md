@@ -120,6 +120,14 @@ awf stops rather than run with less than you asked for, or on a login you didn't
 - **No per-tool permissions.** You can't yet say which tools an agent may use.
 - **A refused headless claude is found late.** It's refused when it opens, which may be after
   other agents in the run have already done work.
+- **What a sandboxed agent wrote is yours to review.** A sandbox confines the agent while it runs.
+  Review what it wrote in a writable path before you run your own tools there.
+- **Hooks run what the worktree holds.** awf keeps a repository's hooks read-only, but not what
+  they run: a `pre-commit` that calls `node_modules/.bin/…` or a hook manager's config runs code
+  the agent could change.
+- **docker on macOS lets a case variant past a read-only file.** On a case-insensitive disk, an
+  agent in a docker sandbox can write a protected file through another spelling of its name, such
+  as `.git/CONFIG`. srt refuses every spelling.
 
 The current list, with what runs today, is
 [on GitHub](https://github.com/romanlv/agentswf/blob/main/docs/status.md#known-gaps). The design

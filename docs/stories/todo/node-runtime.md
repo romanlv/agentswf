@@ -26,20 +26,17 @@ Measured on 2026-09-28, with Node 22.20 and Bun 1.4.0:
 - **`bun build --target=node` doesn't translate Bun's API.** It leaves `Bun.spawn` as is, and
   the output fails under Node. The code has to use `node:` modules itself. Bun runs those too, so
   there would still be one codebase.
-- **The Bun calls in what ships,** about 37 in 17 files:
+- **The Bun calls in what ships.** Counted again on 2026-11-29, in non-test source (tests,
+  fixtures and `testing/` left out): about 100 uses in 54 files, where
+  2026-09-28 counted about 37 in 17. `@agentswf/lab` ships too now.
 
-  | File | Calls |
-  | --- | --- |
-  | `engine/src/control-plane.ts` | `Bun.listen` on a unix socket, `Bun.Socket` |
-  | `engine/src/agent-launcher.ts` | `Bun.spawn` |
-  | `engine/src/skills/fetch.ts` | `Bun.spawn`, `Bun.sleep` |
-  | `engine/src/skills/sources.ts` | `Bun.YAML` |
-  | `engine/src/runs.ts` | `Bun.spawnSync` |
-  | `harness/src/command.ts` | `Bun.spawn`, `Bun.Subprocess`, `Bun.sleep` |
-  | `harness/src/usage/*.ts`, `harness/src/sandbox-needs.ts` | `Bun.file` |
-  | `sandbox/src/docker/index.ts` | `Bun.spawn`, `Bun.which`, `Bun.sleep` |
-  | `sandbox/src/srt/index.ts`, `sandbox/src/groups.ts` | `Bun.spawn`, `Bun.spawnSync` |
-  | `engine/src/agent-cli/cli.ts` | `Bun.stdin` |
+  | Package | Files | Mostly |
+  | --- | --- | --- |
+  | `engine` | 27 | `Bun.sleep`, `Bun.spawn`, `Bun.listen` and `Bun.Socket` on a unix socket, `Bun.stdin`, `Bun.plugin` |
+  | `harness` | 11 | `Bun.file`, `Bun.sleep`, `Bun.spawn` in `command.ts` |
+  | `lab` | 13 | `Bun.spawnSync`, `Bun.spawn`, `Bun.Glob` |
+  | `sandbox` | 3 | `Bun.spawn`, `Bun.spawnSync`, `Bun.which` |
+  | `contract`, `agentswf` | 0 | |
 
   `testing/` files use `bun:test` and more of the same; they would publish as Bun-only or move.
 

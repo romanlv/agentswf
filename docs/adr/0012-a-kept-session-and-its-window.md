@@ -50,12 +50,12 @@ only the engine's open reads it.
 - **Releasing each agent at its own window's end**, its pane closed and the run live for others:
   the harness refuses a session whose pane closed (ADR 0008: a close doesn't prove the process
   gone). It needs a harness release with that proof and a record of several panes per attempt
-  ([[agent-release]]).
+  ([[herdr-pane-settlement#Releasing one agent while its run stays live|herdr-pane-settlement]]).
 - **A window on the wait or the workflow**: it doesn't say whose turns start it, so a side agent's
   quick turn would keep the run live as long as the investigator's.
 
 ## Not decided
 
-- Releasing one agent while its run stays live ([[agent-release]]).
+- Releasing one agent while its run stays live ([[herdr-pane-settlement#Releasing one agent while its run stays live|herdr-pane-settlement]]).
 - A limit on live runs: twenty cases woken at once are twenty live windows.
 - Keeping a session through a crash ([[run-through-sleep]]).

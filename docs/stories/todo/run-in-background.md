@@ -5,7 +5,7 @@ status: todo
 priority: P2
 epic: authoring
 discovered_in: "agent/workflows/review, the fixer beside the run (2026-10-06)"
-depends_on: ["027"]
+depends_on: ["027", "045"]
 ---
 
 # A run in the background, which the session that started it waits on later
@@ -16,8 +16,12 @@ ends. This is the non-blocking version, in awf, not in any harness: claude's `ru
 and cursor's `is_background` tell the model when a command ends, codex's background terminals must
 be polled, and pi has none (2026-10-06, from the installed bundles).
 
+[[045-http-api|Story 045]] (ready, not built) starts a run detached with `awf run --detach`, in
+place of the `--bg` this todo first named, and says `awf stop` lives here. What remains here is
+`awf wait`, `awf stop`, the progress tab and `beside: "run"`.
+
 ```text
-$ awf run --bg review.ts      → prints the run's id, returns at once
+$ awf run --detach review.ts  → prints the run's id, returns at once
   … the session keeps working …
 $ awf wait {id}               → blocks, then prints what a blocking awf run would have
 ```
@@ -30,12 +34,12 @@ of the main session, on the right:
 | awf review progress | fixer (fork of the main session) |
 ```
 
-## 1. `--bg` and `awf wait`
+## 1. `awf wait` and `awf stop`
 
 - **Who starts it.** In a Herdr pane, Herdr starts it in a tab, as `--here` does: it outlives the
   session, runs outside the session's sandbox and can be watched. Elsewhere, a detached process,
-  in the session's sandbox; codex kills its own processes as it exits. `--bg` says which.
-- **`forkCaller`.** The detached run is not the session's child, so `--bg` passes the session's id
+  in the session's sandbox; codex kills its own processes as it exits. `--detach` says which.
+- **`forkCaller`.** The detached run is not the session's child, so `--detach` passes the session's id
   on, as `--here` does (`AWF_CALLER_SESSIONS`, story 027). The session keeps working, so the copy is
   of the session as it is when the workflow asks, not as it was when the run started.
 - **`awf wait {id}`** blocks until the run ends and prints its presented result, the closing block

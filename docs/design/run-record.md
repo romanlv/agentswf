@@ -390,7 +390,7 @@ run, or `{decision}.{n}`, the `n`th asking of the decision keyed `{decision}`. S
 | `decision.json` | a decision's request and answers, a `DecisionArtifact` |
 | `spend.json` | an agent operation's settled usage: billing, spend per model, the cost its harness reported (`reportedCost`), its delivery and settle times, and `settledBy` when the next attempt read it; a decision's is its `decision.json` record |
 | `live.jsonl` | delivery and nudge diagnostics (before 041, `liveness.jsonl`) |
-| `screen.txt` | what the pane showed when it ended without an answer or its agent failed to start ([[non-answered-evidence]]) |
+| `screen.txt` | what the pane showed when it ended without an answer or its agent failed to start |
 
 `spend.json` is a measurement taken once, while the native session files exist, so it is recorded,
 not derived; every total is summed from it, or a decision's `decision.json`, with `op.json`'s
@@ -502,7 +502,7 @@ activity in `awf logs`, and any of their spend no attempt has read yet.
   the run's own fact.
 - **[[woken-run-bounds]]**: the claim now waits for the previous attempt's process for every run,
   which bounds how long a parked attempt may go on closing agents before a wake starts the next.
-- **[[non-answered-evidence]]**, **[[interrupted-accounting-read]]** and
+- **`non-answered-evidence`** (built), **[[interrupted-accounting-read]]** and
   **[[crash-leftovers-reaper]]** get their homes: `ops/{op}/screen.txt`, `spend.json` settled
   by the next attempt, and the attempt file.
 - **ADR 0011.** Kept. "The journal" it shelves is a replay of calls; `run.jsonl` replays nothing.

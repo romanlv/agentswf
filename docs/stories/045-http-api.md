@@ -4,7 +4,7 @@ title: "Drive awf from a web page: every command as an HTTP endpoint"
 summary: "awf serve answers HTTP on the loopback with what each awf command prints as --json, streams logs and the inbox as server-sent events, and starts runs detached, so a frontend an agent writes in an afternoon can list runs, follow them and answer their questions. A new command gets its endpoint from one table, and the server can do nothing the commands can't."
 type: story
 status: ready
-epic: operator
+epic: observability
 discovered_in: "a request for a frontend an agent can vibe-code, 2026-11-25"
 depends_on: ["028", "032", "040", "043"]
 ---

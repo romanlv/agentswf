@@ -384,7 +384,7 @@ Done: Tasks 0–7, the first experiment, and the scorer comparison. Verification
    as accurately as the panel in a fifth of the time and list price; five cases take 5 minutes
    ([[#Match first (2026-09-27)]]). It lives in the data repository; moving it into the package as
    the default is [`decision-matching`](011-compare-variants.md). The second voter is OpenAI's
-   until opus 5.5 is tried ([`judge-opus-voter`](todo/judge-opus-voter.md)).
+   until opus 5.5 is tried (`judge-opus-voter`, since moved to the data repository).
 2. **`new` is checked only by a small test.** Holding the hit issues out of the key, the fast
    scorer called 13–15 of 17 findings of them `new` ([[#Match first (2026-09-27)]]); nothing checks
    whether a `new` finding the key never had is real.
@@ -400,7 +400,7 @@ Done: Tasks 0–7, the first experiment, and the scorer comparison. Verification
 | --- | --- | --- |
 | Scorers beside a large trial time out | 4 of 5 scoring timeouts ran beside the 21-agent catalogue or another scorer; each time the claude voter ran to the limit | `run` now runs every trial first, then every score; match first bounds each turn ([[#Match first (2026-09-27)]]) |
 | A run ends minutes after its deadline | a panel score ended 14 min late, a catalogue trial 5 | the Mac slept through both deadlines; todo [`run-through-sleep`](todo/run-through-sleep.md) |
-| "Metered" and "charged" read as a bill | headless claude is labelled metered by a harness rule, and its printed cost was reported as spend | todo [`billing-provenance`](todo/billing-provenance.md); costs here are list-price estimates |
+| "Metered" and "charged" read as a bill | headless claude is labelled metered by a harness rule, and its printed cost was reported as spend | todo `billing-provenance`, since done: billing is read from a login; costs here are list-price estimates |
 | Haiku can't vote | it wrote the `wf result` command out as text on every case; the cheap panel failed 14 of 14 | a finding; the default stays on smart models |
 | Editing a file a variant imports orphans its records | editing `format/sanity.ts` mid-experiment gave the oracle a new hash; moving the dataset path into `{dataset}` emptied both controls' reports | settled by versions: a patch bump keeps the results ([[#Task 7: the terms and the command line (2026-09-28)]]) |
 | Controls that read the key keep their findings across key revisions | after a key revision the oracle's and comments' findings would be scored against a key they weren't made from | edit their variant files after a key revision; the Task 5 script matches them by text |
@@ -440,7 +440,7 @@ two voters with the code label only the rest, each turn bounded. It meets the ba
 ([[#Match first (2026-09-27)]]). What the earlier plan became:
 
 - **The second voter's speed** (sonnet set the panel's pace): voters now see half the findings,
-  and sonnet is out until opus 5.5 is tried ([`judge-opus-voter`](todo/judge-opus-voter.md)).
+  and sonnet is out until opus 5.5 is tried (`judge-opus-voter`, since moved to the data repository).
 - **Short timeouts per turn:** done in match first (`--turn`); none fired.
 - **Once per case, not per variant; one finding per follow-up; forking from a caught-up
   session:** not needed at 64 seconds a score. They are the next levers if scoring many variants
@@ -467,7 +467,7 @@ config and report formats with schemas; the panel and the label check; pure metr
 
 Out of scope:
 
-- Growing the key from runs: [`key-growth-from-runs`](todo/key-growth-from-runs.md). The records
+- Growing the key from runs: `key-growth-from-runs`, since moved to the data repository. The records
   keep what it needs.
 - Several trials per case, the paired interval, early stopping and gating a merge:
   [`variant-matrix-runner`](011-compare-variants.md).
@@ -926,7 +926,7 @@ middle three ran before the review fixes below, the last on the code as it stand
 - Every agent of the last scorer ran in its own srt sandbox: the checkout read-only, no other
   path, the network only to its model. It is the first scorer run sandboxed; nothing failed.
 - The second voter is OpenAI's too, not a second family: claude opus 5.5 waits on Claude usage
-  ([`judge-opus-voter`](todo/judge-opus-voter.md)).
+  (`judge-opus-voter`, since moved to the data repository).
 - **Wall time:** the last scorer on the catalogue's five cases at once (`--jobs 5`) took
   **5m 04s**, against the panel's 14m 49s, at $1.01 list price. Five cases in under ten minutes
   was the bar.

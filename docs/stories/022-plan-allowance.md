@@ -106,7 +106,7 @@ Probed live on 2026-10-05 (claude 2.1.289, codex-cli 0.160.0, cursor-agent 2026.
   configured; not used (operator, 2026-10-05).
 - Fact: headless claude's `stream-json` prints a `rate_limit_event` with `unifiedWindows` per
   request, and `isUsingOverage: false` on a subscription login; it needs a turn, so it is not the
-  reader. It is evidence for [[billing-provenance]]: headless claude drew on the plan.
+  reader. It was evidence for `billing-provenance`, since done: headless claude drew on the plan.
 - Fact: `codex app-server`, `account/rateLimits/read` (`codex-rs/app-server-protocol/src/protocol/v2/account.rs`)
   returns `rateLimits` and `rateLimitsByLimitId`: per limit `primary` and `secondary` windows with
   `usedPercent`, `windowDurationMins`, `resetsAt` (Unix seconds), plus `planType`, `credits`,

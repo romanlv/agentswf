@@ -10,10 +10,11 @@ depends_on: []
 
 # Split the large modules, and keep them split
 
-Three source files have grown past 900 lines along seams a review found, and nothing stops the next
-one; plan the splits, then add a check and an AGENTS.md rule that hold the line.
+Source files keep growing past 800 lines along seams a review found, and nothing stops the next
+one; plan the splits, then add a check and an AGENTS.md rule that hold the line, if the owner
+wants one.
 
-Why it matters: an agent reading `workflow-runner.ts` to change one turn helper loads 4,800 lines of
+Why it matters: an agent reading `workflow-runner.ts` to change one turn helper loads 5,000 lines of
 unrelated code, and two sessions editing the same big file on a shared main collide. The seams below
 are clear, but a split is a move of half a package: done ad hoc, mid-story, it fights every
 concurrent branch and blurs what a module owns. So it needs a plan first, and a check after, or the
@@ -21,28 +22,27 @@ files grow back.
 
 Notes:
 
-- Non-test source over 900 lines on 2026-10-01, with the seams the review found:
-  - `packages/engine/src/workflow-runner.ts` (1,983; 4,846 on 2026-11-02): `LogicalAgent` and its turn helpers
-    (`HeldTurn`, `TurnAttempt`, `observe*`, `releaseTurn`, `reconcile`, `operationPrompt`) →
-    `logical-agent.ts`; `ExecutionScope`, `runParallel`, `executeParallel` → `parallel.ts`;
-    `resolveExecution`, `storedPlacement`, `constrainExistingExecution`, `resolveAlias`,
-    `assertCompatibleAgent` → `runtime-selection.ts`. `scopes` and `CLEANUP_GRACE_MILLISECONDS`
-    become shared; `startWorkflow` and `WorkflowOwner` stay, about 1,000 lines. `LogicalAgent.run`
-    and `compact` repeat about 40 lines of admission (closed and scope checks, idempotent replay,
-    queueing, progress, tracking) that one helper could hold.
-  - `packages/lab/src/lab/cli.ts` (1,903 on 2026-11-18; the review kind's, 1,720, was retired
-    by story 044): argument parsing and usage; then one file per command (run, score, report,
-    capture, label, runs), as `loop-command.ts` already is.
-  - `packages/harness/src/adapters/herdr.ts` (1,141): `createHerdrCommands` with `startAgent`,
-    `adoptAgent`, `typeInto` → `herdr-commands.ts`; `compactInPane` and `paneOutcome` beside them.
-    Story 026 moved placement out to `herdr-layout.ts` (691) and grew the file to 1,693, the pane's
-    release and keeping now inside its run host. `createPaneAdapter` is gone: its tests, the
-    conformance test's among them, run on the run host.
-  - `packages/engine/src/operator-cli.ts` (901) is split already, now 558: the `--here`/`--session`
-    code (`startHere`, `claimCaller`, `findCaller`, `showOwnTab`, `SESSION_CODE`) is in `here.ts`,
-    and `parseCommand`, `usage` and `readSandboxSpec` in `run-command.ts`.
-  - Near the line: lab's `execute.ts` (906), sandbox's `docker/index.ts` (845: the protected-path
-    guard, `boxHerdr` and the relay, `dockerClient`).
+- The largest, by `wc -l` on 2026-11-29, with the seams the 2026-10-01 review found:
+  - `packages/engine/src/workflow-runner.ts` (5,136; 1,983 on 2026-10-01): `LogicalAgent` and its
+    turn helpers (`HeldTurn`, `TurnAttempt`, `observe*`, `releaseTurn`, `reconcile`,
+    `operationPrompt`) → `logical-agent.ts`; `ExecutionScope`, `runParallel`, `executeParallel` →
+    `parallel.ts`; `resolveExecution`, `storedPlacement`, `constrainExistingExecution`,
+    `resolveAlias`, `assertCompatibleAgent` → `runtime-selection.ts`. `scopes` and
+    `CLEANUP_GRACE_MILLISECONDS` become shared. `LogicalAgent.run` and `compact` repeat about 40
+    lines of admission (closed and scope checks, idempotent replay, queueing, progress, tracking)
+    that one helper could hold.
+  - `packages/harness/src/adapters/herdr.ts` (2,129; 1,141 then): `createHerdrCommands` with
+    `startAgent`, `adoptAgent`, `typeInto` → `herdr-commands.ts`; `compactInPane` and
+    `paneOutcome` beside them.
+  - `packages/engine/src/operator-cli.ts` (989): split once to 558, into `here.ts` and
+    `run-command.ts`, and grown back.
+  - The rest of the non-test source over 800: `engine/src/messaging/messaging.ts` (1,699),
+    `contract/src/records.ts` (1,631), `engine/src/workflow-testing/run-test.ts` (1,142),
+    `engine/src/workflow-testing/host.ts` (939), `contract/src/wire.ts` (876),
+    `engine/src/logs-command.ts` (871), `engine/src/runs.ts` (868), `sandbox/src/docker/index.ts`
+    (867: the protected-path guard, `boxHerdr` and the relay, `dockerClient`),
+    `lab/src/lab/loop.ts` (859), `lab/src/lab/run-command.ts` (853), `lab/src/lab/report.ts` (838).
+  - Done: lab's `cli.ts` is split into a file per command, and `execute.ts` is gone.
 - Related duplication to settle in the same pass, not separately: the active-operation pattern,
   which `activeOperation` in `session-core.ts` now holds for `herdr.ts` and `herdr-caller.ts`
   while `direct-process.ts` still writes its own; "spawn in its own group, time out, kill the group,
@@ -57,5 +57,5 @@ Notes:
   exempt, or have their own, higher limit.
 - The rule, for AGENTS.md "Working here": a module owns one thing; when a change takes a file past
   the limit, split along its seam in its own commit before the change, not after.
-- Decide {n}: 800 catches today's six without touching the 600-line tables (`spec.ts`,
-  `output.ts`) that read fine as one.
+- Decide {n}, and whether to have a limit at all: that and the plan are the owner's call. An 800
+  limit would need an allowlist of about 14 files today, the list above.

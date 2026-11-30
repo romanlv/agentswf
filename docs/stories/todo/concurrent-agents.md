@@ -10,9 +10,8 @@ depends_on: []
 
 # Many agents at once stay reliable
 
-Make awf hold up with many agents at once: a pane's turn read from its harness's own session file,
-not Herdr's screen; an answered agent past its release stopped rather than the run failed; then
-E4, and whatever limit on concurrent agents it calls for.
+Make awf hold up with many agents at once: an answered agent past its release stopped rather than
+the run failed; then E4, and whatever limit on concurrent agents it calls for.
 
 Why it matters: a workflow that fans out a dozen agents is ordinary use, and today it fails. The
 fork eval (16 agents at once, 32 in all) fails on every run on a 10-core machine; compaction (8)
@@ -42,7 +41,7 @@ reader or the Opus reviewer within 30 s. They recovered only after the factory c
 agents run at once across the runs on one machine. Each run only knows its own agents, so a cap
 inside one workflow can't prevent this.
 
-The first three are a starved terminal, which the plan answers; the last two are the provider, and
+The first three are a starved terminal, which the turn record answers; the last two are the provider, and
 grow with sessions on the account rather than with load on the machine, which Q6 and E4 answer.
 
 ## Measured
@@ -76,96 +75,20 @@ are here.
   `Stop` hook, a review tool with a four-day timeout; whether it slowed a turn's end was not
   measured. It has since been removed.
 
-## Plan
-
-The turn record first: it needs no measurement and answers the failures seen. Then Q6, then E4
-and whatever limit it calls for. [[herdr-pane-settlement]] already says screen and quiet signals
-are diagnostics, not authority; a harness's own record is the turn-scoped completion it found no
-provider reported.
-
-### 1. A turn read from its harness's record
-
-One watcher, generalized from `claude-receipt.ts`, which already finds claude's transcript by the
-prompt's `awf-delivery` marker and tails it within bounds. A harness's spec gives it a
-`turnRecord`, beside `activityRow`: where its session files are, and a reducer over their rows
-that says `accepted`, `received`, and `ended` as `completed` or `interrupted`.
-
-- claude: the receipt's reducer, plus `system` `turn_duration` for the end and
-  `[Request interrupted by user]` for an interrupt.
-- codex: the `user_message` carrying the marker accepts, the `task_started` before it starts, and
-  `task_complete` or `turn_aborted` ends; a subagent it waits on keeps the turn open, as `turnOpen`
-  in `usage/codex.ts` already reads. Its prompt gains the marker; `findCodexSession` already finds
-  the rollout by the operation id.
-- pi: none. Herdr's pi state is pi's own extension reporting `agent_start` and `agent_settled`,
-  not its screen, and stays.
-- cursor: none in this story; Herdr's screen, as today. Its chat store is M7; hooks in a sandbox,
-  whose home awf writes, come after it.
-- A file the host cannot read, in a box whose home it does not hold, leaves Herdr as today.
-
-### 2. The pane host waits on the record
-
-In `adapters/herdr.ts`, for a harness with a record:
-
-- `execute` sends with `agent prompt` and no `--wait`. The turn ends when the record says so,
-  raced against Herdr showing `blocked` and the deadline. That removes the false completion seen,
-  a `prompt --wait` returning while the turn ran on, and `agent_prompt_stalled` with its
-  wait-out-the-deadline branch. The screen is still read after the end, for evidence and login.
-- Before the next prompt, a fork or a relaunch, the record's last turn has ended, in place of
-  `agent wait`; `untilWritten` already waits so on codex.
-- `finishAnswered` waits on the record's end in place of `agent wait`: the `cleanup-unresolved`
-  failures.
-- `stopFinishing` and `release` press Escape only while the record shows the turn open, and the
-  record's interrupt confirms it stopped.
-- `blocked` is read with `agent get` every few seconds while a turn runs; a blocking dialog ends
-  the turn `blocked`, as today. Whether that holds under load is M6.
-- Compaction stays on the screen in this story.
-
-### 3. claude's dropped Enter
-
-When the receipt has not accepted a few seconds after the Enter, and `agent read` shows the marked
-prompt still in the input box, Enter is pressed once more. A prompt accepted or queued, which the
-reducer counts by `enqueue`, is never pressed again. Still nothing, the turn fails as today.
-
-### 4. Tests
-
-- A fixture per harness version, from a real session file: a turn, an interrupted turn, and for
-  codex a turn with a subagent, in `usage/fixtures/{harness}`; the reducers are tested on them, so
-  a harness release that changes its format fails a test, not a run.
-- `herdr.test.ts`: the fake Herdr stays `idle` while the file records the turn, the measured miss,
-  and the turn completes; a file that never ends times out; `blocked` ends it; the dropped Enter is
-  pressed once.
-- Live: the fork eval at 16 and compaction beside another eval, each three times, and the 12-pane
-  codex fan-out as an eval.
-
 ## Built
 
-Steps 1–4 are on the `concurrent-agents` branch, the turn record in `packages/harness/src/turns/`.
-What the live suite added to the plan:
+The turn record, the first plan's steps 1–4, is on main (`packages/harness/src/turns/`, 5994f9ea): a
+claude or codex pane's turn is read from its harness's own session file, by the prompt's
+`awf-delivery` marker, and the pane host waits on it rather than on Herdr's screen, for the end of
+a turn, before the next prompt or a fork, and on release. claude's dropped Enter is pressed once
+more when the record has not accepted and the prompt sits in the input box. pi keeps Herdr's state,
+which is pi's own extension's, and cursor keeps the screen (M7). A fixture per harness version
+tests the reducers, and the 12-codex, 6-claude and 4-cursor fan-out eval passes alone and under the
+full suite. What the live suite added: Herdr settles only what the record cannot, one dialog wait
+per turn confirmed a moment later, pane compaction ends on the record too, cursor is prompted only
+once drawn, and an agent is gone only on three `agent_not_found` misses running.
 
-- **Herdr settles only what the record cannot.** A prompt whose record never shows it waits out
-  its deadline: a 60 s fallback on Herdr's status failed a codex that began its turn 70 s after its
-  prompt, Herdr still showing the last turn `done`. A record that fails mid-turn fails the turn,
-  never handed to a Herdr that may not have seen it begin. A Herdr wait after a turn the record
-  settled waits for Herdr to catch up first.
-- **One dialog wait per turn**, `agent wait --until blocked`, shared by the turn's execute and
-  release, and confirmed a moment later: claude's auto mode showed `blocked` for a moment under
-  load. Herdr answered `agent_not_found` for live agents with eighteen panes busy, so an agent is
-  gone only on three misses running.
-- **Pane compaction ends on the record too**, claude's `compact_boundary` and summary or codex's
-  prompt-less task that wrote `compacted`, or the screen, whichever comes first: Herdr's wait
-  returned before a loaded codex began, and the screen showed none.
-- **cursor is prompted only once drawn.** Herdr's `agent start` called a cursor ready before it
-  drew; its prompt went to the shell and sat unsent in cursor's input until the deadline, the
-  cursor timeouts the fork, compaction and harnesses evals showed under load. Every start now
-  waits for `paneReady`.
-- **The fan-out eval**, 12 codex, 6 claude and 4 cursor panes prompted together twice, passes alone
-  and under the full suite's four evals at once.
-
-The full suite under four evals at once passed 16–17 of 21 on the branch against 13 of 20 on
-main, 2026-11-03. What still failed there passes alone: effort's pi and cursor panes, which still
-read Herdr's state (M7, and pi's extension under load); calling-session, which fails the same way
-on main, while the eval types into its caller sessions; and model answers, codex's compaction
-summary once dropping its codename.
+What remains: Q6, then E4 (M1–M8), then a limit if the numbers call for one (Q1–Q5).
 
 ## To measure
 
@@ -184,9 +107,9 @@ the question. Fan out 4, 8 and 16 agents per harness, headless and in panes, and
 - M5. E4's own questions: per-call cost and latency at N, the result gate settling exactly once,
   a pane's usage attribution under concurrency.
 
-M6–M7 the plan needs, before step 2 and after it:
+M6–M8 the turn record leaves open:
 
-- M6. Whether Herdr's `blocked` holds under load, the one screen signal the plan keeps: a blocking
+- M6. Whether Herdr's `blocked` holds under load, the one screen signal the turn record keeps: a blocking
   dialog in one of 12 busy panes, and how late Herdr shows it.
 - M7. Whether cursor's chat store records a turn's start and end, so cursor needs no hook. A
   cursor pane still misses turns under load: two of four timed out in one fan-out run.
@@ -206,7 +129,10 @@ M6–M7 the plan needs, before step 2 and after it:
 - Q5. Whether starting terminal agents needs a cap of its own, separate from any per-provider one.
 - Q6. Whether an answered agent past its release bound is stopped, keeping the answer, and the run
   fails only if the stop cannot be confirmed. That changes story 021's "fail with
-  `cleanup-unresolved`", and matches a pane agent stopped past its grace.
+  `cleanup-unresolved`", and matches a pane agent stopped past its grace. The case seen: in
+  `awf run --in srt`, a codex turn that wrote a valid `result.json` still ended
+  `cleanup-unresolved` when its release was quarantined, failing the turn and the run with it (2 of
+  19 mixed trials on story 044's factory rounds, 2026-11-26); claude and cursor did not.
 
 Notes: [[021-turn-liveness-and-limits]] holds the release design; [[herdr-pane-settlement]] the
 stall design and what Story 001 settled; foundation §12 schedules E4. A screen-based late-turn

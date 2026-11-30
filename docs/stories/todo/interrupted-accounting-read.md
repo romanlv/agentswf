@@ -28,3 +28,9 @@ and story 003 kept it, so a second stop can still end a slow read. The read is b
 already does for the stop that ended the body; or cut it but keep what the reads so far found,
 rather than nothing. `packages/engine/src/workflow-runner.ts` (the `reading` controller),
 `run-usage.ts` (`settle`) and `spend.ts` (`keepSpend`).
+
+## Open questions
+
+- **Q1.** Should only a second stop cut the end-of-run read, bounded by the 20 s accounting grace?
+  `run-usage.test.ts` asserts today's behaviour on purpose ("stopping the run while its spend is
+  read keeps the records as they settled"), so this changes a decided design.

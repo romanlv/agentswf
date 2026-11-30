@@ -450,7 +450,7 @@ producer, story 030's OTel export is another consumer, and no package followed.
 One thing to carry regardless of packaging: the two dollar columns are not the same number, and the
 difference is not currency — both are USD. The dimensions a cost record has to carry are **charge
 basis, funding pool, estimation basis and rate-card version**. Without them it will silently report
-one as the other ([[billing-provenance]]).
+one as the other, as story 008's trial did.
 
 ## 9. Explicit workflow files, not a catalogue
 
@@ -489,7 +489,7 @@ nothing, until a named trigger fires.
 | context-usage reading | not built ([[context-size]]) | where it appears is settled: a published record or its own call |
 | a checkpoint that stops dispatch | not built; a person answers as a participant (story 032) | a workflow needs every branch held, not one wait answered |
 | spend limits | not built ([[live-spend-limits]]) | live usage is read with the coverage and attribution enforcement needs |
-| agent retention | an event run's kept sessions and `keepAlive`'s window — ADR 0012; releasing one agent's pane alone is not built ([[agent-release]]) | a harness release that proves the process gone, and a workflow with a second agent beside a kept one |
+| agent retention | an event run's kept sessions and `keepAlive`'s window — ADR 0012; releasing one agent's pane alone is not built ([[herdr-pane-settlement#Releasing one agent while its run stays live|herdr-pane-settlement]]) | a harness release that proves the process gone, and a workflow with a second agent beside a kept one |
 | crash recovery | a continue reuses the stages that succeeded (ADR 0011); what a dead awf left running is not ended ([[crash-leftovers-reaper]]) | the record each owner writes as it launches is designed |
 | remote execution | not built — [[workflow-in-sandbox]] | the engine runs where the agents are, so the local control plane never crosses a network |
 | Node.js | not supported ([[node-runtime]]) | a consumer that can't run Bun |

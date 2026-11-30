@@ -2,7 +2,7 @@
 title: Say what a percent of a plan is worth, as it changes
 type: story
 status: todo
-priority: P2
+priority: P3
 epic: observability
 discovered_in: "story 022, 2026-10-05: 10% of a $200 plan and of a $20 one differ"
 depends_on: ["022"]

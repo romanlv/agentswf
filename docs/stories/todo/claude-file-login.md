@@ -2,7 +2,7 @@
 title: A sandboxed claude runs on a login file, as codex and pi do
 type: story
 status: todo
-priority: P1
+priority: P2
 epic: sandbox
 discovered_in: "investigation, 2026-10-18"
 depends_on: []
@@ -16,6 +16,12 @@ login for every sandbox, instead of a `CLAUDE_CODE_OAUTH_TOKEN` from `claude set
 Why it matters: codex and pi copy their login file into a sandbox's home; claude on macOS keeps
 its login in the keychain, which a sandbox does not reach, so today it needs a setup token: one
 the operator makes by hand, that only makes model calls, and that `awf` refuses to run without.
+
+State, 2026-11-29: an uncommitted prototype of the design below (`awf login claude`, a login keeper,
+`~/.awf/logins`) sits in a worktree on a base from 2026-10-17, before story 046: about 490 lines
+changed in existing files and about 1,270 in new ones, tests included. Headless claude on the host
+now draws on the plan too. The open decision is to promote the prototype and rebase it onto main,
+or drop it.
 
 ## Proposed design
 
@@ -130,4 +136,4 @@ scratchpad.
 
 ## Open questions
 
-None yet: they follow the reviews.
+- **Q1.** Promote the prototype and rebase it, or drop it.

@@ -2,8 +2,8 @@
 title: One server for several folders, each at its own prefix
 type: story
 status: todo
-priority: P2
-epic: operator
+priority: P3
+epic: observability
 discovered_in: "story 045 review, 2026-11-26"
 depends_on: ["045"]
 ---
@@ -14,6 +14,10 @@ depends_on: ["045"]
 projects would need one server, and one base URL, per project. This todo puts them behind one
 server, each project's API unchanged at `/{prefix}/api/…`. Develop it alongside a real dashboard:
 the dashboard will show which views across projects are worth building before any are designed.
+
+The command line has the same gap: `awf runs` lists one folder's runs only. On 2026-11-27 a wait
+loop over the factory's runs watched the wrong folder and saw nothing. `awf tick --all` and
+`awf inbox` already read `~/.awf/projects` to find runs from anywhere.
 
 ## Settled in 045
 
@@ -38,3 +42,6 @@ the dashboard will show which views across projects are worth building before an
   six HTTP/1.1 connections per origin, so a stream per project won't scale past a few. This is the
   one route the gateway would have that isn't a proxy. Whether a runs list across projects needs
   one too is for the dashboard to show.
+- **`awf runs` across projects**, as `tick --all` and `inbox` already do. `~/.awf/projects` lists
+  only projects with event runs: should every project register, and how are lists from different
+  engine versions merged?

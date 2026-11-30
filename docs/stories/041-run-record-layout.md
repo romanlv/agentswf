@@ -574,7 +574,7 @@ Work:
 - The docs: the site pages, `runs-and-stages.md`, `docs/status.md`, the lab's `reference.md`, the
   comments and messages in the code map, and 039's line 723.
 - The todos this story finished are folded in: `run-record-layout`, and the record parts of
-  [[non-answered-evidence]] and [[interrupted-accounting-read]].
+  `non-answered-evidence` and [[interrupted-accounting-read]].
 
 Done when:
 
