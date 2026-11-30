@@ -116,7 +116,7 @@ cheapest check, done by code.
 **Run facts.** Facts the lab counts for you, whose names start with `_`, such as `_turns` (how
 many turns the run took). [Run facts](/reference/awf-lab#run-facts).
 
-**Grader.** Something that turns a trial into pass, fail or numbers. There are three kinds:
+**Grader.** Something that gives a trial its own verdict (passed, failed or undecided) or numbers. There are three kinds:
 
 - a **code grader**, a function you write for a rule code can check;
 - a **grader workflow**, a workflow whose agents judge what code can't, such as whether a reply
@@ -145,12 +145,12 @@ works: the first row below that applies. A case ends with one **verdict** from a
 
 | Trial outcome | Means |
 | --- | --- |
-| passed | every grader with a verdict passed it |
-| failed | a check or grader failed it, or the workflow failed or timed out |
-| errored | the trial measured nothing about the workflow, such as a missing login or a fake that wasn't set up. Never counted against your workflow |
 | leaked | the agent could have seen the key, so the trial doesn't count |
+| errored | the trial measured nothing about the workflow, such as a missing login or a fake that wasn't set up. Never counted against your workflow |
 | stopped | the workflow stopped itself with `wf.stop`; counts as failed |
-| undecided | a grader couldn't tell |
+| failed | a check or grader failed it, or the workflow failed or timed out |
+| undecided | a grader couldn't tell. Not `compare`'s undecided, which is about a column |
+| passed | every grader with a verdict passed it |
 | graded by numbers | the graders gave scores only |
 | not graded | no grader applies, or the key is a draft |
 
@@ -263,7 +263,7 @@ running any trial.
 **Budget.** `--budget {usd}` stops a command from starting more trials once the estimates add up
 to it.
 
-**Store.** The folder on your machine where the lab keeps every run, trial record, grade and
+**Store.** The folder on your machine where the lab keeps every lab run, trial record, grade and
 label. **Records** is an optional copy of what grading needs, kept in your repository so others
 can reuse the trials. [What is kept](/reference/awf-lab#store).
 
@@ -283,7 +283,8 @@ problem.
 
 **Try.** One step of the loop: one change, tested against the best version so far.
 `--tries` says how many one command makes. A try's `outcome` is kept, discarded, refused or
-failed, and `compare`'s `decision` is why. Most tries are discarded, and that is the loop working.
+failed; a try that ran also carries `compare`'s `decision`, which is why it was kept or
+discarded. Most tries are discarded, and that is the loop working.
 
 **Hypothesis.** What the proposer says with each change: what it changed, why, and what it
 expects to happen.

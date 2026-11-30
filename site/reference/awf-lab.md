@@ -40,9 +40,9 @@ with that folder's `tsc`. A miss exits 2.
 | trial id | a trial's name, its workflow run's id; `trialId` in the JSON |
 | trial record | what a trial leaves for grading: what the workflow and its stages returned, the fakes' calls, the requests, and `evidence` |
 | facts | the flat values `grading.ts`'s `facts` reads off a trial record |
-| grader | what turns a trial into a verdict or numbers |
-| lab run | one `awf-lab run`, with all its trials; each trial is a workflow's own `awf run`. `labRun` in the JSON |
-| verdict | a case's, from its trials: passed, failed, flaky or unclear |
+| grader | what gives a trial its own verdict (passed, failed or undecided) or numbers |
+| lab run | one `awf-lab run`, with all its trials; each trial is a workflow's own `awf run`. `labRun` in the JSON; the commands and the report call it a run |
+| verdict | a case's, from its trials: passed, failed, flaky or unclear. A grader gives its own on one trial: passed, failed or undecided |
 | column | one version of the code under one set of parameters; the first is the **reference** |
 | decision | `compare`'s answer on a column against the reference: better, worse, tie or undecided |
 
@@ -488,7 +488,7 @@ Why this case exists.
 | `holdout` | `true`: kept for a final check. `run` and `--failed` leave it out, `run --holdout` runs it alone, and a loop never tunes on it |
 | `tags` | words the report groups cases by and `--tags` picks them by; no grader reads them |
 | `draft` | `true`: never graded. `case capture` writes it |
-| `captured` | `{ run, mark, note? }`: the run a captured case came from, and its mark. `case capture` writes it |
+| `captured` | `{ run, mark, note? }`: the trial or `awf run` a captured case came from, by its id, and its mark. `case capture` writes it |
 
 The key is read strictly: an unknown field is refused, and `no` is not a boolean. The body is
 notes for people, and the lab never reads it. Editing a key reruns no trial: `score` grades again.

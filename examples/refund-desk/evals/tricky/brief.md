@@ -1,8 +1,8 @@
-# Improve the refund desk's decisions
+# Improve the refund desk's rulings
 
 The workflow is `workflow.ts`. Its decide stage prompts an agent with the shop's policy
-and the order; code acts on the decision.
+and the order; code acts on the ruling.
 
-Change how the prompt states the policy and frames the decision, so the agent applies the policy
-as written more reliably. Do not change what the policy refunds or declines, the decision's
+Change how the prompt states the policy and frames the ruling, so the agent applies the policy
+as written more reliably. Do not change what the policy refunds or declines, the ruling's
 schema, or the model. The loop's entry says which files a try may edit.

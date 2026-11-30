@@ -69,8 +69,9 @@ flowchart TD
 1. **The feedback.** The best version so far runs on the **tuning cases**, every case but the
    held-out ones. Trials it already ran are reused, so this usually costs nothing.
 2. **The proposal.** The proposer gets your brief, each tuning trial's facts, grades and
-   reasons, and every earlier try with what was decided about it. It changes a copy of your code
-   and states one hypothesis: what it changed, why, and what it predicts.
+   reasons, and every earlier try with its outcome (kept, discarded, refused or failed) and
+   `compare`'s decision. It changes a copy of your code and states one hypothesis: what it
+   changed, why, and what it predicts.
 3. **The scope check.** Before anything runs, code checks the change. A try is refused if it
    changed a file `edit` doesn't allow, anything under `evals/` or in `node_modules`, or a file git
    ignores; if it copied a key's marker or text into the code; or if it changed nothing.

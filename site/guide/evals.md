@@ -11,9 +11,10 @@ a model, and one good run says little about the next ten. So you write **cases**
 right result you know, and run the workflow on each of them, several times. When you change a
 prompt, a model or the code, you run the cases again and compare.
 
-`awf-lab` runs evals. For each case it sets up the files and fakes the case needs, runs your
-workflow with an ordinary `awf run`, keeps a record of what happened and grades it. Agents run on
-your own harness logins, as they do in any run. To get `awf-lab`, see
+`awf-lab`, the lab, runs evals. Each run of the workflow on one case is a **trial**: the lab sets
+up the files and fakes the case needs, runs your workflow with an ordinary `awf run`, keeps a
+record of what happened and grades it. Agents run on your own harness logins, as they do in any
+run. To get `awf-lab`, see
 [Install](/reference/awf-lab#install).
 
 ## A first eval
@@ -73,7 +74,7 @@ Run every case twice:
 bun awf-lab run --dataset decide --trials 2
 ```
 
-A **trial** is one run of the workflow on one case. Here each trial is one agent turn, a few
+Here each trial is one agent turn, a few
 seconds long. The report lists the cases that didn't pass, and why:
 
 ```text
@@ -95,7 +96,7 @@ exit 3: a case is flaky or unclear
 
 On the same ticket, one trial refunded and the other declined, so the case is **flaky**: its
 trials disagree. The policy said "within 30 days",
-which doesn't say whether day 30 counts. A single run would have shown one answer or the other,
+which doesn't say whether day 30 counts. A single trial would have shown one answer or the other,
 and either would have looked fine. Add more cases the same way, with `case new`.
 
 ## What a trial does

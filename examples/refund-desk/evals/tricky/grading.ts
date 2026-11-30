@@ -2,7 +2,7 @@ import { better, defineGrading } from "@agentswf/lab";
 import type { Ruling } from "../../workflow";
 import type target from "./target";
 
-// The facts are the ruling; better is more cases decided right, paired by case, and cost may not
+// The facts are the ruling; better is more cases ruled right, paired by case, and cost may not
 // rise by more than a cent a trial.
 export default defineGrading<typeof target>({
   facts: (record) => {
