@@ -1,7 +1,8 @@
 usage: awf-lab [-C {folder}] runs [--dataset {name}] [--json]
 
-the runs and loops kept, newest first: each run's id, dataset, cases, columns, how it ended and its
-verdicts; each loop's id, tries and the try it keeps. A loop's own runs are in report --loop
+the runs and loops kept, newest first: each run's id, dataset, cases, trials across its columns,
+how it ended, a stop included, and its verdicts as its report counts them; each loop's id, tries
+and the try it keeps. A loop's own runs are in report --loop
 
   -C {folder}       run as if started in {folder}
   --dataset {name}  only this dataset's runs and loops

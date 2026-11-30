@@ -172,13 +172,13 @@ turn the exit code red, and the report says when it starts passing.
 ## Reading the report's numbers
 
 ```text
-rate: 2/3 cases passed, 95% 21–94% · mean per case 83%, 95% 12–100% · pass^2 2/3 · pass@2 3/3
+rate: 2/3 cases passed, 95% CI 21–94% · mean per case 83%, 95% CI 12–100% · pass^2 2/3 · pass@2 3/3
 ```
 
 **Cases passed.** How many cases got the verdict passed. Cases are what count, not trials: ten
 trials of one case are still one case.
 
-**The interval** (`95% 21–94%`). The range the real pass rate probably lies in, given how few
+**The interval** (`95% CI 21–94%`). The range the real pass rate probably lies in, given how few
 cases there are. With three cases it is wide; more cases narrow it.
 
 **Mean per case.** Each case's share of passing trials, averaged over the cases.

@@ -54,7 +54,7 @@ describe("how sure a rate is", () => {
     expect(rates).toMatchObject({ cases: 3, passed: 1, k: 3, passAll: 1, passAny: 2 });
     expect(rates.mean!.mean).toBeCloseTo(5 / 9, 6);
     expect(describeRates(rates)).toMatch(
-      /^1\/3 cases passed, 95% \d+–\d+% · mean per case 56%, 95% 0–\d+% · pass\^3 1\/3 · pass@3 2\/3$/,
+      /^1\/3 cases passed, 95% CI \d+–\d+% · mean per case 56%, 95% CI 0–\d+% · pass\^3 1\/3 · pass@3 2\/3$/,
     );
     // One trial each: no mean, no pass^k.
     expect(ratesOf([row("a", 1, 1), row("b", 0, 1)])).toEqual({
@@ -62,6 +62,16 @@ describe("how sure a rate is", () => {
       passed: 1,
       interval: wilson(1, 2)!,
     });
+  });
+
+  test("the mean per case is left out when every case's trials agree: it says the passes again", () => {
+    const agree = ratesOf([row("a", 3, 3), row("b", 3, 3), row("c", 0, 3)]);
+    expect(agree.mean).toBeDefined();
+    expect(describeRates(agree)).not.toContain("mean per case");
+    expect(describeRates(agree)).toMatch(
+      /^2\/3 cases passed, 95% CI \d+–\d+% · pass\^3 2\/3 · pass@3 2\/3$/,
+    );
+    expect(describeRates(ratesOf([row("a", 3, 3), row("b", 1, 3)]))).toContain("mean per case 67%");
   });
 
   test("the sign test: six cases one way show a difference, five do not", () => {
@@ -76,7 +86,7 @@ describe("how sure a rate is", () => {
     const theirs = mine.map((r) => row(r.name, 2, 2));
     const all = pairedDifference(mine, theirs)!;
     expect(all).toMatchObject({ cases: 7, mean: 1, shown: true });
-    expect(describeDifference(all)).toBe("+100 points on 7 cases, 95% +100 to +100");
+    expect(describeDifference(all)).toBe("+100 points on 7 cases, 95% CI +100 to +100");
     const few = pairedDifference(mine.slice(0, 3), theirs.slice(0, 3))!;
     expect(few.shown).toBe(false);
     expect(describeDifference(few)).toContain("no difference shown");

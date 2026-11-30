@@ -40,6 +40,11 @@ export function readLimits(given: readonly string[]): Limits {
     const at = each.indexOf("=");
     const phase = at > 0 ? each.slice(0, at) : "";
     const duration = at > 0 ? each.slice(at + 1) : "";
+    if (phase === "run") {
+      throw new Refusal(
+        `--limit run is now --limit workflow: --limit workflow=${duration || "{duration}"}`,
+      );
+    }
     if (!(LIMIT_PHASES as readonly string[]).includes(phase)) {
       throw new Refusal(
         `--limit ${each}: give {phase}={duration}, the phase ${LIMIT_PHASES.join(", ")}`,

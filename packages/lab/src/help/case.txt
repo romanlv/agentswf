@@ -4,9 +4,10 @@ usage: awf-lab [-C {folder}] case new {dataset}/{case}
        awf-lab [-C {folder}] case pin {trial id} [--replace]
        awf-lab [-C {folder}] case check [--dataset {name}] [--cases {a,b}] [--tags {a,b}] [--json]
 
-case new: a case folder, its input/ and its key's marker, in the dataset's data folder; for a new
-  dataset, the folder evals/{dataset}/ with stub target.ts and grading.ts, and awf-lab.local.json in
-  evals/.gitignore
+case new: a case folder, its input/ and its key, in the dataset's data folder; the key carries its
+  marker and draft: true, so no grader runs on it until you write it and remove that line. For a
+  new dataset, also the folder evals/{dataset}/ with stub target.ts and grading.ts, and
+  awf-lab.local.json in evals/.gitignore
 case capture: a case from a trial, by its id, from the case it ran; or from a real run, by its awf
   run id, through the dataset's capture.ts; its key a draft to finish. With --good, a case from a
   trial also keeps the trial's record as its known good record

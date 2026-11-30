@@ -37,7 +37,8 @@ evals/
 ```
 
 `bun awf-lab case new decide/day-30` writes this layout: the case's folder and its key, and, the
-first time, a stub `target.ts` and `grading.ts` for you to fill in.
+first time, a stub `target.ts` and `grading.ts` for you to fill in. The new key says `draft: true`,
+so nothing grades the case until you have written the key and removed that line.
 
 The case `day-30` is a broken kettle delivered exactly 30 days ago, the last day the policy
 allows. Its key says what a right answer looks like:
@@ -86,12 +87,13 @@ flaky
   day-30               1/2   expect: action is "decline", the key wants "refund"
 
 passed 2 · flaky 1
-rate: 2/3 cases passed, 95% 21–94% · mean per case 83%, 95% 12–100% · pass^2 2/3 · pass@2 3/3
+rate: 2/3 cases passed, 95% CI 21–94% · mean per case 83%, 95% CI 12–100% · pass^2 2/3 · pass@2 3/3
 trials 6
 time per trial, median 5.3s · est. cost per trial, median $0.0020 · all trials $0.01
 sandbox: the workflow's own, its agents' reach checked against sandbox.network
 
 exit 3: a case is flaky or unclear
+detail: awf-lab report a3f9 --case day-30
 ```
 
 On the same ticket, one trial refunded and the other declined, so the case is **flaky**: its

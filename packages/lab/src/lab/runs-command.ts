@@ -5,11 +5,10 @@ import { checkSchema, describeProblems } from "../shared/validate";
 import { type Context, loadDataset, workspaceOf } from "./command-context";
 import { graderSpecs } from "./dataset";
 import { bestSoFarOf, loopIdOf, readLoopFolders, readTries } from "./loop";
-import { trialOutcome } from "./outcome";
+import { caseRow } from "./outcome";
 import { barsOf, type CaseBar } from "./runs";
 import { readRunRecord, readTrials, runIds, type StoredTrial, UnreadableRecord } from "./store";
 import { plural } from "./text";
-import { caseVerdict } from "./verdict";
 import type { CaseWorkspace } from "./workspace";
 
 type Listed =
@@ -89,20 +88,23 @@ export function runs(context: Context): number {
       const { id, dataset, tries, kept } = l.loop;
       return `${id}  ${dataset}  loop, ${tries} ${tries === 1 ? "try" : "tries"}, ${kept === 0 ? "keeps the start" : `keeps try ${kept}`}`;
     }
-    const { id, dataset, cases, trials, columns, state, verdicts } = l.run;
-    const counted = (["passed", "failed", "flaky", "unclear", "none"] as const)
+    const { id, dataset, cases, trials, columns, state, stopped, verdicts } = l.run;
+    const counted = (["passed", "failed", "flaky", "unclear", "knownFailing", "none"] as const)
       .filter((v) => (verdicts[v] ?? 0) > 0)
-      .map((v) => `${v === "none" ? "no verdict" : v} ${verdicts[v]}`);
+      .map(
+        (v) =>
+          `${v === "none" ? "no verdict" : v === "knownFailing" ? "known failing" : v} ${verdicts[v]}`,
+      );
     return [
-      `${id}  ${dataset}  ${plural(cases, "case")}, ${plural(trials, "trial")}${columns > 1 ? `, ${columns} columns` : ""}`,
-      state === "broke" ? "the lab broke" : state,
+      `${id}  ${dataset}  ${plural(cases, "case")}, ${plural(trials, "trial")}${columns > 1 ? ` in ${columns} columns` : ""}`,
+      state === "broke" ? "the lab broke" : stopped ? STOPS[stopped] : state,
       ...(counted.length > 0 ? [counted.join(" · ")] : []),
     ].join("  ");
   });
   // Nearly always an older lab's records: the count is enough here, --json names each and why.
   if (unread.length > 0) {
     lines.push(
-      `${unread.length === 1 ? "1 run or loop" : `${unread.length} runs or loops`} whose records don't read, left out (--json names them)`,
+      `${unread.length === 1 ? "1 run or loop" : `${unread.length} runs or loops`} whose records don't read, left out: older records this lab won't read, in ${workspace.store} (--json names them)`,
     );
   }
   context.stdout(
@@ -134,6 +136,15 @@ function barsBy(
   };
 }
 
+/** How a stopped run is said: as its report says it. */
+const STOPS: Record<NonNullable<RunRecord["stopped"]>, string> = {
+  budget: "stopped at --budget",
+  compare: "stopped by the comparison",
+  precondition: "stopped on preconditions",
+  stage: "stopped: a stage never entered",
+};
+
+/** A run's line in the list, its verdicts as its report counts them. */
 function runOf(
   run: RunRecord,
   trials: readonly StoredTrial[],
@@ -141,23 +152,20 @@ function runOf(
 ): LabRuns["runs"][number] {
   const verdicts: LabRuns["runs"][number]["verdicts"] = {};
   for (const { case: name, trials: asked } of run.asked) {
-    const bar = bars.get(name);
-    const outcomes = trials
-      .filter((t) => t.record.case === name && t.record.column === 0)
-      .map((t) => trialOutcome(t.record, t.scores, bar?.deciders).outcome);
-    const verdict =
-      outcomes.length === 0
-        ? "none"
-        : (caseVerdict(outcomes, asked, bar?.pass ?? "all").verdict ?? "none");
+    const bar = bars.get(name) ?? { pass: "all", knownFailing: false, tags: [] };
+    const own = trials.filter((t) => t.record.case === name && t.record.column === 0);
+    const row = caseRow(name, own, asked, bar.pass, bar.knownFailing, [], bar.deciders);
+    const verdict = row.knownFailing ? "knownFailing" : (row.tally.verdict ?? "none");
     verdicts[verdict] = (verdicts[verdict] ?? 0) + 1;
   }
   return {
     id: run.id,
     dataset: run.dataset,
     cases: run.asked.length,
-    trials: run.asked.reduce((sum, a) => sum + a.trials, 0),
+    trials: trials.length,
     columns: run.columns.length,
     state: run.broke ? "broke" : run.finished ? "finished" : "partial",
+    ...(run.stopped && !run.broke ? { stopped: run.stopped } : {}),
     verdicts,
   };
 }

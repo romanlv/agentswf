@@ -195,7 +195,9 @@ export async function loopCommand(context: Context, names: readonly string[]): P
     };
     if (options.dryRun) {
       if (kept === 0) {
-        context.stderr(`loop ${loopIdOf(loop)} kept nothing: there is nothing to check`);
+        const nothing = `loop ${loopIdOf(loop)} kept nothing: there is nothing to check`;
+        if (options.json) printPlan(context, { ...planOf(context, plan).json, trials: 0, nothing });
+        else context.stderr(nothing);
         return 1;
       }
       showPlan(context, plan);

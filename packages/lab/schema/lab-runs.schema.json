@@ -37,6 +37,9 @@
           "state": {
             "enum": ["finished", "partial", "broke"]
           },
+          "stopped": {
+            "enum": ["budget", "compare", "precondition", "stage"]
+          },
           "verdicts": {
             "type": "object",
             "properties": {
@@ -53,6 +56,10 @@
                 "minimum": 1
               },
               "unclear": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "knownFailing": {
                 "type": "integer",
                 "minimum": 1
               },

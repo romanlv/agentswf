@@ -112,36 +112,38 @@ export async function score(context: Context, names: readonly string[]): Promise
     ...(options.budget !== undefined ? { budget: options.budget } : {}),
     concurrency: atOnce,
   };
-  if (options.dryRun) {
-    if (options.json) printPlan(context, planJson);
-    else context.stdout(described);
+  // With nothing to grade, the report would only say again what the run's already did.
+  if (options.dryRun || plan.items.length === 0) {
+    if (options.json) {
+      printPlan(context, {
+        ...planJson,
+        ...(plan.items.length === 0 ? { nothing: "every grade is current" } : {}),
+      });
+    } else context.stdout(described);
     return 0;
   }
-  let done: ScoreDone | undefined;
-  if (plan.items.length > 0) {
-    if (!(await confirmPlan(context, described, "grade them?"))) {
-      stderr("declined; nothing graded");
-      return 2;
+  if (!(await confirmPlan(context, described, "grade them?"))) {
+    stderr("declined; nothing graded");
+    return 2;
+  }
+  const done: ScoreDone = await withLock(context, workspace, async () => {
+    try {
+      clearStale(tmp);
+      return await runScore({
+        plan,
+        tmp,
+        run: run.id,
+        store: workspace.store,
+        env: envOf(context),
+        ...(options.budget !== undefined ? { budget: options.budget } : {}),
+        atOnce,
+        now,
+        progress: stderr,
+      });
+    } finally {
+      if (info.records) writeRecords(workspace.store, info.records, run.id);
     }
-    done = await withLock(context, workspace, async () => {
-      try {
-        clearStale(tmp);
-        return await runScore({
-          plan,
-          tmp,
-          run: run.id,
-          store: workspace.store,
-          env: envOf(context),
-          ...(options.budget !== undefined ? { budget: options.budget } : {}),
-          atOnce,
-          now,
-          progress: stderr,
-        });
-      } finally {
-        if (info.records) writeRecords(workspace.store, info.records, run.id);
-      }
-    });
-  } else stderr(described);
+  });
   const rendered = await runReport(context, workspace, {
     info,
     run,
@@ -153,35 +155,32 @@ export async function score(context: Context, names: readonly string[]): Promise
       run.asked.map((a) => a.case),
     ),
   });
-  const exit = budgetExit(done?.stopped ?? false, rendered.exit);
+  const exit = budgetExit(done.stopped, rendered.exit);
   if (options.json) {
     const scored = {
-      graded: Object.fromEntries(done?.graded ?? []),
-      errored: Object.fromEntries(done?.errored ?? []),
-      estimate: done?.estimate ?? 0,
-      stopped: done?.stopped ?? false,
+      graded: Object.fromEntries(done.graded),
+      errored: Object.fromEntries(done.errored),
+      estimate: done.estimate,
+      stopped: done.stopped,
     };
     context.stdout(JSON.stringify(rendered.json(exit, scored), null, 2));
     return exit;
   }
-  const lines: string[] = [];
-  if (done) {
-    const counted = (map: Map<string, number>) =>
-      [...map].map(([name, n]) => `${name} ×${n}`).join(", ");
-    lines.push(
-      [
-        `graded again: ${counted(done.graded) || "nothing"}`,
-        ...(done.errored.size > 0 ? [`errored: ${counted(done.errored)}`] : []),
-        ...(done.estimate > 0 ? [`est. ${usd(done.estimate)}`] : []),
-        ...(done.stopped
-          ? [`stopped at the budget, ${usd(options.budget!)}: the rest is not graded`]
-          : []),
-      ].join(" · "),
-      "",
-    );
-  }
+  const counted = (map: Map<string, number>) =>
+    [...map].map(([name, n]) => `${name} ×${n}`).join(", ");
+  const lines = [
+    [
+      `graded again: ${counted(done.graded) || "nothing"}`,
+      ...(done.errored.size > 0 ? [`errored: ${counted(done.errored)}`] : []),
+      ...(done.estimate > 0 ? [`est. ${usd(done.estimate)}`] : []),
+      ...(done.stopped
+        ? [`stopped at the budget, ${usd(options.budget!)}: the rest is not graded`]
+        : []),
+    ].join(" · "),
+    "",
+  ];
   const text =
-    done?.stopped && rendered.exit === 0
+    done.stopped && rendered.exit === 0
       ? rendered.text.replace(/exit 0: .*$/, "exit 3: score stopped at its budget")
       : rendered.text;
   context.stdout([...lines, text].join("\n"));

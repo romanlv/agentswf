@@ -51,7 +51,8 @@ against its key. It prints the plan and an estimate from earlier trials, then as
                     running finish
   --yes             no question before the run; there is none when the input isn't a terminal
   --json            the report as JSON, awf.lab-report/1; with --dry-run, the plan,
-                    awf.lab-plan/1
+                    awf.lab-plan/1; with no case to run, as under --failed, an empty plan whose
+                    nothing says why
 
 exit: 0 every case that must pass passed; 1 a case that must pass failed; 2 refused before any
   work; 3 a case flaky or unclear, a partial run, a budget stop, a stop on preconditions with no

@@ -11,7 +11,7 @@ import { agreementOf, judgeLabeled, type PersonAgreement, readLabels } from "./l
 import { type CaseRow, newestEntries } from "./outcome";
 import { agreements, poolNumbers } from "./pooled";
 import { pairedDifference, ratesOf } from "./rates";
-import { type RunReport, renderRun, tagRows } from "./report";
+import { notRunOf, type RunReport, renderRun, tagRows, trialSums } from "./report";
 import { type CaseBar, rowsOf } from "./runs";
 import { readableRuns, type StoredTrial } from "./store";
 import { afterMsOf } from "./trial-settings";
@@ -190,13 +190,37 @@ export function reportJson(args: {
   const { run, rows, trials, exit, bars } = args;
   const own = trials.filter((t) => t.record.column === 0);
   const pooled = poolNumbers(own);
+  const decidersOf = (name: string) => bars.get(name)?.deciders;
+  const sumsOf = (column: number) => {
+    const sums = trialSums(
+      trials.filter((t) => t.record.column === column),
+      decidersOf,
+    );
+    return {
+      ...(sums.msMedian !== undefined ? { msMedian: sums.msMedian } : {}),
+      ...(sums.estimateMedian !== undefined ? { estimateMedian: sums.estimateMedian } : {}),
+      estimate: sums.estimate,
+      reused: sums.reused,
+      grading: sums.grading,
+      unpriced: sums.unpriced,
+    };
+  };
+  const idsOf = (name: string, column: number) =>
+    trials.flatMap((t) =>
+      t.record.case === name && t.record.column === column && t.record.trialId
+        ? [t.record.trialId]
+        : [],
+    );
   const report: LabReport = {
     kind: REPORT_KIND,
     labRun: run.id,
     dataset: run.dataset,
     partial: run.finished === undefined || run.broke !== undefined,
+    ...(run.stopped ? { stop: { why: run.stopped, notRun: notRunOf(run, trials) } } : {}),
     exit,
     params: run.columns[0]!.params,
+    code: run.folders[run.columns[0]!.folder]!,
+    sums: sumsOf(0),
     reused: trials.filter((t) => t.record.reused).length,
     rates: ratesOf(rows),
     tags: tagRows(rows, (name) => bars.get(name)?.tags ?? []),
@@ -206,6 +230,7 @@ export function reportJson(args: {
       ...(row.tally.none ? { none: row.tally.none } : {}),
       passed: row.tally.passed,
       trials: row.tally.trials,
+      trialIds: idsOf(row.name, 0),
       knownFailing: row.knownFailing,
       outcomes: row.outcomes,
       ...(row.why ? { why: row.why } : {}),
@@ -233,6 +258,7 @@ export function reportJson(args: {
               ...(difference ? { difference } : {}),
               ...folder,
               params,
+              sums: sumsOf(i + 1),
               numbers: Object.fromEntries(
                 [...theirs.graders].map(([grader, numbers]) => [
                   grader,
@@ -245,6 +271,7 @@ export function reportJson(args: {
                 verdict: row.tally.verdict ?? null,
                 passed: row.tally.passed,
                 trials: row.tally.trials,
+                trialIds: idsOf(row.name, i + 1),
               })),
             };
           }),

@@ -95,8 +95,8 @@ run, it waits.
 ```
 
 The stub `target.ts` starts with a line saying it is a stub, and `run` refuses it until you delete
-that line. The stub key's `expect` is commented out: a case grades nothing until `expect` or
-`must` says something. [Known good records](#known-good) has more on `case pin` and `case check`,
+that line. The stub key says `draft: true` and its `expect` is commented out: a case grades
+nothing until you write `expect` or `must` and remove `draft: true`. [Known good records](#known-good) has more on `case pin` and `case check`,
 and [Labels and capture](#labels) on `case capture`.
 
 ### `run` {#run}
@@ -488,7 +488,7 @@ Why this case exists.
 | `holdout` | `true`: kept for a final check. `run` and `--failed` leave it out, `run --holdout` runs it alone, and a loop never tunes on it |
 | `tags` | words the report groups cases by and `--tags` picks them by; no grader reads them |
 | `shared` | the paths in the data folder's `shared/` this case is built with, each a file or a whole folder, such as `[policy.md, history/01.bundle]`. Left out, the case gets all of `shared/`; `[]`, none of it. A path `shared/` doesn't hold is refused |
-| `draft` | `true`: never graded. `case capture` writes it |
+| `draft` | `true`: never graded. `case new` and `case capture` write it |
 | `captured` | `{ run, mark, note? }`: the trial or `awf run` a captured case came from, by its id, and its mark. `case capture` writes it |
 
 The key is read strictly: an unknown field is refused, and `no` is not a boolean. The body is
@@ -586,7 +586,7 @@ it without running anything.
 ```
 
 - **It must be git-ignored.** The lab checks with `git check-ignore`, and refuses to read the file
-  otherwise. `case new` writes the line in `evals/.gitignore` the first time.
+  otherwise. `case new` writes the line in `evals/.gitignore` when it makes a dataset.
 - **The box and a loop's copy never include it.**
 
 | Field | Means |
@@ -716,19 +716,26 @@ done, 2 when refused, and 4 when the lab broke.
 
 The report lists each case that didn't pass, with its passes, the first failing check and its
 history, then the totals: verdicts, trials (errored by whom, leaked), median time and estimated
-cost per trial with grading's apart, the sentences judged, each grader's pooled numbers and, with
-one trial a case, the median time per stage. It says when grades are out of date, with the `score` command.
-`report --case {name}` shows each trial's id, result, facts, votes and reasons, and the command
-for its agents' logs.
+cost per trial with grading's apart (with columns, each column's in its row of the table), the
+sentences judged, each grader's pooled numbers and, with one trial a case, the median time per
+stage. It says when grades are out of date, with the `score` command, and ends with the exit code
+and, when a case didn't pass, the `report --case` command for the first. A run stopped at
+`--budget` says how many trials it didn't run; running it again reuses the ones it did.
+`report --case {name}` shows each trial's id, result, nonzero run facts, grades and reasons, and,
+for a failed trial, what each of its stages returned; then once the commands to label a trial and
+open its agents' logs. `report --json` carries the same: the stop, the reference's code, each
+column's medians and summed estimates, and each case's trial ids.
 
 Cases are the independent units: a case's trials are never pooled as if independent. Each
-interval is 95%.
+interval is a 95% confidence interval, `95% CI`.
 
-- **Cases passed**, with an interval: `5/7 cases passed, 95% 36–92%`.
-- With several trials a case, the **mean of each case's pass fraction**, and **pass^k** (cases
-  whose k trials all passed) and **pass@k** (cases where any passed).
+- **Cases passed**, with an interval: `5/7 cases passed, 95% CI 36–92%`.
+- With several trials a case, the **mean of each case's pass fraction**, left out when it is the
+  share of cases passed, as when every case's trials agree, and **pass^k** (cases whose k trials
+  all passed) and **pass@k** (cases where any passed).
 - With columns, each column's **difference from the reference on the same cases**: "no
-  difference shown" until at least six cases changed the same way. Then `compare`'s decision.
+  difference shown" until at least six cases changed the same way; when no case came out
+  differently, that line alone. Then `compare`'s decision.
 - With tags, a line per tag.
 
 ## Labels and capture {#labels}

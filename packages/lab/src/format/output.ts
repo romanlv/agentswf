@@ -52,15 +52,67 @@ const PooledSchema = Type.Union([
   Type.Object({ values: Type.Array(Type.Number()) }, { additionalProperties: false }),
 ]);
 
+/**
+ * A column's trials in time and money: the medians of the trials that ran, left out when none did,
+ * and its estimates summed, reused trials' and grading's included.
+ */
+const TrialSumsSchema = Type.Object(
+  {
+    msMedian: Type.Optional(Type.Number({ minimum: 0 })),
+    estimateMedian: Type.Optional(Type.Number({ minimum: 0 })),
+    /** Every trial's estimate, reused ones' included, and the grades'. */
+    estimate: Type.Number({ minimum: 0 }),
+    /** Of it, the reused trials', run before. */
+    reused: Type.Number({ minimum: 0 }),
+    /** Of it, the grades'. */
+    grading: Type.Number({ minimum: 0 }),
+    /** A trial ran agents the lab couldn't price. */
+    unpriced: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+
+/** Where a column's code was: its folder, git state and the version its trials ran under. */
+const CodeFields = {
+  path: Text,
+  branch: Type.Union([Text, Type.Null()]),
+  commit: Type.Union([Text, Type.Null()]),
+  dirty: Type.Boolean(),
+  /** The version its trials ran under: its `target.ts`'s, or a loop's id of its code. */
+  version: Text,
+  /** The sandbox and limits its trials ran under, from its own `target.ts`. */
+  sandbox: ResolvedSandboxSchema,
+  limits: ResolvedLimitsSchema,
+};
+
+const VerdictSchema = Type.Union([
+  Type.Enum(["passed", "failed", "flaky", "unclear"] as const),
+  Type.Null(),
+]);
+
 export const LabReportSchema = Type.Object(
   {
     kind: Type.Literal(REPORT_KIND),
     labRun: RunId,
     dataset: Text,
     partial: Type.Boolean(),
+    /** Why the run stopped starting trials, and how many of those asked it never ran. */
+    stop: Type.Optional(
+      Type.Object(
+        {
+          why: Type.Enum(["budget", "compare", "precondition", "stage"] as const),
+          notRun: Type.Integer({ minimum: 0 }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     exit: Type.Integer({ minimum: 0, maximum: 5 }),
     /** The reference column's parameters: `--param` and each `--vary`'s first value. */
     params: ParamsSchema,
+    /** The reference column's code. */
+    code: Type.Object(CodeFields, { additionalProperties: false }),
+    /** The reference column's trials in time and money. */
+    sums: TrialSumsSchema,
     /** Trials copied from earlier runs, as nothing that shaped them changed. */
     reused: Type.Integer({ minimum: 0 }),
     /** The reference column's rates. */
@@ -81,14 +133,13 @@ export const LabReportSchema = Type.Object(
       Type.Object(
         {
           name: Text,
-          verdict: Type.Union([
-            Type.Enum(["passed", "failed", "flaky", "unclear"] as const),
-            Type.Null(),
-          ]),
+          verdict: VerdictSchema,
           /** A case with no verdict: why. */
           none: Type.Optional(Type.Enum(["not graded", "graded by numbers"] as const)),
           passed: Type.Integer({ minimum: 0 }),
           trials: Type.Integer({ minimum: 0 }),
+          /** Its trials' ids in the reference column, a reused trial's its own run's. */
+          trialIds: Type.Array(Text),
           knownFailing: Type.Boolean(),
           outcomes: Type.Array(Type.Enum(OUTCOMES)),
           why: Type.Optional(Type.String()),
@@ -191,28 +242,19 @@ export const LabReportSchema = Type.Object(
                 { additionalProperties: false },
               ),
             ),
-            path: Text,
-            branch: Type.Union([Text, Type.Null()]),
-            commit: Type.Union([Text, Type.Null()]),
-            dirty: Type.Boolean(),
+            ...CodeFields,
             params: ParamsSchema,
-            /** The version its trials ran under: its `target.ts`'s, or a loop's id of its code. */
-            version: Text,
-            /** The sandbox and limits its trials ran under, from its own `target.ts`. */
-            sandbox: ResolvedSandboxSchema,
-            limits: ResolvedLimitsSchema,
+            sums: TrialSumsSchema,
             numbers: Type.Record(Text, Type.Record(Text, PooledSchema)),
             numbersLeftOut: Type.Integer({ minimum: 0 }),
             cases: Type.Array(
               Type.Object(
                 {
                   name: Text,
-                  verdict: Type.Union([
-                    Type.Enum(["passed", "failed", "flaky", "unclear"] as const),
-                    Type.Null(),
-                  ]),
+                  verdict: VerdictSchema,
                   passed: Type.Integer({ minimum: 0 }),
                   trials: Type.Integer({ minimum: 0 }),
+                  trialIds: Type.Array(Text),
                 },
                 { additionalProperties: false },
               ),
@@ -274,7 +316,11 @@ export const LabPlanSchema = Type.Object(
     /** `loop run`: the tries it makes at most, and whether the start runs twice first. */
     tries: Type.Optional(Type.Integer({ minimum: 1 })),
     spread: Type.Optional(Type.Boolean()),
-    /** From earlier trials and grades; absent when there were none. */
+    /** `run`: why nothing runs, when nothing does: no case to run, or every trial reused. */
+    nothing: Type.Optional(Text),
+    /** `run`: the columns with no earlier trials under their parameters and version, unpriced. */
+    unestimated: Type.Optional(Type.Array(Text)),
+    /** From earlier trials and grades, each column's from its own; absent when there were none. */
     estimate: Type.Optional(
       Type.Object(
         { usd: Type.Optional(Usd), upTo: Type.Optional(Usd), ms: Type.Optional(Usd) },
@@ -326,7 +372,15 @@ export type LabCheck = Type.Static<typeof LabCheckSchema>;
 
 const Count = Type.Optional(Type.Integer({ minimum: 1 }));
 const VerdictCounts = Type.Object(
-  { passed: Count, failed: Count, flaky: Count, unclear: Count, none: Count },
+  {
+    passed: Count,
+    failed: Count,
+    flaky: Count,
+    unclear: Count,
+    /** Known-failing cases, whatever their verdict, as the report counts them. */
+    knownFailing: Count,
+    none: Count,
+  },
   { additionalProperties: false },
 );
 
@@ -340,10 +394,15 @@ export const LabRunsSchema = Type.Object(
           id: RunId,
           dataset: Text,
           cases: Type.Integer({ minimum: 0 }),
+          /** The trials it holds, in every column, reused ones included. */
           trials: Type.Integer({ minimum: 0 }),
           columns: Type.Integer({ minimum: 1 }),
           state: Type.Enum(["finished", "partial", "broke"] as const),
-          /** The reference column's case verdicts, counted; `none` for a case with none. */
+          /** Why it stopped starting trials, as its record says. */
+          stopped: Type.Optional(
+            Type.Enum(["budget", "compare", "precondition", "stage"] as const),
+          ),
+          /** The reference column's case verdicts, counted as its report does; `none` for a case with none. */
           verdicts: VerdictCounts,
         },
         { additionalProperties: false },

@@ -10,8 +10,10 @@ import { type CaseWorkspace, folderDatasets } from "./workspace";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+// A draft, so the empty stub is never graded as a case until its key is written.
 const key = (marker: string) => `---
 marker: ${marker}
+draft: true
 # expect:
 #   done: true
 # must:
@@ -23,13 +25,13 @@ marker: ${marker}
 Why this case exists.
 `;
 
-export type Made = { written: string[]; caseDir: string };
+export type Made = { written: string[]; made: string[]; caseDir: string };
 
 /**
  * `case new {dataset}/{case}`: the case folder, its `input/` and its key's marker, in the
- * dataset's data folder; for a dataset not yet there, the folder `evals/{dataset}/` with stub
- * `target.ts` and `grading.ts`, and the line in `evals/.gitignore` that keeps the local file out
- * of git.
+ * dataset's data folder, the key a draft; for a dataset not yet there, the folder
+ * `evals/{dataset}/` with stub `target.ts` and `grading.ts`, and the line in `evals/.gitignore`
+ * that keeps the local file out of git.
  */
 export function newCase(
   evals: string,
@@ -77,15 +79,16 @@ export function newCase(
     if (!existsSync(trialFile)) write(trialFile, `${STUB_LINE} ${STUB_BODY}`);
     const gradingFile = join(dataDir, GRADING_FILE);
     if (!existsSync(gradingFile)) write(gradingFile, GRADING_STUB);
+    const ignore = join(evals, ".gitignore");
+    const lines = existsSync(ignore) ? readFileSync(ignore, "utf8").split("\n") : [];
+    if (!lines.some((line) => line.trim() === LOCAL_FILE || line.trim() === `/${LOCAL_FILE}`)) {
+      const before = lines.length > 0 && lines.at(-1) !== "" ? "\n" : "";
+      appendFileSync(ignore, `${before}${LOCAL_FILE}\n`);
+      written.push(ignore);
+    }
   }
-  const ignore = join(evals, ".gitignore");
-  const lines = existsSync(ignore) ? readFileSync(ignore, "utf8").split("\n") : [];
-  if (!lines.some((line) => line.trim() === LOCAL_FILE || line.trim() === `/${LOCAL_FILE}`)) {
-    const before = lines.length > 0 && lines.at(-1) !== "" ? "\n" : "";
-    appendFileSync(ignore, `${before}${LOCAL_FILE}\n`);
-    written.push(ignore);
-  }
-  mkdirSync(join(caseDir, "input"), { recursive: true });
+  const input = join(caseDir, "input");
+  mkdirSync(input, { recursive: true });
   write(join(caseDir, KEY_FILE), key(newMarker()));
-  return { written, caseDir };
+  return { written, made: [input], caseDir };
 }

@@ -125,15 +125,18 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const range = ([lo, hi]: Interval) => `${Math.round(lo * 100)}–${pct(hi)}`;
 const points = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(Math.round(x * 100))}`;
 
-/** `5/7 cases passed, 95% 36–92% · mean per case 81%, 95% 62–100% · pass^3 4/7 · pass@3 6/7`. */
+/**
+ * `5/7 cases passed, 95% CI 36–92% · mean per case 81%, 95% CI 62–100% · pass^3 4/7 · pass@3 6/7`.
+ * The mean is left out when it is the share of cases passed, as when every case's trials agree.
+ */
 export function describeRates(rates: Rates): string {
   if (rates.cases === 0) return "no case graded";
   const parts = [
-    `${rates.passed}/${rates.cases} cases passed${rates.interval ? `, 95% ${range(rates.interval)}` : ""}`,
+    `${rates.passed}/${rates.cases} cases passed${rates.interval ? `, 95% CI ${range(rates.interval)}` : ""}`,
   ];
-  if (rates.mean) {
+  if (rates.mean && Math.abs(rates.mean.mean - rates.passed / rates.cases) > 1e-9) {
     parts.push(
-      `mean per case ${pct(rates.mean.mean)}${rates.mean.interval ? `, 95% ${range(rates.mean.interval)}` : ""}`,
+      `mean per case ${pct(rates.mean.mean)}${rates.mean.interval ? `, 95% CI ${range(rates.mean.interval)}` : ""}`,
     );
   }
   if (rates.k !== undefined) {
@@ -143,8 +146,10 @@ export function describeRates(rates: Rates): string {
   return parts.join(" · ");
 }
 
-/** `−14 points, 95% −40 to +11: no difference shown`. */
+/** `−14 points, 95% CI −40 to +11: no difference shown`. */
 export function describeDifference(d: NonNullable<ReturnType<typeof pairedDifference>>): string {
-  const interval = d.interval ? `, 95% ${points(d.interval[0])} to ${points(d.interval[1])}` : "";
+  const interval = d.interval
+    ? `, 95% CI ${points(d.interval[0])} to ${points(d.interval[1])}`
+    : "";
   return `${points(d.mean)} points on ${plural(d.cases, "case")}${interval}${d.shown ? "" : ": no difference shown"}`;
 }

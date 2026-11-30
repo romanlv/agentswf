@@ -126,12 +126,12 @@ export async function report(context: Context, names: readonly string[]): Promis
         run,
         row,
         trials: own,
-        logsCommand: (trialId) => {
+        logsCommand: (trialId, shown) => {
           const trial = own.find((t) => t.record.trialId === trialId)?.record;
           const bin = trial?.awf.bin ?? "awf";
           const folder =
             run.folders[run.columns[trial?.column ?? 0]?.folder ?? 0] ?? run.folders[0]!;
-          return `(cd ${folder.path} && bun --no-env-file ${bin} logs ${trialId} --run-root ${runRoot})`;
+          return `(cd ${folder.path} && bun --no-env-file ${bin} logs ${shown} --run-root ${runRoot})`;
         },
         deciders: bars.get(row.name)?.deciders,
         others: others.map((column) => column.find((r) => r.name === row.name)),
@@ -146,6 +146,7 @@ export async function report(context: Context, names: readonly string[]): Promis
         others,
         trials,
         criteria: 0,
+        decidersOf: (name) => bars.get(name)?.deciders,
         ...(decisions ? { decisions } : {}),
       }),
     );

@@ -129,9 +129,9 @@ export function config(context: Context): number {
           workspace.datasets.map((d) => [
             d.name,
             d.eval.value === d.data.value
-              ? shown(d.eval.value)
+              ? `eval and data ${shown(d.eval.value)}`
               : `eval ${shown(d.eval.value)} · data ${shown(d.data.value)}`,
-            d.definedIn.map(shown).join(", "),
+            `defined in ${d.definedIn.map(shown).join(", ")}`,
           ]),
         )
       : ["  none: awf-lab case new {dataset}/{case} makes one"]),
@@ -141,7 +141,7 @@ export function config(context: Context): number {
           workspace.loops.map((l) => [
             l.name,
             `dataset ${l.dataset.value}`,
-            l.definedIn.map(shown).join(", "),
+            `defined in ${l.definedIn.map(shown).join(", ")}`,
           ]),
         )
       : [`  none: an entry of loops in evals/${CONFIG_FILE} makes one`]),

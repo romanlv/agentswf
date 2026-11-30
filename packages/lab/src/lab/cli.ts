@@ -314,11 +314,12 @@ async function caseCommand(context: Context, names: readonly string[]): Promise<
   const made = newCase(evals, address, found ? workspaceOf(context) : undefined);
   const shown = (file: string) => relative(context.cwd, file) || file;
   for (const file of made.written) context.stdout(`wrote ${shown(file)}`);
+  for (const dir of made.made) context.stdout(`made ${shown(dir)}/`);
   const targetScript = made.written.find((file) => basename(file) === TARGET_FILE);
   context.stdout(
     targetScript
-      ? `next: fill ${shown(targetScript)} and delete its first line, then the case's input/ and its key's expect`
-      : `case ${shown(made.caseDir)}: write its key.md and input/`,
+      ? `next: fill ${shown(targetScript)} and delete its first line, then the case's input/ and its key's expect, and remove the key's draft: true`
+      : `case ${shown(made.caseDir)}: fill its input/ and key.md, then remove the key's draft: true`,
   );
   return 0;
 }

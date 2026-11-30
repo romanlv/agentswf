@@ -229,7 +229,7 @@ export async function regradePlan(args: {
 /** The plan in lines, for the operator. */
 export function describePlan(plan: ScorePlan, run: string): string {
   const lines: string[] = [];
-  if (plan.items.length === 0) lines.push(`nothing in run ${run} to grade again`);
+  if (plan.items.length === 0) lines.push(`nothing to grade: every grade in run ${run} is current`);
   else {
     const graders = [
       ...[...plan.counts].map(([name, n]) => `${name} ×${n}`),

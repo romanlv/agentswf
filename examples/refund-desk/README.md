@@ -43,12 +43,13 @@ flaky
   day-30               1/2   expect: action is "decline", the key wants "refund"
 
 passed 2 · flaky 1
-rate: 2/3 cases passed, 95% 21–94% · mean per case 83%, 95% 12–100% · pass^2 2/3 · pass@2 3/3
+rate: 2/3 cases passed, 95% CI 21–94% · mean per case 83%, 95% CI 12–100% · pass^2 2/3 · pass@2 3/3
 trials 6
 time per trial, median 5.3s · est. cost per trial, median $0.0020 · all trials $0.01
 sandbox: the workflow's own, its agents' reach checked against sandbox.network
 
 exit 3: a case is flaky or unclear
+detail: awf-lab report a3f9 --case day-30
 ```
 
 ## Three datasets

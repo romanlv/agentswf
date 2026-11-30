@@ -164,12 +164,17 @@ export function checkLabConfig(file: string, raw: unknown): LabConfig {
  * untracked file isn't enough, since `git add -A` would commit it.
  */
 export function readLocalFile(file: string): LocalFile {
+  const folder = join(file, "..");
   const ignored = Bun.spawnSync(["git", "check-ignore", "-q", file], {
-    cwd: join(file, ".."),
+    cwd: folder,
     stdout: "ignore",
-    stderr: "ignore",
+    stderr: "pipe",
     stdin: "ignore",
   });
+  // 1 is "not ignored"; anything else is git failing, as in a worktree whose repository moved.
+  if (ignored.exitCode !== 0 && ignored.exitCode !== 1) {
+    throw new Refusal(`git fails in ${folder}: ${ignored.stderr.toString().trim()}`);
+  }
   if (ignored.exitCode !== 0) {
     throw new Refusal(
       `${file} is not ignored by git, and the lab reads it only then: add ${LOCAL_FILE} to evals/.gitignore`,

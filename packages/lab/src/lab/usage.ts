@@ -119,6 +119,7 @@ const GONE: Record<string, string> = {
     "--proposer is gone: a loop's proposer is its entry's proposer, in loops of evals/awf-lab.config.ts or the local file",
   "--no-spread":
     "--no-spread is gone: spread: false in the loop's entry, in loops of evals/awf-lab.config.ts or the local file",
+  "--rounds": "--rounds is now --tries: loop run {name} --tries {n}",
 };
 
 /** The loop's flags that are its entry's fields now, each with the field. */

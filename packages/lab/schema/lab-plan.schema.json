@@ -85,6 +85,17 @@
     "spread": {
       "type": "boolean"
     },
+    "nothing": {
+      "type": "string",
+      "minLength": 1
+    },
+    "unestimated": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "estimate": {
       "type": "object",
       "properties": {

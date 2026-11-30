@@ -9,6 +9,8 @@
     "partial",
     "exit",
     "params",
+    "code",
+    "sums",
     "reused",
     "rates",
     "tags",
@@ -33,6 +35,20 @@
     "partial": {
       "type": "boolean"
     },
+    "stop": {
+      "type": "object",
+      "required": ["why", "notRun"],
+      "properties": {
+        "why": {
+          "enum": ["budget", "compare", "precondition", "stage"]
+        },
+        "notRun": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "exit": {
       "type": "integer",
       "minimum": 0,
@@ -46,6 +62,187 @@
           "minLength": 1
         }
       }
+    },
+    "code": {
+      "type": "object",
+      "required": ["path", "branch", "commit", "dirty", "version", "sandbox", "limits"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sandbox": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["by", "provider", "network"],
+              "properties": {
+                "by": {
+                  "type": "string",
+                  "const": "lab"
+                },
+                "provider": {
+                  "type": "string",
+                  "const": "srt"
+                },
+                "network": {
+                  "type": "object",
+                  "required": ["agents", "code", "webSearch", "sockets"],
+                  "properties": {
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                      }
+                    },
+                    "code": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                      }
+                    },
+                    "webSearch": {
+                      "type": "boolean"
+                    },
+                    "sockets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["by", "network"],
+              "properties": {
+                "by": {
+                  "type": "string",
+                  "const": "workflow"
+                },
+                "network": {
+                  "type": "object",
+                  "required": ["agents", "code", "webSearch", "sockets"],
+                  "properties": {
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                      }
+                    },
+                    "code": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$"
+                      }
+                    },
+                    "webSearch": {
+                      "type": "boolean"
+                    },
+                    "sockets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "limits": {
+          "type": "object",
+          "required": ["setup", "workflow", "after"],
+          "properties": {
+            "setup": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+            },
+            "workflow": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+            },
+            "after": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*(ms|s|m|h)$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "sums": {
+      "type": "object",
+      "required": ["estimate", "reused", "grading", "unpriced"],
+      "properties": {
+        "msMedian": {
+          "type": "number",
+          "minimum": 0
+        },
+        "estimateMedian": {
+          "type": "number",
+          "minimum": 0
+        },
+        "estimate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "reused": {
+          "type": "number",
+          "minimum": 0
+        },
+        "grading": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unpriced": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     },
     "reused": {
       "type": "integer",
@@ -152,6 +349,7 @@
           "verdict",
           "passed",
           "trials",
+          "trialIds",
           "knownFailing",
           "outcomes",
           "notes",
@@ -182,6 +380,13 @@
           "trials": {
             "type": "integer",
             "minimum": 0
+          },
+          "trialIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "knownFailing": {
             "type": "boolean"
@@ -468,10 +673,11 @@
           "branch",
           "commit",
           "dirty",
-          "params",
           "version",
           "sandbox",
           "limits",
+          "params",
+          "sums",
           "numbers",
           "numbersLeftOut",
           "cases"
@@ -637,15 +843,6 @@
           "dirty": {
             "type": "boolean"
           },
-          "params": {
-            "type": "object",
-            "patternProperties": {
-              "^[A-Za-z][A-Za-z0-9_-]*$": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          },
           "version": {
             "type": "string",
             "minLength": 1
@@ -761,6 +958,45 @@
             },
             "additionalProperties": false
           },
+          "params": {
+            "type": "object",
+            "patternProperties": {
+              "^[A-Za-z][A-Za-z0-9_-]*$": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "sums": {
+            "type": "object",
+            "required": ["estimate", "reused", "grading", "unpriced"],
+            "properties": {
+              "msMedian": {
+                "type": "number",
+                "minimum": 0
+              },
+              "estimateMedian": {
+                "type": "number",
+                "minimum": 0
+              },
+              "estimate": {
+                "type": "number",
+                "minimum": 0
+              },
+              "reused": {
+                "type": "number",
+                "minimum": 0
+              },
+              "grading": {
+                "type": "number",
+                "minimum": 0
+              },
+              "unpriced": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
           "numbers": {
             "type": "object",
             "patternProperties": {
@@ -811,7 +1047,7 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["name", "verdict", "passed", "trials"],
+              "required": ["name", "verdict", "passed", "trials", "trialIds"],
               "properties": {
                 "name": {
                   "type": "string",
@@ -834,6 +1070,13 @@
                 "trials": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "trialIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
               },
               "additionalProperties": false

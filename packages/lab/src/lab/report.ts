@@ -6,6 +6,7 @@ import { type Agreement, JUDGE_CHECK, type PersonAgreement } from "./labels";
 import type { CaseRow, StoredTrialView } from "./outcome";
 import {
   factsOf,
+  gradingSpend,
   newestEntries,
   PRECONDITION_STOP,
   preconditionFailure,
@@ -345,11 +346,9 @@ function columnLines(
   ];
   const row = (label: string, list: readonly CaseRow[], column: number) => {
     const n = (v: CaseVerdict) => String(list.filter((r) => r.tally.verdict === v).length);
-    const ran = trials.filter((t) => t.record.column === column && t.record.trialId);
-    const ms = median(ran.map((t) => t.record.ms));
-    const cost = median(
-      ran.flatMap((t) => (t.record.estimate !== undefined ? [t.record.estimate] : [])),
-    );
+    const sums = trialSums(trials.filter((t) => t.record.column === column));
+    const ms = sums.msMedian;
+    const cost = sums.estimateMedian;
     lines.push(
       `  ${label.padEnd(width)}${n("passed").padEnd(8)}${n("failed").padEnd(8)}${n("flaky").padEnd(7)}${n("unclear").padEnd(9)}${(ms !== undefined ? seconds(ms) : "-").padEnd(14)}${cost !== undefined ? usd(cost) : "-"}`,
     );
@@ -387,7 +386,12 @@ function columnLines(
     const label = columnLabel(run, i + 1);
     const pairs = pairedRows(rows, column);
     const differ = cameOutDifferently(pairs);
-    if (passFail) {
+    const more = pairs.filter((p) => p.gap > 0).length;
+    const fewer = pairs.filter((p) => p.gap < 0).length;
+    // With no case apart, the passes and the difference would only say so again.
+    if (passFail && differ.length === 0 && more === 0 && fewer === 0) {
+      lines.push(`no case came out differently in ${label}`);
+    } else if (passFail) {
       if (differ.length > 0) {
         lines.push(`came out differently in ${label}, largest difference first`);
         for (const { mine, theirs } of differ) {
@@ -396,8 +400,6 @@ function columnLines(
           );
         }
       } else lines.push(`no case came out differently in ${label}`);
-      const more = pairs.filter((p) => p.gap > 0).length;
-      const fewer = pairs.filter((p) => p.gap < 0).length;
       lines.push(
         `more passes: ${label} on ${plural(more, "case")}, ${reference} on ${plural(fewer, "case")}`,
       );
@@ -439,6 +441,15 @@ export function markdownOf(report: RunReport): string {
   const { run, rows, others = [], decisions } = report;
   const { exit } = renderRun(report);
   const labels = run.columns.map((_, i) => columnLabel(run, i));
+  const timeOf = (column: number) => {
+    const sums = trialSums(
+      report.trials.filter((t) => t.record.column === column),
+      report.decidersOf,
+    );
+    if (sums.msMedian === undefined) return "";
+    const cost = sums.estimateMedian !== undefined ? `, est. ${usd(sums.estimateMedian)}` : "";
+    return `; per trial, median ${seconds(sums.msMedian)}${cost}`;
+  };
   const lines = [
     `### ${run.dataset} · run ${run.id}`,
     "",
@@ -451,16 +462,79 @@ export function markdownOf(report: RunReport): string {
         `| ${row.name} | ${[cell(row), ...others.map((o) => cell(o.find((r) => r.name === row.name)))].join(" | ")} |`,
     ),
     "",
-    `- **${labels[0]}**: ${describeRates(ratesOf(rows))}`,
+    `- **${labels[0]}**: ${describeRates(ratesOf(rows))}${timeOf(0)}`,
   ];
   for (const [i, column] of others.entries()) {
     const difference = pairedDifference(rows, column);
     const said = decisions?.[i];
     lines.push(
-      `- **${labels[i + 1]}**: ${describeRates(ratesOf(column))}${difference ? `; ${describeDifference(difference)}` : ""}${said && !("error" in said) ? `; compare: ${said.decision}, ${said.reason}` : ""}`,
+      `- **${labels[i + 1]}**: ${describeRates(ratesOf(column))}${difference ? `; ${describeDifference(difference)}` : ""}${said && !("error" in said) ? `; compare: ${said.decision}, ${said.reason}` : ""}${timeOf(i + 1)}`,
+    );
+  }
+  const all = trialSums(report.trials, report.decidersOf);
+  if (all.ran && !all.noAgents) {
+    lines.push(
+      `- **all trials**: est. ${usd(all.estimate - all.grading)}${all.reused > 0 ? `, ${usd(all.reused)} of it reused trials, run before` : ""}${all.unpriced ? ", partly unpriced" : ""}${all.grading > 0 ? `; grading ${usd(all.grading)}` : ""}`,
     );
   }
   return lines.join("\n");
+}
+
+/** The trials a run asked for, in every column, that it never ran. */
+export function notRunOf(run: RunRecord, trials: readonly unknown[]): number {
+  return Math.max(
+    0,
+    run.asked.reduce((n, a) => n + a.trials, 0) * run.columns.length - trials.length,
+  );
+}
+
+/**
+ * Some trials in time and money: the medians of those that ran and didn't error, and the
+ * estimates summed, the reused trials' and the grades' included.
+ */
+export function trialSums(
+  trials: readonly StoredTrialView[],
+  decidersOf?: RunReport["decidersOf"],
+): {
+  /** Some trial ran and didn't error, so the medians mean something. */
+  ran: boolean;
+  msMedian?: number;
+  estimateMedian?: number;
+  estimate: number;
+  reused: number;
+  grading: number;
+  unpriced: boolean;
+  noAgents: boolean;
+} {
+  const ran = trials.filter(
+    (t) =>
+      t.record.trialId &&
+      trialOutcome(t.record, t.scores, decidersOf?.(t.record.case)).outcome !== "errored",
+  );
+  const ms = median(ran.map((t) => t.record.ms));
+  const each = median(
+    ran.flatMap((t) => (t.record.estimate !== undefined ? [t.record.estimate] : [])),
+  );
+  const workflow = trials.reduce((sum, t) => sum + (t.record.estimate ?? 0), 0);
+  const reused = trials
+    .filter((t) => t.record.reused)
+    .reduce((sum, t) => sum + (t.record.estimate ?? 0), 0);
+  const grading = trials.reduce((sum, t) => sum + gradingSpend(t.scores), 0);
+  return {
+    ran: ms !== undefined,
+    ...(ms !== undefined ? { msMedian: ms } : {}),
+    ...(each !== undefined ? { estimateMedian: each } : {}),
+    estimate: workflow + grading,
+    reused,
+    grading,
+    // A run with no agents costs nothing to price; one whose agents' count is unknown may.
+    unpriced: ran.some(
+      (t) =>
+        (t.record.estimate === undefined && t.record.agents !== 0) ||
+        (t.record.priced ?? 0) < (t.record.agents ?? 0),
+    ),
+    noAgents: workflow === 0 && ran.every((t) => t.record.agents === 0),
+  };
 }
 
 /** `run` and `report`'s text, and the exit code from your checkout's column. */
@@ -486,11 +560,9 @@ export function renderRun({
 } {
   const partial = run.finished === undefined || run.broke !== undefined;
   const preconditionStop = run.stopped === "precondition";
-  const exit = exitCodeOf({ cases: rows, partial, preconditionStop });
-  const notRun = Math.max(
-    0,
-    run.asked.reduce((n, a) => n + a.trials, 0) * run.columns.length - trials.length,
-  );
+  const budgetStop = run.stopped === "budget";
+  const exit = exitCodeOf({ cases: rows, partial: partial || budgetStop, preconditionStop });
+  const notRun = notRunOf(run, trials);
   const counts = new Set(run.asked.map((a) => a.trials));
   const each =
     counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : "trials per case as asked";
@@ -528,7 +600,9 @@ export function renderRun({
       : []),
     "",
   ];
+  let historyShown = false;
   const line = (row: CaseRow, extra = "") => {
+    if (row.history.length > 0) historyShown = true;
     const history =
       row.history.length > 0 ? `   history ${row.history.map((v) => MARK[v]).join("")}` : "";
     const alsoFails = others.flatMap((column, i) => {
@@ -589,6 +663,11 @@ export function renderRun({
       return said ? `${head}${why ? "; " : ": "}` : head;
     },
   );
+  if (historyShown) {
+    lines.push(
+      `history: the earlier runs' verdicts, oldest first: ${(Object.entries(MARK) as [CaseVerdict, string][]).map(([v, mark]) => `${mark} ${v}`).join(" · ")}`,
+    );
+  }
   if (lines.at(-1) !== "") lines.push("");
   if (others.length > 0) lines.push(...columnLines(run, rows, others, trials, compared), "");
 
@@ -637,41 +716,23 @@ export function renderRun({
       ...counted("leaked", views.filter((t) => t.view.outcome === "leaked").length),
     ].join(" · "),
   );
-  const ran = views.filter((t) => t.view.outcome !== "errored" && t.record.trialId);
-  const ms = median(ran.map((t) => t.record.ms));
-  const priced = ran.filter((t) => t.record.estimate !== undefined);
-  const cost = median(priced.map((t) => t.record.estimate!));
-  const total = trials.reduce((sum, t) => sum + (t.record.estimate ?? 0), 0);
-  const reusedCost = trials
-    .filter((t) => t.record.reused)
-    .reduce((sum, t) => sum + (t.record.estimate ?? 0), 0);
-  const grading = trials.reduce(
-    (sum, t) =>
-      sum +
-      t.scores.reduce(
-        (s, score) => s + score.entries.reduce((e, x) => e + (x.estimate ?? 0), 0),
-        0,
-      ),
-    0,
-  );
-  // A run with no agents costs nothing to price; one whose agents' count is unknown may.
-  const noAgents = total === 0 && ran.every((t) => t.record.agents === 0);
-  const unpriced = ran.some(
-    (t) =>
-      (t.record.estimate === undefined && t.record.agents !== 0) ||
-      (t.record.priced ?? 0) < (t.record.agents ?? 0),
-  );
-  if (ms !== undefined) {
+  // With more than one column, the table above gave each column's medians: these would mix them.
+  const sums = trialSums(trials, decidersOf);
+  if (sums.ran) {
     lines.push(
       [
-        `time per trial, median ${seconds(ms)}`,
-        ...(noAgents
+        ...(others.length === 0 && sums.msMedian !== undefined
+          ? [`time per trial, median ${seconds(sums.msMedian)}`]
+          : []),
+        ...(sums.noAgents
           ? ["the workflow ran no agents"]
           : [
-              ...(cost !== undefined ? [`est. cost per trial, median ${usd(cost)}`] : []),
-              `all trials ${usd(total)}${reusedCost > 0 ? `, ${usd(reusedCost)} of it reused trials, run before` : ""}${unpriced ? ", partly unpriced" : ""}`,
+              ...(others.length === 0 && sums.estimateMedian !== undefined
+                ? [`est. cost per trial, median ${usd(sums.estimateMedian)}`]
+                : []),
+              `all trials ${usd(sums.estimate - sums.grading)}${sums.reused > 0 ? `, ${usd(sums.reused)} of it reused trials, run before` : ""}${sums.unpriced ? ", partly unpriced" : ""}`,
             ]),
-        ...(grading > 0 ? [`grading ${usd(grading)}`] : []),
+        ...(sums.grading > 0 ? [`grading ${usd(sums.grading)}`] : []),
       ].join(" · "),
     );
   }
@@ -696,15 +757,22 @@ export function renderRun({
     exit === 3
       ? preconditionStop
         ? `the run stopped: ${PRECONDITION_STOP}`
-        : partial
-          ? run.broke !== undefined
-            ? `the run is partial: the lab broke (${run.broke})`
-            : "the run is partial"
-          : !rows.some((r) => r.tally.verdict || r.tally.none === "graded by numbers")
-            ? "no case was graded"
-            : "a case is flaky or unclear"
+        : budgetStop
+          ? `stopped at --budget${notRun > 0 ? `, ${plural(notRun, "trial")} not run` : ""}; run again to go on`
+          : partial
+            ? run.broke !== undefined
+              ? `the run is partial: the lab broke (${run.broke})`
+              : "the run is partial"
+            : !rows.some((r) => r.tally.verdict || r.tally.none === "graded by numbers")
+              ? "no case was graded"
+              : "a case is flaky or unclear"
       : EXITS[exit];
   lines.push(`exit ${exit}: ${why}`);
+  // A case unclear only for trials it never ran has nothing to show in detail.
+  const first = must.find(
+    (r) => failing(r.tally.verdict) && r.outcomes.some((o) => o !== "passed"),
+  );
+  if (first) lines.push(`detail: awf-lab report ${run.id.slice(-4)} --case ${first.name}`);
   return { text: lines.join("\n"), exit };
 }
 
@@ -721,8 +789,8 @@ export function renderCase({
   run: RunRecord;
   row: CaseRow;
   trials: readonly StoredTrialView[];
-  /** How to open a trial's logs, by its id. */
-  logsCommand: (trialId: string) => string;
+  /** How to open a trial's logs: the trial's folder by its id, `shown` in the command. */
+  logsCommand: (trialId: string, shown: string) => string;
   deciders?: ReadonlySet<string> | undefined;
   /** This case's row in each other column. */
   others?: readonly (CaseRow | undefined)[];
@@ -737,6 +805,7 @@ export function renderCase({
   ];
   const stages = stageLine(trials.filter((t) => t.record.column === 0));
   if (stages) lines.push(`time per stage, median: ${stages}`);
+  let unlabeled = false;
   for (const trial of trials) {
     const { record } = trial;
     const view = trialOutcome(record, trial.scores, deciders);
@@ -746,8 +815,7 @@ export function renderCase({
     );
     const label = record.trialId ? labels.get(record.trialId) : undefined;
     if (label) lines.push(`  labeled ${label.mark}${label.note ? `: ${label.note}` : ""}`);
-    else if (record.trialId)
-      lines.push(`  label: awf-lab label ${record.trialId} --good | --needs-work "{note}"`);
+    else if (record.trialId) unlabeled = true;
     if (record.errored) {
       lines.push(
         `  errored by ${record.errored.by} in ${record.errored.phase}${record.errored.code ? ` (${record.errored.code})` : ""}: ${record.errored.reason}`,
@@ -765,8 +833,19 @@ export function renderCase({
     }
     const facts = factsOf(trial.scores);
     if (facts) lines.push(`  facts: ${JSON.stringify(facts)}`);
-    if (record.runFacts) lines.push(`  run facts: ${JSON.stringify(record.runFacts)}`);
+    const counted = Object.entries(record.runFacts ?? {}).filter(([, n]) => n !== 0);
+    if (counted.length > 0) {
+      lines.push(`  run facts: ${counted.map(([name, n]) => `${name} ${n}`).join(", ")}`);
+    }
     if (record.result !== undefined) lines.push(`  result: ${JSON.stringify(record.result)}`);
+    // What the workflow's stages answered is where a failure's reason usually is; a stubbed stage
+    // is the case's own input.
+    if (view.outcome === "failed") {
+      for (const [stage, value] of Object.entries(record.stages ?? {})) {
+        if (stage in (record.stubbedStages ?? {})) continue;
+        lines.push(`  stage ${stage}: ${clipped(JSON.stringify(value) ?? "undefined", 300)}`);
+      }
+    }
     for (const entry of newestEntries(trial.scores)) {
       const verdict = entry.errored
         ? `errored: ${entry.errored.reason}`
@@ -815,10 +894,23 @@ export function renderCase({
       }
     }
     if (record.files.length > 0) lines.push(`  files: ${record.files.join(", ")}`);
-    if (record.trialId) lines.push(`  logs: ${logsCommand(record.trialId)}`);
   }
+  // Each trial's id is above: the commands that take one are said once.
+  const withIds = trials.filter((t) => t.record.trialId);
+  const logs = [...new Set(withIds.map((t) => logsCommand(t.record.trialId!, TRIAL_ID_SLOT)))];
+  if (unlabeled || logs.length > 0) lines.push("");
+  if (unlabeled) {
+    lines.push(`label a trial: awf-lab label ${TRIAL_ID_SLOT} --good | --needs-work "{note}"`);
+  }
+  for (const command of logs) lines.push(`a trial's logs: ${command}`);
   return lines.join("\n");
 }
+
+const TRIAL_ID_SLOT = "{trial id}";
+
+/** A text cut to `most` characters, an ellipsis saying it was. */
+const clipped = (text: string, most: number) =>
+  text.length > most ? `${text.slice(0, most - 1)}…` : text;
 
 const SANDBOX_TEXT = {
   lab: "the lab's box around each trial, srt, reading no key; the workflow's own set aside",

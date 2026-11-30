@@ -128,8 +128,19 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   const combos = withDeclared(info, combinations(paramPlan));
   const chosen = selectCases(context, workspace, info, cases, bars, combos[0]!, given);
   if ("nothing" in chosen) {
-    context.stdout(chosen.nothing);
-    return { exit: chosen.exit, unstarted: chosen.nothing };
+    if (options.json) {
+      printPlan(context, {
+        kind: PLAN_KIND,
+        command: "run",
+        dataset: info.name,
+        cases: [],
+        columns: combos.length * (1 + options.against.length),
+        trials: 0,
+        nothing: chosen.nothing,
+        concurrency: workspace.concurrency,
+      });
+    } else context.stdout(chosen.nothing);
+    return { exit: 0, unstarted: chosen.nothing };
   }
   const { selected, trialsOf } = chosen;
   const targetScript = targetScriptOf();
@@ -311,9 +322,7 @@ function selectCases(
   bars: ReadonlyMap<string, CaseBar>,
   reference: Params,
   given: RunGiven,
-):
-  | { selected: CaseInfo[]; trialsOf: (name: string) => number }
-  | { nothing: string; exit: number } {
+): { selected: CaseInfo[]; trialsOf: (name: string) => number } | { nothing: string } {
   const { options } = context;
   const byName = new Map(cases.map((c) => [c.name, c]));
   for (const name of options.cases ?? []) {
@@ -329,10 +338,9 @@ function selectCases(
       ? cases.filter((c) => options.cases!.includes(c.name))
       : [...cases];
   if (selected.length === 0) {
-    return {
-      nothing: `no cases in ${shownPath(context, info.dataDir)}; awf-lab case new ${info.name}/{case} makes one`,
-      exit: 2,
-    };
+    throw new Refusal(
+      `no cases in ${shownPath(context, info.dataDir)}; awf-lab case new ${info.name}/{case} makes one`,
+    );
   }
   if (options.tags) {
     const before = selected;
@@ -340,14 +348,13 @@ function selectCases(
     if (selected.length === 0) {
       const tags = options.tags.join(" or ");
       if (options.cases) {
-        return { nothing: `none of --cases ${options.cases.join(",")} has tag ${tags}`, exit: 2 };
+        throw new Refusal(`none of --cases ${options.cases.join(",")} has tag ${tags}`);
       }
       const known = [...new Set(before.flatMap((c) => c.key.tags ?? []))].sort();
       const which = options.holdout ? "held-out case" : "case";
-      return {
-        nothing: `no ${which} in ${info.name} has tag ${tags}; ${known.length > 0 ? `its tags: ${known.join(", ")}` : `its ${which}s have no tags`}`,
-        exit: 2,
-      };
+      throw new Refusal(
+        `no ${which} in ${info.name} has tag ${tags}; ${known.length > 0 ? `its tags: ${known.join(", ")}` : `its ${which}s have no tags`}`,
+      );
     }
   }
   const failed = options.failed
@@ -357,10 +364,7 @@ function selectCases(
   if (failed) for (const [name] of failed) if (bars.get(name)?.knownFailing) failed.delete(name);
   if (failed) selected = selected.filter((c) => failed.has(c.name));
   if (selected.length === 0) {
-    return {
-      nothing: "nothing to run: no case's newest verdict is failed, flaky or unclear",
-      exit: 0,
-    };
+    return { nothing: "nothing to run: no case's newest verdict is failed, flaky or unclear" };
   }
   return { selected, trialsOf: (name) => options.trials ?? failed?.get(name) ?? 1 };
 }
@@ -449,19 +453,14 @@ function planText(args: {
   const regrade = reuse.regrade;
   const atOnce = args.workspace.concurrency;
   const toRun = total * columns.length - reuse.count;
-  const earlier = earlierTrials(
-    args.workspace.store,
-    info.name,
-    selected.map((c) => c.name),
-  );
-  const estimated = estimateOf(earlier, toRun, atOnce);
+  const estimated = columnsEstimate(args);
   const text = [
     `${info.name} · ${plural(selected.length, "case")} · ${counts.size === 1 ? `${plural([...counts][0]!, "trial")} each` : plural(total, "trial")}`,
     ...args.codeFolders.map(
       (c, i) =>
         `${i === 0 ? "code" : c.folder.root === args.codeFolders[0]!.folder.root ? "the same code again" : `against ${i}`}: ${describeFolder({ path: i === 0 && c.folder.root === args.workspace.root ? undefined : c.folder.root, ...c.state })} · version ${c.version} · agentswf ${c.folder.version}`,
     ),
-    ...paramLines(args.paramPlan, columns.length),
+    ...paramLines(args.paramPlan, columns),
     ...(reuse.count > 0
       ? [
           `reuses ${reuse.count} of ${plural(total * columns.length, "trial")}: the same version, settings and cases; --fresh runs new ones`,
@@ -473,7 +472,7 @@ function planText(args: {
         ]
       : []),
     ...(atOnce > 1 ? [`runs up to ${plural(atOnce, "trial")} at once`] : []),
-    estimateText(earlier, toRun, atOnce),
+    ...estimated.lines,
   ].join("\n");
   const json: LabPlan = {
     kind: PLAN_KIND,
@@ -484,11 +483,85 @@ function planText(args: {
     trials: toRun,
     reused: reuse.count,
     ...(regrade ? { grades: Object.fromEntries(regrade.counts) } : {}),
-    ...(estimated ? { estimate: estimated } : {}),
+    ...(estimated.json ? { estimate: estimated.json } : {}),
+    ...(estimated.unestimated.length > 0 ? { unestimated: estimated.unestimated } : {}),
     ...(args.budget !== undefined ? { budget: args.budget } : {}),
     concurrency: atOnce,
   };
   return { text, json };
+}
+
+/**
+ * The plan's estimate, column by column: each from the earlier trials under its parameters and
+ * version, since a column of another model may cost many times the reference's. A column with
+ * none is named, never priced as another's.
+ */
+function columnsEstimate(args: {
+  workspace: CaseWorkspace;
+  info: DatasetInfo;
+  selected: readonly CaseInfo[];
+  trialsOf: (name: string) => number;
+  codeFolders: readonly CodeFolder[];
+  columns: readonly Column[];
+  reuse: Reuse;
+}): { lines: string[]; json?: LabPlan["estimate"]; unestimated: string[] } {
+  const { workspace, info, selected, trialsOf, codeFolders, columns, reuse } = args;
+  const atOnce = workspace.concurrency;
+  const names = selected.map((c) => c.name);
+  const toRunIn = (n: number) =>
+    selected.reduce(
+      (sum, c) =>
+        sum +
+        Math.max(0, trialsOf(c.name) - (reuse.slots.get(slotOf(c.name, n))?.trials.length ?? 0)),
+      0,
+    );
+  const total = columns.reduce((sum, _, n) => sum + toRunIn(n), 0);
+  if (total === 0) return { lines: ["every trial reused: nothing to run"], unestimated: [] };
+  const labelled = { columns, folders: codeFolders.map((c) => ({ path: c.folder.root })) };
+  const each = columns.map((column, n) => ({
+    label: columnLabel(labelled as unknown as RunRecord, n),
+    count: toRunIn(n),
+    earlier: earlierTrials(workspace.store, info.name, names, {
+      params: column.params,
+      version: codeFolders[column.folder]!.version,
+    }),
+  }));
+  const asked = each.filter((c) => c.count > 0);
+  const priced = asked.filter((c) => c.earlier);
+  const missing = asked.filter((c) => !c.earlier);
+  if (columns.length === 1) {
+    const [only] = asked;
+    const params = Object.entries(columns[0]!.params).map(([name, value]) => `${name}=${value}`);
+    const under = `version ${versionKey(codeFolders[0]!.version)}${params.length > 0 ? `, ${params.join(" ")}` : ""}`;
+    return {
+      lines: [
+        only!.earlier
+          ? estimateText(only!.earlier, only!.count, atOnce)
+          : `no estimate yet: no earlier trials of these cases under ${under}`,
+      ],
+      ...(only!.earlier ? { json: estimateOf(only!.earlier, only!.count, atOnce) } : {}),
+      unestimated: [],
+    };
+  }
+  const parts = priced.map((c) => estimateOf(c.earlier, c.count, atOnce)!);
+  const json =
+    parts.length > 0
+      ? {
+          ms: parts.reduce((sum, p) => sum + (p.ms ?? 0), 0),
+          ...(parts.some((p) => p.usd !== undefined)
+            ? { usd: parts.reduce((sum, p) => sum + (p.usd ?? 0), 0) }
+            : {}),
+        }
+      : undefined;
+  const lines = [
+    ...(json
+      ? [
+          `from earlier trials: about ${seconds(json.ms)}${json.usd !== undefined ? `, est. ${usd(json.usd)}` : ""}${missing.length > 0 ? `, for ${priced.map((c) => c.label).join(", ")} alone` : ""}`,
+        ]
+      : []),
+    ...missing.map((c) => `no estimate for ${c.label}: no earlier trials under it`),
+  ];
+  return { lines, ...(json ? { json } : {}), unestimated: missing.map((c) => c.label) };
 }
 
 /**
@@ -698,14 +771,26 @@ export function earlierTrials(
   store: string,
   dataset: string,
   names: readonly string[],
+  /** A column's parameters and version: only trials under both. */
+  under?: { params: Params; version: string },
 ): Earlier | undefined {
   const ms: number[] = [];
   const cost: number[] = [];
   const grading: number[] = [];
+  const same = (params: Params) =>
+    under !== undefined &&
+    Object.keys(params).length === Object.keys(under.params).length &&
+    Object.entries(under.params).every(([name, value]) => params[name] === value);
   for (const { run, trials } of readableRuns(store, { dataset })) {
     const span = runSpan(store, run);
     for (const { record: trial, scores } of trials) {
       if (!names.includes(trial.case) || !trial.trialId || trial.reused) continue;
+      if (
+        under &&
+        (!same(trial.params) || versionKey(trial.version) !== versionKey(under.version))
+      ) {
+        continue;
+      }
       if (trialOutcome(trial, scores).outcome === "errored") continue;
       const graded = scoresInRun(scores, span);
       ms.push(trial.ms + graded.flatMap((s) => s.entries).reduce((sum, e) => sum + (e.ms ?? 0), 0));
@@ -751,14 +836,19 @@ export function estimateText(
   return `from earlier trials: ${about}${seconds(earlier.ms * Math.ceil(count / atOnce))}${price}`;
 }
 
-/** The plan's lines for parameters: those every column shares, and what varies. */
-function paramLines(plan: ParamPlan, columns: number): string[] {
-  const fixed = Object.entries(plan.fixed).map(([name, value]) => `${name}=${value}`);
+/**
+ * The plan's lines for parameters: those every column shares, `target.ts`'s defaults included, as
+ * the report prints them; and what varies.
+ */
+function paramLines(plan: ParamPlan, columns: readonly Column[]): string[] {
+  const fixed = Object.entries(columns[0]!.params)
+    .filter(([name, value]) => columns.every((c) => c.params[name] === value))
+    .map(([name, value]) => `${name}=${value}`);
   return [
     ...(fixed.length > 0 ? [`params: ${fixed.join(" ")}`] : []),
     ...(plan.varied.length > 0
       ? [
-          `vary: ${plan.varied.map(([name, values]) => `${name}=${values.join(",")}`).join(" ")} · ${plural(columns, "column")}, the first value of each the reference`,
+          `vary: ${plan.varied.map(([name, values]) => `${name}=${values.join(",")}`).join(" ")} · ${plural(columns.length, "column")}, the first value of each the reference`,
         ]
       : []),
   ];

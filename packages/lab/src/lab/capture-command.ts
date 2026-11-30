@@ -25,7 +25,7 @@ import {
 import { type DatasetInfo, folderDigest, GOOD_RECORD, INPUT_DIR, readCases } from "./dataset";
 import { buildCase } from "./folders";
 import { unpinnable, writeGood } from "./good";
-import { appendLabel } from "./labels";
+import { appendLabel, readLabels } from "./labels";
 import { factsOf } from "./outcome";
 import { writeLabels } from "./record-copies";
 import { Refusal } from "./refusal";
@@ -216,6 +216,10 @@ export function label(context: Context, names: readonly string[]): number {
     );
   }
   const mark = options.good ? "good" : options.clear ? "cleared" : "needs-work";
+  if (mark === "cleared" && !readLabels(workspace.store, trial.record.dataset).has(trialId)) {
+    context.stdout(`${trialId} had no label`);
+    return 0;
+  }
   labelTrial(
     workspace,
     trial,
