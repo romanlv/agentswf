@@ -426,7 +426,7 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   runs the start twice before its first try (task 17). A resumed loop refuses an entry that changed
   since it started (task 18's first half, then 29). Next: task 18's browser, which waits on the person's Q16; task 1
   (labels on the mail dataset) is the person's, then 3's and 6's live checks.
-- [046 — run a whole workflow in a box](stories/046-workflow-in-a-box.md): awaiting human review.
+- [046 — run a whole workflow in a box](stories/046-workflow-in-a-box.md): done, approved 2026-11-29.
   `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,
   each harness login carried in as a sandboxed agent's; codex now logs in inside awf-lab's box.
 

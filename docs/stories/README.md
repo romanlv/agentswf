@@ -191,7 +191,7 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `ready` — `awf serve` answers on the loopback with each command's `--json` document, streams
   logs and the inbox, and starts runs detached; one table gives a new command its route.
 - [[046-workflow-in-a-box|046 — Run a whole workflow in a box]] —
-  `awaiting-human-review` — `awf run --in srt` runs the engine, the workflow's code and every
+  `done` — `awf run --in srt` runs the engine, the workflow's code and every
   agent in one box awf makes, carrying each harness login in as a sandboxed agent's; awf-lab's
   box runs on it.
 
