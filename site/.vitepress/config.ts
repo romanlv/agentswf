@@ -150,7 +150,7 @@ export default defineConfig({
         const width = Number(svg.match(/width="(\d+(?:\.\d+)?)"/)?.[1]);
         if (width > MAX_DIAGRAM_WIDTH) {
           throw new Error(
-            `a diagram is ${width}px wide, more than the ${MAX_DIAGRAM_WIDTH}px column: draw it top-down (flowchart TD) or with fewer words; site/AGENTS.md`,
+            `a diagram is ${width}px wide, more than the ${MAX_DIAGRAM_WIDTH}px column: put it in rows or use fewer words; site/AGENTS.md`,
           );
         }
         return `<div class="diagram">${svg}</div>\n`;

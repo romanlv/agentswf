@@ -21,12 +21,16 @@ one only when `compare` says it is better.
 
 ```mermaid
 flowchart TD
-  A["case:<br/>input + key"] --> B["trial:<br/>your workflow, a real agent"]
-  B --> C["trial record"]
-  C --> D["facts"]
-  D --> E["graders:<br/>pass or fail"]
-  E --> F["verdict<br/>for the case"]
-  F --> G["compare decides:<br/>is version B better than A?"]
+  subgraph run
+    direction LR
+    A["case:<br/>input + key"] --> B["trial:<br/>your workflow, a real agent"] --> C["trial record"]
+  end
+  subgraph grade
+    direction LR
+    D["facts"] --> E["graders:<br/>pass or fail"] --> F["verdict<br/>for the case"]
+  end
+  run --> grade
+  grade --> G["compare decides:<br/>is version B better than A?"]
 ```
 
 ## Cases and datasets

@@ -105,10 +105,16 @@ and either would have looked fine. Add more cases the same way, with `case new`.
 
 ```mermaid
 flowchart TD
-  A["a throwaway folder:<br/>the case's input, no key"] --> B["target.ts setup:<br/>files, fakes, argv"]
-  B --> C["awf run<br/>your workflow"]
-  C --> D["the trial record"]
-  D --> E["grading.ts:<br/>facts, then graders"]
+  subgraph setup
+    direction LR
+    A["a throwaway folder:<br/>the case's input, no key"] --> B["target.ts setup:<br/>files, fakes, argv"]
+  end
+  subgraph run
+    direction LR
+    C["awf run<br/>your workflow"] --> D["the trial record"]
+  end
+  setup --> run
+  run --> E["grading.ts:<br/>facts, then graders"]
 ```
 
 - **The key stays with the lab.** It is never copied into the trial's folder.

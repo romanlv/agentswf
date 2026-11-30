@@ -44,9 +44,23 @@ bun run preview    # serves the build
   `.vitepress/theme/style.css`, like `.pane-layout` on Harnesses.
 - A diagram fits the 688px doc column at full size, 656px inside its padding. A wider SVG is
   scaled down to the column and its text shrinks with it, so five boxes left to right come out at
-  half size. Draw a chain of more than three boxes top-down (`flowchart TD`), and keep each label
-  to a few words. The build fails on a diagram wider than the column (`MAX_DIAGRAM_WIDTH` in
-  `.vitepress/config.ts`).
+  half size. A long chain goes in rows: a `flowchart TD` of named `subgraph`s, each
+  `direction LR` with two or three boxes, one row per phase (run, then grade). A single column
+  of boxes wastes the width. Keep each label to a few words. The build fails on a diagram wider
+  than the column (`MAX_DIAGRAM_WIDTH` in `.vitepress/config.ts`).
+
+  ```text
+  flowchart TD
+    subgraph run
+      direction LR
+      A["case"] --> B["trial"] --> C["trial record"]
+    end
+    subgraph grade
+      direction LR
+      D["facts"] --> E["graders"]
+    end
+    run --> grade
+  ```
 
 ## A guide page's shape
 
