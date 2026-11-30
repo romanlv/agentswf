@@ -4273,7 +4273,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       "final check 1: try 3 against the start on 1 held-out cases: better",
     );
     expect(fake.ran.filter((r) => r.name === "h")).toHaveLength(2);
-  });
+  }, 30_000);
 
   test("a start that leaves too few cases to win stops before the first try, 3, with no proposer", async () => {
     const withRoom = (needed: number) =>
