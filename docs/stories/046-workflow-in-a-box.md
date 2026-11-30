@@ -118,7 +118,7 @@ Settled here, for review:
 - **The box's folder is `~/.awf/boxes/{uuid}`**, not in the run root: the box writes the run root,
   which other runs share, and another box would read this one's copied credentials there. It is
   removed when the run ends; sessions in it go with it (`awf open` cannot reopen a boxed agent).
-  A run killed hard leaves it, credentials included, for a reaper ([[crash-leftovers-reaper]]).
+  A run killed hard leaves it, credentials included, for a reaper ([[047-reap-crash-leftovers|story 047]]).
 - **Agents in a box are launched as sandboxed ones** (new): the old `--boxed` ran them as host
   agents, codex with its apps and plugins on, which act through the login past any box.
 - **The run root** is `--run-root`, else `--cwd`'s `.awf/runs`: the outer awf doesn't load the

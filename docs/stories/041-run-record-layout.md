@@ -109,7 +109,7 @@ Out of scope:
 - refusing a colon in a key, and cost grouping becoming one row per agent: both are 039's task 10
   (`039:541`, `039:546`), and the lab's colon keys move there;
 - a child call's scope (`wf.call` is unbuilt; it gets a new `format` when it is built);
-- [[crash-leftovers-reaper]]'s process record: the attempt file is its home, but the record is
+- [[047-reap-crash-leftovers|Story 047]]'s process record: the attempt file is its home, but the record is
   designed there;
 - a cost cache for `awf runs` over thousands of runs (design, "Open");
 - [[workflow-state]]'s author API and its saving: `state` is in the line types and `readRun`, but no

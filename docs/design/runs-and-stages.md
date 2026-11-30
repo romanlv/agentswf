@@ -482,7 +482,7 @@ continue starts there. Its sessions are `run.jsonl`'s and its turns the log's; t
 reads its operations' spend from their sessions and writes their `spend.json`. Its panes and sandboxes may still be alive,
 so the next attempt names it, the stage of its last turn and its Herdr workspace, labelled with the
 attempt (`awf implement-ticket PROJ-1515 #2`), without asking Herdr whether it is still open, and
-leaves it: a person may be in it. What a turn left running when awf dies is [[crash-leftovers-reaper]].
+leaves it: a person may be in it. What a turn left running when awf dies is [[047-reap-crash-leftovers|story 047]]'s.
 
 **Two `awf run`s at once.** The same run: the attempt claim refuses the second. The same new id:
 the run claim refuses it. Different runs run side by side.

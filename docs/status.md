@@ -440,10 +440,11 @@ promises (durable runs, an engine that handles a quiet or hung agent, a run that
 process left). The autoresearch loop is a long-term bet, so [`comparison-efficiency`](stories/todo/comparison-efficiency.md) and
 [`loop-next`](stories/todo/loop-next.md) are P3, and security edge cases wait; story 044 moved the
 loop onto cases and built much of the first. The todo inbox, re-triaged 2026-11-29, is prioritised
-in [`stories/todo/README.md`](stories/todo/README.md#Priorities). The P0:
-
-- [`crash-leftovers-reaper`](stories/todo/crash-leftovers-reaper.md): a later awf ends what a dead
-  one left running.
+in [`stories/todo/README.md`](stories/todo/README.md#Priorities). The P0 is
+[story 047](stories/047-reap-crash-leftovers.md), a draft: a later awf ends what a dead one left
+running, from a record each awf process keeps while it lives, and reads whether another awf
+process lives from a lock, not `ps`; `awf tick` also ends an attempt that outlived its ending or
+its deadline. Its open questions are the owner's.
 
 ## Known gaps
 
@@ -470,7 +471,7 @@ in [`stories/todo/README.md`](stories/todo/README.md#Priorities). The P0:
   ([`concurrent-agents`](stories/todo/concurrent-agents.md), Q6).
 - A box `awf run --in` made is left in `~/.awf/boxes`, its copied credentials with it, when the
   outer awf is killed hard; nothing reaps it yet
-  ([`crash-leftovers-reaper`](stories/todo/crash-leftovers-reaper.md)).
+  ([story 047](stories/047-reap-crash-leftovers.md)).
 - A sandbox confines an agent while it runs; what it wrote in a writable path is the operator's to
   review before host tools run there. A repository's hooks are kept read-only, but not what they
   run from the worktree (`node_modules/.bin/…`, a hook manager's config). Under docker on a

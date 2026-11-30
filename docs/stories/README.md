@@ -197,6 +197,10 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `done` — `awf run --in srt` runs the engine, the workflow's code and every
   agent in one box awf makes, carrying each harness login in as a sandboxed agent's; awf-lab's
   box runs on it.
+- [[047-reap-crash-leftovers|047 — A later awf ends what a dead one left running]] —
+  `draft` — each awf process that starts things keeps an owner record under `~/.awf/owners`,
+  held by a lock while it lives; one sweep ends what a dead owner recorded, and `awf tick` also
+  ends an attempt that outlived its ending or its deadline.
 
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted

@@ -490,7 +490,7 @@ nothing, until a named trigger fires.
 | a checkpoint that stops dispatch | not built; a person answers as a participant (story 032) | a workflow needs every branch held, not one wait answered |
 | spend limits | not built ([[live-spend-limits]]) | live usage is read with the coverage and attribution enforcement needs |
 | agent retention | an event run's kept sessions and `keepAlive`'s window — ADR 0012; releasing one agent's pane alone is not built ([[herdr-pane-settlement#Releasing one agent while its run stays live|herdr-pane-settlement]]) | a harness release that proves the process gone, and a workflow with a second agent beside a kept one |
-| crash recovery | a continue reuses the stages that succeeded (ADR 0011); what a dead awf left running is not ended ([[crash-leftovers-reaper]]) | the record each owner writes as it launches is designed |
+| crash recovery | a continue reuses the stages that succeeded (ADR 0011); what a dead awf left running is not ended (story 047, [[047-reap-crash-leftovers|draft]]) | the record each owner writes as it launches is designed |
 | remote execution | not built — [[workflow-in-sandbox]] | the engine runs where the agents are, so the local control plane never crosses a network |
 | Node.js | not supported ([[node-runtime]]) | a consumer that can't run Bun |
 | TUI | not built | — |

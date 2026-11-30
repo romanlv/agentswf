@@ -247,7 +247,7 @@ never parks short of the redo stage (`FromStageUnreached`).
   it reads. Waiting for attempt *N−1* alone is enough because a refused claim unlinks its own file, so
   no attempt below it can still be live. The wait is bounded (five minutes, then `SIGTERM`,
   then `SIGKILL`), with the lock free meanwhile, so a sender's event waits in `in.jsonl`; a kill
-  mid-close can leave panes or sandboxes, which is [[crash-leftovers-reaper]]'s to clean.
+  mid-close can leave panes or sandboxes, which is [[047-reap-crash-leftovers|story 047]]'s to clean.
 - **The fence** is there because that `SIGKILL` isn't confirmed (`runs.ts`, `previousGone`): any line
   from an attempt before *N* that comes after *N*'s `claimed` is ignored, so the claimant's view and
   every later reader's agree. Before it, an ended attempt may still append `session` lines while it
@@ -316,7 +316,7 @@ and `processStart`). It keeps what only an attempt knows: `file`, `workflowVersi
 reads its ending, from here. It loses `stages`, which `run.jsonl` has; `unacknowledged`, which the
 engine counts from the `took` and `wait` lines; and `accounting`, a priced total: foundation §8 prices a run when it is summed, never
 when it is written, so a run's cost is its operations' `spend.json` priced at read, and only
-`out.json`, a view, holds a priced figure. [[crash-leftovers-reaper]]'s record of an attempt's
+`out.json`, a view, holds a priced figure. [[047-reap-crash-leftovers|Story 047]]'s record of an attempt's
 processes belongs in this file when it is designed.
 
 A start or continue that `awf emit` or `awf tick` launched in the background and that died before
@@ -500,10 +500,10 @@ activity in `awf logs`, and any of their spend no attempt has read yet.
   client takes the lock as `awf emit` does, and reads an ending from the attempt files.
 - **036, keep-alive.** A run parks only with no turn running, which is what lets a turn's end be
   the run's own fact.
-- **[[woken-run-bounds]]**: the claim now waits for the previous attempt's process for every run,
+- **woken-run-bounds**, now [[047-reap-crash-leftovers|story 047]]: the claim now waits for the previous attempt's process for every run,
   which bounds how long a parked attempt may go on closing agents before a wake starts the next.
 - **`non-answered-evidence`** (built), **`interrupted-accounting-read`** (built) and
-  **[[crash-leftovers-reaper]]** get their homes: `ops/{op}/screen.txt`, `spend.json` settled
+  **[[047-reap-crash-leftovers|story 047]]** get their homes: `ops/{op}/screen.txt`, `spend.json` settled
   by the next attempt, and the attempt file.
 - **ADR 0011.** Kept. "The journal" it shelves is a replay of calls; `run.jsonl` replays nothing.
   Its "Persistence" paragraph changes from "one record per stage" to this file, and its "one writer

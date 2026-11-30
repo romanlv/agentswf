@@ -72,9 +72,9 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
 
 ### P0
 
-- [[crash-leftovers-reaper]] — a later awf ends the agents, sandboxes, boxes and control-plane
-  directories a dead one left, and what left a sandbox's process group. A record format: designed
-  first.
+None open here: the P0, a later awf ending what a dead one left running, is now
+[[047-reap-crash-leftovers|story 047]], a draft, which folds in the woken run's deadline and
+process liveness without `ps`.
 
 ### P1
 
@@ -82,8 +82,6 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
   a person to finish the step.
 - [[concurrent-agents]] — a dozen agents at once stay reliable: an answered agent past its release
   stopped, E4 measured, a limit if the numbers call for one.
-- [[woken-run-bounds]] — a woken run gets a deadline, and `awf tick` reaps an ended attempt still
-  alive; one reading of liveness when `ps` can't answer.
 - [[unattended-runs]] — a run nobody watches denies safety-check prompts and opens no panes.
 - [[agent-permission-mode]] — host claude runs in auto mode, a classifier on every command.
 - [[agent-own-config]] — an agent runs on the setup the workflow gives it, not the operator's.
@@ -94,8 +92,6 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
   while its run stays live.
 - [[claude-file-login]] — a sandboxed claude signs in from a login file, not a setup token.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
-- [[process-liveness]] — whether another awf process lives, by a socket it listens on, not `ps`,
-  which `awf run --in srt` cannot run; first, `awf run` refuses inside codex's sandbox.
 - [[context-size]], [[agent-identity]], [[attended-agent]].
 - [[run-in-background]], [[mid-turn-messages]], [[workflow-state]], [[workflow-schedules]].
 - [[test-clock-start]] — a workflow test's clock starts when the test says, and scripts read it.
