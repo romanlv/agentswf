@@ -21,7 +21,7 @@ export const DEFAULT_LIVENESS_POLICY: LivenessPolicy = {
   quietMs: 30_000,
   responseMs: 120_000,
   deliveryMs: 30_000,
-  releaseMs: 30_000,
+  releaseMs: 60_000,
 };
 export type OperationPhase =
   | "working"

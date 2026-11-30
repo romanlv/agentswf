@@ -456,7 +456,7 @@ its deadline. Its open questions are the owner's.
   ([`design/permissions.md`](design/permissions.md)).
 - E4, concurrency, has never been measured. `awf-lab run --concurrency` runs trials in parallel
   on the operator's say-so (`concurrency` in the local file).
-- A headless turn killed mid-request, by its 30 s grace after answering or by a follow-up that
+- A headless turn killed mid-request, by its 60 s grace after answering or by a follow-up that
   stopped waiting, loses that request from its usage. At run end the runner waits up to 10 s for it
   instead.
 - An agent its host cannot run (a cursor in a sandbox) is refused only

@@ -199,7 +199,8 @@ Initial internal policy, with its evidence and limits in [[021-implementation-pr
 | Waiting grant without `--timeout` | 2 minutes | Time until the next check-in is due |
 | Response window | 2 minutes | Time after confirmed check-in delivery to submit either command |
 | Receipt confirmation after native completion | 2 minutes | Bound an accepted, completed check-in whose model receipt remains unconfirmed; expiry fails delivery |
-| Unknown delivery acceptance / native release | 30 seconds each | Dispatch-to-acceptance grace; separate bounded natural release |
+| Unknown delivery acceptance | 30 seconds | Dispatch-to-acceptance grace |
+| Native release after an answer | 60 seconds | Bounded natural release; raised from 30 seconds on 2026-11-30 so fewer turns are stopped mid wrap-up |
 
 These are internal policy values, injectable into deterministic tests, not new author knobs.
 Each interval is capped by the remaining operation time. Release after an on-time answer has

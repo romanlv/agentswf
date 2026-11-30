@@ -11,8 +11,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
-- An agent that answered and was still going 30 seconds later no longer fails its run with
-  `cleanup-unresolved`: awf stops its turn, keeps the answer and goes on. The run still fails
+- An agent that answered gets 60 seconds to end its turn, up from 30, and one still going after
+  that no longer fails its run with `cleanup-unresolved`: awf stops its turn, keeps the answer
+  and goes on. The run still fails
   when the stop can't be confirmed, and a session you started yourself is never stopped. A turn
   stopped this way is logged as `release` with reason `stopped`.
 
