@@ -53,14 +53,6 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
     ],
   },
   {
-    text: "Learn: evals",
-    items: [
-      ["/guide/evals", "Evals"],
-      ["/guide/autoresearch", "Autoresearch"],
-      ["/guide/glossary", "Glossary"],
-    ],
-  },
-  {
     text: "In depth",
     items: [
       ["/guide/events", "Events"],
@@ -69,6 +61,14 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
       ["/guide/hosting-events", "Hosting events"],
       ["/guide/programs", "Programs"],
       ["/guide/calling-session", "Calling session"],
+    ],
+  },
+  {
+    text: "Learn: evals",
+    items: [
+      ["/guide/evals", "Evals"],
+      ["/guide/autoresearch", "Autoresearch"],
+      ["/guide/glossary", "Glossary"],
     ],
   },
   {
