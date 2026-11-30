@@ -10,8 +10,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { RUN_KIND, type RunRecord } from "../format/records";
+import { clearStale, makeSnapshotFolder, makeTrialFolders } from "./folders";
 import { clearStaleTrialFiles, readableRuns, runDirOf, runSpan, takeLock, writeRun } from "./store";
 import { resolveSettings } from "./trial-settings";
 
@@ -63,6 +64,20 @@ test("trial files a dead lab left are swept; a live one's stay", () => {
   for (const name of [dead, live, "unnamed.jsonl"]) writeFileSync(join(trials, name), "");
   expect(clearStaleTrialFiles(dir)).toBe(1);
   expect(readdirSync(trials).sort()).toEqual([live, "unnamed.jsonl"]);
+});
+
+test("trial and snapshot folders a dead lab left are swept; a live one's and an unowned one's stay", () => {
+  const tmp = home();
+  const live = [makeSnapshotFolder(tmp), makeTrialFolders(tmp, "r").parent].map((dir) =>
+    basename(dir),
+  );
+  mkdirSync(join(tmp, "awf-lab-reuse-unowned"));
+  for (const name of ["awf-lab-reuse-dead", "awf-lab-case-dead"]) {
+    mkdirSync(join(tmp, name));
+    writeFileSync(join(tmp, name, "owner.json"), JSON.stringify({ pid: deadPid() }));
+  }
+  expect(clearStale(tmp)).toBe(2);
+  expect(readdirSync(tmp).sort()).toEqual([...live, "awf-lab-reuse-unowned"].sort());
 });
 
 describe("the runs a store holds", () => {

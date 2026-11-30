@@ -883,6 +883,9 @@ Small, known, and left until use asks for them:
   `concurrency` above 1, a trial's agents could read another trial's grade folder and its key.
 - Docker as the box's second provider; `agentReach.webSearch` is not enforced in the box;
   `"network": "any"` is neither built nor needed yet.
+- A run's case data is kept as the run started, but each trial runs `trial.ts`, its setup and
+  what they import from your checkout as it starts, and a grader workflow too: an edit to them
+  during a run reaches its later trials.
 
 ### 19 to 21: found writing the site's pages (2026-11-28)
 

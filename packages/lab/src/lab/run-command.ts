@@ -39,7 +39,7 @@ import { checkTrialScript, type FolderSetup, inspectFolder } from "./inspect";
 import { failedPrecondition, gradingSpend, scoresInRun, trialOutcome, trialSpend } from "./outcome";
 import { writeRecords } from "./record-copies";
 import { Refusal } from "./refusal";
-import { caseDigests, reusableTrials, reuseKey, reuseTrial } from "./reuse";
+import { type BuiltCase, buildCases, reusableTrials, reuseKey, reuseTrial } from "./reuse";
 import { runReport } from "./run-report";
 import { barsOf, type CaseBar, criteriaCount, failedCases } from "./runs";
 import { regradePlan, runScore, type ScoreDone, type ScorePlan } from "./score";
@@ -166,133 +166,140 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
   }
   const columns = columnsOf(codeFolders.length, combos);
   const tmp = tmpOf(context);
-  const reuse = await planReuse({
-    context,
-    workspace,
-    info,
-    cases,
-    selected,
-    trialsOf,
-    columns,
-    codeFolders,
-    graders,
-    facts,
-    tmp,
-    now,
-  });
-  const plan = planText({
-    workspace,
-    info,
-    selected,
-    trialsOf,
-    codeFolders,
-    paramPlan,
-    columns,
-    reuse,
-    ...(options.budget !== undefined ? { budget: options.budget } : {}),
-  });
-  if (options.dryRun) {
-    if (options.json) printPlan(context, plan.json);
-    else context.stdout(plan.text);
-    return { exit: 0, unstarted: "a dry run" };
-  }
-  const withBudget =
-    options.budget !== undefined
-      ? `${plan.text}\nstops starting trials once their estimates reach ${usd(options.budget)}`
-      : plan.text;
-  if (!(await confirmPlan(context, withBudget))) {
-    stderr("declined; nothing run");
-    return { exit: 2, unstarted: "declined" };
-  }
+  const { built, drop } = buildCases(info.dataDir, selected, tmp);
+  try {
+    const reuse = await planReuse({
+      context,
+      workspace,
+      info,
+      cases,
+      selected,
+      trialsOf,
+      columns,
+      codeFolders,
+      graders,
+      facts,
+      tmp,
+      now,
+      built,
+    });
+    const plan = planText({
+      workspace,
+      info,
+      selected,
+      trialsOf,
+      codeFolders,
+      paramPlan,
+      columns,
+      reuse,
+      ...(options.budget !== undefined ? { budget: options.budget } : {}),
+    });
+    if (options.dryRun) {
+      if (options.json) printPlan(context, plan.json);
+      else context.stdout(plan.text);
+      return { exit: 0, unstarted: "a dry run" };
+    }
+    const withBudget =
+      options.budget !== undefined
+        ? `${plan.text}\nstops starting trials once their estimates reach ${usd(options.budget)}`
+        : plan.text;
+    if (!(await confirmPlan(context, withBudget))) {
+      stderr("declined; nothing run");
+      return { exit: 2, unstarted: "declined" };
+    }
 
-  const ran = await withLock(
-    context,
-    workspace,
-    async (): Promise<RunRecord | RunDone> => {
-      let record: RunRecord | undefined;
-      try {
-        const id = claimRun(workspace.store, now());
-        record = {
-          kind: RUN_KIND,
-          id,
-          dataset: info.name,
-          folders: codeFolders.map((c) => ({
-            path: c.folder.root,
-            ...c.state,
-            version: c.version,
-            ...c.settings,
-          })),
-          columns,
-          asked: selected.map((c) => ({ case: c.name, trials: trialsOf(c.name) })),
-          ...(given.loop ? { loop: given.loop } : {}),
-          started: now().toISOString(),
-        };
-        writeRun(workspace.store, record);
-        given.started?.(id);
-        clearStale(tmp);
-        clearStaleTrialFiles(workspace.labHome);
-        const { runner, logs, estimate } = externalsOf(environment);
-        const lab: TrialLab = {
-          workspace,
-          dataset: info,
-          run: id,
-          runner,
-          logs,
-          ...(estimate ? { estimate } : {}),
-          tmp,
-          env: environment.env ?? process.env,
-          graders,
-          facts,
-          now,
-        };
+    const ran = await withLock(
+      context,
+      workspace,
+      async (): Promise<RunRecord | RunDone> => {
+        let record: RunRecord | undefined;
         try {
-          record = await runPasses({
-            context,
-            lab,
-            record,
-            selected,
-            trialsOf,
-            codeFolders,
-            reuse,
-            bars,
-            given,
-          });
-        } catch (error) {
-          record = { ...record, broke: (error as Error).message, finished: now().toISOString() };
+          const id = claimRun(workspace.store, now());
+          record = {
+            kind: RUN_KIND,
+            id,
+            dataset: info.name,
+            folders: codeFolders.map((c) => ({
+              path: c.folder.root,
+              ...c.state,
+              version: c.version,
+              ...c.settings,
+            })),
+            columns,
+            asked: selected.map((c) => ({ case: c.name, trials: trialsOf(c.name) })),
+            ...(given.loop ? { loop: given.loop } : {}),
+            started: now().toISOString(),
+          };
           writeRun(workspace.store, record);
-          throw new LabBroke(`the lab broke during run ${id}: ${(error as Error).message}`);
+          given.started?.(id);
+          clearStale(tmp);
+          clearStaleTrialFiles(workspace.labHome);
+          const { runner, logs, estimate } = externalsOf(environment);
+          const lab: TrialLab = {
+            workspace,
+            dataset: info,
+            run: id,
+            runner,
+            logs,
+            ...(estimate ? { estimate } : {}),
+            tmp,
+            env: environment.env ?? process.env,
+            graders,
+            facts,
+            now,
+          };
+          try {
+            record = await runPasses({
+              context,
+              lab,
+              record,
+              selected,
+              trialsOf,
+              codeFolders,
+              reuse,
+              built,
+              bars,
+              given,
+            });
+          } catch (error) {
+            record = { ...record, broke: (error as Error).message, finished: now().toISOString() };
+            writeRun(workspace.store, record);
+            throw new LabBroke(`the lab broke during run ${id}: ${(error as Error).message}`);
+          }
+          record = { ...record, finished: now().toISOString() };
+          writeRun(workspace.store, record);
+          return record;
+        } catch (error) {
+          if (error instanceof LabBroke) {
+            stderr(`awf-lab: ${error.message}`);
+            return { exit: 4, ...(record ? { id: record.id } : {}) };
+          }
+          throw error;
+        } finally {
+          if (record && info.records) writeRecords(workspace.store, info.records, record.id);
         }
-        record = { ...record, finished: now().toISOString() };
-        writeRun(workspace.store, record);
-        return record;
-      } catch (error) {
-        if (error instanceof LabBroke) {
-          stderr(`awf-lab: ${error.message}`);
-          return { exit: 4, ...(record ? { id: record.id } : {}) };
-        }
-        throw error;
-      } finally {
-        if (record && info.records) writeRecords(workspace.store, info.records, record.id);
-      }
-    },
-    given.waitForStore ?? false,
-  );
-  if ("exit" in ran) return ran;
-  const record = ran;
-  const report = await runReport(context, workspace, {
-    info,
-    run: record,
-    trials: readTrials(workspace.store, record.id),
-    bars,
-    graders,
-    criteria,
-    followsPlan: true,
-  });
-  const exit = budgetExit(record.stopped === "budget", report.exit);
-  if (given.report !== false) {
-    context.stdout(options.json ? JSON.stringify(report.json(exit), null, 2) : report.text);
+      },
+      given.waitForStore ?? false,
+    );
+    if ("exit" in ran) return ran;
+    const record = ran;
+    const report = await runReport(context, workspace, {
+      info,
+      run: record,
+      trials: readTrials(workspace.store, record.id),
+      bars,
+      graders,
+      criteria,
+      followsPlan: true,
+    });
+    const exit = budgetExit(record.stopped === "budget", report.exit);
+    if (given.report !== false) {
+      context.stdout(options.json ? JSON.stringify(report.json(exit), null, 2) : report.text);
+    }
+    return { exit, id: record.id };
+  } finally {
+    drop();
   }
-  return { exit, id: record.id };
 }
 
 /** The cases to run and each one's trials: `--cases`, a loop's order, `--tags` and `--failed`. */
@@ -375,11 +382,11 @@ async function planReuse(args: {
   facts: FactsReader;
   tmp: string;
   now: () => Date;
+  built: ReadonlyMap<string, BuiltCase>;
 }): Promise<Reuse> {
   const { options } = args.context;
   const { workspace, info, columns, codeFolders } = args;
   const days = options.fresh || options.failed ? 0 : workspace.reuseDays;
-  const inputs = caseDigests(info.dataDir, args.selected, args.tmp);
   const keyOf = (n: number, input: string) => {
     const { folder, params } = columns[n]!;
     const { version, settings, folder: setup } = codeFolders[folder]!;
@@ -395,7 +402,7 @@ async function planReuse(args: {
   const taken = new Set<string>();
   for (const c of args.selected) {
     for (const n of columns.keys()) {
-      const found = (stored.get(keyOf(n, inputs.get(c.name)!)) ?? []).filter(
+      const found = (stored.get(keyOf(n, args.built.get(c.name)!.input)) ?? []).filter(
         (t) => t.record.case === c.name && !taken.has(t.record.runId!),
       );
       const chosen = found.slice(0, args.trialsOf(c.name));
@@ -499,10 +506,11 @@ async function runPasses(args: {
   trialsOf: (name: string) => number;
   codeFolders: readonly CodeFolder[];
   reuse: Reuse;
+  built: ReadonlyMap<string, BuiltCase>;
   bars: ReadonlyMap<string, CaseBar>;
   given: RunGiven;
 }): Promise<RunRecord> {
-  const { context, lab, selected, trialsOf, codeFolders, reuse, bars, given } = args;
+  const { context, lab, selected, trialsOf, codeFolders, reuse, built, bars, given } = args;
   const { budget } = context.options;
   const { store } = lab.workspace;
   let record = args.record;
@@ -520,7 +528,7 @@ async function runPasses(args: {
   const trialIn = (n: number, info: CaseInfo, trial: number) => {
     const column = columns[n]!;
     const code = codeFolders[column.folder]!;
-    return runTrial(lab, code.folder, info, n, trial, {
+    return runTrial(lab, code.folder, info, built.get(info.name)!, n, trial, {
       trialScript: code.trialScript,
       params: column.params,
       version: code.version,

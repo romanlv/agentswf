@@ -22,6 +22,8 @@ import { DEFAULT_PROPOSER } from "../loop/propose.workflow";
 import type { Runner, RunOutput, RunRequest } from "../shared/runner";
 import { runCases } from "./cli";
 import type { CasesEnvironment, Options } from "./command-context";
+import { folderDigest } from "./dataset";
+import { buildCase } from "./folders";
 import type { LabGrader } from "./grading";
 import { type FolderSetup, inspectFolder, MIN_AGENTSWF } from "./inspect";
 import { PROPOSER } from "./loop-command";
@@ -3447,6 +3449,38 @@ describe("trials reused when nothing that shaped them changed", () => {
     const fresh = scripted({});
     await lab(where, ["run", "--yes", "--fresh"], { runner: fresh.runner });
     expect(fresh.calls).toHaveLength(2);
+  });
+
+  test("a case edited while its run goes changes none of the run's later trials", async () => {
+    const where = project({ a: { files: { "email.json": '{"v":1}' } } });
+    const caseDir = join(where.ds, "cases", "a");
+    const built = join(where.tmp, "built");
+    mkdirSync(built);
+    buildCase(where.ds, { dir: caseDir } as never, built);
+    const started = folderDigest(built);
+    const fake = scripted({});
+    const emails: string[] = [];
+    const runner: Runner = async (request) => {
+      emails.push(readFileSync(join(request.env![TRIAL_ENV.case]!, "email.json"), "utf8"));
+      if (emails.length === 1) {
+        renameSync(join(caseDir, "input", "email.json"), join(caseDir, "input", "mail.json"));
+        writeFileSync(join(caseDir, "input", "name.txt"), "edited");
+      }
+      return fake.runner(request);
+    };
+    const ran = await lab(where, ["run", "--yes", "--trials", "3"], { runner });
+    expect(ran.code).toBe(0);
+    expect(emails).toEqual(['{"v":1}', '{"v":1}', '{"v":1}']);
+    expect(fake.seen.map((s) => s.name)).toEqual(["a", "a", "a"]);
+    const trials = readTrials(storeOf(where), nthRun(storeOf(where), 1));
+    expect(trials.map((t) => t.record.input)).toEqual([started, started, started]);
+    // The next run builds the case as the checkout has it now.
+    const after = scripted({});
+    await lab(where, ["run", "--yes"], { runner: after.runner });
+    expect(readTrials(storeOf(where), nthRun(storeOf(where), 2))[0]!.record.input).not.toBe(
+      started,
+    );
+    expect(after.seen[0]!.caseFiles.sort()).toEqual(["mail.json", "name.txt"]);
   });
 
   test("a new version, agentswf, parameter, case or trial setting runs it again; code the version doesn't name never does", async () => {

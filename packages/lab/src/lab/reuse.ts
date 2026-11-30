@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Params, TrialRecord } from "../format/records";
 import { versionKey } from "../shared/version";
 import { type CaseInfo, folderDigest, sha256 } from "./dataset";
-import { buildCase } from "./folders";
+import { buildCase, makeSnapshotFolder } from "./folders";
 import { canonical } from "./grading";
 import { trialOutcome } from "./outcome";
 import { REUSED_FILE, readableRuns, type StoredTrial, type TrialRef, trialDirOf } from "./store";
@@ -104,23 +104,31 @@ export function reuseTrial(
   writeFileSync(join(dir, REUSED_FILE), `${JSON.stringify(ref)}\n`);
 }
 
-/** Each case built once, as a trial would see it, for its digest. */
-export function caseDigests(
+/** A case built as a trial sees it, and its digest. */
+export type BuiltCase = { input: string; dir: string };
+
+/**
+ * Each case built once as the run starts, which every trial of the run copies: a case edited while
+ * the run goes changes none of them. `drop` removes the built folders.
+ */
+export function buildCases(
   dataDir: string,
   cases: readonly CaseInfo[],
   tmp: string,
-): Map<string, string> {
-  const digests = new Map<string, string>();
-  const scratch = mkdtempSync(join(tmp, "awf-lab-reuse-"));
+): { built: Map<string, BuiltCase>; drop: () => void } {
+  const built = new Map<string, BuiltCase>();
+  const scratch = makeSnapshotFolder(tmp);
+  const drop = () => rmSync(scratch, { recursive: true, force: true });
   try {
     for (const [i, info] of cases.entries()) {
-      const built = join(scratch, String(i));
-      mkdirSync(built);
-      buildCase(dataDir, info, built);
-      digests.set(info.name, folderDigest(built));
+      const dir = join(scratch, String(i));
+      mkdirSync(dir);
+      buildCase(dataDir, info, dir);
+      built.set(info.name, { input: folderDigest(dir), dir });
     }
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
+  } catch (error) {
+    drop();
+    throw error;
   }
-  return digests;
+  return { built, drop };
 }

@@ -25,6 +25,8 @@ import { blobIdOf, blobIds, historyHolds } from "./git";
 import { alive } from "./store";
 
 const PREFIX = "awf-lab-case-";
+/** A run's cases, built once as it starts, which its trials copy. */
+const SNAPSHOT_PREFIX = "awf-lab-reuse-";
 const OWNER = "owner.json";
 
 export type TrialFolders = { parent: string; dir: string; scratch: string };
@@ -43,12 +45,22 @@ export function makeTrialFolders(tmp: string, run: string): TrialFolders {
   return { parent, dir, scratch };
 }
 
-/** Removes trial folders whose process is gone; never one without an owner, or still owned. */
+/** A folder for a run's built cases, owned by this process as a trial's folders are. */
+export function makeSnapshotFolder(tmp: string): string {
+  const dir = realpathSync(mkdtempSync(join(tmp, SNAPSHOT_PREFIX)));
+  writeFileSync(join(dir, OWNER), JSON.stringify({ pid: process.pid }));
+  return dir;
+}
+
+/**
+ * Removes trial and snapshot folders whose process is gone; never one without an owner, or still
+ * owned.
+ */
 export function clearStale(tmp: string): number {
   if (!existsSync(tmp)) return 0;
   let removed = 0;
   for (const name of readdirSync(tmp)) {
-    if (!name.startsWith(PREFIX)) continue;
+    if (!name.startsWith(PREFIX) && !name.startsWith(SNAPSHOT_PREFIX)) continue;
     const owner = join(tmp, name, OWNER);
     try {
       const { pid } = JSON.parse(readFileSync(owner, "utf8")) as { pid?: unknown };

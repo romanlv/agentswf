@@ -13,19 +13,13 @@ import { TRIAL_ENV } from "../format/trial-env";
 import { type AwfBin, loginRefused, type Runner, withoutCallingSession } from "../shared/runner";
 import { blame, harnessStop, readTrialLines } from "./blame";
 import { type BoxSpec, boxNetwork, boxReach, boxSpec, hiddenOf, writeBoxSpec } from "./box";
-import { type CaseInfo, type DatasetInfo, folderDigest } from "./dataset";
+import type { CaseInfo, DatasetInfo } from "./dataset";
 import { type FactsReader, recordOf } from "./facts";
-import {
-  buildCase,
-  keepFiles,
-  makeTrialFolders,
-  type Needle,
-  searchFolder,
-  searchText,
-} from "./folders";
+import { keepFiles, makeTrialFolders, type Needle, searchFolder, searchText } from "./folders";
 import { decidersOf, gradeTrial, type LabGrader } from "./grading";
 import type { FolderSetup } from "./inspect";
 import { checkReach, type OpenedAgent } from "./reach";
+import type { BuiltCase } from "./reuse";
 import { agentsOpenedOf, runFactsOf, turnsOf } from "./run-logs";
 import {
   appendScore,
@@ -85,14 +79,16 @@ export type ColumnShape = {
 };
 
 /**
- * One trial: the case folder built without the key, the marker looked for, the folder's own `awf`
- * run on `trial.ts`, its ending blamed, its agents' reach checked, the marker looked for again, the
- * facts graded; then both folders deleted.
+ * One trial: the case folder copied as the run started, without the key, the marker looked for,
+ * the folder's own `awf` run on `trial.ts`, its ending blamed, its agents' reach checked, the
+ * marker looked for again, the facts graded; then both folders deleted.
  */
 export async function runTrial(
   lab: TrialLab,
   folder: FolderSetup,
   info: CaseInfo,
+  /** The case as the run started. */
+  built: BuiltCase,
   column: number,
   trial: number,
   shape: ColumnShape,
@@ -112,8 +108,8 @@ export async function runTrial(
     ? join(folders.parent, "trial", "trial.jsonl")
     : trialFileOf(workspace.labHome);
   try {
-    buildCase(dataset.dataDir, info, folders.dir);
-    const input = folderDigest(folders.dir);
+    cpSync(built.dir, folders.dir, { recursive: true });
+    const { input } = built;
     keepInput(workspace.store, input, folders.dir);
     const reuse = shape.reuseOf?.(input);
     const needle: Needle = { marker: info.key.marker, keyFiles: info.keyFiles };

@@ -9,6 +9,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Fixed
+
+- A case edited during `awf-lab run` doesn't change the run's later trials: each trial copies
+  the case as the run started. Each read your checkout as it began, so renaming an input file
+  failed the trials after it.
+
 ## 0.3.0 — 2026-11-29
 
 The lab is on npm: `@agentswf/lab` runs a workflow on cases you wrote, with its services faked,
