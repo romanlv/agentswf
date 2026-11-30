@@ -94,6 +94,8 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
   while its run stays live.
 - [[claude-file-login]] — a sandboxed claude signs in from a login file, not a setup token.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
+- [[process-liveness]] — whether another awf process lives, by a socket it listens on, not `ps`,
+  which `awf run --in srt` cannot run; first, `awf run` refuses inside codex's sandbox.
 - [[operator-settings]], [[context-size]], [[agent-identity]], [[attended-agent]].
 - [[run-in-background]], [[mid-turn-messages]], [[workflow-state]], [[workflow-schedules]].
 - [[test-clock-start]] — a workflow test's clock starts when the test says, and scripts read it.
