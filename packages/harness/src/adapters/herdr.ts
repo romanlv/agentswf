@@ -59,9 +59,11 @@ import {
   observeRelease,
   paneCancelled,
   readSessionRef,
+  readShown,
   releaseDeadlineExceeded,
   releasedOutcome,
   reportedAgent,
+  type ScreenSource,
   safeAgentName,
   settleAgent,
   settledOutcome,
@@ -516,7 +518,7 @@ async function untilDrawn(
   if (!drawn) return undefined;
   const limit = Math.min(by, Date.now() + AGENT_START_WAIT_MS);
   const read = async () => {
-    const screen = await herdr(["pane", "read", paneId, "--source", "recent-unwrapped"]);
+    const screen = await readShown(herdr, ["pane", paneId]);
     return screen.ok ? readable(screen.stdout) : "";
   };
   for (;;) {
@@ -1219,12 +1221,15 @@ export function createHerdrRunHostFactory(
           ): Promise<NativeTurnOutcome> => {
             const compaction = spec.compactPane!;
             const remaining = () => operation.deadline.unixMilliseconds - Date.now();
+            // Set by the screen before, so every screen compared with it is read as it was.
+            let source: ScreenSource | undefined;
             const readRecent = () =>
-              herdr(
-                ["agent", "read", agentName, "--source", "recent-unwrapped", "--lines", "200"],
-                Math.max(1, remaining()),
+              readShown(herdr, ["agent", agentName], {
+                lines: 200,
+                source,
+                timeoutMs: Math.max(1, remaining()),
                 signal,
-              );
+              });
             let before = "";
             if (compaction.ended) {
               const read = await readRecent();
@@ -1234,6 +1239,7 @@ export function createHerdrRunHostFactory(
                   : localOutcome("failed", `the pane could not be read: ${read.error}`);
               }
               before = read.stdout;
+              source = read.source;
             }
             // Where its harness records its compaction, the record says it ran: a loaded
             // screen showed none, and Herdr's wait ended before it began.
@@ -2115,11 +2121,11 @@ async function loginShown(
       return failed(screen);
     }
   }
-  const read = await herdr(
-    ["pane", "read", paneId, "--source", "recent-unwrapped", "--lines", String(LOGIN_READ_LINES)],
-    commandTimeoutMs,
+  const read = await readShown(herdr, ["pane", paneId], {
+    lines: LOGIN_READ_LINES,
+    timeoutMs: commandTimeoutMs,
     signal,
-  );
+  });
   if (signal.aborted || !read.ok) return undefined;
   return failed(readable(read.stdout));
 }

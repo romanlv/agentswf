@@ -164,15 +164,8 @@ if (import.meta.main) {
         return problems(harness, JSON.parse(readFileSync(join(runRoot, records[0]), "utf8")));
       }
       if (!pressed) {
-        const screen = await herdr([
-          "agent",
-          "read",
-          name,
-          "--source",
-          "recent-unwrapped",
-          "--lines",
-          "60",
-        ]);
+        // Herdr reads no history of an agent it sees working; the cue is on its screen.
+        const screen = await herdr(["agent", "read", name, "--source", "visible"]);
         const got = await herdr(["agent", "get", name]);
         const working = got.ok && JSON.stringify(got.result).includes('"agent_status":"working"');
         if (screen.ok && screen.stdout.includes("history of computer terminals") && working) {

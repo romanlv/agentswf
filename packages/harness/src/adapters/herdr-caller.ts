@@ -29,6 +29,7 @@ import {
   readId,
   readPaneId,
   readSessionRef,
+  readShown,
   releasedOutcome,
   reportedAgent,
   settleAgent,
@@ -85,19 +86,11 @@ export async function findCallerPane(
         panes.map(async (pane) => {
           const paneId = text(pane.pane_id);
           if (!paneId) return undefined;
-          const read = await herdr(
-            [
-              "pane",
-              "read",
-              paneId,
-              "--source",
-              "recent-unwrapped",
-              "--lines",
-              String(SEARCH_LINES),
-            ],
-            remaining(),
-            options.signal,
-          );
+          const read = await readShown(herdr, ["pane", paneId], {
+            lines: SEARCH_LINES,
+            timeoutMs: remaining(),
+            signal: options.signal,
+          });
           return read.ok && read.stdout.includes(code) ? pane : undefined;
         }),
       )
@@ -262,19 +255,11 @@ export function createCallerHostFactory(
           return active.run(async (signal) => {
             /** The end of the pane's scrollback, where the turn just ended shows. */
             const readTurn = () =>
-              herdr(
-                [
-                  "agent",
-                  "read",
-                  pane,
-                  "--source",
-                  "recent-unwrapped",
-                  "--lines",
-                  String(TURN_LINES),
-                ],
-                Math.max(1, deadline - Date.now()),
+              readShown(herdr, ["agent", pane], {
+                lines: TURN_LINES,
+                timeoutMs: Math.max(1, deadline - Date.now()),
                 signal,
-              );
+              });
             try {
               // Herdr's prompt wait does not track turns, so the session settles first (E8): the
               // turn that replied with the code, the operator's own, or the last operation's.

@@ -1122,6 +1122,84 @@ describe("createHerdrRunHostFactory", () => {
       await host.close();
     });
 
+    /**
+     * Refuses every history read as Herdr does an agent it sees working, after `history` is spent;
+     * answers each visible read with the next of `visible`, the last one from then on.
+     */
+    const refusingHistory = (history: string[], ...visible: string[]) => {
+      const base = hostStub();
+      let reads = 0;
+      const run: RunProcess = async (input) => {
+        const visibleRead = input.argv.includes("visible");
+        if (
+          verb(input) !== "agent read" ||
+          (!visibleRead && !input.argv.includes("recent-unwrapped"))
+        )
+          return base.run(input);
+        base.calls.push(input);
+        if (visibleRead) {
+          const stdout = visible[Math.min(reads++, visible.length - 1)] ?? "";
+          return { stdout, stderr: "", exitCode: 0, timedOut: false };
+        }
+        const stdout = history.shift();
+        return stdout === undefined
+          ? errorResult("agent_not_idle")
+          : { stdout, stderr: "", exitCode: 0, timedOut: false };
+      };
+      return { run, calls: base.calls };
+    };
+    const reads = (calls: ProcessInput[], source: string) =>
+      calls.filter((call) => verb(call) === "agent read" && call.argv.includes(source));
+
+    test("a compaction whose history Herdr refuses is confirmed by the visible screen", async () => {
+      const { run, calls } = refusingHistory(
+        [],
+        "❯ /compact Keep the path.\n  ⎿  Compacted (ctrl+o to see full summary)\n❯ ",
+      );
+      const { host, session } = await opened(run, "claude");
+      await (
+        await session.start({ id: "one", prompt: "plan", deadline: deadline() }, binding("op-1"))
+      ).settled;
+      const compact = await session.compact("c-1", "Keep the path.", deadline());
+
+      await expect(compact.settled).resolves.toMatchObject({ state: "completed" });
+      expect(reads(calls, "visible").length).toBeGreaterThan(0);
+      await host.close();
+    });
+
+    test("pi's screen before, read visible where Herdr refuses its history, keeps every read visible", async () => {
+      const { run, calls } = refusingHistory(
+        [],
+        " plan\n VALVE-4944\n",
+        " plan\n VALVE-4944\n [compaction]\n Compacted from 30,993 tokens (ctrl+o to expand)\n",
+      );
+      const { host, session } = await opened(run, "pi");
+      await (
+        await session.start({ id: "one", prompt: "plan", deadline: deadline() }, binding("op-1"))
+      ).settled;
+      const compact = await session.compact("c-1", "Keep the path.", deadline());
+
+      await expect(compact.settled).resolves.toMatchObject({ state: "completed" });
+      expect(reads(calls, "recent-unwrapped")).toHaveLength(1);
+      await host.close();
+    });
+
+    test("pi's screen before, read from its history, is compared with no visible screen", async () => {
+      const { run, calls } = refusingHistory([" plan\n VALVE-4944\n"], " plan\n [compaction]\n");
+      const { host, session } = await opened(run, "pi");
+      await (
+        await session.start({ id: "one", prompt: "plan", deadline: deadline() }, binding("op-1"))
+      ).settled;
+      const compact = await session.compact("c-1", "Keep the path.", deadline());
+
+      await expect(compact.settled).resolves.toMatchObject({
+        state: "failed",
+        detail: expect.stringContaining("the pane could not be read"),
+      });
+      expect(reads(calls, "visible")).toHaveLength(0);
+      await host.close();
+    });
+
     test("a compaction before the agent's first turn starts no harness in its pane", async () => {
       const { run, calls } = showing("");
       const { host, session } = await opened(run, "claude");
@@ -2216,6 +2294,30 @@ describe("createHerdrRunHostFactory", () => {
       ).toHaveLength(1);
       await host.close();
     }
+  });
+
+  test("a login is placed from the visible screen where Herdr refuses the pane's history", async () => {
+    const { run: baseRun, calls } = hostStub();
+    const run: RunProcess = async (input) => {
+      if (verb(input) === "agent read") return screenResult(loginScreen("claude-refused.screen"));
+      if (verb(input) === "pane read") {
+        calls.push(input);
+        return input.argv.includes("visible")
+          ? screenResult(`review op-1\n${loginScreen("claude-refused.screen")}`)
+          : errorResult("agent_not_idle");
+      }
+      return baseRun(input);
+    };
+    const { host, turn } = await paneTurn(run);
+
+    await expect(turn.settled).resolves.toMatchObject({
+      state: "failed",
+      login: { harness: "claude" },
+    });
+    expect(
+      calls.filter((call) => verb(call) === "pane read").map((call) => call.argv.at(-1)),
+    ).toEqual(expect.arrayContaining(["visible"]));
+    await host.close();
   });
 
   test("a turn stopped while its failed launch's screen is read settles cancelled", async () => {

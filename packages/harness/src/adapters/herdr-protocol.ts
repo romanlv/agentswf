@@ -85,6 +85,42 @@ export function hasHerdrErrorCode(error: string, code: string): boolean {
   return new RegExp(`"code"\\s*:\\s*"${code}"`).test(error) || error.trim() === code;
 }
 
+export type ScreenSource = "recent-unwrapped" | "visible";
+
+/**
+ * The end of a pane's history, or its visible screen where Herdr refuses that history: it reads no
+ * alternate-screen history of an agent it sees working (`agent_not_idle`). A read whose text is
+ * compared with another's passes the `source` the first came from, so both come from one.
+ */
+export async function readShown(
+  herdr: HerdrCommand,
+  target: ["pane" | "agent", string],
+  options: { lines?: number; source?: ScreenSource; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<HerdrResult & { source: ScreenSource }> {
+  const [noun, id] = target;
+  const read = (source: ScreenSource) =>
+    herdr(
+      [
+        noun,
+        "read",
+        id,
+        "--source",
+        source,
+        ...(source === "visible" || options.lines === undefined
+          ? []
+          : ["--lines", String(options.lines)]),
+      ],
+      options.timeoutMs,
+      options.signal,
+    );
+  const first = options.source ?? "recent-unwrapped";
+  const shown = await read(first);
+  if (options.source || shown.ok || !hasHerdrErrorCode(shown.error, "agent_not_idle")) {
+    return { ...shown, source: first };
+  }
+  return { ...(await read("visible")), source: "visible" };
+}
+
 const RESERVED_WORKSPACE_ENVIRONMENT = new Set(["PATH"]);
 
 export function emptyEnvironmentArgs(names: readonly string[] | undefined): string[] {

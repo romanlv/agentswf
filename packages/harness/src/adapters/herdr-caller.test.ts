@@ -33,6 +33,15 @@ const verb = (input: ProcessInput) => input.argv.slice(3, 5).join(" ");
 
 type Answer = ProcessResult | Promise<ProcessResult> | undefined;
 
+/** Herdr's answer to a history read of an agent it sees working. */
+const NOT_IDLE: ProcessResult = {
+  stdout: JSON.stringify({ error: { code: "agent_not_idle", message: "agent_not_idle" } }),
+  stderr: "",
+  exitCode: 1,
+  timedOut: false,
+};
+const historyRead = (input: ProcessInput) => input.argv.includes("recent-unwrapped");
+
 type Pane = { pane_id: string; agent?: string; cwd?: string; screen: string };
 
 function herdrWith(panes: Pane[], answer?: (input: ProcessInput) => Answer) {
@@ -63,6 +72,17 @@ describe("findCallerPane", () => {
       // A shell, not an agent: the run's own tab types the code in its command line.
       { pane_id: "w1:p3", screen: "awf run --session awf-here-abc123" },
     ]);
+    expect(await findCallerPane(herdr, "awf-here-abc123", { by: by() })).toEqual({
+      kind: "found",
+      pane: { paneId: "w1:p1", harness: "claude", cwd: "/repo" },
+    });
+  });
+
+  test("finds a working pane by its visible screen where Herdr refuses its history", async () => {
+    const { herdr } = herdrWith(
+      [{ pane_id: "w1:p1", agent: "claude", cwd: "/repo", screen: "⏺ awf-here-abc123" }],
+      (input) => (verb(input) === "pane read" && historyRead(input) ? NOT_IDLE : undefined),
+    );
     expect(await findCallerPane(herdr, "awf-here-abc123", { by: by() })).toEqual({
       kind: "found",
       pane: { paneId: "w1:p1", harness: "claude", cwd: "/repo" },
@@ -220,6 +240,24 @@ describe("createCallerHostFactory", () => {
       binding,
     );
     expect((await next.settled).state).toBe("completed");
+  });
+
+  test("a turn whose history Herdr refuses is read from the visible screen", async () => {
+    const screen = idle(
+      "■ Conversation interrupted\nPlan op-1.\nworking\n■ Conversation interrupted",
+    );
+    const { session, calls } = await open(
+      { paneId: "w1:p1", harness: "codex", cwd: "/repo" },
+      (input) => (verb(input) === "agent read" && historyRead(input) ? NOT_IDLE : screen(input)),
+    );
+    const turn = await session.start(
+      { id: "t1", prompt: "Plan op-1.", deadline: deadline() },
+      binding,
+    );
+    expect(await turn.settled).toMatchObject({ state: "cancelled" });
+    expect(calls.some((call) => verb(call) === "agent read" && call.argv.includes("visible"))).toBe(
+      true,
+    );
   });
 
   test("a turn whose harness cannot sign in fails, saying so; one before it does not count", async () => {

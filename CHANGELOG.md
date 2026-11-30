@@ -14,6 +14,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - A case edited during `awf-lab run` doesn't change the run's later trials: each trial copies
   the case as the run started. Each read your checkout as it began, so renaming an input file
   failed the trials after it.
+- A pane read while its agent works no longer fails when Herdr refuses its history; awf reads
+  the visible screen.
 
 ## 0.3.0 — 2026-11-29
 
