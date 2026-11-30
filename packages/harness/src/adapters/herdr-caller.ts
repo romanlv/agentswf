@@ -239,6 +239,7 @@ export function createCallerHostFactory(
           );
         },
         stopFinishing: stopWaiting,
+        stopsOnlyWatching: true,
         leftFinishing() {
           outstanding = undefined;
         },

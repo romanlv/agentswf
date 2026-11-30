@@ -248,6 +248,89 @@ test("observer cancellation is not a confirmed natural release", async () => {
   await session.close();
 });
 
+function lingering(extra: { stopsOnlyWatching?: true; endsOnStop?: false } = {}) {
+  const ended = deferred<Omit<typeof completed, "state"> & { state: "cancelled" }>();
+  const stops: string[] = [];
+  const adapter = createSessionAdapter({
+    harnesses: ["fake"],
+    async activate() {
+      return {
+        identity: { sessionId: "native", cwd: "/tmp" },
+        finishesAnswered: true as const,
+        ...(extra.stopsOnlyWatching ? { stopsOnlyWatching: true as const } : {}),
+        execute: () => ended.promise,
+        finishAnswered: () => new Promise<never>(() => {}),
+        async cancel() {
+          throw new Error("an answered turn is stopped, not cancelled");
+        },
+        async stopFinishing(reason: string) {
+          stops.push(reason);
+          if (extra.endsOnStop !== false) ended.resolve({ ...completed, state: "cancelled" });
+          return true;
+        },
+        async close() {},
+      };
+    },
+  });
+  const open = async () => {
+    const deadline = { unixMilliseconds: Date.now() + 60_000 };
+    const session = await adapter.activate({
+      key: "agent",
+      cwd: "/tmp",
+      deadline,
+      execution: { harness: "fake", model: "fake" },
+    });
+    const turn = await session.start(
+      { id: "one", prompt: "question", deadline },
+      { endpoint: "/unused", operationId: "op" },
+    );
+    return { session, turn, deadline };
+  };
+  return { open, stops, ended };
+}
+
+test("an answered turn that outlasts its release is stopped and released", async () => {
+  const backend = lingering();
+  const { session, turn, deadline } = await backend.open();
+  const released = await turn.release(
+    "admitted",
+    { unixMilliseconds: Date.now() + 20 },
+    { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: Date.now() + 1000 } },
+  );
+  expect(released).toMatchObject({ kind: "released", stopped: true });
+  expect(backend.stops).toHaveLength(1);
+  expect(await session.status()).toEqual({ state: "idle" });
+  const next = await session.start(
+    { id: "two", prompt: "again", deadline },
+    { endpoint: "/unused", operationId: "op-2" },
+  );
+  expect(next).toBeDefined();
+});
+
+test("a stop that is not confirmed in time, or only stops watching, quarantines", async () => {
+  const unconfirmed = lingering({ endsOnStop: false });
+  const first = await unconfirmed.open();
+  expect(
+    await first.turn.release(
+      "admitted",
+      { unixMilliseconds: Date.now() + 20 },
+      { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: Date.now() + 60 } },
+    ),
+  ).toMatchObject({ kind: "quarantined" });
+  expect(unconfirmed.stops).toHaveLength(1);
+
+  const watching = lingering({ stopsOnlyWatching: true });
+  const second = await watching.open();
+  expect(
+    await second.turn.release(
+      "admitted",
+      { unixMilliseconds: Date.now() + 20 },
+      { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: Date.now() + 60 } },
+    ),
+  ).toMatchObject({ kind: "quarantined" });
+  expect(watching.stops).toHaveLength(0);
+});
+
 test("fresh answered observation outlives an expired prompt observer", async () => {
   let clock = 10;
   const original = deferred<{

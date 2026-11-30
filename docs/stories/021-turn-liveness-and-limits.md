@@ -240,7 +240,11 @@ so the agent can finish its command and wrap up. Before returning `answered`, th
 native release. If a check-in was already dispatched, its input must be received before fresh
 native completion can prove release; an earlier idle observation cannot discharge queued input.
 `finishing` is an internal state,
-not permission for the workflow to advance. If release cannot be confirmed in its grace, keep
+not permission for the workflow to advance. A run-owned turn still going when its grace ends is
+stopped, as a headless process or by a pane's interrupt, and once that stop is confirmed, within
+5 seconds, the answer stands and the run goes on (settled 2026-11-30, after an answered headless
+claude and an answered codex each outlasted the grace and failed their run). If neither the
+finish nor the stop can be confirmed, keep
 the saved answer as evidence, fail with `cleanup-unresolved`, stop starting new operations in this run and perform
 bounded teardown. Do not retry that operation automatically.
 

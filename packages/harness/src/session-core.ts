@@ -176,6 +176,11 @@ export type ActivatedSessionBackend = {
        */
       stopFinishing?(reason: string): Promise<boolean>;
       /**
+       * `stopFinishing` only stops watching: the turn may be the operator's own, so it is never
+       * stopped, and a turn that outlasts its release is not released.
+       */
+      readonly stopsOnlyWatching?: true;
+      /**
        * The active turn was answered and is left to end on its own. A backend that may interrupt
        * its own turn on `close` learns here that this one is no longer its own to stop, which
        * `stopFinishing`, called only after the grace, would tell it too late.
@@ -562,6 +567,22 @@ function createSession(
           receiptObserver.abort();
           if (disposition.kind === "released" && disposition.outcome.state === "completed") {
             return disposition;
+          }
+          // Its answer is in, so a turn that outlasts the wait is stopped and the answer stands;
+          // one that ended some other way before then is not this host's to vouch for.
+          if (
+            options.stopBy &&
+            native.finishesAnswered &&
+            !native.stopsOnlyWatching &&
+            expired(deadline, now) &&
+            currentRelease()
+          ) {
+            const stop = native.stopFinishing ?? native.cancel;
+            const stopping = Promise.resolve()
+              .then(() => stop.call(native, "the answered turn did not end within its grace"))
+              .then(() => settled);
+            const stopped = await releaseBefore(stopping, options.stopBy, now);
+            if (stopped.kind === "released") return { ...stopped, stopped: true };
           }
           const reason =
             disposition.kind === "quarantined"

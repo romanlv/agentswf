@@ -465,10 +465,6 @@ its deadline. Its open questions are the owner's.
 - An `awf-lab` trial in the lab's box (`sandbox: { by: "lab" }`) reaches only the models' hosts
   and the hosts its `network` names, so generated workflow code can send a carried-in login only
   there. With `by: "workflow"` the workflow's own code runs outside any box, with an open network.
-- In `awf run --in srt`, a codex turn that wrote a valid `result.json` can still end
-  `cleanup-unresolved` when its release is quarantined, failing the turn and the run with it (2 of
-  19 mixed trials on story 044's factory rounds, 2026-11-26); claude and cursor did not
-  ([`concurrent-agents`](stories/todo/concurrent-agents.md), Q6).
 - A box `awf run --in` made is left in `~/.awf/boxes`, its copied credentials with it, when the
   outer awf is killed hard; nothing reaps it yet
   ([story 047](stories/047-reap-crash-leftovers.md)).

@@ -181,6 +181,8 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
     | Promise<import("@agentswf/harness/adapter").HarnessReleaseDisposition>
     | undefined;
   let answerReleaseDeadline: number | undefined;
+  /** How long a stop has to be confirmed, an answered turn's past its release included. */
+  const stopMs = Math.min(policy.releaseMs, 5000);
   const reportedCosts: number[] = [];
   const emit = (
     kind: OperationLivenessKind,
@@ -596,14 +598,12 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
     await options.slots.close(options.operationId);
     options.phase?.("releasing");
     emit("releasing");
-    let releaseDeadline =
-      now() +
-      (result.kind === "answered" && !stop ? policy.releaseMs : Math.min(policy.releaseMs, 5000));
+    let releaseDeadline = now() + (result.kind === "answered" && !stop ? policy.releaseMs : stopMs);
     if (acquiring) {
       const acquisition = acquiring;
       let acquired = await bounded(acquisition, releaseDeadline, result.kind === "answered");
       if (!acquired && stop && result.kind === "answered") {
-        releaseDeadline = now() + Math.min(policy.releaseMs, 5000);
+        releaseDeadline = now() + stopMs;
         acquired = await bounded(acquisition, releaseDeadline);
       }
       if (acquired) held = acquired;
@@ -621,21 +621,21 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
     ) {
       await options.keepScreen(held);
       // The read took from the release's own time; it gets it back.
-      releaseDeadline = now() + Math.min(policy.releaseMs, 5000);
+      releaseDeadline = now() + stopMs;
     }
     if (held) {
       const stopping = stop !== undefined;
-      if (stopping)
-        releaseDeadline = Math.min(releaseDeadline, now() + Math.min(policy.releaseMs, 5000));
+      if (stopping) releaseDeadline = Math.min(releaseDeadline, now() + stopMs);
       const natural = !stopping && result.kind === "answered";
       let release = await releaseHeld(natural, stop?.reason ?? result.reason, releaseDeadline);
       if (stop && natural) {
-        release = await releaseHeld(false, stop.reason, now() + Math.min(policy.releaseMs, 5000));
+        release = await releaseHeld(false, stop.reason, now() + stopMs);
       }
-      emit("release", release?.kind ?? "unresolved");
+      const stopped = release?.kind === "released" && release.stopped === true;
+      emit("release", stopped ? "stopped" : (release?.kind ?? "unresolved"));
       if (
         release?.kind !== "released" ||
-        (!stop && result.kind === "answered" && release.outcome.state !== "completed")
+        (!stop && result.kind === "answered" && release.outcome.state !== "completed" && !stopped)
       )
         result.cleanupUnresolved = true;
     }
@@ -680,13 +680,15 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
           held.release(
             reason,
             { unixMilliseconds: until },
-            { answered: true, awaitCompletion: true },
+            { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: until + stopMs } },
           ),
-          until,
+          until + stopMs,
         );
       }
       beginAnswerRelease();
-      return answerRelease ? bounded(answerRelease, answerReleaseDeadline!, true) : undefined;
+      return answerRelease
+        ? bounded(answerRelease, answerReleaseDeadline! + stopMs, true)
+        : undefined;
     }
     return bounded(held.release(reason, { unixMilliseconds: until }), until);
   }
@@ -696,7 +698,11 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
     answerRelease = held.release(
       "answer admitted",
       { unixMilliseconds: answerReleaseDeadline },
-      { answered: true, awaitCompletion: true },
+      {
+        answered: true,
+        awaitCompletion: true,
+        stopBy: { unixMilliseconds: answerReleaseDeadline + stopMs },
+      },
     );
     void answerRelease.catch(() => undefined);
   }

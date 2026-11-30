@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import type { HarnessTurn, HarnessTurnOutcome } from "@agentswf/harness/adapter";
+import type {
+  HarnessReleaseDisposition,
+  HarnessTurn,
+  HarnessTurnOutcome,
+} from "@agentswf/harness/adapter";
 import { type LivenessPolicy, type OperationStop, superviseOperation } from "./operation-liveness";
 import { createResultSlotRegistry } from "./result-slots";
 
@@ -336,6 +340,42 @@ test("unresolved native release preserves failure rather than returning the answ
     reason: "cleanup-unresolved",
     cleanupUnresolved: true,
   });
+});
+test("an answered turn stopped past its release keeps its answer", async () => {
+  const stopping = Promise.withResolvers<HarnessReleaseDisposition>();
+  const asked: { until: number; stopBy?: number }[] = [];
+  const s = setup({
+    release: (_reason, deadline, options) => {
+      asked.push({
+        until: deadline.unixMilliseconds,
+        ...(options?.stopBy ? { stopBy: options.stopBy.unixMilliseconds } : {}),
+      });
+      return stopping.promise;
+    },
+  });
+  await flush();
+  s.receive(0);
+  await s.answer();
+  // Past the release's own time, inside the stop's.
+  await s.advance(30);
+  stopping.resolve({
+    kind: "released",
+    stopped: true,
+    outcome: { ...completed, state: "cancelled" },
+  });
+  expect(await s.run).toMatchObject({ kind: "answered", cleanupUnresolved: false });
+  expect(asked).toEqual([{ until: 25, stopBy: 50 }]);
+});
+test("an answered turn whose stop is never confirmed still fails", async () => {
+  const s = setup({ release: () => new Promise(() => {}) });
+  await flush();
+  s.receive(0);
+  await s.answer();
+  await flush();
+  await s.advance(49);
+  expect(s.events).not.toContain("terminal");
+  await s.advance(1);
+  expect(await s.run).toMatchObject({ kind: "failed", reason: "cleanup-unresolved" });
 });
 test("late receipt cannot re-arm the response timer after a newer waiting declaration", async () => {
   const s = setup();

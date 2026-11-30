@@ -42,7 +42,7 @@ agents run at once across the runs on one machine. Each run only knows its own a
 inside one workflow can't prevent this.
 
 The first three are a starved terminal, which the turn record answers; the last two are the provider, and
-grow with sessions on the account rather than with load on the machine, which Q6 and E4 answer.
+grow with sessions on the account rather than with load on the machine, which E4 answers.
 
 ## Measured
 
@@ -88,7 +88,8 @@ full suite. What the live suite added: Herdr settles only what the record cannot
 per turn confirmed a moment later, pane compaction ends on the record too, cursor is prompted only
 once drawn, and an agent is gone only on three `agent_not_found` misses running.
 
-What remains: Q6, then E4 (M1–M8), then a limit if the numbers call for one (Q1–Q5).
+What remains: E4 (M1–M8), then a limit if the numbers call for one (Q1–Q5). An answered agent past
+its release bound is now stopped and its answer kept ([[021-turn-liveness-and-limits]]).
 
 ## To measure
 
@@ -128,12 +129,6 @@ M6–M8 the turn record leaves open:
 - Q4. How a limit avoids deadlock: an agent waiting on another's reply must not hold the slot that
   other needs, so a turn parked in a wait probably gives its slot back.
 - Q5. Whether starting terminal agents needs a cap of its own, separate from any per-provider one.
-- Q6. Whether an answered agent past its release bound is stopped, keeping the answer, and the run
-  fails only if the stop cannot be confirmed. That changes story 021's "fail with
-  `cleanup-unresolved`", and matches a pane agent stopped past its grace. The case seen: in
-  `awf run --in srt`, a codex turn that wrote a valid `result.json` still ended
-  `cleanup-unresolved` when its release was quarantined, failing the turn and the run with it (2 of
-  19 mixed trials on story 044's factory rounds, 2026-11-26); claude and cursor did not.
 
 Notes: [[021-turn-liveness-and-limits]] holds the release design; [[herdr-pane-settlement]] the
 stall design and what Story 001 settled; foundation §12 schedules E4. A screen-based late-turn

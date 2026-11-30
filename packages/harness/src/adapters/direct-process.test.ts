@@ -129,6 +129,32 @@ describe("createHeadlessAdapter", () => {
     await session.close();
   });
 
+  test("a process still running at its release deadline is stopped and the turn released", async () => {
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const session = await headless(async (input) => {
+      started();
+      // As `runProcess` does: killed when its deadline, moved to the release's, passes.
+      while (Date.now() < (input.timeoutAt?.() ?? 0) && !input.signal?.aborted) {
+        await Bun.sleep(5);
+      }
+      return { stdout: claudeOut("answer"), stderr: "", exitCode: 137, timedOut: true };
+    });
+    const turn = await session.start(turnSpec, firstBinding);
+    await running;
+    const released = await turn.release(
+      "answer admitted",
+      { unixMilliseconds: Date.now() + 30 },
+      { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: Date.now() + 2000 } },
+    );
+    expect(released).toMatchObject({ kind: "released", stopped: true });
+    expect(await session.status()).toEqual({ state: "idle" });
+    expect(session.sessions?.()).toEqual(["sess-1"]);
+    await session.close();
+  });
+
   test("a deadline-killed process is never reported as natural answered completion", async () => {
     let started!: () => void;
     const running = new Promise<void>((resolve) => {

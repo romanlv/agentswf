@@ -80,8 +80,8 @@ process liveness without `ps`.
 
 - [[stopped-run-recovery]] — a stop names each agent's `awf open`, and can keep its agent open for
   a person to finish the step.
-- [[concurrent-agents]] — a dozen agents at once stay reliable: an answered agent past its release
-  stopped, E4 measured, a limit if the numbers call for one.
+- [[concurrent-agents]] — a dozen agents at once stay reliable: E4 measured, a limit if the
+  numbers call for one.
 - [[unattended-runs]] — a run nobody watches denies safety-check prompts and opens no panes.
 - [[agent-permission-mode]] — host claude runs in auto mode, a classifier on every command.
 - [[agent-own-config]] — an agent runs on the setup the workflow gives it, not the operator's.

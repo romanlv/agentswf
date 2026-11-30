@@ -138,7 +138,11 @@ export type HarnessTurnOutcome = {
 };
 
 export type HarnessReleaseDisposition =
-  | { kind: "released"; outcome: HarnessTurnOutcome }
+  /**
+   * `stopped`: an answered turn that outlasted its release and was stopped by the host, so its
+   * outcome is the stop's and not a completion.
+   */
+  | { kind: "released"; outcome: HarnessTurnOutcome; stopped?: true }
   /**
    * Answered and left to end on its own, so the session a follow-up resumes is whole. Its outcome
    * arrives through the turn's `settled`. The host stops it after a bounded grace, the session's
@@ -186,6 +190,11 @@ export interface HarnessTurn {
 type HarnessReleaseOptions = {
   /** Await natural completion within the release deadline, without an observer-only stop. */
   awaitCompletion?: true;
+  /**
+   * With `awaitCompletion`: a turn still going at the release deadline is stopped, where the host
+   * may stop it, and released as `stopped` once that is confirmed by this time.
+   */
+  stopBy?: AbsoluteDeadline;
   /**
    * The operation's result is in, or nothing waits on it any more without ending the session, as
    * for a compaction past its deadline. A host whose next operation resumes this session may answer
