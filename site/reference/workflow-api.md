@@ -310,6 +310,9 @@ being told again, and reads that context from the provider's cache
   taking the copy and opening the fork.
 - **It rejects** before the parent's first turn, once the parent is closed, and after a `set`
   queued before it that didn't take. Every harness forks, in its TUI or headless, sandboxed too.
+  A fork that takes longer than the engine's own limit for one rejects with a plain `Error`
+  naming the fork, not [`DeadlineExceededError`](#deadlines), which only its `timeout` or a
+  deadline around it passing gives.
 - **The same key** with the same parent and spec returns the same agent.
 
 ### agent.execution {#agent-execution}
@@ -470,7 +473,10 @@ minutes at most. The guide:
 [Timeouts and nudges](/guide/timeouts).
 
 When a deadline passes, turns under it end `timed-out`, and `parallel` and `decide` reject with
-`DeadlineExceededError`, which `agentswf/workflow` exports. Without any deadline, turn liveness
+`DeadlineExceededError`, which `agentswf/workflow` exports. It is only ever a deadline someone
+set, the run's, a stage's or `parallel`'s, or a call's own `timeout`, and its `deadline` is the
+`Date` that passed: one that is not `wf.deadline` came from a scope or the call. A limit the
+engine keeps for itself, as [a fork's](#agent-fork), fails with a plain `Error`. Without any deadline, turn liveness
 still stops a turn that stalls. An agent waiting on a participant's answer isn't working: its
 clock stops while it waits, within any deadline around it. When the run ends, for any reason,
 every agent it opened is closed and every sandbox torn down; only kept panes and the calling

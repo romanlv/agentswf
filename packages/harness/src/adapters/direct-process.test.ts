@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DeadlineExceededError } from "@agentswf/contract/workflow";
 import type { Occupant, SandboxedCommand, SandboxProcess } from "@agentswf/sandbox";
 import type { HarnessActivation } from "../adapter";
 import { type ProcessInput, type RunProcess, runProcess } from "../command";
@@ -17,6 +18,7 @@ import { createSingleSessionHostFactory } from "../single-session-host";
 import { HARNESSES } from "../spec";
 import { codexForkHome } from "../testing/codex-rollouts";
 import { createHeadlessAdapter, type DirectProcessConfig } from "./direct-process";
+import { ForkLimitError } from "./fork";
 
 function stub(stdouts: string[]): {
   run: RunProcess;
@@ -1119,6 +1121,35 @@ describe("createHeadlessAdapter", () => {
         rmSync(home, { recursive: true, force: true });
         rmSync(into, { recursive: true, force: true });
       }
+    });
+
+    test("a copied fork whose activation passes its minute fails as a fork; one its deadline cuts, as that deadline", async () => {
+      const timesOut: RunProcess = async (input) => {
+        expect(input.timeoutMs).toBeLessThanOrEqual(60_000);
+        return { stdout: "", stderr: "", exitCode: 1, timedOut: true };
+      };
+      const copied = { harness: "claude" as const, sessionRef: "sess-1", copied: true as const };
+      const own = await headless(
+        timesOut,
+        {},
+        {
+          ...activation,
+          deadline: { unixMilliseconds: Date.now() + 60 * 60_000 },
+          continues: copied,
+        },
+      ).catch((error: unknown) => error);
+      expect(own).toBeInstanceOf(ForkLimitError);
+      expect(own).not.toBeInstanceOf(DeadlineExceededError);
+      expect((own as ForkLimitError).limitMs).toBe(60_000);
+
+      const deadline = { unixMilliseconds: Date.now() + 1_000 };
+      const cut = await headless(
+        timesOut,
+        {},
+        { ...activation, deadline, continues: copied },
+      ).catch((error: unknown) => error);
+      expect(cut).toBeInstanceOf(DeadlineExceededError);
+      expect((cut as DeadlineExceededError).deadline.getTime()).toBe(deadline.unixMilliseconds);
     });
 
     test("a fork's resume that fails on its own keeps the fork, not the parent id it printed", async () => {

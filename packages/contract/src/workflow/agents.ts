@@ -515,7 +515,9 @@ export interface CallerRef extends PeerRef, Source<Taken<AgentEnded>> {
    * placement and effort unless its `runtime` names its own; model and effort are those after every
    * `set` queued before it. Rejects before this agent's first turn, where the harness cannot fork,
    * and where a `set` queued before it did not take. The same key with the same parent and spec
-   * returns the same agent (ADR 0009). The calling session's is `forkCaller`'s fork.
+   * returns the same agent (ADR 0009). The calling session's is `forkCaller`'s fork. A fork that
+   * takes longer than the engine's limit for one rejects with a plain `Error` naming it; past its
+   * `timeout`, its scope's deadline or the run's, with `DeadlineExceededError`.
    */
   fork(spec: CallerForkSpec): Promise<AgentRef>;
   /**

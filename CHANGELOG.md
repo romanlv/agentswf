@@ -34,6 +34,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
     and so on for every kind, and `schema/case-*.schema.json` is `schema/lab-*.schema.json`. A
     trial's workflow is named `lab-trial-{dataset}` (was `case-env-{dataset}`).
   - `loop run --rounds` is `--tries`, and `--dry-run --json`'s `rounds` is `tries`.
+- A fork that takes longer than the engine's limit for one, a copied fork's activation included,
+  rejects with a plain `Error` naming the fork, its parent and the limit, not
+  `DeadlineExceededError`. `DeadlineExceededError` now means only a deadline someone set: the
+  run's, a stage's or `parallel`'s, or the call's own `timeout`. Code that compared its `deadline`
+  with `wf.deadline` to tell a fork's timeout apart no longer needs to; code that retried any
+  `DeadlineExceededError` sees a slow fork as the fork failure it is.
 
 ### Fixed
 

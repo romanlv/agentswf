@@ -7,7 +7,7 @@ import {
   type OutputSchema,
   type WorkflowContext,
 } from "@agentswf/contract/workflow";
-import { createSingleSessionHostFactory } from "@agentswf/harness";
+import { createSingleSessionHostFactory, withinForkLimit } from "@agentswf/harness";
 import type { AgentRuntimeConfig, HarnessOperationBinding } from "@agentswf/harness/adapter";
 import {
   createFakeAdapter,
@@ -255,7 +255,7 @@ describe("fork", () => {
     expect(adapter.forks).toHaveLength(0);
   });
 
-  test("a fork past its own minute says so, where the deadlines around it say only when", async () => {
+  test("a fork past the engine's minute fails as a fork, naming it; past its own timeout, as a deadline", async () => {
     const adapter = forkingAdapter({
       onFork: (fork) => {
         throw new DeadlineExceededError(fork.deadline);
@@ -267,15 +267,84 @@ describe("fork", () => {
         const worker = await open(context);
         await ask(worker, "Plan.");
         const own = await worker.fork({ key: "lens" }).catch((error: unknown) => error);
-        expect(own).toBeInstanceOf(DeadlineExceededError);
-        expect((own as Error).message).toMatch(
-          /^the fork of agent worker as lens took longer than 60s \(deadline exceeded at \d{4}-\d\d-\d\dT[\d:.]+Z\)$/,
+        expect(own).toBeInstanceOf(Error);
+        expect(own).not.toBeInstanceOf(DeadlineExceededError);
+        expect((own as Error).message).toBe(
+          "the fork of agent worker as lens took longer than 60s, the engine's limit for a fork",
         );
         const bounded = await worker
           .fork({ key: "bounded", timeout: "10s" })
           .catch((error: unknown) => error);
         expect(bounded).toBeInstanceOf(DeadlineExceededError);
         expect((bounded as Error).message).toMatch(/^Deadline exceeded at /);
+        return null;
+      },
+      future(60 * 60_000),
+    );
+  });
+
+  test("a fork cut by the run's deadline or a scope's rejects with that deadline", async () => {
+    const adapter = forkingAdapter({
+      onFork: (fork) => {
+        throw new DeadlineExceededError(fork.deadline);
+      },
+    });
+    await run(
+      adapter,
+      async (context) => {
+        const worker = await open(context);
+        await ask(worker, "Plan.");
+        const ran = await worker.fork({ key: "lens" }).catch((error: unknown) => error);
+        expect(ran).toBeInstanceOf(DeadlineExceededError);
+        expect((ran as DeadlineExceededError).deadline).toEqual(context.deadline!);
+        let scoped: unknown;
+        // The scope's deadline passing fails the scope too.
+        const ended = await context
+          .parallel(
+            [null],
+            async () => {
+              scoped = await worker.fork({ key: "scoped" }).catch((error: unknown) => error);
+              return null;
+            },
+            { timeout: "5s" },
+          )
+          .catch((error: unknown) => error);
+        expect(ended).toBeInstanceOf(DeadlineExceededError);
+        expect(scoped).toBeInstanceOf(DeadlineExceededError);
+        expect((scoped as DeadlineExceededError).deadline.getTime()).toBeLessThan(
+          context.deadline!.getTime(),
+        );
+        return null;
+      },
+      future(30_000),
+    );
+  });
+
+  test("a copied fork past its activation's minute fails as a fork, naming it", async () => {
+    const adapter = forkingAdapter();
+    const activating: typeof adapter = {
+      ...adapter,
+      activate: (request) =>
+        request.continues
+          ? withinForkLimit(60_000, request.deadline, (bound) =>
+              Promise.reject(new DeadlineExceededError(bound)),
+            )
+          : adapter.activate(request),
+    };
+    await run(
+      activating,
+      async (context) => {
+        const worker = await open(context);
+        await ask(worker, "Plan.");
+        const own = await worker.fork({ key: "lens" }).catch((error: unknown) => error);
+        expect(own).not.toBeInstanceOf(DeadlineExceededError);
+        expect((own as Error).message).toBe(
+          "the fork of agent worker as lens took longer than 60s, the engine's limit for a fork",
+        );
+        const bounded = await worker
+          .fork({ key: "bounded", timeout: "10s" })
+          .catch((error: unknown) => error);
+        expect(bounded).toBeInstanceOf(DeadlineExceededError);
         return null;
       },
       future(60 * 60_000),

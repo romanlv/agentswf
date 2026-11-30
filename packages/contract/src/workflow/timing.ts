@@ -3,7 +3,12 @@ export type AbsoluteDeadline = {
   unixMilliseconds: number;
 };
 
-/** The single machine-readable rejection used by workflow waits without terminal outcomes. */
+/**
+ * The single machine-readable rejection used by workflow waits without terminal outcomes, for a
+ * deadline someone set: the run's, a stage's or `parallel` scope's, or a call's own `timeout`. One
+ * whose `deadline` is not `wf.deadline` came from a scope or the call. A limit the engine keeps for
+ * itself, as a fork's, fails as a plain `Error` instead.
+ */
 export class DeadlineExceededError extends Error {
   readonly code = "deadline-exceeded" as const;
 

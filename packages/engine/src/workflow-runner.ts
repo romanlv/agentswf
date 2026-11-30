@@ -100,6 +100,7 @@ import {
 import {
   type AgentSkills,
   effortRefusal,
+  ForkLimitError,
   findHarness,
   HARNESS_NAMES,
   type Harness,
@@ -107,6 +108,7 @@ import {
   OPERATOR_HOMES,
   settingsRefusal,
   skillsLayout,
+  withinForkLimit,
 } from "@agentswf/harness";
 import type {
   AgentRunHost,
@@ -134,7 +136,6 @@ import type { CoordinatorPort } from "./coordinator-port";
 import {
   assertDeadline,
   boundedDeadline,
-  deadlineWithin,
   earlierDeadline,
   harnessDeadline,
   runUntilStopped,
@@ -2239,9 +2240,9 @@ class WorkflowOwner {
       CALLING,
       spec,
       (deadline, into) =>
-        calling
-          .fork(deadlineWithin(FORK_TIMEOUT_MS, deadline), into, this.#closingRun.signal)
-          .then((native) => ({ native, after: null })),
+        withinForkLimit(FORK_TIMEOUT_MS, deadline, (bound) =>
+          calling.fork(bound, into, this.#closingRun.signal),
+        ).then((native) => ({ native, after: null })),
       execution,
       parent,
     );
@@ -2593,6 +2594,8 @@ class WorkflowOwner {
       sandboxed || opening.accounted.home !== undefined
         ? join(workDir(this.options.runDir), "forks", randomUUID())
         : undefined;
+    const forkFailure = (error: unknown) =>
+      forkLimitPassed(error, from === CALLING ? CALLING : `agent ${parentKey}`, spec.key);
     const execution = withKnownEffort(forkExecution(parentSettings, forkSpec.runtime));
     // A fork of the calling session is an agent the run opened, on the model the session's files
     // show, which the fork reads: `""` until then (ADR 0010).
@@ -2650,12 +2653,7 @@ class WorkflowOwner {
           this.options.progress.agentDropped(spec.key);
         }
         opening.sessions.forks.splice(opening.sessions.forks.indexOf(sessions), 1);
-        throw forkTimedOut(
-          error,
-          from === CALLING ? CALLING : `agent ${parentKey}`,
-          spec.key,
-          deadline,
-        );
+        throw forkFailure(error);
       });
     const sources = parent.identity.skills;
     const forkOpening: AgentOpening = {
@@ -2711,7 +2709,10 @@ class WorkflowOwner {
       skills.catch(() => undefined);
       opened = this.openHostAgent(forkOpening, identity.cwd, accounted, skills);
     }
-    const { state, channel } = opened;
+    const { channel } = opened;
+    const state = opened.state.catch((error: unknown) => {
+      throw forkFailure(error);
+    });
     // Once the child's home holds it, or it never will, the copy has served.
     if (copy) {
       void state
@@ -3506,7 +3507,10 @@ class LogicalAgent implements AgentRef {
           );
         }
         const after = this.#lastOperation ?? null;
-        return { native: await fork(deadlineWithin(FORK_TIMEOUT_MS, deadline), into), after };
+        const native = await withinForkLimit(FORK_TIMEOUT_MS, deadline, (bound) =>
+          fork(bound, into),
+        );
+        return { native, after };
       });
     try {
       return this.options.fork(spec, take, settings);
@@ -4771,21 +4775,14 @@ type TurnSpec = (AgentRunTextSpec | AgentRunStructuredSpec<JsonValue>) & { id: T
 /** A native fork, and the parent's operation it was copied after: null when it ran none. */
 type TakenFork = { native: NativeFork; after: string | null };
 /**
- * A fork's own bound passing names the fork, so it is not read as the run's or the call's deadline,
- * which pass as they are.
+ * A fork past the engine's limit for it, as it is taken or as a copy activates, fails as a fork,
+ * naming it: a `DeadlineExceededError` is only a deadline the run, a scope or the call set.
  */
-function forkTimedOut(
-  error: unknown,
-  parent: string,
-  key: string,
-  ceiling: AbsoluteDeadline | undefined,
-): unknown {
-  if (!(error instanceof DeadlineExceededError)) return error;
-  const at = error.deadline.getTime();
-  if (ceiling && at >= ceiling.unixMilliseconds) return error;
-  const named = new DeadlineExceededError({ unixMilliseconds: at });
-  named.message = `the fork of ${parent} as ${key} took longer than ${FORK_TIMEOUT_MS / 1000}s (deadline exceeded at ${error.deadline.toISOString()})`;
-  return named;
+function forkLimitPassed(error: unknown, parent: string, key: string): unknown {
+  if (!(error instanceof ForkLimitError)) return error;
+  return new Error(
+    `the fork of ${parent} as ${key} took longer than ${error.limitMs / 1000}s, the engine's limit for a fork`,
+  );
 }
 
 type TakeFork = (deadline: AbsoluteDeadline | undefined, into?: SessionCopy) => Promise<TakenFork>;

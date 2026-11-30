@@ -1,7 +1,13 @@
 export { maskCredentials } from "./activity/mask";
 export { readActivity } from "./activity/read";
 export { createHeadlessRunHostFactory } from "./adapters/direct-process";
-export { callingSession, findSession, forkRecordedSession } from "./adapters/fork";
+export {
+  callingSession,
+  ForkLimitError,
+  findSession,
+  forkRecordedSession,
+  withinForkLimit,
+} from "./adapters/fork";
 export type { HerdrConfig } from "./adapters/herdr";
 export { createHerdrRunHostFactory, HERDR_VERSION } from "./adapters/herdr";
 export {

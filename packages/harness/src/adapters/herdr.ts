@@ -33,10 +33,10 @@ import type { Harness } from "../types";
 import { createSessionAccounting } from "../usage/accounting";
 import {
   FORK_ACTIVATION_MS,
-  forkDeadline,
   forkOrCopy,
   refuseSandboxedFork,
   runForkPlan,
+  withinForkLimit,
 } from "./fork";
 import {
   createPaneLayout,
@@ -727,14 +727,14 @@ export function createHerdrRunHostFactory(
               request.occupant,
             );
           };
-          // A session copied into this agent's home is forked here, before its pane opens on it.
+          // A session copied into this agent's home is forked here, before its pane opens on it,
+          // bounded by its process's timeout alone: a signal timed alike would race it, and a fork
+          // it cancelled would not read as one that ran out of time.
           const continued =
             continues?.copied && spec.forkSession
               ? (
-                  await runFork(
-                    continues.sessionRef,
-                    forkDeadline(request.deadline),
-                    AbortSignal.timeout(FORK_ACTIVATION_MS),
+                  await withinForkLimit(FORK_ACTIVATION_MS, request.deadline, (bound) =>
+                    runFork(continues.sessionRef, bound, new AbortController().signal),
                   )
                 ).sessionRef
               : continues?.sessionRef;

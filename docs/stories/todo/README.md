@@ -84,7 +84,6 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
   stopped, E4 measured, a limit if the numbers call for one.
 - [[woken-run-bounds]] — a woken run gets a deadline, and `awf tick` reaps an ended attempt still
   alive; one reading of liveness when `ps` can't answer.
-- [[fork-deadline]] — a fork's timeout is its own and says so, not the run's deadline.
 - [[unattended-runs]] — a run nobody watches denies safety-check prompts and opens no panes.
 - [[agent-permission-mode]] — host claude runs in auto mode, a classifier on every command.
 - [[agent-own-config]] — an agent runs on the setup the workflow gives it, not the operator's.

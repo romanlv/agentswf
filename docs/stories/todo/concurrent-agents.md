@@ -105,7 +105,8 @@ the question. Fan out 4, 8 and 16 agents per harness, headless and in panes, and
 - M4. Provider limits: at what count each provider throttles, and whether per process, machine or
   account.
 - M5. E4's own questions: per-call cost and latency at N, the result gate settling exactly once,
-  a pane's usage attribution under concurrency.
+  a pane's usage attribution under concurrency, and which part of a fork's 60 s breaks under load
+  (an answered turn's end, a pane settling and writing its session file, the fork process).
 
 M6–M8 the turn record leaves open:
 

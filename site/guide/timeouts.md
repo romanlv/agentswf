@@ -57,7 +57,8 @@ results or none. Catch it where running out of time has an answer of its own:
 <<< @/../examples/site/guide/timeouts.ts#over
 
 A `parallel` with no timeout of its own rejects the same way when the run's deadline passes, and
-`wf.decisions.decide` rejects with it too.
+`wf.decisions.decide` rejects with it too. The error's `deadline` is the `Date` that passed: the
+run's when it equals `wf.deadline`, a stage's, a `parallel`'s or the call's own otherwise.
 
 To keep what finished, bound each turn instead of the group, with `timeout`: a turn that runs
 out ends `timed-out`, which its branch returns as data like any other outcome. The sample does

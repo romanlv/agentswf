@@ -14,11 +14,34 @@ import type { Harness } from "../types";
 /** A fork asks no model: it copies a session file, in seconds (F7). */
 export const FORK_ACTIVATION_MS = 60_000;
 
-/** A fork run as a new agent is activated: within its deadline, and a minute at most. */
-export function forkDeadline(deadline: AbsoluteDeadline): AbsoluteDeadline {
-  return {
-    unixMilliseconds: Math.min(deadline.unixMilliseconds, Date.now() + FORK_ACTIVATION_MS),
-  };
+/** A fork that took longer than the limit the engine gives one: a fork failure, not a deadline. */
+export class ForkLimitError extends Error {
+  constructor(readonly limitMs: number) {
+    super(`the fork took longer than ${limitMs / 1000}s`);
+    this.name = "ForkLimitError";
+  }
+}
+
+/**
+ * `fork`, bounded by `deadline` and by `limitMs` from now. Past the limit, where it is the earlier,
+ * it rejects with `ForkLimitError`; past `deadline`, with the `DeadlineExceededError` it gave.
+ */
+export async function withinForkLimit<T>(
+  limitMs: number,
+  deadline: AbsoluteDeadline | undefined,
+  fork: (bound: AbsoluteDeadline) => Promise<T>,
+): Promise<T> {
+  const limit = Date.now() + limitMs;
+  const bound =
+    deadline && deadline.unixMilliseconds <= limit ? deadline : { unixMilliseconds: limit };
+  try {
+    return await fork(bound);
+  } catch (error) {
+    if (bound !== deadline && error instanceof DeadlineExceededError) {
+      throw new ForkLimitError(limitMs);
+    }
+    throw error;
+  }
 }
 
 /** The process a fork plan runs as, bounded by `deadline`. */

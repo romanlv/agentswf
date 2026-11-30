@@ -25,7 +25,13 @@ import { createSingleSessionHostFactory } from "../single-session-host";
 import { harnessSpec, knownHarness, PLACEMENT_HARNESSES } from "../spec";
 import { harnessState } from "../state";
 import { createSessionAccounting } from "../usage/accounting";
-import { forkDeadline, forkOrCopy, refuseSandboxedFork, runForkPlan } from "./fork";
+import {
+  FORK_ACTIVATION_MS,
+  forkOrCopy,
+  refuseSandboxedFork,
+  runForkPlan,
+  withinForkLimit,
+} from "./fork";
 
 export type DirectProcessConfig = {
   newSessionId?: () => string;
@@ -121,7 +127,10 @@ export function createHeadlessAdapter(
       // A session copied into this agent's home is forked here, before its first turn resumes it.
       if (request.continues?.copied) {
         if (!spec.forkSession) throw new Error(`${harness} cannot fork`);
-        const forked = await runFork(request.continues.sessionRef, forkDeadline(request.deadline));
+        const { sessionRef } = request.continues;
+        const forked = await withinForkLimit(FORK_ACTIVATION_MS, request.deadline, (bound) =>
+          runFork(sessionRef, bound),
+        );
         identity.sessionId = forked.sessionRef;
         costTotal = forked.costTotal;
       }
