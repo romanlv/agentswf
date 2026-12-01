@@ -55,7 +55,13 @@ describe("sandboxNeeds", () => {
     const [onboarding, settings] = needs.defaults("/repo");
     expect(JSON.parse(onboarding!.contents)).toMatchObject({
       hasCompletedOnboarding: true,
-      projects: { "/repo": { hasTrustDialogAccepted: true } },
+      projects: {
+        "/repo": {
+          hasTrustDialogAccepted: true,
+          hasClaudeMdExternalIncludesApproved: true,
+          hasClaudeMdExternalIncludesWarningShown: true,
+        },
+      },
     });
     // In the sandbox's home only: a host claude reads the operator's own settings.
     expect(settings?.path).toBe(join(agentHome, "settings.json"));

@@ -21,6 +21,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `awf-lab`'s check of a folder names the copy of the lab running when it is not the project's,
   such as a global `awf-lab` standing in for a broken `node_modules/@agentswf/lab` link, which
   it now calls broken instead of failing on it.
+- A sandboxed claude agent in a terminal pane takes its first prompt when its folder's
+  `CLAUDE.md` imports a file outside the folder that the sandbox reads. Claude asked whether to
+  allow the import, the typed prompt answered no, and the turn failed with `prompt delivery could
+  not be confirmed`. The sandbox's claude home now allows the import, as it trusts the folder.
 
 ## 0.4.0 — 2026-11-30
 

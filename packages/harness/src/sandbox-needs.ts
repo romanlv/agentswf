@@ -90,6 +90,8 @@ const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
     // A pane's claude asks for onboarding, the folder's trust and the bypass before its first
     // prompt, and loses that prompt otherwise (H3, H6). Headless asks for none; one home's files
     // serve both placements, and a trusted folder's project settings stay inside the sandbox.
+    // A CLAUDE.md importing a file outside the folder asks too, once the sandbox reads that file,
+    // and the typed prompt answers no: the spec's reads already decided what it may import.
     // Its permission prompts are off, as the sandbox answers what they would ask (permissions.md),
     // in this home's user settings, which only a sandboxed claude reads. The `--settings` a launch
     // gives is here too, for a launch that misses the flag. Its commits and
@@ -100,7 +102,14 @@ const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
         contents: `${JSON.stringify({
           hasCompletedOnboarding: true,
           lastOnboardingVersion: "2.1.226",
-          projects: { [cwd]: { hasTrustDialogAccepted: true, projectOnboardingSeenCount: 1 } },
+          projects: {
+            [cwd]: {
+              hasTrustDialogAccepted: true,
+              projectOnboardingSeenCount: 1,
+              hasClaudeMdExternalIncludesApproved: true,
+              hasClaudeMdExternalIncludesWarningShown: true,
+            },
+          },
         })}\n`,
       },
       {
