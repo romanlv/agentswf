@@ -7,7 +7,8 @@ usage: awf-lab [-C {folder}] case new {dataset}/{case}
 case new: a case folder, its input/ and its key, in the dataset's data folder; the key carries its
   marker and draft: true, so no grader runs on it until you write it and remove that line. For a
   new dataset, also the folder evals/{dataset}/ with stub target.ts and grading.ts, and
-  awf-lab.local.json in evals/.gitignore
+  awf-lab.local.json in evals/.gitignore. With no evals/ yet, it is made in the nearest folder
+  holding node_modules/agentswf, or else at the repository's top
 case capture: a case from a trial, by its id, from the case it ran; or from a real run, by its awf
   run id, through the dataset's capture.ts; its key a draft to finish. With --good, a case from a
   trial also keeps the trial's record as its known good record

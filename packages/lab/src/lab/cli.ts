@@ -28,7 +28,7 @@ import {
   refuseNotCommand,
   refuseUnknownFlag,
 } from "./usage";
-import { findEvals } from "./workspace";
+import { codeFolderOf, findEvals, inside } from "./workspace";
 
 function parse(argv: readonly string[]): {
   command?: string;
@@ -292,6 +292,15 @@ function folderOf(cwd: string, given: string | undefined): string {
   return realpathSync(folder);
 }
 
+/** Where a first `evals/` goes: the code folder, so its imports resolve; else the repository's top. */
+function newEvalsHome(cwd: string): string {
+  const top = gitTop(cwd);
+  const code = codeFolderOf(resolve(cwd));
+  if (existsSync(join(code, "node_modules", "agentswf")) && (!top || inside(top, code)))
+    return code;
+  return top ?? cwd;
+}
+
 async function caseCommand(context: Context, names: readonly string[]): Promise<number> {
   const [verb, ...rest] = names;
   if (verb === "capture") return await captureCommand(context, rest);
@@ -310,7 +319,7 @@ async function caseCommand(context: Context, names: readonly string[]): Promise<
     );
   }
   const found = findEvals(context.cwd);
-  const evals = found ?? join(gitTop(context.cwd) ?? context.cwd, "evals");
+  const evals = found ?? join(newEvalsHome(context.cwd), "evals");
   const made = newCase(evals, address, found ? workspaceOf(context) : undefined);
   const shown = (file: string) => relative(context.cwd, file) || file;
   for (const file of made.written) context.stdout(`wrote ${shown(file)}`);

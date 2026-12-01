@@ -1770,6 +1770,26 @@ describe("case new", () => {
     expect(drafted.out).toContain("not graded: the key is a draft");
   });
 
+  test("with no evals/ yet, evals/ goes in the code folder, not the repository's top", async () => {
+    const top = realpathSync(mkdtempSync(join(tmpdir(), "awf-lab-new-test-")));
+    roots.push(top);
+    const root = join(top, "project");
+    const workflows = join(root, "workflows");
+    mkdirSync(join(workflows, "node_modules", "agentswf"), { recursive: true });
+    mkdirSync(join(workflows, "agent-qa"));
+    git(root, "init", "-q", "-b", "main");
+    const home = join(top, "home");
+    const tmp = join(top, "tmp");
+    mkdirSync(home);
+    mkdirSync(tmp);
+    const where = { root: join(workflows, "agent-qa"), home, tmp, evals: "" };
+    const made = await lab(where, ["case", "new", "ds/first"]);
+    expect(made.code).toBe(0);
+    expect(existsSync(join(workflows, "evals/ds/cases/first/key.md"))).toBe(true);
+    expect(existsSync(join(root, "evals"))).toBe(false);
+    expect(made.out).toContain("wrote ../evals/ds/target.ts");
+  });
+
   test("a case of a dataset whose data is elsewhere goes to its data folder", async () => {
     const where = project({ a: {} });
     const data = join(where.top, "data");
