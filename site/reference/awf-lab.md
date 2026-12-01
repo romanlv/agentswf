@@ -24,8 +24,9 @@ Every command runs as `bun awf-lab`, which runs the project's own install and st
 flags and exit codes.
 
 Before the first trial, `run` checks each folder of code it will run: its `agentswf` is the lab's
-release or later, `@agentswf/lab` resolves to this lab, and `target.ts` and `grading.ts` type-check
-with that folder's `tsc`. A miss exits 2.
+release or later, `@agentswf/lab` resolves to the copy of the lab running, and `target.ts` and
+`grading.ts` type-check with that folder's `tsc`. A miss exits 2; when the copy running is not the
+project's, such as a global `awf-lab` that `bun run` found, the check names both.
 
 ## Words {#words}
 

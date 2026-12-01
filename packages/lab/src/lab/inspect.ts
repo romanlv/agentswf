@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -105,16 +106,8 @@ export async function inspectFolder(root: string, targetScript: string): Promise
       if (probed) problems.push(probed);
     }
   }
-  for (const [spec, own] of Object.entries(OWN_ENTRIES)) {
-    const found = resolveFrom(root, spec);
-    if (!found) {
-      problems.push(`${spec} does not resolve from ${root}: bun add -d @agentswf/lab there`);
-    } else if (realpathSync(found) !== realpathSync(own)) {
-      problems.push(
-        `${spec} resolves from ${root} to ${found}, not this lab's ${own}: bun add -d @agentswf/lab there`,
-      );
-    }
-  }
+  const lab = labProblem(root);
+  if (lab) problems.push(lab);
   const tsc = upward(root, ".bin/tsc");
   if (!tsc)
     problems.push(`no tsc in ${root}: install typescript there, for the check of target.ts`);
@@ -123,6 +116,41 @@ export async function inspectFolder(root: string, targetScript: string): Promise
     throw new Refusal(`${root} can't run trials:\n${problems.map((p) => `  ${p}`).join("\n")}`);
   }
   return { root, awf, version, bin: dirname(tsc ?? join(root, "node_modules/.bin/tsc")) };
+}
+
+/**
+ * `@agentswf/lab` and its `fetch` resolving from `root` to the lab running, the first that doesn't
+ * named with the running copy: a global `awf-lab` can stand in for a project's missing one.
+ */
+function labProblem(root: string): string | undefined {
+  const running = realpathSync(join(import.meta.dir, "../.."));
+  const fix = `bun add -d @agentswf/lab there and run that one`;
+  for (const [spec, own] of Object.entries(OWN_ENTRIES)) {
+    const found = resolveFrom(root, spec);
+    // Bun resolves a broken link to the link itself.
+    if (!found || !existsSync(found)) {
+      const link = brokenLink(root, "@agentswf/lab");
+      return link
+        ? `${link} is a broken link, so this awf-lab, ${running}, is not the project's: ${fix}`
+        : `${spec} does not resolve from ${root}, so this awf-lab, ${running}, is not the project's: ${fix}`;
+    }
+    if (realpathSync(found) !== realpathSync(own)) {
+      return `${spec} resolves from ${root} to ${found}, another copy than the one running, ${running}: ${fix}`;
+    }
+  }
+  return undefined;
+}
+
+/** The first `node_modules/{path}` at or above `dir` that is a link to nothing. */
+function brokenLink(dir: string, path: string): string | undefined {
+  for (let at = resolve(dir); ; at = dirname(at)) {
+    const candidate = join(at, "node_modules", path);
+    if (existsSync(candidate)) return undefined;
+    try {
+      if (lstatSync(candidate).isSymbolicLink()) return candidate;
+    } catch {}
+    if (dirname(at) === at) return undefined;
+  }
 }
 
 /** The folder's `awf`, started once on a workflow that does nothing: the record version it prints. */

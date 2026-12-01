@@ -1410,7 +1410,7 @@ describe("the code folder", () => {
 
 describe("the checks of a folder before the first trial: exit 2", () => {
   /** A project whose node_modules hold an agentswf of `version`, its bin `awf`, and a lab. */
-  function installed(version: string, awf: string, lab: "this" | "another") {
+  function installed(version: string, awf: string, lab: "this" | "another" | "broken") {
     const where = project({ a: {} });
     const pkg = join(where.root, "node_modules", "agentswf");
     mkdirSync(pkg, { recursive: true });
@@ -1419,6 +1419,7 @@ describe("the checks of a folder before the first trial: exit 2", () => {
     const scope = join(where.root, "node_modules", "@agentswf");
     mkdirSync(scope, { recursive: true });
     if (lab === "this") symlinkSync(join(import.meta.dir, "../.."), join(scope, "lab"));
+    else if (lab === "broken") symlinkSync(join(where.root, "gone"), join(scope, "lab"));
     else {
       mkdirSync(join(scope, "lab"));
       writeFileSync(
@@ -1477,7 +1478,19 @@ describe("the checks of a folder before the first trial: exit 2", () => {
     );
     expect(code).toBe(2);
     expect(err).toContain("@agentswf/lab resolves from");
-    expect(err).toContain("not this lab's");
+    expect(err).toContain(
+      `another copy than the one running, ${realpathSync(join(import.meta.dir, "../.."))}`,
+    );
+  });
+
+  test("a broken @agentswf/lab link, the running lab named as not the project's", async () => {
+    const where = installed(MIN_AGENTSWF, prints({ version: OUTPUT_RECORD_VERSION }), "broken");
+    const { code, err } = await checked(where);
+    expect(code).toBe(2);
+    expect(err).toContain(
+      `  node_modules/@agentswf/lab is a broken link, so this awf-lab, ${realpathSync(join(import.meta.dir, "../.."))}, is not the project's`,
+    );
+    expect(err.match(/@agentswf\/lab/g)?.length).toBe(2);
   });
 });
 

@@ -18,6 +18,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   stopped this way is logged as `release` with reason `stopped`.
 - `awf-lab case new` with no `evals/` yet makes it in the folder holding `node_modules/agentswf`,
   where `@agentswf/lab` resolves, instead of at the repository's top.
+- `awf-lab`'s check of a folder names the copy of the lab running when it is not the project's,
+  such as a global `awf-lab` standing in for a broken `node_modules/@agentswf/lab` link, which
+  it now calls broken instead of failing on it.
 
 ## 0.4.0 — 2026-11-30
 
