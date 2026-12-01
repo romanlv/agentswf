@@ -26,4 +26,5 @@ Look around
 
 awf-lab {command} -h   a command's usage, options and exit codes
 -C {folder}            run as if started in {folder}, as git -C does: the project is the nearest
-                       evals/ there or above, and a path in a flag is read from there
+                       evals/ there or above, such as one beside a workflow, and a path in a flag
+                       is read from there

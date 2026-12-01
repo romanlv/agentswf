@@ -40,6 +40,9 @@ evals/
 first time, a stub `target.ts` and `grading.ts` for you to fill in. The new key says `draft: true`,
 so nothing grades the case until you have written the key and removed that line.
 
+`evals/` sits at your project's top, or beside each workflow when there are several: the lab uses
+the nearest one from where it starts. [Files](/reference/awf-lab#files) has the rules.
+
 The case `day-30` is a broken kettle delivered exactly 30 days ago, the last day the policy
 allows. Its key says what a right answer looks like:
 

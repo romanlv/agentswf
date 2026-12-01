@@ -180,7 +180,10 @@ my-project/
 ```
 
 **Finding datasets.** The project is the folder holding the nearest `evals/`, from where the
-command starts or above. A folder in `evals/` with a `target.ts` is an eval folder; if it also has
+command starts or above. A project with several workflows can keep each one's evals beside it,
+`workflows/{name}/evals/`, and run the lab from that workflow's folder; the code is still the
+nearest folder holding `node_modules/agentswf`. `case new` with no `evals/` yet makes one in that
+folder, not beside a workflow, so make a workflow's own `evals/` first. A folder in `evals/` with a `target.ts` is an eval folder; if it also has
 `cases/`, it is a dataset of its own name. Every other dataset is an entry in the config or the
 local file, naming its `eval` and `data` folders. An entry with a folder dataset's name adds to
 it, and a local entry with a config entry's name adds to that, field by field and `params`
