@@ -9,6 +9,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-02
+
 ### Fixed
 
 - An agent that answered gets 60 seconds to end its turn, up from 30, and one still going after
