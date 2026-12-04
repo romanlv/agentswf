@@ -183,8 +183,9 @@ below). [Harnesses](/guide/harnesses#where-panes-go) covers panes and placement.
 ## Catches
 
 - **A woken run doesn't get your shell's environment.** Its process gets the `PATH` recorded when
-  the run was made, a few plain variables such as `HOME` and `LANG`, and the project's `.env`. A
-  token exported in your shell never reaches a run cron wakes; put it in the project's `.env`.
+  the run was made, a few plain variables such as `HOME` and `LANG`, and the project's `.env`. It
+  doesn't inherit the environment of whatever woke it, cron, `awf emit` or `awf wake`, so a token
+  exported there never reaches it: put a variable a woken run needs in the project's `.env`.
 - **The `PATH` that sticks is the first sender's.** A run made by an event records the sender's
   `PATH`, and every attempt after uses it to find `claude` or `codex`. A webhook or CI job with a
   short `PATH` makes runs that can't find their harnesses or `herdr`: give it a `PATH` that holds
