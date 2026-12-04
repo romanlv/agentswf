@@ -40,6 +40,7 @@ export async function readClaudeAllowance(
     result.stdout,
     now,
     `exited ${result.exitCode}: ${result.stderr.trim()}`,
+    status.exitCode === 0 && parseRow(status.stdout)?.authMethod === "oauth_token",
   );
   if (read.read === "none") return read;
   const { plan, tier } = claudePlan(status.exitCode === 0 ? status.stdout : "", account);
@@ -75,7 +76,12 @@ const CLAUDE_WINDOW = /^Current (.+?): (\d+(?:\.\d+)?)% used(?: · resets (.+))?
  * (America/Toronto)`. A window `(all models)` limits every model; another's parenthesis names the
  * models it limits.
  */
-export function claudeAllowance(stdout: string, now: number, failed = ""): AllowanceRead {
+export function claudeAllowance(
+  stdout: string,
+  now: number,
+  failed = "",
+  oauthToken = false,
+): AllowanceRead {
   const output = parseRow(stdout.trim());
   const said = text(output?.result);
   if (!output || !said)
@@ -99,6 +105,11 @@ export function claudeAllowance(stdout: string, now: number, failed = ""): Allow
       },
     ];
   });
+  if (windows.length === 0 && oauthToken) {
+    return none(
+      `claude's /usage shows no plan for an OAuth token (\`claude setup-token\`), so its use is unknown, not none: ${firstLine(said)}`,
+    );
+  }
   if (windows.length === 0) return none(`claude's /usage showed no plan: ${firstLine(said)}`);
   return { read: "plan", source: "claude /usage", windows };
 }

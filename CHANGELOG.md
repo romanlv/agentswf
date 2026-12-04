@@ -15,6 +15,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   attempt gets its tokens and settings from the project's `.env`, never from the shell, scheduler
   or reply that woke it. The error names that `.env`, or says there was none, and the login
   variables the waker had that the attempt didn't, by name. `awf help tick` states the rule.
+- `awf allowance`, and `wf.allowance`, say why claude has no plan to read when it is logged in
+  with an OAuth token from `claude setup-token`: its `/usage` shows no plan then, so the use is
+  unknown, not none.
 
 ## 0.4.1 — 2026-12-02
 

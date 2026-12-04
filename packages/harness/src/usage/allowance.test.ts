@@ -103,6 +103,22 @@ describe("claude's /usage", () => {
     });
   });
 
+  test("an OAuth token's /usage, which shows no plan, says so rather than reading as none left", async () => {
+    const run: RunProcess = async (input) => {
+      const { argv } = input as ProcessInput;
+      const stdout =
+        argv[1] === "auth"
+          ? JSON.stringify({ loggedIn: true, authMethod: "oauth_token" })
+          : JSON.stringify({ result: "Estimated cost: $0.0000" });
+      return { stdout, stderr: "", exitCode: 0, timedOut: false };
+    };
+    expect(await readClaudeAllowance(run, RECORDED, "/nowhere/.claude.json")).toEqual({
+      read: "none",
+      reason:
+        "claude's /usage shows no plan for an OAuth token (`claude setup-token`), so its use is unknown, not none: Estimated cost: $0.0000",
+    });
+  });
+
   test("is run with no session kept, and names the plan and its tier", async () => {
     const asked: ProcessInput[] = [];
     const run: RunProcess = async (input) => {
