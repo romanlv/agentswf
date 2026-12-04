@@ -44,6 +44,9 @@ cursor. Control flow is plain TypeScript: `for`, `if`, `Promise.all`.
 - **Sandboxes, messaging, events.** docker or srt limits what agents reach, agents message each
   other on routes you grant, and a run can wait for an event for weeks without a process running.
 - **Free tests.** `agentswf/testing` runs a workflow on scripted agents; no agent starts.
+- **Evals**, in `@agentswf/lab`. `awf-lab` runs a workflow on cases whose answer you know, grades
+  each trial and compares two versions. Its loop lets an agent propose changes and keeps one only
+  when it scores better ([Evals](https://agents.wf/guide/evals)).
 
 ## Install
 
@@ -101,6 +104,10 @@ stays in `.awf/runs/hello/{id}`; `awf runs` and `awf logs` show what it did.
 | `agentswf/typebox` | `typed`, to turn a TypeBox schema into an answer schema |
 | `agentswf/testing` | run a workflow on scripted agents in its tests |
 | `agentswf/client` | drive runs from your own program |
+
+If agents.wf is useful to you, a [star on GitHub](https://github.com/romanlv/agentswf) helps others
+discover it. If something is missing or in your way,
+[open an issue](https://github.com/romanlv/agentswf/issues).
 
 ## Learn more
 

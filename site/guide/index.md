@@ -46,7 +46,8 @@ order, who checks whom. agents.wf keeps that in your code, so it outlives any on
   runs on your Claude subscription, with no API key and no credits to buy
   ([Harnesses](/guide/harnesses#subscription-and-metered)).
 - **You measure it.** Each run records the time, tokens and an estimated cost per agent and model
-  ([Cost](/guide/cost)), so two versions of a workflow can be compared on the same work.
+  ([Cost](/guide/cost)). [Evals](/guide/evals) run the workflow on cases whose answer you know, so
+  you can compare two versions on the same work.
 - **You keep it.** It runs on your machine, and its records are plain files in your project. When a
   better model ships, or a provider changes its terms, you change an agent's model, not your
   workflow.

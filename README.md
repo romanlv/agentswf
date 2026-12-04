@@ -54,6 +54,9 @@ Control flow is plain TypeScript: `for`, `if`, `Promise.all`.
 - **Fast decisions.** Closed questions to a decision model come back with a probability per
   answer in about 200 ms, for routing and triage without a coding agent.
 - **Free tests.** `agentswf/testing` runs a workflow on scripted agents; no agent starts.
+- **Evals**, in `@agentswf/lab`. `awf-lab` runs a workflow on cases whose answer you know, grades
+  each trial and compares two versions. Its loop lets an agent propose changes and keeps one only
+  when it scores better ([Evals](https://agents.wf/guide/evals)).
 
 ## Quick start
 
@@ -130,6 +133,9 @@ without asking any agent; the one that stopped runs again, and so does everythin
 | [`triage`](examples/triage/) | typed decisions with probabilities |
 
 Every call a workflow can make is in [the workflow API](https://agents.wf/reference/workflow-api).
+
+If agents.wf is useful to you, a star helps others discover it. If something is missing or in
+your way, [open an issue](https://github.com/romanlv/agentswf/issues).
 
 ## Contributing
 

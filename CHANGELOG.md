@@ -9,6 +9,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Changed
+
+- The `AGENTS.md` that `awf init` writes has your agent offer to draft an issue when awf gets in
+  its way, and may mention that a star helps others discover the project. It files and stars
+  nothing itself.
+
 ## 0.4.2 — 2026-12-04
 
 ### Fixed
