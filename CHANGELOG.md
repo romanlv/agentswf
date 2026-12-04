@@ -11,6 +11,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
+- awf-lab's box no longer lets a trial read your repository's git history when your code is a
+  worktree or a package of a larger repository: the git directories a worktree's `.git` names,
+  and the repository's own `.git` above a package, are hidden as the code folder's `.git` was. A
+  repository inside your code is hidden as your code is, its `.git` and what its git ignores, and
+  a bare one whole. `GIT_DIR` or `GIT_WORK_TREE` in the lab's environment no longer changes what
+  is hidden, and a trial whose code git can't list is refused instead of hiding nothing.
 - A woken run whose agent's login check fails says why it may lack a login its waker had: the
   attempt gets its tokens and settings from the project's `.env`, never from the shell, scheduler
   or reply that woke it. The error names that `.env`, or says there was none, and the login

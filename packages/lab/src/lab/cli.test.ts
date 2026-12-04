@@ -3632,7 +3632,8 @@ describe("trials reused when nothing that shaped them changed", () => {
       sandbox: { by: "workflow", network: { code: ["api.example.com"] } },
     });
     expect(await runs()).toEqual(["a", "b"]);
-  });
+    // Some twenty commands: past the default 5s under a full suite's load.
+  }, 20_000);
 
   test("--limit takes a phase it knows, once, and a duration", async () => {
     const where = project({ a: {} });

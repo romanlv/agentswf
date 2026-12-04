@@ -99,6 +99,75 @@ function project() {
   return { top, root, evals, caseDir, store, workspace, trial };
 }
 
+const commit = (cwd: string) => {
+  git(cwd, "add", "-A");
+  git(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+};
+
+/**
+ * The project with repositories of its own inside it, untracked, its own `.env` ignored, and a
+ * bare one; and two other places its code may be: a worktree of it, and a package in it.
+ */
+function withRepositories() {
+  const at = project();
+  const { top, root } = at;
+  const inner = join(root, "vendor/inner");
+  mkdirSync(inner, { recursive: true });
+  writeFileSync(join(inner, ".gitignore"), ".env\n");
+  writeFileSync(join(inner, ".env"), "INNER_SECRET=1\n");
+  writeFileSync(join(inner, "code.ts"), "export const inner = 1;\n");
+  git(inner, "init", "-q");
+  commit(inner);
+  const mirror = join(root, "mirror.git");
+  git(top, "clone", "-q", "--bare", root, mirror);
+  const worktree = join(top, "wt");
+  git(root, "worktree", "add", "-q", worktree);
+  const pkg = join(root, "pkg");
+  mkdirSync(pkg);
+  writeFileSync(join(pkg, "index.ts"), "export const pkg = 1;\n");
+  return { ...at, inner, mirror, worktree, pkg };
+}
+
+describe("what git keeps in the code folder", () => {
+  test("a repository inside it is hidden as the code folder is, a bare one whole", () => {
+    const { root, inner, mirror, workspace } = withRepositories();
+    const hidden = hiddenOf(root, workspace);
+    for (const path of [join(inner, ".git"), join(inner, ".env"), mirror]) {
+      expect(hidden).toContain(path);
+    }
+    expect(hidden.some((path) => join(inner, "code.ts").startsWith(path))).toBe(false);
+  });
+
+  test("a worktree's or a package's: the repository's .git it leads to", () => {
+    const { root, worktree, pkg, workspace } = withRepositories();
+    expect(hiddenOf(worktree, { ...workspace, root: worktree })).toContain(join(root, ".git"));
+    expect(hiddenOf(pkg, { ...workspace, root: pkg })).toContain(join(root, ".git"));
+  });
+
+  test("git's own GIT_* variables in the lab's environment change nothing; a git that fails refuses", () => {
+    const { root, inner, workspace } = withRepositories();
+    const saved = { dir: process.env.GIT_DIR, tree: process.env.GIT_WORK_TREE };
+    try {
+      process.env.GIT_DIR = "/nowhere";
+      expect(hiddenOf(root, workspace)).toContain(join(root, ".env"));
+      // Another repository's, whose rules don't ignore the project's .env.
+      process.env.GIT_DIR = join(inner, ".git");
+      process.env.GIT_WORK_TREE = inner;
+      expect(hiddenOf(root, workspace)).toContain(join(root, ".env"));
+    } finally {
+      for (const [name, value] of [
+        ["GIT_DIR", saved.dir],
+        ["GIT_WORK_TREE", saved.tree],
+      ] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+    writeFileSync(join(root, ".git/index"), "not an index");
+    expect(() => hiddenOf(root, workspace)).toThrow("git ls-files failed in");
+  });
+});
+
 describe("the lab's box", () => {
   test("hides keys, git history, ignored files, `ignore`'s paths and the store; never node_modules", () => {
     const { root, caseDir, store, workspace } = project();
@@ -462,5 +531,37 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
       cases.map(([op]) => op),
     );
     expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
+  }, 120_000);
+
+  test("a code folder's inner repositories and a worktree's main repository aren't read", async () => {
+    const { top, root, inner, mirror, worktree, workspace } = withRepositories();
+    const own = join(top, "trial");
+    mkdirSync(join(own, "scratch"), { recursive: true });
+    const probe = async (code: string, cases: [string, boolean][]) => {
+      const spec = boxSpec({
+        read: [code],
+        write: ["."],
+        hide: hiddenOf(code, { ...workspace, root: code }),
+        network: [],
+      });
+      const seen = await inBox(
+        top,
+        spec,
+        join(own, "scratch"),
+        cases.map(([op]) => op),
+      );
+      expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
+    };
+    await probe(root, [
+      [`r:${join(inner, "code.ts")}`, true],
+      [`r:${join(inner, ".env")}`, false],
+      [`r:${join(inner, ".git/HEAD")}`, false],
+      [`r:${join(mirror, "HEAD")}`, false],
+    ]);
+    await probe(worktree, [
+      [`r:${join(worktree, "workflow.ts")}`, true],
+      [`r:${join(root, ".git/HEAD")}`, false],
+      [`r:${join(root, ".git/worktrees/wt/HEAD")}`, false],
+    ]);
   }, 120_000);
 });

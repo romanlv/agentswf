@@ -1,6 +1,16 @@
-import { existsSync, lstatSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import type { ResolvedNetwork } from "../format/settings";
+import { gitEnv } from "./git";
+import { Refusal } from "./refusal";
 import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
 // The "lab" box: a whole trial, `awf run --in` with target.ts, the workflow's code and its agents
@@ -97,7 +107,7 @@ export function hiddenOf(
       : [path];
   for (const at of roots) {
     const project = join(at, relative(workspace.root, workspace.project));
-    hidden.push(join(at, ".git"), ...ignoredOf(at), ...ignoredFiles(project, workspace.ignore));
+    hidden.push(...gitHidden(at), ...ignoredFiles(project, workspace.ignore));
   }
   for (const folder of records) hidden.push(...inEach(folder));
   const evalDirs = new Set(workspace.datasets.flatMap((d) => inEach(d.eval.value)));
@@ -144,6 +154,33 @@ export function hiddenOf(
 }
 
 /**
+ * The `.git` of the repository `path` is in, and the gitdirs it names, found as awf finds those it
+ * lets a read path's box read: from the files git reads, without running git. None outside one.
+ */
+function gitdirsOf(path: string): string[] {
+  for (let at = path; ; at = dirname(at)) {
+    const dotGit = join(at, ".git");
+    if (existsSync(dotGit)) {
+      if (statSync(dotGit).isDirectory()) return [dotGit];
+      const pointer = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, "utf8"))?.[1]?.trim();
+      if (!pointer) return [dotGit];
+      const gitdir = realOf(resolve(at, pointer));
+      const common = join(gitdir, "commondir");
+      return [
+        ...new Set([
+          dotGit,
+          gitdir,
+          ...(existsSync(common)
+            ? [realOf(resolve(gitdir, readFileSync(common, "utf8").trim()))]
+            : []),
+        ]),
+      ];
+    }
+    if (dirname(at) === at) return [];
+  }
+}
+
+/**
  * A loop's held-out cases, each folder whole, as your checkout and the try's copy at `copyRoot`
  * hold it: its proposer never sees them.
  */
@@ -164,50 +201,69 @@ function ignoredFiles(root: string, globs: readonly string[]): string[] {
     const folder = glob.replace(/\/\*\*$/, "").replace(/\/+$/, "");
     return /[*?[\]{}]/.test(folder) ? [] : [join(root, folder)];
   });
-  const listed = Bun.spawnSync(
-    ["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
-  );
-  const files =
-    listed.exitCode === 0
-      ? listed.stdout
-          .toString()
-          .split("\0")
-          .filter((path) => path && ignored(globs, path))
-          .map((path) => join(root, path))
-          // A folder hidden whole hides its files: listing each could pass the spawn's limit.
-          .filter((path) => !folders.some((folder) => path.startsWith(`${folder}/`)))
-      : [];
+  const files = lsFiles(root, ["--cached", "--others", "--exclude-standard"])
+    .filter((path) => ignored(globs, path))
+    .map((path) => join(root, path))
+    // A folder hidden whole hides its files: listing each could pass the spawn's limit.
+    .filter((path) => !folders.some((folder) => path.startsWith(`${folder}/`)));
   return [...new Set([...folders, ...files])];
 }
 
 /**
- * What git ignores in the code folder, such as a `.env`, but `node_modules`: the box shows the
- * code as git would hold it, and an install. A folder outside git hides nothing this way.
+ * What git keeps in a folder the box reads that no trial does: the `.git` of its repository and
+ * the gitdirs it names, which awf lets the box read and lie outside it for a worktree or a package
+ * of a larger repository; what git ignores there but `node_modules` (the box shows the code as git
+ * would hold it, and an install), and the same in each repository inside it, which its own git
+ * keeps, a bare one whole. `each` hides more of each file git lists there. A folder outside git
+ * hides nothing this way.
  */
-function ignoredOf(root: string): string[] {
-  const listed = Bun.spawnSync(
-    [
-      "git",
-      "-C",
-      root,
-      "ls-files",
-      "-z",
-      "--others",
-      "--ignored",
-      "--exclude-standard",
-      "--directory",
-    ],
-    { stdout: "pipe", stderr: "ignore", stdin: "ignore" },
+function gitHidden(path: string, each?: (file: string) => string[]): string[] {
+  const hidden = [...gitdirsOf(path), ...ignoredOf(path)];
+  for (const entry of lsFiles(path, ["--cached", "--others", "--exclude-standard"])) {
+    const at = join(path, entry);
+    // An untracked repository inside is listed as a folder; a submodule as its path.
+    if (entry.endsWith("/") || isRepository(at)) {
+      if (existsSync(join(at, ".git"))) hidden.push(...gitHidden(at.replace(/\/$/, ""), each));
+      continue;
+    }
+    // Git lists a bare repository's files as any others'.
+    if (basename(entry).toLowerCase() === "head" && isBare(dirname(at))) hidden.push(dirname(at));
+    else if (each) hidden.push(...each(at));
+  }
+  return [...new Set(hidden)];
+}
+
+const isRepository = (dir: string) => existsSync(join(dir, ".git")) && statSync(dir).isDirectory();
+
+const isBare = (dir: string) =>
+  ["objects", "refs"].every(
+    (name) => existsSync(join(dir, name)) && statSync(join(dir, name)).isDirectory(),
   );
-  if (listed.exitCode !== 0) return [];
-  return listed.stdout
-    .toString()
-    .split("\0")
-    .filter(Boolean)
+
+/** What git ignores in `root`, but `node_modules`. */
+function ignoredOf(root: string): string[] {
+  return lsFiles(root, ["--others", "--ignored", "--exclude-standard", "--directory"])
     .map((path) => path.replace(/\/$/, ""))
     .filter((path) => !path.split("/").includes("node_modules"))
     .map((path) => join(root, path));
+}
+
+/**
+ * `git ls-files -z` in `dir`. Refused when git fails in a repository: hiding nothing would show
+ * what it couldn't list, such as a `.env`. Outside one there is nothing to list.
+ */
+function lsFiles(dir: string, args: readonly string[]): string[] {
+  const listed = Bun.spawnSync(["git", "-C", dir, "ls-files", "-z", ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    stdin: "ignore",
+    env: gitEnv(),
+  });
+  if (listed.exitCode === 0) return listed.stdout.toString().split("\0").filter(Boolean);
+  if (gitdirsOf(dir).length === 0) return [];
+  throw new Refusal(
+    `git ls-files failed in ${dir}, so the box can't tell what git ignores there: ${listed.stderr.toString().trim()}`,
+  );
 }
 
 /**
