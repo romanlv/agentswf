@@ -7,6 +7,8 @@ type Input = {
   argv?: string[];
   stopAfter?: string;
   stubs?: Record<string, unknown>;
+  /** Puts a Date in the event's data, which JSON can't carry as itself. */
+  notJson?: boolean;
 };
 
 export default defineTarget({
@@ -21,7 +23,13 @@ export default defineTarget({
     const input: Input = trial.input;
     // Both at once, as a wrong setup would: the lab refuses it.
     return {
-      ...(input.event ? { event: input.event } : {}),
+      ...(input.event
+        ? {
+            event: input.notJson
+              ? { ...input.event, data: { ticket: new Date(), mode: "plain" } }
+              : input.event,
+          }
+        : {}),
       ...(input.argv ? { argv: input.argv } : {}),
       ...(input.stopAfter ? { stopAfterStage: input.stopAfter } : {}),
       ...(input.stubs ? { stubStages: input.stubs } : {}),

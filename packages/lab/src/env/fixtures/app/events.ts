@@ -17,19 +17,30 @@ export default defineWorkflow({
   async run(wf) {
     const started = wf.started;
     if (started?.name !== "ticket.seen") throw new Error("started by no ticket.seen");
-    const [first] = await wf.receive();
+    const mode = started.data.mode;
+    // Made before any wait, as a workflow may hoist it: only a wait on it is past the trial.
+    const closed = wf.signal("ticket.closed");
+    if (mode === "keep-alive")
+      await wf.agents.open({ key: "helper", runtime: "claude", keepAlive: {} });
+    let first: { id: string } | undefined;
+    if (mode === "select") {
+      for await (const next of wf.select({ seen: wf.signal("ticket.seen"), closed })) {
+        first = next.seen;
+        break;
+      }
+    } else if (mode === "receive-in-stage") {
+      await wf.stage("early", async () => {
+        await wf.receive();
+      });
+    } else [first] = await wf.receive();
     const plan = await wf.stage(
       `plan-${started.id}`,
       { result: Text },
       async () => `plan for ${wf.runId}`,
     );
-    const mode = started.data.mode;
-    if (mode === "signal") await wf.race("closed", { closed: wf.signal("ticket.closed") });
-    if (mode === "receive") await wf.receive();
-    if (mode === "timer") {
-      wf.timer("soon", "0.05s");
-      await wf.receive();
-    }
+    if (mode === "signal" || mode === "select") await wf.race("closed", { closed });
+    if (mode === "timer") wf.timer("soon", "0.05s");
+    if (mode === "receive" || mode === "timer") await wf.receive();
     const act = await wf.stage(
       "act",
       { result: Text },

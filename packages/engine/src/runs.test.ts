@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type ClaimedAttempt, readRun } from "@agentswf/contract/records";
+import { RUN_IDS } from "@agentswf/contract/testing";
 import { writeJson } from "./files";
 import { readAccepted, writeAcceptedExclusive } from "./ops";
 import { listRunEntries } from "./run-state";
@@ -14,6 +15,7 @@ import {
   discardRun,
   endAttempt,
   generateId,
+  idProblem,
   isLive,
   openRun,
   type ProcessProbe,
@@ -515,4 +517,9 @@ describe("a run an event starts", () => {
     expect(attempts[1]).toMatchObject({ attempt: 2, launch: "l2", pid: process.pid });
     expect(attempts[1]).not.toHaveProperty("outcome");
   });
+});
+
+test("a run's id: the table the lab's copy of the rule is checked against too", () => {
+  for (const id of RUN_IDS.valid) expect(idProblem(id)).toBeUndefined();
+  for (const id of RUN_IDS.invalid) expect(idProblem(id)).toBeString();
 });

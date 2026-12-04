@@ -176,13 +176,14 @@ on a failed CI job, and stops after its first fix:
 <<< @/../examples/site/guide/evals/ci-fix/target.ts#setup
 
 The lab checks the event against the workflow's `events` and `starts` and the event's schema.
-The workflow gets it as `wf.started` and from its first `wf.receive()`, and `wf.runId` is the
-`runId` the case gives, so a workflow that reads its subject from its run id reads the case's.
+The workflow gets it as `wf.started` and from its first wait, and `wf.runId` is the `runId` the
+case gives, so a workflow that reads its subject from its run id reads the case's.
 
-The trial is still an ordinary `awf run`, which no other event reaches. A wait for the next
-event, a participant's reply or a started agent turn's end is never answered, so a case covers
-the phase before the workflow's first such wait, and `stopAfterStage` ends the run there. A case
-that runs on into one fails at once rather than waiting out its limit.
+The trial is still an ordinary `awf run`, which no other event reaches and which never parks. A
+wait for the next event is never answered, so a case covers the phase before the workflow's first
+such wait, and `stopAfterStage` ends the run there. A case that runs on into one errors at once,
+as the dataset's, rather than waiting out its limit, and so does a workflow whose agent has
+`keepAlive`.
 [What works in such a trial](/reference/awf-lab#event).
 
 ## Grading

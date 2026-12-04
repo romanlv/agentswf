@@ -14,9 +14,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - An `awf-lab` case can run a workflow an event starts, which the lab used to refuse: `setup`
   returns `event: { runId, name, data, eventId? }` in place of `argv`, as `awf emit` sends it.
   The lab checks the event against the workflow's `events`, its `starts` and the event's schema,
-  and the workflow gets it as `wf.started` and from its first `wf.receive()`, with `wf.runId` the
-  id the case names. The trial is still a plain run, so it covers a phase that `stopAfterStage`
-  ends before the first wait: a wait on a later event errors the trial at once, as the dataset's.
+  and the workflow gets it as `wf.started` and from its first wait, with `wf.runId` the id the
+  case names. The trial is still a plain run, so it covers a phase that `stopAfterStage` ends
+  before the first wait: a wait on a later event, or an agent with `keepAlive`, errors the trial
+  at once, as the dataset's.
 
 ### Fixed
 

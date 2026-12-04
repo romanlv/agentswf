@@ -273,19 +273,26 @@ A workflow with `events` is run on a case by the event that starts it, never by 
 Before the workflow runs, a name it doesn't declare or doesn't start on, or data its schema
 refuses, errors the trial as the dataset's, code `events`. The workflow's `prepare` gets no
 arguments, as a run an event starts does, and its `id(args)` isn't called. The workflow gets the
-event as `wf.started`, `from` `operator`, and its first `wf.receive()` returns it.
+event as `wf.started`, `from` `operator`, and the first wait on it takes it: `wf.receive()`, or a
+`wf.select` or `wf.race` with a branch on `wf.signal` of its name.
 
-The trial is still a plain `awf run`, one attempt that never parks, and no other event reaches it:
+The trial is still a plain `awf run`, one attempt that never parks, and no other event reaches it.
+What only an event run could give errors the trial at once as the dataset's, code `events`,
+rather than wait out `limits.workflow`:
 
-- **A wait on a later event**: `wf.signal`, for any of its events or a participant's reply, and a
-  `wf.receive()` after the first, error the trial at once as the dataset's, code `events`. A
-  `wf.receive()` after the workflow set a `wf.timer` waits for the timer instead.
-- **A turn's end or a participant's messages**: `agent.start()`, and a wait whose branch is an
-  agent or a participant, are refused by awf as in any run without events, and fail the trial as
-  the workflow's.
+- **A wait on a later event**: a `wf.receive()` after the one that took the start event, even
+  with a `wf.timer` set, and a `wf.select` or `wf.race` with a branch on any `wf.signal` once the
+  start event is taken. Making a signal is fine; only a wait on it errors.
+- **An agent opened with `keepAlive`**, which only a run that parks takes. A case can't run such
+  a workflow.
 
 So a case covers the phase before the workflow's first such wait, and `stopAfterStage` ends the
-run there.
+run there. The rest works as in any run without events, which isn't quite an event run:
+
+- `agent.start()`, and a wait whose branch is an agent or a participant, are refused by awf and
+  fail the trial as the workflow's.
+- `prepare` and `wf.cwd` see the trial's folder, `trial.scratch`, not the workflow's project.
+- `wf.emit`'s sender is the trial's run, and `wf.started` has no `source`.
 
 ### The trial {#trial}
 

@@ -3,6 +3,7 @@ import { type EnvValue, TRIAL_ENV, type TrialSettings } from "../format/trial-en
 import type { DatasetError, Gathered, Phase } from "../format/trial-file";
 import { checkSchema } from "../shared/validate";
 import { describing, type RequiredParam, TARGET_SPEC } from "./files";
+import { isEventId, isRunId } from "./ids";
 import { asJson, fileOf, Mocks } from "./mock";
 import { copiedModule } from "./sources";
 import { type HttpRequest, shared, trialParams, trialSettings, writeLine } from "./state";
@@ -258,8 +259,9 @@ type EngineContext = {
   readonly cwd: string;
   readonly deadline?: Date;
   stage(name: string, ...rest: unknown[]): Promise<unknown>;
-  receive(...rest: unknown[]): Promise<unknown[]>;
-  timer(...rest: unknown[]): unknown;
+  readonly agents: object;
+  race(...rest: unknown[]): Promise<unknown>;
+  select(...rest: unknown[]): unknown;
 };
 
 type InnerWorkflow = {
@@ -611,6 +613,7 @@ async function runInTrial<M extends WorkflowModule>(
     stubbed: {} as Record<string, unknown>,
   };
   let stubProblem: DatasetFailure | undefined;
+  let open: string | undefined;
   const stage = async (name: string, ...rest: unknown[]) => {
     if (reached.stopped && stopAfter !== undefined) throw new StoppedAfter(stopAfter);
     reached.entered.add(name);
@@ -631,6 +634,7 @@ async function runInTrial<M extends WorkflowModule>(
       : rest.at(-1);
     let returned: unknown;
     try {
+      open = name;
       returned = await wf.stage(name, ...rest.slice(0, -1), work);
     } catch (error) {
       if (stub && !isStop(error)) {
@@ -640,6 +644,8 @@ async function runInTrial<M extends WorkflowModule>(
         );
       }
       throw error;
+    } finally {
+      open = undefined;
     }
     // A stage with no result is `undefined`, which a run's value can't hold. A stubbed stage's
     // value is the case's, kept apart from the workflow's own work.
@@ -653,7 +659,13 @@ async function runInTrial<M extends WorkflowModule>(
   let pastTheTrial: DatasetFailure | undefined;
   const labWf = Object.create(wf, {
     stage: { value: stage },
-    ...(event ? eventRun(wf, event, (failure) => (pastTheTrial ??= failure)) : {}),
+    ...(event
+      ? eventRun(wf, event, {
+          declared: Object.keys(inner.events ?? {}),
+          openStage: () => open,
+          past: (failure) => (pastTheTrial ??= failure),
+        })
+      : {}),
   });
 
   let ending: { returned: unknown } | { threw: unknown };
@@ -716,15 +728,23 @@ async function runInTrial<M extends WorkflowModule>(
   });
 }
 
+/** The signals a trial's `wf.signal` makes, which only its own waits take. */
+const signals = new WeakSet<object>();
+
 /**
  * What an event-started run's context has that the trial's plain run lacks: the run's id as its
- * sender named it, and the start event, which the first `receive` takes too. A wait on a later
- * event would hang to the workflow's limit, so it fails at once, as the dataset's.
+ * sender named it, and the start event, which the first wait on it takes. Anything a plain run
+ * can't give as an event run would, a later event or a kept-alive agent, errors the trial as the
+ * dataset's at once rather than hang to the workflow's limit or fail as the workflow's.
  */
 function eventRun(
   wf: EngineContext,
   event: StartEvent,
-  past: (failure: DatasetFailure) => void,
+  run: {
+    declared: readonly string[];
+    openStage: () => string | undefined;
+    past: (failure: DatasetFailure) => void;
+  },
 ): PropertyDescriptorMap {
   const started = {
     id: event.eventId ?? `awf.${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`,
@@ -733,35 +753,106 @@ function eventRun(
     from: "operator",
     at: new Date().toISOString(),
   };
-  const beyond = (what: string): never => {
-    const failure = new DatasetFailure(
-      "events",
-      `${what} waits for an event, and a trial is a plain run that no event reaches after the one that started it: end the case before this wait, with stopAfterStage`,
-    );
-    past(failure);
+  const plain = "a trial is a plain run, which no event reaches after the one that started it";
+  const beyond = (
+    reason: string,
+    remedy = "end the case before it, with stopAfterStage",
+  ): never => {
+    const failure = new DatasetFailure("events", `${reason}, and ${plain}: ${remedy}`);
+    run.past(failure);
     throw failure;
   };
-  let received = false;
-  let timers = false;
+  let taken = false;
+  /** The start event, under the first branch a signal of its name has; a wait on any other fails. */
+  const take = (what: string, branches: Record<string, unknown>) => {
+    const waited = Object.entries(branches).flatMap(([branch, source]) =>
+      signals.has(source as object) ? [[branch, (source as { name: string }).name] as const] : [],
+    );
+    const branch = waited.find(([, name]) => name === started.name)?.[0];
+    if (taken || branch === undefined) {
+      const [first, name] = waited[0] ?? [];
+      return beyond(`${what}'s ${first} waits for ${name}`);
+    }
+    taken = true;
+    return { key: branch, [branch]: started };
+  };
+  const ours = (branches: unknown) =>
+    typeof branches === "object" &&
+    branches !== null &&
+    Object.values(branches).some((source) => signals.has(source as object));
+  const agents = wf.agents as Record<string, unknown> & { open(spec: unknown): unknown };
   return {
     runId: { value: event.runId },
     started: { value: started },
-    signal: { value: (name: string) => beyond(`signal ${name}`) },
-    timer: {
-      value: (...rest: unknown[]) => {
-        timers = true;
-        return wf.timer(...rest);
+    signal: {
+      value: (name: string) => {
+        // As the engine refuses a name at the call: only a wait on it is past the trial.
+        if (!run.declared.includes(name)) {
+          throw new Error(
+            `signal ${name}: the workflow declares no such event; its events are ${run.declared.join(", ")}`,
+          );
+        }
+        if (name.endsWith(":ended")) {
+          throw new Error(
+            `signal ${name}: an agent's end is waited on by naming the agent, { done: ${name.slice(0, -":ended".length)} }, not a signal`,
+          );
+        }
+        const made = Object.freeze({ name, is: (each: { name: string }) => each.name === name });
+        signals.add(made);
+        return made;
       },
     },
     receive: {
-      value: async (...rest: unknown[]) => {
-        if (!received) {
-          received = true;
-          return [started];
+      value: async () => {
+        const stage = run.openStage();
+        if (stage !== undefined) {
+          throw new Error(
+            `receive() is refused in stage ${stage}: wait outside it with wf.race(name, …), which is recorded under its name`,
+          );
         }
-        // A timer of the workflow's own is all that can end this wait in a plain run.
-        return timers ? wf.receive(...rest) : beyond("receive");
+        if (taken)
+          return beyond("a receive() after the one that took the start event waits for another");
+        taken = true;
+        return [started];
       },
+    },
+    race: {
+      value: async (name: string, branches: Record<string, unknown>, ...rest: unknown[]) =>
+        ours(branches) ? take(`race ${name}`, branches) : wf.race(name, branches, ...rest),
+    },
+    select: {
+      value: (branches: Record<string, unknown>, ...rest: unknown[]) =>
+        ours(branches)
+          ? {
+              [Symbol.asyncIterator]: () => ({
+                next: async () => {
+                  const stage = run.openStage();
+                  if (stage !== undefined) {
+                    throw new Error(`select is in stage ${stage}: a loop's wait is not a stage's`);
+                  }
+                  return { done: false, value: take("select", branches) };
+                },
+                return: async () => ({ done: true, value: undefined }),
+              }),
+            }
+          : wf.select(branches, ...rest),
+    },
+    agents: {
+      value: new Proxy(agents, {
+        get: (target, key) => {
+          if (key === "open") {
+            return (spec: { key?: string; keepAlive?: unknown } | undefined) =>
+              spec?.keepAlive !== undefined
+                ? beyond(
+                    `agent ${spec.key} has keepAlive, which only a run that parks takes`,
+                    "a trial can't run a workflow whose agents have it",
+                  )
+                : target.open(spec);
+          }
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      }),
     },
   };
 }
@@ -788,9 +879,13 @@ function startProblem(inner: InnerWorkflow, event: StartEvent | undefined): stri
   return `${event.name}'s data does not fit its schema: ${checked.problems.map((each) => `${each.path}: ${each.message}`).join("; ")}`;
 }
 
-// The engine's grammars for a run's id and an event's.
-const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$/;
-const EVENT_ID = /^[a-z0-9][a-z0-9._@-]{0,127}$/;
+function isJson(value: unknown): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isJson);
+  if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  return Object.values(value).every(isJson);
+}
 
 const SETUP_FIELDS = ["argv", "event", "stubStages", "stopAfterStage", "evidence"];
 const GONE: Record<string, string> = {
@@ -819,13 +914,13 @@ function setupProblem(setup: unknown): string | undefined {
     if (typeof event !== "object" || event === null || typeof name !== "string") {
       return "setup's event is { runId, name, data }, as awf emit sends one";
     }
-    if (typeof runId !== "string" || !RUN_ID.test(runId)) {
+    if (!isJson((event as { data?: unknown }).data)) {
+      return "setup's event.data is JSON, as awf emit sends it: objects, arrays, strings, finite numbers, booleans and null";
+    }
+    if (!isRunId(runId)) {
       return `setup's event.runId, ${JSON.stringify(runId)}, is the run's id as its sender names it: letters, digits, '.', '_', '@' and '-', starting with a letter or digit, up to 128`;
     }
-    if (
-      eventId !== undefined &&
-      (typeof eventId !== "string" || !EVENT_ID.test(eventId) || eventId.startsWith("awf."))
-    ) {
+    if (eventId !== undefined && !isEventId(eventId)) {
       return `setup's event.eventId, ${JSON.stringify(eventId)}, is the event's id as its sender names it: lowercase letters, digits, '.', '_', '@' and '-', starting with a letter or digit, up to 128, and not awf.`;
     }
   }

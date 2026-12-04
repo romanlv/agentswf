@@ -232,6 +232,17 @@ const runs = {
   eventTimer: { env: "events.target.ts", input: { event: seen("timer") } },
   eventSignal: { env: "events.target.ts", input: { event: seen("signal") } },
   eventReceive: { env: "events.target.ts", input: { event: seen("receive") } },
+  eventSelect: { env: "events.target.ts", input: { event: seen("select") } },
+  eventSelectStopped: {
+    env: "events.target.ts",
+    input: { event: seen("select"), stopAfter: "plan-seen-1" },
+  },
+  eventKeepAlive: { env: "events.target.ts", input: { event: seen("keep-alive") } },
+  eventReceiveInStage: { env: "events.target.ts", input: { event: seen("receive-in-stage") } },
+  eventNotJson: {
+    env: "events.target.ts",
+    input: { event: { ...seen("plain"), eventId: undefined }, notJson: true },
+  },
   eventUnknown: { env: "events.target.ts", input: { event: { ...seen("plain"), name: "nope" } } },
   eventNotAStart: {
     env: "events.target.ts",
@@ -556,21 +567,37 @@ describe("a workflow an event starts", () => {
     });
   });
 
-  test("a receive after the start event waits on the workflow's own timer", () => {
-    expect(results.eventTimer.exitCode).toBe(0);
-  });
-
   test("a wait on a later event errors the trial at once as the dataset's, naming stopAfterStage", () => {
     for (const [t, what] of [
-      [results.eventSignal, "signal ticket.closed"],
-      [results.eventReceive, "receive"],
+      [results.eventSignal, "race closed's closed waits for ticket.closed"],
+      [results.eventSelect, "race closed's closed waits for ticket.closed"],
+      [results.eventReceive, "a receive() after the one that took the start event"],
+      [results.eventTimer, "a receive() after the one that took the start event"],
     ] as const) {
       expect(t.exitCode).toBe(1);
       expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "events" });
-      expect(errorOf(t)?.reason).toStartWith(`${what} waits for an event`);
+      expect(errorOf(t)?.reason).toStartWith(what);
       expect(errorOf(t)?.reason).toContain("stopAfterStage");
       expect(timedOutOf(t)).toBeUndefined();
     }
+  });
+
+  test("a select whose branch is a signal of its name takes the start event, a signal made early waits for nothing", () => {
+    const t = results.eventSelectStopped;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)).toMatchObject({ stoppedAfter: "plan-seen-1" });
+  });
+
+  test("an agent with keepAlive errors the trial as the dataset's, before it opens", () => {
+    const t = results.eventKeepAlive;
+    expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "events" });
+    expect(errorOf(t)?.reason).toStartWith("agent helper has keepAlive");
+  });
+
+  test("receive() in a stage is refused as the engine refuses it", () => {
+    const t = results.eventReceiveInStage;
+    expect(errorOf(t)).toMatchObject({ by: "workflow", phase: "body" });
+    expect(errorOf(t)?.reason).toStartWith("receive() is refused in stage early");
   });
 
   test("an event the workflow can't start with is refused before it runs", () => {
@@ -595,6 +622,7 @@ describe("a workflow an event starts", () => {
     expect(errorOf(results.eventAndArgv)?.reason).toContain("argv and event");
     expect(errorOf(results.eventBadRunId)?.reason).toContain("event.runId");
     expect(errorOf(results.eventAwfId)?.reason).toContain("event.eventId");
+    expect(errorOf(results.eventNotJson)?.reason).toContain("event.data is JSON");
   });
 });
 
