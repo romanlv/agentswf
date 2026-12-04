@@ -467,6 +467,48 @@ describe("operator runtime", () => {
     expect(codexOnly.calls.filter((c) => c === "codex login status")).toHaveLength(1);
   });
 
+  test("a launched attempt's failed login names the .env it read and the logins the waker had", async () => {
+    const failed = async (
+      environment: Record<string, string>,
+      launched: { envFile: string | undefined; cwd: string; wakerLogins: string[] },
+    ) => {
+      const run: RunProcess = async () => success(JSON.stringify({ loggedIn: false }));
+      const installed = await installOperatorRuntime(60_000, {
+        home: HOME,
+        run,
+        environment,
+        launched,
+      });
+      const deadline = { unixMilliseconds: Date.now() + 60_000 };
+      const host = await installed.config.host.openRun({ runId: "run-1", cwd: "/repo", deadline });
+      const message = await host
+        .openAgent({
+          key: "claude",
+          cwd: "/repo",
+          deadline,
+          execution: { harness: "claude", model: "m", placement: "headless" },
+        })
+        .then(
+          () => undefined,
+          (error: Error) => error.message,
+        );
+      await host.close().catch(() => undefined);
+      return message;
+    };
+    const wakerLogins = ["CLAUDE_CODE_OAUTH_TOKEN", "CODEX_HOME"];
+    expect(await failed({}, { envFile: undefined, cwd: "/repo", wakerLogins })).toBe(
+      "Claude subscription authentication is required (claude.ai login or `claude setup-token`); `claude auth status` reads as unknown. This attempt was launched by a wake, which passes on none of the waker's tokens or settings: logins come from the project's .env, and /repo has none. The waker had CLAUDE_CODE_OAUTH_TOKEN, which this attempt did not get",
+    );
+    expect(
+      await failed(
+        { CLAUDE_CODE_OAUTH_TOKEN: "set" },
+        { envFile: "/repo/.env", cwd: "/repo", wakerLogins },
+      ),
+    ).toBe(
+      "Claude subscription authentication is required (claude.ai login or `claude setup-token`); `claude auth status` reads as unknown. This attempt was launched by a wake, which passes on none of the waker's tokens or settings: logins come from the project's .env, /repo/.env",
+    );
+  });
+
   test("the run session is made ready once for concurrent TUI agents, and again after a failure", async () => {
     const calls: ProcessInput[] = [];
     const authenticated = subscriptionRunner([]);

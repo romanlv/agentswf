@@ -9,6 +9,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Fixed
+
+- A woken run whose agent's login check fails says why it may lack a login its waker had: the
+  attempt gets its tokens and settings from the project's `.env`, never from the shell, scheduler
+  or reply that woke it. The error names that `.env`, or says there was none, and the login
+  variables the waker had that the attempt didn't, by name. `awf help tick` states the rule.
+
 ## 0.4.1 — 2026-12-02
 
 ### Fixed

@@ -9,6 +9,12 @@ them. A project's runs are woken by its own agentswf: one at another version tha
 its own awf tick for them. Run it on any schedule; a run is continued once however many wakers
 come at once.
 
+A woken run's attempt starts in its project with little of the waker's environment: who and
+where the engineer is, proxies, the ssh agent, and the run's recorded PATH. Tokens, logins and
+settings come from the project's .env, which the attempt reads at its start, never from the
+shell, scheduler or reply that woke it. When an agent's login check then fails, its error names
+that .env, or says there was none, and the login variables the waker had that the attempt didn't.
+
 Prints a line for each run it woke, and nothing when it woke none; on stderr, a line for each
 run stuck after three failures in a row and one counting runs with events it can't read, neither
 of which it wakes. --json prints one document, those runs under stuck and unreadable, on exit 1

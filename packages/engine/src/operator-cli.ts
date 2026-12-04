@@ -45,6 +45,7 @@ import { type Caller, showOwnTab, startHere, takeCaller } from "./here";
 import { HOLDER_V, holderCommand } from "./holder-command";
 import { INBOX_V, inboxCommand } from "./inbox-command";
 import { initCommand } from "./init-command";
+import type { Launched } from "./login-environment";
 import { LOGS_V, logsCommand } from "./logs-command";
 import { coordinatorDir, machinePaths, sandboxesDirOf, skillsDirOf } from "./machine";
 import { OPEN_V, openCommand } from "./open-command";
@@ -101,6 +102,7 @@ export type OperatorEnvironment = {
       caller?: Caller;
       home?: string;
       onRunSession?: (session: RunSession) => void;
+      launched?: Launched;
     },
   ) => Promise<OperatorRuntimeInstallation>;
   /** Given, progress is redrawn in place on it; otherwise each change is a line on stderr. */
@@ -130,6 +132,8 @@ export type OperatorEnvironment = {
    * environment's `AWF_LAUNCH`.
    */
   launchId?: string;
+  /** The login variables the wake that launched this process had, by name: `AWF_WAKER_LOGINS`. */
+  wakerLogins?: readonly string[];
   /**
    * Where agents may `--await-reply`, past the engine's list: for the live checks that decide
    * what goes on it (story 029's M2 gate).
@@ -167,13 +171,28 @@ type Output = {
  * an agent starts doesn't record it.
  */
 export function takeLaunch(given: OperatorEnvironment): OperatorEnvironment {
-  const launchId = given.launchId ?? (given.environment ?? process.env).AWF_LAUNCH;
+  const source = given.environment ?? process.env;
+  const launchId = given.launchId ?? source.AWF_LAUNCH;
+  const wakerLogins = given.wakerLogins ?? source.AWF_WAKER_LOGINS?.split(",").filter(Boolean);
   delete process.env.AWF_LAUNCH;
-  const { AWF_LAUNCH: _, ...kept } = given.environment ?? {};
+  delete process.env.AWF_WAKER_LOGINS;
+  const { AWF_LAUNCH: _, AWF_WAKER_LOGINS: __, ...kept } = given.environment ?? {};
   return {
     ...given,
     ...(given.environment ? { environment: kept } : {}),
     ...(launchId === undefined ? {} : { launchId }),
+    ...(wakerLogins === undefined ? {} : { wakerLogins }),
+  };
+}
+
+/** A launched attempt starts in its run's project, where Bun reads `.env` before awf runs. */
+function launchedFrom(environment: Resolved): Launched {
+  const cwd = environment.cwd ?? process.cwd();
+  const file = join(cwd, ".env");
+  return {
+    envFile: existsSync(file) ? file : undefined,
+    cwd,
+    wakerLogins: environment.wakerLogins ?? [],
   };
 }
 
@@ -720,6 +739,7 @@ async function runAttempt(
         home,
         onRunSession: (session) => placed(session),
         ...(calling ? { caller: calling.caller } : { shellCwd: command.shellCwd }),
+        ...(environment.launchId === undefined ? {} : { launched: launchedFrom(environment) }),
       },
     );
   } catch (error) {

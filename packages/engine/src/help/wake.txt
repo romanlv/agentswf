@@ -5,7 +5,8 @@ parked it is fixed, its retry need not wait out its time. The timer the run's wa
 now, recorded as the operator's wake in its in.jsonl, its own due kept; every other timer stays
 as it was. A wait with several names one with --timer. A run at a wait its process holds live,
 as keepAlive does, is told at once. A wait with no timer, a run that is neither parked nor at a
-wait, or one that is stuck, isn't woken: awf runs <run> says what wakes it.
+wait, or one that is stuck, isn't woken: awf runs <run> says what wakes it. Its attempt gets its
+tokens and settings from the project's .env, not from this shell, as awf help tick says.
 
 Prints the timer it fired and what was done to the run: continued, nudged, or why not. --json
 prints one document, or a refusal whose code says why it failed: usage, wake, no-run, ambiguous,

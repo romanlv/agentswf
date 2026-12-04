@@ -32,7 +32,7 @@ import {
 import { runsCommand } from "./runs-command";
 import { createTempRunDirs, writeAttempt } from "./testing";
 import { tickCommand } from "./tick-command";
-import { attemptEnvironment, type Launch, wake } from "./wake";
+import { attemptEnvironment, type Launch, wake, wakerLogins } from "./wake";
 import type { EventWorkflow } from "./workflow-loader";
 
 const dirs = createTempRunDirs();
@@ -1237,4 +1237,15 @@ describe("awf tick", () => {
     // Taken over by the next claim.
     expect(await claimNow(file)).toMatchObject({ held: { pid: process.pid } });
   });
+});
+
+test("a wake tells its attempt, by name only, which login variables the waker had", () => {
+  expect(
+    wakerLogins({
+      CLAUDE_CODE_OAUTH_TOKEN: "secret",
+      CODEX_HOME: " ",
+      CURSOR_API_KEY: "k",
+      PATH: "/",
+    }),
+  ).toBe("CLAUDE_CODE_OAUTH_TOKEN,CURSOR_API_KEY");
 });

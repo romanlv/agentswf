@@ -6,6 +6,7 @@ import { WIRE_VERSION } from "@agentswf/contract/wire";
 import { coordinatorSocketPath, liveCoordinatorSocket } from "./coordinator-socket";
 import { messageOf } from "./errors";
 import { exists } from "./files";
+import { LOGIN_ENVIRONMENT } from "./login-environment";
 import { coordinatorDir } from "./machine";
 import { liveHolder, runOpenFile } from "./run-lock";
 import { wakeCause } from "./run-policy/waits";
@@ -151,6 +152,17 @@ export function attemptEnvironment(
   return { ...kept, PATH: run.record.env?.PATH ?? environment.PATH ?? "" };
 }
 
+/**
+ * The login variables set in the waker's environment, by name: its attempt says which it did not
+ * get when its login check fails.
+ */
+export function wakerLogins(environment: Readonly<Record<string, string | undefined>>): string {
+  return Object.values(LOGIN_ENVIRONMENT)
+    .flat()
+    .filter((name) => environment[name]?.trim())
+    .join(",");
+}
+
 const KEPT = new Set([
   "HOME",
   "USER",
@@ -214,7 +226,11 @@ function detachedLaunch(context: WakeContext): Launch {
     const path = launchLog(run.dir, launch);
     mkdirSync(join(run.dir, "launches"), { recursive: true, mode: 0o700 });
     const log = openSync(path, "a", 0o600);
-    const env = { ...attemptEnvironment(context.environment, run), AWF_LAUNCH: launch };
+    const env = {
+      ...attemptEnvironment(context.environment, run),
+      AWF_LAUNCH: launch,
+      AWF_WAKER_LOGINS: wakerLogins(context.environment),
+    };
     let child: ReturnType<typeof Bun.spawn>;
     try {
       child = Bun.spawn({

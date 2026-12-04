@@ -46,6 +46,7 @@ import {
   runSessionName,
 } from "./herdr-run-session";
 import { markWorkspace } from "./herdr-workspace-marks";
+import { type Launched, launchedLoginNote } from "./login-environment";
 
 export type { RunSession } from "./herdr-run-session";
 
@@ -79,6 +80,8 @@ export type OperatorRuntimeOptions = {
   home?: string;
   /** Told once, when the first TUI agent's session is ready. */
   onRunSession?: (session: RunSession) => void;
+  /** Given for an attempt a wake launched: a failed login check says what it did not inherit. */
+  launched?: Launched;
 };
 
 /**
@@ -97,6 +100,7 @@ export async function installOperatorRuntime(
     shellCwd,
     home = homedir(),
     onRunSession,
+    launched,
   } = options;
   const unmetered = withholding(run, WITHHELD_ENVIRONMENT);
   refuseMeteredCredentials(environment);
@@ -120,6 +124,7 @@ export async function installOperatorRuntime(
       : await startedFrom(environment, shellCwd, unmetered);
   const host = loginChecked(
     unmetered,
+    launched && { launched, environment },
     createPlacementHostFactory({
       // The session is made ready when the first TUI agent opens, so an all-headless run never
       // calls Herdr.
@@ -466,14 +471,24 @@ function refuseMeteredCredentials(environment: Readonly<Record<string, string | 
  * opens only codex agents needs no claude login, which is what lets one run in a box holding
  * codex's credential alone.
  */
-function loginChecked(run: RunProcess, factory: AgentRunHostFactory): AgentRunHostFactory {
+function loginChecked(
+  run: RunProcess,
+  woken:
+    | { launched: Launched; environment: Readonly<Record<string, string | undefined>> }
+    | undefined,
+  factory: AgentRunHostFactory,
+): AgentRunHostFactory {
   const checks = new Map<string, Promise<void>>();
   const check = (harness: string): Promise<void> => {
     const login = Object.hasOwn(LOGINS, harness) ? LOGINS[harness as Harness] : undefined;
     if (!login || isAbsent(login)) return Promise.resolve();
     let checking = checks.get(harness);
     if (!checking) {
-      checking = login(run);
+      checking = login(run).catch((error: unknown) => {
+        if (!woken) throw error;
+        const note = launchedLoginNote(harness as Harness, woken.launched, woken.environment);
+        throw new Error(`${messageOf(error)}. ${note}`);
+      });
       checks.set(harness, checking);
     }
     return checking;

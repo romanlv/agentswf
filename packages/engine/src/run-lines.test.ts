@@ -252,9 +252,12 @@ describe("the claim", () => {
     await runOperatorCli(["--version"], { stdout: () => undefined, stderr: () => undefined });
     expect(process.env.AWF_LAUNCH).toBeUndefined();
     // An injected environment is a copy without it; the launch is kept for the claim alone.
-    const given = { environment: { PATH: "/bin", AWF_LAUNCH: "l1" } };
+    const given = {
+      environment: { PATH: "/bin", AWF_LAUNCH: "l1", AWF_WAKER_LOGINS: "CLAUDE_CODE_OAUTH_TOKEN" },
+    };
     const taken = takeLaunch(given);
     expect(taken.launchId).toBe("l1");
+    expect(taken.wakerLogins).toEqual(["CLAUDE_CODE_OAUTH_TOKEN"]);
     expect(taken.environment).toEqual({ PATH: "/bin" });
     expect(given.environment.AWF_LAUNCH).toBe("l1");
   });
