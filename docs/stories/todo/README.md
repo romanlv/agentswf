@@ -96,6 +96,8 @@ process liveness without `ps`.
   while its run stays live.
 - [[unattended-runs]] — a run nobody watches opens no panes.
 - [[allowance-unknown]] — allowance tells a plan it couldn't read from one nearly used.
+- [[release-after-frozen-loop]] — an answered agent's release survives workflow code that blocked
+  the event loop.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
 - [[context-size]], [[agent-identity]], [[attended-agent]].
 - [[run-in-background]], [[mid-turn-messages]], [[workflow-state]], [[workflow-schedules]].
