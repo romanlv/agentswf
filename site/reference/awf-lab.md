@@ -232,7 +232,7 @@ A trial runs in three steps: `setup` builds the case's world, the workflow runs 
 | Field | Means |
 | --- | --- |
 | `version` | required semver: when kept trials go stale. Bump it for any change to the workflow, `setup`, a fake or anything else a trial runs that should rerun trials. A function, `() => pkg.version`, is called once per command. [Versions](#versions) |
-| `workflow(trial)` | loads the workflow, as it ships. It is the only way `target.ts` may reach the workflow's code: a module imported at the top of `target.ts` loads before the fakes, and keeps the real functions. Import types with `import type`. It may load a copy `setup` made in `trial.scratch`, for a workflow that finds its project from its own file; mock that copy's modules. A workflow with `events` can't be run on a case |
+| `workflow(trial)` | loads the workflow, as it ships. It is the only way `target.ts` may reach the workflow's code: a module imported at the top of `target.ts` loads before the fakes, and keeps the real functions. Import types with `import type`. It may load a copy `setup` made in `trial.scratch`, for a workflow that finds its project from its own file; mock that copy's modules. A workflow with `events` can't be run on a case yet: [evaluate a phase of it](/guide/evals#evaluating-one-phase) from a workflow without events whose stages call the same functions |
 | `setup(trial)` | builds the case's world: reads its input, starts the fakes, checks preconditions. It may set `process.env`, which only this trial sees. It returns what the run needs, below |
 | `params` | every parameter, each with its default or `required()`. `trial.params` is typed from it; a parameter not declared here is refused, and a `required()` one with no value refuses the run |
 | `sandbox` | who isolates the trial, and where it may go; [below](#sandbox) |
@@ -766,6 +766,8 @@ macOS.
 
 - **It reads** your code's folder and the built case folder, plus what awf adds: the system, Bun,
   awf, each harness you're logged in to, and what `node_modules` links lead to.
+  Nothing else: a workflow whose agents read outside these two folders, such as another
+  repository, runs with `by: "workflow"` for now.
 - **It doesn't see** any case but its own, of which it sees only `input/`, nor any data folder's
   `shared/`: what its case gets of it is in the built case folder. Nor any eval folder's `grading.ts`,
   `graders/`, `capture.ts` and `brief.md`, a loop's brief, the config, `.git` (a committed key is

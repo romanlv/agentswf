@@ -154,6 +154,19 @@ refund-desk keeps the helpdesk and the shop in their own files.
 Fakes are code you write and keep. A dataset like `decide`, which gives one stage its value and
 stops after the stage it checks, needs none, so put most cases in a dataset like that.
 
+## Evaluating one phase
+
+A case can run one phase of a longer workflow, as `decide` does. In `setup`:
+
+- **`stubStages`** gives each stage before the phase its value, so it doesn't run.
+- **`stopAfterStage`** ends the run once the phase's last stage returns.
+- **`trial.mockFetch`** and **`trial.mock`** fake what the phase's stages call, as they do
+  anywhere in the workflow.
+
+A workflow started by an [event](/guide/events) can't be run on a case yet. Its stages are
+written inline, so move the phase's work into functions, call them from its stages, and evaluate
+a workflow without events whose stages call the same functions.
+
 ## Grading
 
 `grading.ts` turns each trial record into facts, then grades them in three ways, cheapest first:
