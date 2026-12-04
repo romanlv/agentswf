@@ -81,6 +81,11 @@ A run it can't wake until you act, one that is `stuck` or one it can't read, get
 and makes it exit 1, so a scheduler that watches exit codes tells you; the other runs are still
 woken.
 
+Before it wakes a run, it checks what that run's agents used in the environment the run would get:
+each harness's login and the Herdr session. A run that fails the check isn't woken, gets a line
+on stderr saying what to fix, and makes the tick exit 1. No attempt is written, so the run is no
+nearer `stuck`, and the first tick after the fix wakes it.
+
 Every wake takes the run's lock, so a tick that comes while an event is waking the same run
 continues it once, not twice. Overlapping ticks are harmless, and the schedule is only how late a
 timer may be: with a tick every five minutes, the checker above starts up to five minutes after

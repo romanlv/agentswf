@@ -17,6 +17,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   start it. A line for each check, with what to do about one that fails; exit 1 while anything is
   not ready. With no `--harness`, it checks the harnesses on the `PATH`.
 
+### Changed
+
+- `awf tick` checks, before it wakes a run, the logins of the harnesses the run's agents used and
+  the Herdr session, as `awf doctor` does. A run that fails the check isn't woken and gets no
+  attempt, so it no longer reaches `stuck` while a login is missing; the tick exits 1 naming the
+  fix, and `--json` lists such runs under `notReady`.
+
 ### Fixed
 
 - A woken run whose agent's login check fails says why it may lack a login its waker had: the

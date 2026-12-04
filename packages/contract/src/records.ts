@@ -1367,6 +1367,11 @@ export type TickResultJson = {
   stuck?: string[];
   /** Runs with events whose record can't be read, so not woken; `awf runs` says why. */
   unreadable?: string[];
+  /**
+   * Runs not woken as this machine lacks what their agents used: the checks that failed. No
+   * attempt is written, so the next tick checks again.
+   */
+  notReady?: { ref: string; checks: HostCheckJson[] }[];
 };
 
 /**

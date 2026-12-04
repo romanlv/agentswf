@@ -49,6 +49,8 @@ export type WakeContext = {
   /** The file a sender named; absent, the run's last attempt's. */
   file?: string;
   launch?: Launch;
+  /** Before a launch: throws, and nothing is launched or written, when the run can't start here. */
+  ready?: (run: Run) => Promise<void>;
   /** Asks a live run's wait to read its events again; false when it couldn't be reached. */
   nudge?: (run: Run) => Promise<boolean>;
   now?: () => number;
@@ -72,6 +74,7 @@ export async function wake(run: Run, context: WakeContext): Promise<Woken> {
     // Held by `awf open --no-fork`: nothing starts; the event waits in `in.jsonl` for its exit.
     if (await liveHolder(runOpenFile(run.root, run.record.workflow, run.record.id)))
       return { did: "none", why: "opened" };
+    await context.ready?.(run);
     const file = context.file ?? claimed.at(-1)?.file ?? run.record.file;
     const started = now();
     const id = generateId(started, randomBytes(3).toString("hex"));
