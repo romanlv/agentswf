@@ -9,6 +9,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+## 0.4.2 — 2026-12-04
+
 ### Fixed
 
 - awf-lab's box no longer lets a trial read your repository's git history when your code is a
