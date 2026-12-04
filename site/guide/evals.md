@@ -163,9 +163,27 @@ A case can run one phase of a longer workflow, as `decide` does. In `setup`:
 - **`trial.mockFetch`** and **`trial.mock`** fake what the phase's stages call, as they do
   anywhere in the workflow.
 
-A workflow started by an [event](/guide/events) can't be run on a case yet. Its stages are
-written inline, so move the phase's work into functions, call them from its stages, and evaluate
-a workflow without events whose stages call the same functions.
+A workflow started by an [event](/guide/events) is run on a case by the event that starts it,
+[below](#a-workflow-an-event-starts); a case covers its phases up to its first wait for another
+event.
+
+## A workflow an event starts
+
+A workflow with [`events`](/guide/events) takes no `argv`: `setup` returns the event that starts
+its run, as `awf emit` would send it. This one runs the `ci-fix` workflow from the events guide
+on a failed CI job, and stops after its first fix:
+
+<<< @/../examples/site/guide/evals/ci-fix/target.ts#setup
+
+The lab checks the event against the workflow's `events` and `starts` and the event's schema.
+The workflow gets it as `wf.started` and from its first `wf.receive()`, and `wf.runId` is the
+`runId` the case gives, so a workflow that reads its subject from its run id reads the case's.
+
+The trial is still an ordinary `awf run`, which no other event reaches. A wait for the next
+event, a participant's reply or a started agent turn's end is never answered, so a case covers
+the phase before the workflow's first such wait, and `stopAfterStage` ends the run there. A case
+that runs on into one fails at once rather than waiting out its limit.
+[What works in such a trial](/reference/awf-lab#event).
 
 ## Grading
 

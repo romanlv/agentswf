@@ -232,7 +232,7 @@ A trial runs in three steps: `setup` builds the case's world, the workflow runs 
 | Field | Means |
 | --- | --- |
 | `version` | required semver: when kept trials go stale. Bump it for any change to the workflow, `setup`, a fake or anything else a trial runs that should rerun trials. A function, `() => pkg.version`, is called once per command. [Versions](#versions) |
-| `workflow(trial)` | loads the workflow, as it ships. It is the only way `target.ts` may reach the workflow's code: a module imported at the top of `target.ts` loads before the fakes, and keeps the real functions. Import types with `import type`. It may load a copy `setup` made in `trial.scratch`, for a workflow that finds its project from its own file; mock that copy's modules. A workflow with `events` can't be run on a case yet: [evaluate a phase of it](/guide/evals#evaluating-one-phase) from a workflow without events whose stages call the same functions |
+| `workflow(trial)` | loads the workflow, as it ships. It is the only way `target.ts` may reach the workflow's code: a module imported at the top of `target.ts` loads before the fakes, and keeps the real functions. Import types with `import type`. It may load a copy `setup` made in `trial.scratch`, for a workflow that finds its project from its own file; mock that copy's modules. A workflow with `events` is run on a case by its `event`, [below](#event) |
 | `setup(trial)` | builds the case's world: reads its input, starts the fakes, checks preconditions. It may set `process.env`, which only this trial sees. It returns what the run needs, below |
 | `params` | every parameter, each with its default or `required()`. `trial.params` is typed from it; a parameter not declared here is refused, and a `required()` one with no value refuses the run |
 | `sandbox` | who isolates the trial, and where it may go; [below](#sandbox) |
@@ -243,6 +243,7 @@ What `setup` returns, each part optional:
 | Field | Means |
 | --- | --- |
 | `argv` | the workflow's arguments, as `awf run {file} -- {argv}` gives them |
+| `event` | `{ runId, name, data, eventId? }`: for a workflow with `events`, which takes no `argv`, the event that starts its run, as `awf emit --id {runId} {name} {data}` sends it; [below](#event) |
 | `stubStages` | `{ stage: value }`, or `{ stage: () => value }` to build it when the stage is entered: those stages return the value instead of running, side effects included, so `setup` recreates what later code reads |
 | `stopAfterStage` | end the run once this stage returns. The stages after it never run, and the workflow returns no result |
 | `evidence({ result, stages })` | runs once, in the world, after the workflow ends however it ended. `result` is `undefined` unless it returned, and `stages` holds what its own stages returned. It returns `{ files?, values? }`: `files`, paths or globs in `trial.scratch` to copy out for graders that read the trial; `values`, raw JSON for `facts` to read. It gathers and never grades |
@@ -255,6 +256,36 @@ workflow should end before that stage leaves it out of what `setup` returns for 
 **When something throws.** A workflow that throws or runs past `limits.workflow` fails the trial as
 the workflow's: the record keeps the error, `evidence` still runs, and no grader runs. An
 `evidence` that throws or runs past `limits.after` errors the trial as the dataset's.
+
+### A workflow an event starts {#event}
+
+A workflow with `events` is run on a case by the event that starts it, never by `argv`. A
+`setup` that returns both, or no `event` for such a workflow, or one for a workflow without
+`events`, errors the trial as the dataset's.
+
+| Field | Means |
+| --- | --- |
+| `runId` | the run's id, as its sender names it with `awf emit --id`: the workflow reads it as `wf.runId`. Letters, digits, `.`, `_`, `@` and `-` |
+| `name` | one of the workflow's `starts`, or of its `events` when it has no `starts` |
+| `data` | checked against that event's schema |
+| `eventId` | the event's id, as `awf emit --event-id` gives it, for a workflow that names a stage by it; absent, awf makes one, `awf.` and random hex |
+
+Before the workflow runs, a name it doesn't declare or doesn't start on, or data its schema
+refuses, errors the trial as the dataset's, code `events`. The workflow's `prepare` gets no
+arguments, as a run an event starts does, and its `id(args)` isn't called. The workflow gets the
+event as `wf.started`, `from` `operator`, and its first `wf.receive()` returns it.
+
+The trial is still a plain `awf run`, one attempt that never parks, and no other event reaches it:
+
+- **A wait on a later event**: `wf.signal`, for any of its events or a participant's reply, and a
+  `wf.receive()` after the first, error the trial at once as the dataset's, code `events`. A
+  `wf.receive()` after the workflow set a `wf.timer` waits for the timer instead.
+- **A turn's end or a participant's messages**: `agent.start()`, and a wait whose branch is an
+  agent or a participant, are refused by awf as in any run without events, and fail the trial as
+  the workflow's.
+
+So a case covers the phase before the workflow's first such wait, and `stopAfterStage` ends the
+run there.
 
 ### The trial {#trial}
 
