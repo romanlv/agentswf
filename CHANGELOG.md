@@ -30,6 +30,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   question as its reason, as a terminal-pane agent's does, instead of the word `blocked`.
 - `awf-lab` refusing a workflow with `events` says the way round: evaluate a phase of it from a
   workflow without events whose stages call the same functions.
+- `awf-lab case new` that makes `evals/` in another folder than the one it ran in says where, and
+  that making `evals/` here first keeps the cases beside the workflow.
 
 ## 0.4.1 — 2026-12-02
 

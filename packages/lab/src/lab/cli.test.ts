@@ -1738,6 +1738,7 @@ describe("case new", () => {
     const key = readFileSync(join(root, "evals/ds/cases/first/key.md"), "utf8");
     expect(key).toMatch(/^---\nmarker: [a-z]+(-[a-z]+){3}\ndraft: true\n/);
     expect(made.out).toContain("made evals/ds/cases/first/input/");
+    expect(made.out).not.toContain("make evals/ here");
 
     const fake = scripted({});
     const refused = await lab(where, ["run", "--yes"], { runner: fake.runner });
@@ -1801,6 +1802,9 @@ describe("case new", () => {
     expect(existsSync(join(workflows, "evals/ds/cases/first/key.md"))).toBe(true);
     expect(existsSync(join(root, "evals"))).toBe(false);
     expect(made.out).toContain("wrote ../evals/ds/target.ts");
+    expect(made.out).toContain(
+      "evals/ is in ../; to keep cases beside this workflow, make evals/ here first",
+    );
   });
 
   test("a case of a dataset whose data is elsewhere goes to its data folder", async () => {

@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { captureCommand, casePin, label } from "./capture-command";
 import { caseCheck } from "./check-command";
 import {
@@ -324,6 +324,12 @@ async function caseCommand(context: Context, names: readonly string[]): Promise<
   const shown = (file: string) => relative(context.cwd, file) || file;
   for (const file of made.written) context.stdout(`wrote ${shown(file)}`);
   for (const dir of made.made) context.stdout(`made ${shown(dir)}/`);
+  const home = dirname(evals);
+  if (!found && realpathSync(home) !== realpathSync(context.cwd)) {
+    context.stdout(
+      `evals/ is in ${shown(home)}/; to keep cases beside this workflow, make evals/ here first`,
+    );
+  }
   const targetScript = made.written.find((file) => basename(file) === TARGET_FILE);
   context.stdout(
     targetScript
