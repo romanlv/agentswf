@@ -50,6 +50,7 @@ import {
 import {
   abortableDelay,
   blockedBy,
+  blockedDetail,
   emptyEnvironmentArgs,
   HERDR_REPORT_GRACE_MS,
   type HerdrCommand,
@@ -809,12 +810,24 @@ export function createHerdrRunHostFactory(
           };
 
           /** The dialog blocking `agentName`, shown on two looks running; undefined where none. */
-          const confirmedDialog = (agentName: string, gapMs: number, signal?: AbortSignal) =>
-            lookTwice(
+          const confirmedDialog = async (
+            agentName: string,
+            gapMs: number,
+            signal?: AbortSignal,
+          ): Promise<NativeTurnOutcome | undefined> => {
+            const dialog = await lookTwice(
               async () => blockedBy(await herdr(["agent", "get", agentName], undefined, signal)),
               gapMs,
               signal,
             );
+            if (!dialog || signal?.aborted) return dialog;
+            const read = await herdr(
+              ["agent", "read", agentName, "--source", "detection"],
+              config.commandTimeoutMs,
+              signal,
+            );
+            return { ...dialog, detail: blockedDetail(read.ok ? read.stdout : undefined) };
+          };
 
           /**
            * Whether its harness holds `untaken`'s prompt, which it never took in, unsent in its
@@ -2081,7 +2094,11 @@ function paneOutcome(
   const nativeSession =
     session ?? (rawTranscript ? spec.readSessionId?.(rawTranscript) : undefined);
   return {
-    ...(login ? { state: login.state, detail: login.detail, login: login.login } : settled),
+    ...(login
+      ? { state: login.state, detail: login.detail, login: login.login }
+      : settled.state === "blocked"
+        ? { state: "blocked", detail: blockedDetail(read.ok ? read.stdout : undefined) }
+        : settled),
     resultEvidence: transcript ? { kind: "transcript", text: transcript } : { kind: "unavailable" },
     ...(nativeSession ? { sessionRef: nativeSession } : {}),
     // The screen is no record of spend; the engine reads the session files when the run ends.

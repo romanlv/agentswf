@@ -2712,6 +2712,39 @@ describe("createHerdrRunHostFactory", () => {
       await host.close();
     });
 
+    test("a blocked turn's reason is the question its screen asks, not the word blocked", async () => {
+      const blockedTurn = async (screen: string) => {
+        const base = hostStub();
+        const run: RunProcess = async (input) => {
+          if (verb(input) === "agent prompt") {
+            base.calls.push(input);
+            recordTurn(promptOf(input)!, `session-${input.argv[5]}`, { open: true });
+            return commandResult({ agent: { agent_status: "working" } });
+          }
+          if (verb(input) === "agent wait" || verb(input) === "agent get") {
+            return commandResult({ agent: { agent_status: "blocked" } });
+          }
+          if (verb(input) === "agent read") {
+            return { stdout: screen, stderr: "", exitCode: 0, timedOut: false };
+          }
+          return base.run(input);
+        };
+        const { host, turn } = await recordedAgent(run, "codex");
+        const settled = await turn.settled;
+        await host.close();
+        return [settled.state, settled.detail];
+      };
+      expect(
+        await blockedTurn(
+          "\u001b[1mRead file\u001b[0m\n│ Read(/elsewhere/notes.md)\n│ Do you want to proceed?  │\n❯ 1. Yes\n  2. No\n",
+        ),
+      ).toEqual(["blocked", "its harness asks: Do you want to proceed?"]);
+      expect(await blockedTurn("working on it\n")).toEqual([
+        "blocked",
+        "its harness is waiting at a prompt",
+      ]);
+    });
+
     test("a harness that exits mid-turn, writing no end, fails the turn once Herdr loses it", async () => {
       const base = hostStub();
       const run: RunProcess = async (input) => {

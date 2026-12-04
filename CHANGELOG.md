@@ -18,6 +18,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `awf allowance`, and `wf.allowance`, say why claude has no plan to read when it is logged in
   with an OAuth token from `claude setup-token`: its `/usage` shows no plan then, so the use is
   unknown, not none.
+- A terminal-pane agent's turn ended by a dialog gives the dialog's question as its reason, such
+  as `its harness asks: Do you want to proceed?`, instead of the word `blocked` again.
 
 ## 0.4.1 — 2026-12-02
 

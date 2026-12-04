@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { parseRow, record, text } from "../json";
+import { readable } from "../screen";
 import {
   deadlineExceeded,
   localOutcome,
@@ -162,6 +163,18 @@ export function settledOutcome(agent: Record<string, unknown>): {
     case "unknown":
       return { state: "failed", detail: status ?? "unknown agent status" };
   }
+}
+
+/**
+ * Why a turn is blocked, from its pane's screen: Herdr's status says only `blocked`, so the
+ * question the dialog asks, its last line ending in one, its frame dropped.
+ */
+export function blockedDetail(screen: string | undefined): string {
+  const asked = readable(screen ?? "")
+    .split("\n")
+    .map((line) => line.replace(/^[\s│┃|╭╰─❯>]+|[\s│┃|╮╯─]+$/g, ""))
+    .findLast((line) => line.endsWith("?"));
+  return asked ? `its harness asks: ${asked.slice(0, 200)}` : "its harness is waiting at a prompt";
 }
 
 export const paneCancelled = () => localOutcome("cancelled", "pane operation cancelled");
