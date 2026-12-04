@@ -290,6 +290,7 @@ fail alike.
 | --- | --- |
 | `by` | `"lab"`, the default: the lab runs the whole trial, `setup`, the workflow and every agent, inside [the box](#the-box). `"workflow"`: the lab adds no sandbox; the agents run in the sandboxes the workflow opens, and the network is checked after each trial instead of enforced |
 | `provider` | the box's sandbox: `"srt"`, the only one and the default; used only with `by: "lab"` |
+| `read` | folders the box reads besides your code, read-only, each a path relative to `target.ts`, such as `"../../../other-checkout"`; only with `by: "lab"`. The box hides keys and secrets in each as in your code: [what it hides](#box-read) |
 | `network.agents` | domains an agent's own commands may reach besides its model |
 | `network.code` | hosts the workflow's own code may `fetch` unfaked |
 | `network.webSearch` | `true` keeps the agents' web search |
@@ -645,7 +646,8 @@ main reuses the branch's trials, or drop it to `3.3.0` and main runs them fresh.
 
 - the target's version;
 - the versions of `agentswf` and `@agentswf/lab`, exactly;
-- the resolved parameters, `sandbox` and `limits`, as values (`60s` and `1m` are one limit);
+- the resolved parameters, `sandbox` and `limits`, as values (`60s` and `1m` are one limit;
+  `sandbox.read` is its paths as written, never what its folders hold);
 - the built case, `input/` over `shared/` or what the key names of it, by its content.
 
 The lab never looks at the code. A change you didn't version reuses the trials, and `--fresh`
@@ -764,10 +766,9 @@ With `sandbox: { by: "lab" }`, the default, each whole trial, `target.ts`, the w
 agents, runs as `awf run --in` in one [srt](/guide/sandboxes) sandbox, so it runs where srt does, on
 macOS.
 
-- **It reads** your code's folder and the built case folder, plus what awf adds: the system, Bun,
-  awf, each harness you're logged in to, and what `node_modules` links lead to.
-  Nothing else: a workflow whose agents read outside these two folders, such as another
-  repository, runs with `by: "workflow"` for now.
+- **It reads** your code's folder, the built case folder and the folders `sandbox.read` names,
+  plus what awf adds: the system, Bun, awf, each harness you're logged in to, and what
+  `node_modules` links lead to.
 - **It doesn't see** any case but its own, of which it sees only `input/`, nor any data folder's
   `shared/`: what its case gets of it is in the built case folder. Nor any eval folder's `grading.ts`,
   `graders/`, `capture.ts` and `brief.md`, a loop's brief, the config, `.git` and the git
@@ -786,6 +787,33 @@ The workflow's own sandboxes are set aside inside the box: srt doesn't nest, so 
 the box instead. Under `by: "workflow"` nothing is hidden, and the marker check is all that
 catches an agent that copies a key: keep a dataset whose agents can reach your repository in the
 box.
+
+### Folders beside your code {#box-read}
+
+```ts
+sandbox: { read: ["../../.agents", "../../../../billing-api"] },
+```
+
+`sandbox.read` lets the box read more than your code: a repository's shared skills, a sibling
+checkout. Each folder is read-only, and the box hides in it what it hides in your code, in it and
+in any repository inside it:
+
+- its repository's `.git`, and the git directories a worktree's or submodule's `.git` names; a
+  bare repository whole;
+- what git ignores there but `node_modules`, such as a `.env`;
+- every case's `key.md` and `key/`, and each eval folder's `grading.ts`, `graders/`, `capture.ts`
+  and `brief.md`, and `evals/awf-lab.config.ts`: another workflow's evals too, and a folder that is
+  itself a `cases/`. Names match in any case, as a Mac's disk finds `KEY.md` for `key.md`.
+
+Your code's own hiding still holds when a folder holds your code. A path inside your repository is
+read as each column's code holds it, an `--against` worktree's or a loop's copy; one outside it is
+the same folder for every column.
+
+A folder is refused when it isn't in a git repository, since nothing then says which of its files
+are secrets; when git ignores it; and when it lies in a case folder, a grading file or anything
+else the box hides. What the box can't know stays readable: another project's cases' `input/` and
+`shared/`, a records folder or loop brief its config puts elsewhere, a secret git tracks, and
+what a link inside the folder leads to, such as a `cases/` reached through a link.
 
 ## The loop {#loop}
 

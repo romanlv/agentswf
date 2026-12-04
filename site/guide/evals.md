@@ -259,9 +259,11 @@ differ. [Every option](/reference/awf-lab#compare).
 An agent that can read your repository could read a key. By default the lab runs each whole
 trial inside one [srt](/guide/sandboxes) sandbox, called **the box**, where no key and no git
 history can be read, and the network is closed but for what `sandbox.network` opens. Keep it for
-any workflow whose agents work in your repository. `sandbox: { by: "workflow" }`, as refund-desk's
-`decide` sets, is for a workflow whose agents touch no repository: the lab then only checks after
-each trial where they went. [What the box reaches](/reference/awf-lab#the-box).
+any workflow whose agents work in your repository. Agents that read beyond it, such as a sibling
+checkout, get those folders from `sandbox.read`, hidden in the same way.
+`sandbox: { by: "workflow" }`, as refund-desk's `decide` sets, is for a workflow whose agents
+touch no repository: the lab then only checks after each trial where they went.
+[What the box reaches](/reference/awf-lab#the-box).
 
 ## Is the grader right?
 

@@ -4,6 +4,7 @@ import { type LabPlan, PLAN_KIND } from "../format/output";
 import { type Column, type Params, RUN_KIND, type RunRecord } from "../format/records";
 import type { Limits, TargetFile } from "../format/settings";
 import { versionKey } from "../shared/version";
+import { boxPaths, readPlaceOf } from "./box";
 import {
   columnLabel,
   columnsOf,
@@ -174,6 +175,18 @@ export async function run(context: Context, given: RunGiven = {}): Promise<RunDo
     for (const dir of options.against) {
       codeFolders.push(await againstFolder(context, workspace, info, dir, codeFolders, limits));
     }
+  }
+  // A read the box would hide refuses the run here, not in its first trial.
+  for (const code of codeFolders) {
+    const { sandbox } = code.settings;
+    if (sandbox.by !== "lab" || !sandbox.read) continue;
+    boxPaths(
+      sandbox.read,
+      readPlaceOf(workspace, info, code.targetScript),
+      code.folder.root,
+      workspace,
+      { data: info.dataDir, dir: selected[0]!.dir },
+    );
   }
   const columns = columnsOf(codeFolders.length, combos);
   const tmp = tmpOf(context);

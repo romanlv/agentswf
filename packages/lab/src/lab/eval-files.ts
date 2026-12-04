@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type Type from "typebox";
 import {
   type GradingFile,
@@ -128,7 +128,23 @@ export function checkTargetFile(file: string, raw: unknown): TargetFile {
     const sandbox = goneSandbox((raw as { sandbox?: unknown }).sandbox);
     if (sandbox) throw new Refusal(`${file}: ${sandbox}`);
   }
-  return checked(TargetFileSchema, file, "defineTarget", raw);
+  const target = checked(TargetFileSchema, file, "defineTarget", raw);
+  const read = readProblem(target.sandbox);
+  if (read) throw new Refusal(`${file}: ${read}`);
+  return target;
+}
+
+/** Why `sandbox.read` can't be taken: it is the box's, and names folders beside `target.ts`. */
+function readProblem(sandbox: TargetFile["sandbox"]): string | undefined {
+  const read = sandbox?.read ?? [];
+  if (read.length > 0 && sandbox?.by === "workflow") {
+    return 'sandbox.read is what the lab\'s box reads, and needs by: "lab": under by: "workflow", the workflow\'s own sandboxes say what its agents read';
+  }
+  const absolute = read.find((path) => isAbsolute(path) || path.startsWith("~"));
+  if (absolute) {
+    return `sandbox.read ${absolute}: give a path relative to target.ts, such as ../../../other-checkout`;
+  }
+  return undefined;
 }
 
 export function checkGradingFile(file: string, raw: unknown): GradingFile {
