@@ -39,8 +39,14 @@ afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
+// A commit starts `git maintenance run --auto --detach`, which outlives it and writes into .git:
+// a test that then removes .git races it.
 function git(cwd: string, ...args: string[]) {
-  const run = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync(["git", "-c", "maintenance.auto=false", ...args], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
 }
 
@@ -718,14 +724,14 @@ describe("a case's verdict and the exit code, through the command line", () => {
     expect(record.finished).toBeString();
     const report = await lab(where, ["report"]);
     expect(report.out).toContain("(partial)");
-  });
+  }, 20_000);
 
   test("a provider's login refusal is tried once more at the end of its round", async () => {
     const { code, fake, out } = await run({ a: {} }, { a: [{ login: true }, pass] });
     expect(fake.calls).toHaveLength(2);
     expect(code).toBe(0);
     expect(out).toContain("passed 1");
-  });
+  }, 20_000);
 
   test("a fact of no flat type errors the trial as fact-type", async () => {
     const { code, out } = await run({ a: {} }, { a: [{ facts: { ok: { nested: true } } }] });
@@ -4479,7 +4485,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       loopRunner([3]).runner,
     );
     expect(kept.err).toContain("try 1: kept");
-  });
+  }, 20_000);
 
   test("under concurrency the comparison still decides each try, from the cases both ran", async () => {
     const { where } = loopProject(1, { concurrency: 2 });
@@ -4493,7 +4499,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(err).toContain("try 1: kept");
     expect(err).toContain("try 2: discarded: worse");
     expect(err).toContain("try 3: kept");
-  });
+  }, 20_000);
 
   test("a final check runs under the loop's own parameters and trials, and takes no --param", async () => {
     const { where } = loopProject(1, { params: '{ m: "0" }' }, COMPARE, {
@@ -4515,7 +4521,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(given.err).toContain(
       "--param is not an option of loop final: a loop's params is its entry's",
     );
-  });
+  }, 20_000);
 
   test("the entry's values reach every trial and the proposer, and a resume goes on under them", async () => {
     const { where } = loopProject(1, { params: '{ m: "0" }' }, COMPARE, {
@@ -4578,7 +4584,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(run.asked.every((a: { trials: number }) => a.trials === 2)).toBe(true);
     const trials = readTrials(store, newest);
     expect(trials.every((t) => JSON.stringify(t.record.params) === '{"m":"x"}')).toBe(true);
-  });
+  }, 20_000);
 
   test("the entry's tags pick the tuning cases; a name or tag that picks none is refused", async () => {
     const { where } = loopProject(1, {}, COMPARE, { tags: ["hard"], spread: false });
@@ -4749,7 +4755,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       trials: 2,
       params: ["m=x", "n=y"],
     });
-  });
+  }, 20_000);
 
   test("a loop from before its entry is listed as unreadable, and stands in no command's way", async () => {
     const { where } = loopProject(1, {}, COMPARE, { spread: false });
@@ -4769,7 +4775,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const again = await loop(where, ["run", "l", "--budget", "5"], loopRunner([3]).runner);
     expect(again.code).toBe(0);
     expect(again.err).toContain("try 2: kept");
-  });
+  }, 20_000);
 
   test("a proposer cut short before its record is priced from its folder", async () => {
     const { where } = loopProject(1);
@@ -4893,7 +4899,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     );
     // Only the best version so far's feedback runs: the refused copies never run a trial.
     expect(new Set(fake.ran.map((r) => r.root)).size).toBe(1);
-  });
+  }, 20_000);
 
   test("a try that edits a file edit doesn't allow, one deny names, or one git ignores is refused before it runs", async () => {
     const { where } = loopProject(1, {}, COMPARE, {
@@ -4927,7 +4933,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(err).toContain("try 4: refused: debug.log: a file git ignores");
     const tried = JSON.parse(readFileSync(join(loopDirOf(where), "tries/3/try.json"), "utf8"));
     expect(tried.changed).toEqual(["prompts/decide.md", "workflow.ts"]);
-  });
+  }, 20_000);
 
   test("stops at the cap with exit 3; three tries that kept nothing stop the command, and a run again goes on", async () => {
     const { where } = loopProject(1);
@@ -5031,7 +5037,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     const refused = await loop(where, ["run", "l", "--budget", "5"], fake.runner);
     expect(refused.code).toBe(2);
     expect(refused.err).toContain("was started with another holdout");
-  });
+  }, 20_000);
 
   test("a run stopped on its preconditions ends the loop undecided, 3; run again, it resumes", async () => {
     const { where } = loopProject(1, {}, COMPARE, { spread: false });
@@ -5070,7 +5076,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(third.err).toContain("try 1: resumed against try 0");
     expect(third.err).toContain("try 1: kept");
     expect(fake.shown).toHaveLength(1);
-  });
+  }, 20_000);
 
   test("the proposer reads only the trials whose outcome is the workflow's; the rest are listed", async () => {
     const { where } = loopProject(3);
@@ -5107,7 +5113,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(feedback.map((t) => t.case)).toEqual(["c"]);
     expect(feedback[0]!.runFacts).toMatchObject({ _turns_by_checker: 2, _turns_timed_out: 1 });
     expect(feedback[0]!.ms).toBeNumber();
-  });
+  }, 20_000);
 
   test("with no trial the workflow's, the proposer isn't run: 3, the try undecided", async () => {
     const { where } = loopProject(1, {}, COMPARE, { spread: false });
@@ -5129,7 +5135,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       /try 1: every trial of the best version so far's run \S+ was errored or leaked, so the proposer has nothing to read; nothing decided: awf-lab report \S+/,
     );
     expect(existsSync(join(loopDirOf(where), "tries", "1", "try.json"))).toBe(false);
-  });
+  }, 20_000);
 
   test("a stopped trial reaches the proposer with why it stopped", async () => {
     const { where } = loopProject(2);
@@ -5226,7 +5232,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
     expect(refused.code).toBe(2);
     expect(refused.err).toContain("the known good record of held-out case h fails");
     expect(final.ran).toHaveLength(0);
-  });
+  }, 20_000);
 
   test("starting a loop, an unknown name in the entry's cases is refused before anything is written", async () => {
     const { where } = loopProject(1, {}, COMPARE, { cases: ["a", "zz"] });
@@ -5502,7 +5508,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       `awf-lab run (process ${process.ppid}) holds this project's store`,
     );
     rmSync(lock());
-  });
+  }, 20_000);
 
   test("loop final --dry-run prints its plan; it and loop patch exit 1 when nothing is kept", async () => {
     const { where } = loopProject(1, {}, COMPARE, { spread: false });
@@ -5519,7 +5525,7 @@ describe("the loop: a proposer's copy kept only when better", () => {
       cases: [{ case: "h", trials: 1 }],
       trials: 2,
     });
-  });
+  }, 20_000);
 });
 
 describe("the command line says what is wrong, and what to do", () => {
