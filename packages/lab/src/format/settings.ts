@@ -81,6 +81,12 @@ export const SandboxSchema = Type.Object(
         description: 'The lab\'s sandbox, "srt" by default; used only with by: "lab".',
       }),
     ),
+    read: Type.Optional(
+      Type.Array(Text, {
+        description:
+          'Folders the box reads besides the code folder, each relative to target.ts and hidden in as the code folder is; only with by: "lab".',
+      }),
+    ),
     network: Type.Optional(NetworkSchema),
   },
   { additionalProperties: false },
@@ -119,10 +125,18 @@ const ResolvedNetworkSchema = Type.Object(
 );
 export type ResolvedNetwork = Type.Static<typeof ResolvedNetworkSchema>;
 
-/** The sandbox a trial ran under, resolved: `provider` only with `by: "lab"`. */
+/**
+ * The sandbox a trial ran under, resolved: `provider` only with `by: "lab"`, and `read` only when
+ * it names a folder, as written in `target.ts`.
+ */
 export const ResolvedSandboxSchema = Type.Union([
   Type.Object(
-    { by: Type.Literal("lab"), provider: Type.Literal("srt"), network: ResolvedNetworkSchema },
+    {
+      by: Type.Literal("lab"),
+      provider: Type.Literal("srt"),
+      read: Type.Optional(Type.Array(Text, { minItems: 1 })),
+      network: ResolvedNetworkSchema,
+    },
     { additionalProperties: false },
   ),
   Type.Object(

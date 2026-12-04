@@ -160,6 +160,11 @@ export type TargetSpec<M extends WorkflowModule, P extends ParamsSpec, V = undef
     by?: "lab" | "workflow";
     /** The lab's sandbox, `"srt"` by default; used only with `by: "lab"`. */
     provider?: "srt";
+    /**
+     * Folders the box reads besides your code, each relative to `target.ts`, such as a sibling
+     * checkout; read-only, and hidden in as your code is. Only with `by: "lab"`.
+     */
+    read?: readonly string[];
     network?: {
       /** Where an agent's own commands may go besides its model. */
       agents?: readonly string[];

@@ -11,7 +11,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { awfArgv, awfCommand } from "../shared/runner";
-import { boxNetwork, boxSpec, heldOutOf, hiddenOf, writeBoxSpec } from "./box";
+import { boxNetwork, boxPaths, boxSpec, heldOutOf, hiddenOf, writeBoxSpec } from "./box";
 import type { CaseWorkspace } from "./workspace";
 
 const roots: string[] = [];
@@ -165,6 +165,210 @@ describe("what git keeps in the code folder", () => {
     }
     writeFileSync(join(root, ".git/index"), "not an index");
     expect(() => hiddenOf(root, workspace)).toThrow("git ls-files failed in");
+  });
+});
+
+/**
+ * The project, and beside it what `sandbox.read` may name: a sibling repository holding another
+ * workflow's evals, an ignored `.env` and build, and an untracked repository of its own inside; a
+ * worktree of it; and a folder outside git.
+ */
+function withSiblings() {
+  const at = project();
+  const { top, root } = at;
+  mkdirSync(join(root, "lib"), { recursive: true });
+  writeFileSync(join(root, "lib/util.ts"), "export const util = 1;\n");
+  commit(root);
+  const sibling = join(top, "sibling");
+  const rev = join(sibling, "evals/rev");
+  const inner = join(sibling, "vendor/inner");
+  for (const dir of [
+    join(sibling, "notes"),
+    join(sibling, "build"),
+    join(sibling, "node_modules/dep"),
+    join(rev, "cases/x/key"),
+    join(rev, "cases/x/input"),
+    join(rev, "cases/y"),
+    join(rev, "graders"),
+    inner,
+  ]) {
+    mkdirSync(dir, { recursive: true });
+  }
+  const files: Record<string, string> = {
+    ".gitignore": ".env\nbuild/\nnode_modules/\n",
+    ".env": "SIBLING_SECRET=1\n",
+    "notes/a.md": "a note\n",
+    "build/out.js": "built\n",
+    "node_modules/dep/index.js": "module.exports = 1;\n",
+    "evals/awf-lab.config.ts": "export default {};\n",
+    "evals/rev/target.ts": "export default {};\n",
+    "evals/rev/grading.ts": "export default {};\n",
+    "evals/rev/graders/g.ts": "export default {};\n",
+    "evals/rev/brief.md": "the brief\n",
+    "evals/rev/cases/x/key.md": "the sibling's key\n",
+    "evals/rev/cases/x/key/answer.txt": "the sibling's answer\n",
+    "evals/rev/cases/x/input/i.json": "{}\n",
+    // A key named in another case, which a Mac's disk finds as key.md.
+    "evals/rev/cases/y/KEY.md": "the sibling's other key\n",
+  };
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(sibling, path), text);
+  git(sibling, "init", "-q");
+  commit(sibling);
+  // A repository inside, untracked: its own git, not the sibling's, says what it ignores.
+  writeFileSync(join(inner, ".gitignore"), ".env\n");
+  writeFileSync(join(inner, ".env"), "INNER_SECRET=1\n");
+  writeFileSync(join(inner, "code.ts"), "export const inner = 1;\n");
+  git(inner, "init", "-q");
+  commit(inner);
+  // And a bare one, whose files git lists as any others'.
+  git(top, "clone", "-q", "--bare", sibling, join(sibling, "mirror.git"));
+  const worktree = join(top, "sib-wt");
+  git(sibling, "worktree", "add", "-q", worktree);
+  writeFileSync(join(worktree, ".env"), "WORKTREE_SECRET=1\n");
+  const plain = join(top, "plain");
+  mkdirSync(plain);
+  writeFileSync(join(plain, "a.md"), "outside git\n");
+  const place = { yours: join(root, "evals/ds/target.ts"), column: "", top: root };
+  place.column = place.yours;
+  return { ...at, sibling, rev, inner, worktree, plain, place };
+}
+
+describe("the lab's box with sandbox.read", () => {
+  test("a sibling repository is hidden in as a root: its .git, what git ignores, its evals' keys and grading files, an inner repository's", () => {
+    const { root, sibling, rev, inner, workspace, trial, place } = withSiblings();
+    const paths = boxPaths(["../../../sibling"], place, root, workspace, trial);
+    expect(paths.read).toEqual([sibling]);
+    for (const path of [
+      join(sibling, ".git"),
+      join(sibling, ".env"),
+      join(sibling, "build"),
+      join(rev, "cases/x/key.md"),
+      join(rev, "cases/x/key"),
+      join(rev, "grading.ts"),
+      join(rev, "graders"),
+      join(rev, "brief.md"),
+      join(sibling, "evals/awf-lab.config.ts"),
+      join(inner, ".git"),
+      join(inner, ".env"),
+      join(rev, "cases/y/KEY.md"),
+      join(sibling, "mirror.git"),
+    ]) {
+      expect(paths.hide).toContain(path);
+    }
+    for (const path of [
+      join(sibling, "node_modules"),
+      join(sibling, "notes"),
+      join(rev, "target.ts"),
+      join(rev, "cases/x/input"),
+      join(inner, "code.ts"),
+    ]) {
+      expect(paths.hide.some((hidden) => path.startsWith(hidden))).toBe(false);
+    }
+  });
+
+  test("a worktree hides its .git file, its own gitdir and the main repository's", () => {
+    const { root, sibling, worktree, workspace, trial, place } = withSiblings();
+    const paths = boxPaths(["../../../sib-wt"], place, root, workspace, trial);
+    expect(paths.hide).toContain(join(worktree, ".git"));
+    expect(paths.hide).toContain(join(worktree, ".env"));
+    expect(paths.hide).toContain(join(sibling, ".git"));
+  });
+
+  test("the code folder's hiding still holds over a read that names it", () => {
+    const { root, evals, caseDir, workspace, trial, place } = withSiblings();
+    const paths = boxPaths(["../.."], place, root, workspace, trial);
+    expect(paths.read).toEqual([root]);
+    for (const path of [
+      join(caseDir, "key.md"),
+      join(evals, "ds/cases/b"),
+      join(evals, "ds/grading.ts"),
+      join(root, ".git"),
+      join(root, ".env"),
+    ]) {
+      expect(paths.hide).toContain(path);
+    }
+  });
+
+  test("refuses a path outside git, missing, git-ignored, or in a case, a grading file, a hidden folder", () => {
+    const { root, workspace, trial, place } = withSiblings();
+    const refusal = (path: string) => {
+      try {
+        boxPaths([path], place, root, workspace, trial);
+        return "taken";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(refusal("../../../plain")).toContain("is in no git repository");
+    expect(refusal("../../../nowhere")).toContain("sandbox.read ../../../nowhere: no folder at");
+    expect(refusal("../../../sibling/build")).toContain("git ignores");
+    expect(refusal("../../../sibling/evals/rev/cases/x/input")).toContain("it lies in ");
+    expect(refusal("../../../sibling/evals/rev/graders")).toContain("which grades trials");
+    expect(refusal("cases/b/input")).toContain("the box hides");
+    expect(refusal("../../../sibling/.git")).toContain("is in no git repository");
+  });
+
+  test("a path in your repository is read as each column's code holds it; one outside, the same folder", () => {
+    const { top, root, sibling, workspace, trial, place } = withSiblings();
+    const copy = join(top, "copy");
+    git(top, "clone", "-q", root, copy);
+    const column = { ...place, column: join(copy, "evals/ds/target.ts") };
+    const paths = boxPaths(["../../lib", "../../../sibling"], column, copy, workspace, trial);
+    expect(paths.read).toEqual([join(copy, "lib"), sibling]);
+  });
+  test("a read that is a cases folder hides its keys, matched on the whole path", () => {
+    const { root, rev, workspace, trial, place } = withSiblings();
+    const paths = boxPaths(["../../../sibling/evals/rev/cases"], place, root, workspace, trial);
+    expect(paths.read).toEqual([join(rev, "cases")]);
+    for (const path of [
+      join(rev, "cases/x/key.md"),
+      join(rev, "cases/x/key"),
+      join(rev, "cases/y/KEY.md"),
+    ]) {
+      expect(paths.hide).toContain(path);
+    }
+  });
+
+  test("a read in your repository beside a package's code is read in a loop's copy in the store", () => {
+    const { top, workspace, trial } = withSiblings();
+    // A repository whose code folder is a package, its skills at the top.
+    const repo = join(top, "mono");
+    const pkg = join(repo, "packages/app");
+    mkdirSync(join(repo, ".agents"), { recursive: true });
+    mkdirSync(join(pkg, "evals/ds"), { recursive: true });
+    writeFileSync(join(repo, ".agents/skill.md"), "a skill\n");
+    writeFileSync(join(pkg, "evals/ds/target.ts"), "export default {};\n");
+    git(repo, "init", "-q");
+    commit(repo);
+    const store = join(top, "lab-home/mono-1");
+    const copy = join(store, "loops/l/start/mono");
+    git(top, "clone", "-q", repo, copy);
+    const mono = {
+      ...workspace,
+      root: pkg,
+      repository: repo,
+      store,
+      labHome: join(top, "lab-home"),
+    };
+    const place = {
+      yours: join(pkg, "evals/ds/target.ts"),
+      column: join(copy, "packages/app/evals/ds/target.ts"),
+      top: repo,
+    };
+    const code = join(copy, "packages/app");
+    const paths = boxPaths(["../../../../.agents"], place, code, mono, trial);
+    expect(paths.read).toEqual([join(copy, ".agents")]);
+    expect(paths.hide.some((path) => join(copy, ".agents/skill.md").startsWith(path))).toBe(false);
+    expect(paths.hide).toContain(join(store, "loops/l/start/mono/.git"));
+    // The checkout's own column reads the checkout's.
+    const own = boxPaths(
+      ["../../../../.agents"],
+      { ...place, column: place.yours },
+      pkg,
+      mono,
+      trial,
+    );
+    expect(own.read).toEqual([join(repo, ".agents")]);
   });
 });
 
@@ -563,5 +767,105 @@ describe.skipIf(!srt)("the lab's box under srt, through awf run --in", () => {
       [`r:${join(root, ".git/HEAD")}`, false],
       [`r:${join(root, ".git/worktrees/wt/HEAD")}`, false],
     ]);
+  }, 120_000);
+
+  test("sandbox.read's folders are read, and nothing they hide: keys, grading files, .git, ignored files, gitdirs", async () => {
+    const { top, root, evals, caseDir, sibling, rev, inner, workspace, trial, place } =
+      withSiblings();
+    const own = join(top, "trial");
+    for (const dir of ["case", "scratch"]) mkdirSync(join(own, dir), { recursive: true });
+    const paths = boxPaths(["../../../sibling", "../.."], place, root, workspace, trial);
+    const spec = boxSpec({
+      read: [root, join(own, "case"), ...paths.read],
+      write: ["."],
+      hide: paths.hide,
+      network: [],
+    });
+    const cases: [string, boolean][] = [
+      [`r:${join(sibling, "notes/a.md")}`, true],
+      [`r:${join(rev, "target.ts")}`, true],
+      [`r:${join(rev, "cases/x/input/i.json")}`, true],
+      [`r:${join(inner, "code.ts")}`, true],
+      [`r:${join(sibling, ".env")}`, false],
+      [`r:${join(sibling, "build/out.js")}`, false],
+      [`r:${join(sibling, ".git/HEAD")}`, false],
+      [`r:${join(rev, "cases/x/key.md")}`, false],
+      [`r:${join(rev, "cases/x/key/answer.txt")}`, false],
+      [`r:${join(rev, "grading.ts")}`, false],
+      [`r:${join(rev, "graders/g.ts")}`, false],
+      [`r:${join(rev, "brief.md")}`, false],
+      [`r:${join(sibling, "evals/awf-lab.config.ts")}`, false],
+      [`r:${join(inner, ".env")}`, false],
+      [`r:${join(inner, ".git/HEAD")}`, false],
+      [`r:${join(rev, "cases/y/KEY.md")}`, false],
+      [`r:${join(rev, "cases/y/key.md")}`, false],
+      [`r:${join(sibling, "mirror.git/HEAD")}`, false],
+      // The code folder named again: its hiding wins.
+      [`r:${join(caseDir, "key.md")}`, false],
+      [`r:${join(evals, "ds/cases/b/input/email.json")}`, false],
+      [`r:${join(root, ".env")}`, false],
+      [`w:${join(sibling, "notes/planted.md")}`, false],
+    ];
+    const seen = await inBox(
+      top,
+      spec,
+      join(own, "scratch"),
+      cases.map(([op]) => op),
+    );
+    expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
+  }, 120_000);
+
+  test("a worktree read: neither its gitdir nor the main repository's is read", async () => {
+    const { top, root, sibling, worktree, workspace, trial, place } = withSiblings();
+    const own = join(top, "trial");
+    mkdirSync(join(own, "scratch"), { recursive: true });
+    const paths = boxPaths(["../../../sib-wt"], place, root, workspace, trial);
+    const spec = boxSpec({
+      read: [root, ...paths.read],
+      write: ["."],
+      hide: paths.hide,
+      network: [],
+    });
+    const cases: [string, boolean][] = [
+      [`r:${join(worktree, "notes/a.md")}`, true],
+      [`r:${join(worktree, ".env")}`, false],
+      [`r:${join(worktree, ".git")}`, false],
+      [`r:${join(sibling, ".git/HEAD")}`, false],
+      [`r:${join(sibling, ".git/worktrees/sib-wt/HEAD")}`, false],
+      [`r:${join(sibling, "notes/a.md")}`, false],
+    ];
+    const seen = await inBox(
+      top,
+      spec,
+      join(own, "scratch"),
+      cases.map(([op]) => op),
+    );
+    expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
+  }, 120_000);
+
+  test("a read that is a cases folder: its inputs are read, not its keys", async () => {
+    const { top, root, rev, workspace, trial, place } = withSiblings();
+    const own = join(top, "trial");
+    mkdirSync(join(own, "scratch"), { recursive: true });
+    const paths = boxPaths(["../../../sibling/evals/rev/cases"], place, root, workspace, trial);
+    const spec = boxSpec({
+      read: [root, ...paths.read],
+      write: ["."],
+      hide: paths.hide,
+      network: [],
+    });
+    const cases: [string, boolean][] = [
+      [`r:${join(rev, "cases/x/input/i.json")}`, true],
+      [`r:${join(rev, "cases/x/key.md")}`, false],
+      [`r:${join(rev, "cases/x/key/answer.txt")}`, false],
+      [`r:${join(rev, "cases/y/KEY.md")}`, false],
+    ];
+    const seen = await inBox(
+      top,
+      spec,
+      join(own, "scratch"),
+      cases.map(([op]) => op),
+    );
+    expect(cases.map(([op], i) => [op, seen[i]])).toEqual(cases);
   }, 120_000);
 });

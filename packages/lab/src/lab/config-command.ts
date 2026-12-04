@@ -192,7 +192,10 @@ function settingRows(target: TargetFile, file: string): Row[] {
   return [
     row("sandbox.by", sandbox.by, given?.by !== undefined),
     ...(sandbox.by === "lab"
-      ? [row("sandbox.provider", sandbox.provider, given?.provider !== undefined)]
+      ? [
+          row("sandbox.provider", sandbox.provider, given?.provider !== undefined),
+          row("sandbox.read", list(sandbox.read ?? []), given?.read !== undefined),
+        ]
       : []),
     row(
       "sandbox.network.agents",

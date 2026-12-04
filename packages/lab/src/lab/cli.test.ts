@@ -6393,6 +6393,7 @@ describe("datasets named in the config and the local file, and awf-lab config", 
     expect(traced).toMatch(/limits\.workflow\s+30m\s+default/);
     expect(traced).toMatch(/sandbox\.by\s+lab\s+evals\/review\/target\.ts/);
     expect(traced).toMatch(/sandbox\.provider\s+srt\s+default/);
+    expect(traced).toMatch(/sandbox\.read\s+none\s+default/);
     expect(traced).toMatch(/sandbox\.network\.agents\s+none\s+default/);
     expect(traced).toMatch(/concurrency\s+2\s+evals\/awf-lab\.local\.json/);
     expect(traced).toMatch(/reuse\.days\s+14\s+default/);

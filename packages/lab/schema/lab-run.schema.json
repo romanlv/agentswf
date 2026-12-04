@@ -69,6 +69,14 @@
                     "type": "string",
                     "const": "srt"
                   },
+                  "read": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1
+                  },
                   "network": {
                     "type": "object",
                     "required": ["agents", "code", "webSearch", "sockets"],
