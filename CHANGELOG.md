@@ -17,6 +17,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   repository inside your code is hidden as your code is, its `.git` and what its git ignores, and
   a bare one whole. `GIT_DIR` or `GIT_WORK_TREE` in the lab's environment no longer changes what
   is hidden, and a trial whose code git can't list is refused instead of hiding nothing.
+- A run that timed out just after a stage stopped on its agent's timed-out turn names that stage
+  as where it ended, as it does when the deadline comes first; it used to name none.
 - A woken run whose agent's login check fails says why it may lack a login its waker had: the
   attempt gets its tokens and settings from the project's `.env`, never from the shell, scheduler
   or reply that woke it. The error names that `.env`, or says there was none, and the login

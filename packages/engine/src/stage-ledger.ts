@@ -587,12 +587,13 @@ export class StageLedger {
   }
 
   /**
-   * The stage an attempt that didn't complete ended in: the one its failure escaped from, or the
-   * one still open when it ended. Undefined when it ended between stages.
+   * The stage an attempt that didn't complete ended in: the one its failure escaped from, the one
+   * still open when it ended, or the one its stop was in. Undefined when it ended between stages.
    */
   endedIn(failure: unknown): string | undefined {
     const first = primaryFailure(failure);
     if (first instanceof WorkflowStopped) return first.stage;
-    return this.#failures.get(first) ?? this.#closedOpen;
+    // A deadline can overtake a stop on its way out of the stage the stop already ended.
+    return this.#failures.get(first) ?? this.#closedOpen ?? this.#stopped?.stage;
   }
 }
