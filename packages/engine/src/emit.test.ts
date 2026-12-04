@@ -10,6 +10,7 @@ import {
   type TickResultJson,
 } from "@agentswf/contract/records";
 import { defineWorkflow, type OutputSchema } from "@agentswf/contract/workflow";
+import type { RunProcess } from "@agentswf/harness";
 import { EmitError, emitEvent } from "./emit";
 import { emitCommand } from "./emit-command";
 import { writeJson } from "./files";
@@ -436,7 +437,6 @@ describe("a launch that never claims an attempt", () => {
 });
 
 test("an attempt gets who and where the engineer is and the recorded PATH; .env gives the rest", () => {
-  const run = { record: { env: { PATH: "/recorded" } } } as Run;
   expect(
     attemptEnvironment(
       {
@@ -447,7 +447,7 @@ test("an attempt gets who and where the engineer is and the recorded PATH; .env 
         ANTHROPIC_API_KEY: "sk-sender",
         AWF_HERDR_SESSION: "other",
       },
-      run,
+      "/recorded",
     ),
   ).toEqual({
     HOME: "/home/e",
@@ -1002,6 +1002,127 @@ describe("awf tick", () => {
     ]);
     expect(code).toBe(1);
     expect(err.join("\n")).toContain("is gone");
+  });
+
+  test("a run whose agents' harness isn't logged in is not woken and gets no attempt; each check runs once", async () => {
+    const p = project();
+    const used = async (key: string, harness: string) => {
+      const run = await keyedRun(p, key, [ended("failed")]);
+      const line = {
+        version: 1,
+        attempt: 1,
+        at: new Date().toISOString(),
+        kind: "agent-opened",
+        agent: "a",
+        callPath: [],
+        harness,
+        cwd: p.root,
+      };
+      await appendFile(join(run.dir, "log.jsonl"), `${JSON.stringify(line)}\n`);
+      return run;
+    };
+    const first = await used("claude-1", "claude");
+    await used("claude-2", "claude");
+    await used("codex", "codex");
+    const calls: string[] = [];
+    const run: RunProcess = async ({ argv }) => {
+      calls.push(argv.join(" "));
+      const stdout = argv[0] === "codex" ? "Logged in using ChatGPT" : '{"loggedIn":false}';
+      return { stdout, stderr: "", exitCode: 0, timedOut: false };
+    };
+    const ticked = async (argv: string[]) => {
+      const out: string[] = [];
+      const err: string[] = [];
+      const launch = fakeLaunch();
+      const code = await tickCommand(
+        argv,
+        p.root,
+        { stdout: (t) => out.push(t), stderr: (t) => err.push(t) },
+        { home: p.home, environment: { PATH: "/usr/bin:/bin" }, launch, run },
+      );
+      return { code, out, err, launched: launch.launched };
+    };
+    const json = await ticked(["--json"]);
+    expect(json.code).toBe(1);
+    expect(json.launched).toHaveLength(1);
+    const result = JSON.parse(json.out[0]!) as TickResultJson;
+    expect(result.woke).toEqual([{ ref: "dd-case/codex", did: "continued", why: "failed" }]);
+    const reason = `Claude subscription authentication is required (claude.ai login or \`claude setup-token\`); \`claude auth status\` reads as unknown. A woken run gets none of the waker's tokens or settings: logins come from the project's .env, and ${first.record.cwd} has none`;
+    expect(result.notReady?.sort((a, b) => a.ref.localeCompare(b.ref))).toEqual(
+      ["dd-case/claude-1", "dd-case/claude-2"].map((ref) => ({
+        ref,
+        checks: [{ check: "login", harness: "claude", result: "not-ready", reason }],
+      })),
+    );
+    // Asked once for the project, for the two runs that use it.
+    expect(calls.filter((call) => call.startsWith("claude"))).toHaveLength(1);
+    // No attempt is written: the run is no nearer stuck, and the next tick checks again.
+    expect(await readAttemptFiles(first)).toHaveLength(1);
+    const text = await ticked([]);
+    expect(text.code).toBe(1);
+    expect(text.launched).toHaveLength(0);
+    expect(text.err).toContain(
+      `awf: dd-case/claude-1 is not woken, its claude login not ready: ${reason}`,
+    );
+  });
+
+  test("tick checks the session a TUI agent opened in, through --all too; a run that never opened an agent is woken unchecked", async () => {
+    const p = project();
+    const tui = await keyedRun(p, "tui", [ended("failed")]);
+    const line = {
+      version: 1,
+      attempt: 1,
+      at: new Date().toISOString(),
+      kind: "operation-failed",
+      of: "turn",
+      callPath: [],
+      agent: "a",
+      operationId: "o",
+      execution: { harness: "codex", model: "m" },
+      error: "x",
+    };
+    await appendFile(join(tui.dir, "log.jsonl"), `${JSON.stringify(line)}\n`);
+    // Its first agent's open failed before anything was written: nothing says what it needs.
+    await keyedRun(p, "fresh", [ended("failed")]);
+    const run: RunProcess = async ({ argv }) => ({
+      stdout:
+        argv[0] === "codex"
+          ? "Logged in using ChatGPT"
+          : JSON.stringify({ sessions: [{ name: "journal", running: false }] }),
+      stderr: "",
+      exitCode: 0,
+      timedOut: false,
+    });
+    const out: string[] = [];
+    const launch = fakeLaunch();
+    const code = await tickCommand(
+      ["--all", "--json"],
+      dirs.tempRunDir(),
+      { stdout: (t) => out.push(t), stderr: () => undefined },
+      {
+        home: p.home,
+        environment: { PATH: "/usr/bin:/bin", AWF_HERDR_SESSION: "journal" },
+        launch,
+        run,
+      },
+    );
+    expect(code).toBe(1);
+    const result = JSON.parse(out[0]!) as TickResultJson;
+    expect(result.woke.map((each) => each.ref)).toEqual(["dd-case/fresh"]);
+    expect(result.notReady).toEqual([
+      {
+        ref: "dd-case/tui",
+        checks: [
+          {
+            check: "session",
+            result: "not-ready",
+            reason:
+              "Herdr session journal is not running, and awf starts only sessions named awf or awf-…; start it with `herdr --session journal server`",
+          },
+        ],
+      },
+    ]);
+    expect(launch.launched).toHaveLength(1);
   });
 
   test("tick --all passes over a project only plain runs registered, whatever its engine", async () => {

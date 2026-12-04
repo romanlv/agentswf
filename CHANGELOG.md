@@ -9,6 +9,25 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Added
+
+- `awf doctor [harness...] [--cwd {directory}] [--json]` checks what a run woken in the project
+  would need of this machine, in the environment it would get, read by Bun in the project as at an
+  attempt's start: no metered key set, each harness's subscription login, and the Herdr session
+  `AWF_HERDR_SESSION` names when awf does not start it. A line for each check, with what to do
+  about one that fails; exit 1 while anything is not ready. With no harness named, it checks those
+  on the `PATH`.
+
+### Changed
+
+- `awf tick` checks, before it wakes a run, what the run's agents have opened before: their
+  harnesses' logins and the Herdr session, as `awf doctor` does. A run that fails the check isn't
+  woken and gets no attempt, so it doesn't reach `stuck` while that login is missing; the tick
+  exits 1 naming the fix, and `--json` lists such runs under `notReady`. A run whose first agent
+  never opened records no harness and is woken unchecked, and `awf emit` and `awf run --id` check
+  nothing: a run started on a missing login still fails, and reaches `stuck` after three. Put
+  `awf doctor {harness} &&` before a scheduled command that starts runs.
+
 ### Fixed
 
 - A woken run whose agent's login check fails says why it may lack a login its waker had: the

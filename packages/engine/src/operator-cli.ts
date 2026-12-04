@@ -36,6 +36,7 @@ import {
   terminalReader,
 } from "./coordinator-prompt";
 import { coordinatorSocket, prepareCoordinatorDir } from "./coordinator-socket";
+import { DOCTOR_V, doctorCommand } from "./doctor-command";
 import { EmitError, emitEvent, openEventRun } from "./emit";
 import { didOf, EMIT_V, emitCommand, launchExit } from "./emit-command";
 import { messageOf } from "./errors";
@@ -318,6 +319,13 @@ export async function runOperatorCli(
           allowanceReader(environment.environment, undefined, environment.signal, environment.home),
         now,
       }),
+    doctor: () =>
+      doctorCommand(
+        argv.slice(1),
+        cwd,
+        { stdout, stderr },
+        { environment: environment.environment },
+      ),
   } satisfies Record<CommandName, () => Promise<number>>;
   const [word, ...rest] = argv;
   if (word === undefined) {
@@ -370,6 +378,7 @@ const JSON_VERSION = {
   reply: HOLDER_V,
   send: HOLDER_V,
   allowance: ALLOWANCE_V,
+  doctor: DOCTOR_V,
   open: OPEN_V,
 } as const;
 

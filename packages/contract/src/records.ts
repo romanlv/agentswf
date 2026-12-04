@@ -1367,6 +1367,31 @@ export type TickResultJson = {
   stuck?: string[];
   /** Runs with events whose record can't be read, so not woken; `awf runs` says why. */
   unreadable?: string[];
+  /**
+   * Runs not woken as this machine lacks what their agents used: the checks that failed. No
+   * attempt is written, so the next tick checks again.
+   */
+  notReady?: { ref: string; checks: HostCheckJson[] }[];
+};
+
+/**
+ * One thing a woken run needs of this machine, checked as it would meet it: its environment, as an
+ * attempt reads it in the project; no metered key set in it (`metered-key` is ready when none is); a
+ * harness's login; and the Herdr session its TUI agents open in. Tier: public, for reading.
+ */
+export type HostCheckJson = {
+  check: "environment" | "metered-key" | "login" | "session";
+  /** The harness whose login it is. */
+  harness?: HarnessKind;
+  result: "ready" | "not-ready" | "skipped";
+  /** Why it is not ready, naming the fix, or why nothing was checked. */
+  reason?: string;
+};
+
+/** `awf doctor --json`: what a run woken in the project would meet, each checked as it would. */
+export type DoctorResultJson = {
+  v: 1;
+  checks: HostCheckJson[];
 };
 
 /**

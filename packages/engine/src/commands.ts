@@ -1,5 +1,6 @@
 import { allowanceUsage } from "./allowance-command";
 import { shellLine } from "./command-line";
+import { doctorUsage } from "./doctor-command";
 import { emitUsage } from "./emit-command";
 import { replyUsage } from "./holder-command";
 import { inboxUsage } from "./inbox-command";
@@ -78,6 +79,11 @@ export const COMMANDS = [
     group: "This machine",
     commands: { allowance: "What is left of each harness's plan" },
     help: allowanceUsage,
+  },
+  {
+    group: "This machine",
+    commands: { doctor: "Check this machine has what a run woken here needs" },
+    help: doctorUsage,
   },
 ] as const;
 

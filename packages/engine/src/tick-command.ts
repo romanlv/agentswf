@@ -1,18 +1,28 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import type { TickResultJson } from "@agentswf/contract/records";
+import type { HostCheckJson, TickResultJson } from "@agentswf/contract/records";
+import type { Harness, RunProcess } from "@agentswf/harness";
 import { type Out, parsePlace } from "./command-line";
 import { messageOf } from "./errors";
 import { exists } from "./files";
 import { ENGINE_VARIABLE, type InstalledEngine, type ProjectEngine } from "./hand-over";
 import help from "./help/tick.txt" with { type: "text" };
+import {
+  checkHarness,
+  checkMeteredKey,
+  checkName,
+  checkSession,
+  recordedNeeds,
+} from "./host-readiness";
+import { wokenLoginNote } from "./login-environment";
+import { inEnvironment } from "./operator-runtime";
 import { ENGINE_VERSION, EngineRefused, engineOf } from "./project-engine";
 import { listProjects, projectRunRoot } from "./projects";
 import { asksJson, printRefusal } from "./refusals";
 import { runLockFile, withRunLock } from "./run-lock";
 import { listRunEntries, listRuns, STUCK_AFTER } from "./run-state";
-import { RunUnreadable, readAttempts } from "./runs";
-import { type Launch, wake } from "./wake";
+import { type Run, RunUnreadable, readAttempts, readEvents } from "./runs";
+import { type Launch, wake, wakerLogins, wokenEnvironment } from "./wake";
 
 /** `awf tick --json`'s `"v"`, which its refusals carry too. */
 export const TICK_V = 1 satisfies TickResultJson["v"];
@@ -28,6 +38,8 @@ export async function tickCommand(
     environment: Readonly<Record<string, string | undefined>>;
     launch?: Launch;
     now?: () => number;
+    /** What the check of a woken run's harnesses and session runs; absent, the commands themselves. */
+    run?: RunProcess;
   },
 ): Promise<number> {
   let parsed: ReturnType<typeof parsePlace>;
@@ -45,6 +57,8 @@ export async function tickCommand(
   const woke: TickResultJson["woke"] = [];
   const unreadable: string[] = [];
   const stuck: string[] = [];
+  const notReady: NonNullable<TickResultJson["notReady"]> = [];
+  const ready = readiness(context.environment, context.run);
   let failed = false;
   const roots: string[] = [];
   /** Each project's runs on its own engine (ADR 0015): this one, or its own in a child. */
@@ -77,6 +91,7 @@ export async function tickCommand(
       woke.push(...ticked.woke);
       stuck.push(...ticked.stuck);
       unreadable.push(...ticked.unreadable);
+      notReady.push(...ticked.notReady);
       if (!ticked.ok) failed = true;
     } else roots.push(root);
   };
@@ -112,7 +127,7 @@ export async function tickCommand(
       try {
         const { workflow, id } = run.record;
         const why = await withRunLock(runLockFile(root, workflow, id), async () => {
-          const woken = await wake(run, { ...context, nudgeLive: false });
+          const woken = await wake(run, { ...context, nudgeLive: false, ready });
           if (woken.why === "launch-failed") throw new Error(woken.error ?? "launch failed");
           if (woken.why === "stuck") stuck.push(ref);
           if ((woken.did !== "started" && woken.did !== "continued") || !woken.cause)
@@ -122,7 +137,8 @@ export async function tickCommand(
         if (why) woke.push({ ref, ...why });
       } catch (error) {
         failed = true;
-        out.stderr(`awf: ${ref}: ${messageOf(error)}`);
+        if (error instanceof NotReady) notReady.push({ ref, checks: error.checks });
+        else out.stderr(`awf: ${ref}: ${messageOf(error)}`);
       }
     }
   }
@@ -133,6 +149,10 @@ export async function tickCommand(
       out.stderr(
         `awf: ${ref} failed ${STUCK_AFTER} times in a row and is not woken; awf runs ${ref} says what to run next`,
       );
+  if (!json)
+    for (const { ref, checks } of notReady)
+      for (const check of checks)
+        out.stderr(`awf: ${ref} is not woken, its ${checkName(check)} not ready: ${check.reason}`);
   if (unreadable.length > 0 && !json) {
     const runs = unreadable.length === 1 ? "1 run" : `${unreadable.length} runs`;
     out.stderr(
@@ -145,10 +165,64 @@ export async function tickCommand(
       woke,
       ...(stuck.length ? { stuck } : {}),
       ...(unreadable.length ? { unreadable } : {}),
+      ...(notReady.length ? { notReady } : {}),
     };
     out.stdout(JSON.stringify(result));
   } else for (const each of woke) out.stdout(`${each.did} ${each.ref}: ${each.why}`);
   return failed ? 1 : 0;
+}
+
+/** What a run about to be woken lacks of this machine: the checks that failed. */
+class NotReady extends Error {
+  constructor(readonly checks: HostCheckJson[]) {
+    super(checks.map((check) => `${checkName(check)}: ${check.reason}`).join("; "));
+  }
+}
+
+/**
+ * Before a run is woken, what its agents used checked in the environment its attempt would get:
+ * each check once a tick for each such environment, which is a project's, so a project's second
+ * run asks nothing again. Throws `NotReady`, before anything is launched or written.
+ */
+function readiness(
+  waker: Readonly<Record<string, string | undefined>>,
+  runner?: RunProcess,
+): (run: Run) => Promise<void> {
+  const checked = new Map<string, Promise<HostCheckJson>>();
+  const read = new Map<string, ReturnType<typeof wokenEnvironment>>();
+  return async (run) => {
+    const needs = recordedNeeds(await readEvents(run.dir));
+    const { cwd } = run.record;
+    const path = run.record.env?.PATH;
+    const reading = read.get(`${cwd}\0${path}`) ?? wokenEnvironment(waker, cwd, path);
+    read.set(`${cwd}\0${path}`, reading);
+    let woken: Awaited<typeof reading>;
+    try {
+      woken = await reading;
+    } catch (error) {
+      throw new NotReady([{ check: "environment", result: "not-ready", reason: messageOf(error) }]);
+    }
+    const { environment, envFile } = woken;
+    const exact = inEnvironment(environment, cwd, runner);
+    const launched = { envFile, cwd, wakerLogins: wakerLogins(waker).split(",").filter(Boolean) };
+    const note = (harness: Harness) => wokenLoginNote(harness, launched, environment);
+    const once = (part: string, check: () => HostCheckJson | Promise<HostCheckJson>) => {
+      const key = `${cwd}\0${JSON.stringify(environment)}\0${part}`;
+      let checking = checked.get(key);
+      if (!checking) {
+        checking = Promise.resolve().then(check);
+        checked.set(key, checking);
+      }
+      return checking;
+    };
+    const checks = await Promise.all([
+      once("metered-key", () => checkMeteredKey(environment)),
+      ...needs.harnesses.map((harness) => once(harness, () => checkHarness(harness, exact, note))),
+      ...(needs.session ? [once("session", () => checkSession(environment, exact))] : []),
+    ]);
+    const failed = checks.filter((check) => check.result === "not-ready");
+    if (failed.length > 0) throw new NotReady(failed);
+  };
 }
 
 /** The files the event runs under `root` last ran, by which a project with no engine finds one. */
@@ -172,7 +246,13 @@ async function tickElsewhere(
   engine: InstalledEngine,
   environment: Readonly<Record<string, string | undefined>>,
   out: Out,
-): Promise<{ ok: boolean; woke: TickResultJson["woke"]; stuck: string[]; unreadable: string[] }> {
+): Promise<{
+  ok: boolean;
+  woke: TickResultJson["woke"];
+  stuck: string[];
+  unreadable: string[];
+  notReady: NonNullable<TickResultJson["notReady"]>;
+}> {
   const child = Bun.spawn({
     cmd: [process.execPath, "--no-env-file", engine.bin, "tick", "--run-root", root, "--json"],
     cwd: project,
@@ -193,12 +273,13 @@ async function tickElsewhere(
       woke: result.woke,
       stuck: result.stuck ?? [],
       unreadable: result.unreadable ?? [],
+      notReady: result.notReady ?? [],
     };
   } catch {
     out.stderr(
       `awf: ${project}'s agentswf ${engine.version} did not say what it woke (exit ${code})`,
     );
-    return { ok: false, woke: [], stuck: [], unreadable: [] };
+    return { ok: false, woke: [], stuck: [], unreadable: [], notReady: [] };
   }
 }
 

@@ -22,12 +22,39 @@ export function launchedLoginNote(
   launched: Launched,
   environment: Readonly<Record<string, string | undefined>>,
 ): string {
-  const env = launched.envFile ?? `and ${launched.cwd} has none`;
-  const note = `This attempt was launched by a wake, which passes on none of the waker's tokens or settings: logins come from the project's .env, ${env}`;
-  const missing = launched.wakerLogins.filter(
-    (name) => LOGIN_ENVIRONMENT[harness].includes(name) && !environment[name]?.trim(),
-  );
+  const note = `This attempt was launched by a wake, which passes on none of the waker's tokens or settings: ${envSaid(launched)}`;
+  const missing = missingLogins(harness, launched, environment);
   return missing.length === 0
     ? note
     : `${note}. The waker had ${missing.join(", ")}, which this attempt did not get`;
+}
+
+/**
+ * Why a run woken in a project may lack a login its waker has, before any is: said beside a login
+ * check `awf doctor` or `awf tick` made in the environment that run would get.
+ */
+export function wokenLoginNote(
+  harness: Harness,
+  launched: Launched,
+  environment: Readonly<Record<string, string | undefined>>,
+): string {
+  const note = `A woken run gets none of the waker's tokens or settings: ${envSaid(launched)}`;
+  const missing = missingLogins(harness, launched, environment);
+  return missing.length === 0
+    ? note
+    : `${note}. The waker has ${missing.join(", ")}, which a woken run does not get`;
+}
+
+function envSaid(launched: Launched): string {
+  return `logins come from the project's .env, ${launched.envFile ?? `and ${launched.cwd} has none`}`;
+}
+
+function missingLogins(
+  harness: Harness,
+  launched: Launched,
+  environment: Readonly<Record<string, string | undefined>>,
+): string[] {
+  return launched.wakerLogins.filter(
+    (name) => LOGIN_ENVIRONMENT[harness].includes(name) && !environment[name]?.trim(),
+  );
 }
