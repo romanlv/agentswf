@@ -60,6 +60,17 @@ Not proposed: `grant.write`, `network` or `use`; a "workspace" concept; a `hide`
 
 - M2. Whether `--add-dir` changes what Bash may do in the folder.
 
+## Built
+
+- The box's git hiding, found short while building item 3, is fixed on main (6b424889): a code
+  folder that is a worktree or a package of a larger repository exposed that repository's history,
+  as did a nested or bare repository inside it.
+- Item 3, the box's `sandbox.read`, is [pull request 8](https://github.com/romanlv/agentswf/pull/8),
+  2026-12-04. A security review with real boxes found a `cases/` folder named directly exposed its
+  keys, a read elsewhere in the repository failed in a loop's copy, and key names were matched by
+  case; all fixed in it. It refuses a folder in no git repository, which Q4 asks about.
+- Items 1 and 2, the agent's own option, wait on Q1.
+
 ## Open questions
 
 - **Q1.** `grant: { read }`, or a bare `read` on the agent? Proposed: `grant`, the designed slot.
@@ -67,7 +78,9 @@ Not proposed: `grant.write`, `network` or `use`; a "workspace" concept; a `hide`
   agent keeps; `dirs`, as the report asked, promises less.
 - **Q2.** `sandbox` together with `grant`: refused, or ignored? Proposed: refused.
 - **Q3.** May the box's `read` name a path outside the repository, such as a sibling checkout?
-  Proposed: yes, each hidden as its own root.
+  Proposed: yes, each hidden as its own root. Built so.
+- **Q4.** The box refuses a read folder in no git repository, since nothing there says which
+  files are secrets. Too strict for a notes folder?
 
 Notes: the prompt itself, and what a turn does when nobody answers, is [[agent-permission-mode]].
 Design studies 2026-12-04.
