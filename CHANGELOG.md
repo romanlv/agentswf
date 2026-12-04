@@ -26,6 +26,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   Workflows page says to use async process and file calls.
 - An attempt that fails with `cleanup-unresolved` says so once in `attempts/{n}.json`'s
   `reason`, not twice.
+- A turn of the calling session under `awf run --here` that ends at a dialog gives the dialog's
+  question as its reason, as a terminal-pane agent's does, instead of the word `blocked`.
 
 ## 0.4.1 — 2026-12-02
 

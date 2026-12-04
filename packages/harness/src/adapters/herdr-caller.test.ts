@@ -260,6 +260,36 @@ describe("createCallerHostFactory", () => {
     );
   });
 
+  test("a blocked turn's reason is the question this turn's screen asks, not the word blocked", async () => {
+    const blocked = (screen: string) => (input: ProcessInput) => {
+      if (verb(input) === "agent wait") return ok({ agent: { agent_status: "done" } });
+      if (verb(input) === "agent prompt") return ok({ agent: { agent_status: "blocked" } });
+      if (verb(input) === "agent read") return ok({}, screen);
+      return undefined;
+    };
+    const settled = async (screen: string) => {
+      const { session } = await open(
+        { paneId: "w1:p1", harness: "claude", cwd: "/repo" },
+        blocked(screen),
+      );
+      const turn = await session.start(
+        { id: "t1", prompt: "Plan op-1.", deadline: deadline() },
+        binding,
+      );
+      const outcome = await turn.settled;
+      return [outcome.state, outcome.detail];
+    };
+    expect(
+      await settled(
+        "Plan op-1.\n│ Read(/elsewhere/notes.md)\n│ Do you want to proceed?  │\n❯ 1. Yes\n",
+      ),
+    ).toEqual(["blocked", "its harness asks: Do you want to proceed?"]);
+    expect(await settled("Shall I go on?\nPlan op-1.\nworking\n")).toEqual([
+      "blocked",
+      "its harness is waiting at a prompt",
+    ]);
+  });
+
   test("a turn whose harness cannot sign in fails, saying so; one before it does not count", async () => {
     const shown = "⎿  Not logged in · Please run /login";
     const { session } = await open(

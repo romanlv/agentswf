@@ -20,6 +20,7 @@ import { callingSession } from "./fork";
 import { createHerdrCommands, type HerdrConfig } from "./herdr";
 import {
   abortableDelay,
+  blockedDetail,
   type HerdrCommand,
   type HerdrResult,
   hasHerdrErrorCode,
@@ -369,7 +370,9 @@ function callerOutcome(
       ? login
       : interrupted
         ? { state: "cancelled", detail: "interrupted by the operator" }
-        : settled),
+        : settled.state === "blocked"
+          ? { state: "blocked", detail: blockedDetail(thisTurn(screen, operationId)) }
+          : settled),
     resultEvidence: screen.trim() ? { kind: "transcript", text: screen } : { kind: "unavailable" },
     ...(session ? { sessionRef: session } : {}),
     reportedCostsUsd: [],
