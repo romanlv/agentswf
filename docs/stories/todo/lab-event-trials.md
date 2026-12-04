@@ -46,7 +46,26 @@ Evaluating one phase needs no more surface than this: `stubStages` before it, `s
 after it, `trial.mockFetch` and `trial.mock` for what it reads outside a stage. A case does not
 reuse a workflow test's scripts, which fake the agent, the one thing a case never fakes.
 
+## Built, in review
+
+The small size is [pull request 7](https://github.com/romanlv/agentswf/pull/7), 2026-12-04. What
+building it settled or found:
+
+- The case names the run id, `event: { runId, name, data, eventId? }`, as a sender does: an event
+  run never calls the workflow's `id(...)`. `eventId` is there because workflows name stages by it.
+- A review found five places where the lab's copy of an event run differed from the engine's
+  (the start event taken through `select`, `wf.signal` made early, `keepAlive` agents, `receive`
+  in a stage, a wait after a timer). Each now matches or is refused as the dataset's. The copy is
+  the cost of the small size.
+- Still open in it: the event's data is checked with TypeBox, and `awf emit` with the contract's
+  schema subset, so a case can pass data production refuses. The fix is an import the lab's
+  boundary rule forbids inside a trial.
+
 ## Open questions
+
+- **Q2.** Allow `@agentswf/contract/schema` in code that runs inside a trial, or have the engine
+  serve a checker through `agentswf/workflow`?
+- **Q3.** Merge the small size as a stopgap, or go straight to the engine's foreground event run?
 
 - **Q1.** The small size now, with its limits documented and the run id set from `id(data)`, or
   wait for the engine's foreground event run? Proposed: small now.

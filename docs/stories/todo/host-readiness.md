@@ -50,6 +50,20 @@ Not proposed, and why:
   a second `awf run --id` (`emit.ts:326-338`), and [[workflow-schedules]] makes an occurrence its
   own run. Until then a daily job is an event workflow.
 
+## Built, in review
+
+[Pull request 6](https://github.com/romanlv/agentswf/pull/6), 2026-12-04. What building it found:
+
+- **A fresh run is not covered.** Tick knows the harnesses a run needs only from its log, and a
+  failed `agents.open` writes nothing, so a run that fails at its first login is woken unchecked
+  and can still reach `stuck`. `awf emit` and `awf run --id` check nothing. The guard for now is
+  the cron line, `awf doctor claude && awf run …`.
+- The environment has to be read by Bun itself: an attempt loads `.env.local`, drops comments and
+  expands `${VAR}`, which awf's own `.env` reader does not.
+- Tick holds back the runs that need what is missing, not the project: it can't know every run it
+  will launch before it starts.
+- A check for a metered key was added, the same failure in the same environment.
+
 ## Open questions
 
 - **Q1.** `awf doctor`, or `awf tick --check`? Proposed: `doctor`, since a host is set up before
@@ -59,6 +73,10 @@ Not proposed, and why:
 - **Q3.** The tick's check covers only harnesses a run has already used, so a harness a run opens
   for the first time is missed. Proposed: accept it; tick can't know more without loading the
   workflow.
+- **Q4.** Should a failed `agents.open` write a log line naming its harness, so tick covers a
+  fresh run after its first failure? A new public event kind, and it makes a wake decision read
+  the log.
+- **Q5.** Does a held run need an override, for a check that is wrong?
 
 Notes: `unattended-runs`' Q1, what marks a run unwatched, gets "launched by a wake" from the same
 place (`Launched`, `login-environment.ts:12-17`). Design study 2026-12-04.
