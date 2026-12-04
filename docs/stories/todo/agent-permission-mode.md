@@ -82,17 +82,34 @@ What it leaves is a dialog awf can't answer beforehand. Reported 2026-12:
 
 Folders an agent may read are [[read-folders]].
 
+## Measured
+
+2026-12-04, claude 2.1.336, headless, haiku, awf's `--allowed-tools Bash`:
+
+- **The operator's settings choose a host agent's mode.** awf passes none, so a bare launch took
+  `auto` from `defaultMode` in `~/.claude/settings.json`. Under `default` (now spelled
+  `--permission-mode manual`) the same agent could not edit its own project. So the same workflow
+  can or can't edit depending on whose machine runs it.
+- `denyInsteadOfPrompting` changed no outcome headless: an edit, a shell command and the heredoc
+  `wfa result` ran or were denied as without it, and a command claude can't parse (`${(f)d}`) was
+  denied either way.
+- Its denial text in `default` mode tells the model not to retry and that everything else needing
+  approval will be denied, beside a hint to resend in plain syntax. Whether a model then rewrites
+  the command is not measured.
+- claude has a newer flag, `--permission-prompts none|host`, not tried.
+
 ## To measure
 
-- M1. Host claude with `denyInsteadOfPrompting`, in `auto` and in `default`: do Edit and Write
-  still work, does the heredoc `wfa result` pass, and is a command claude can't parse denied at
-  once?
+- M1. The same in a pane, where the setting's real effect is that no dialog blocks the turn.
 - M2. The classifier's price: `auto` against `dontAsk` with the same allow rule.
 - M3. The question read off a real dialog (138d0b7c picks the screen's last line ending in `?`).
 - M4. What a paste into a pane at a dialog does today.
 
 ## Open questions
 
+- **Q0.** Which mode awf passes to a host claude, now that the operator's setting decides it:
+  `acceptEdits` with the `Bash` allow rule is the nearest to what agents do today without the
+  classifier; `auto` keeps it. Proposed: awf always passes one, and records it.
 - **Q1.** Deny instead of prompting for every host claude turn, with no per-agent mode option?
   Proposed: yes, once M1 holds.
 - **Q2.** A turn sent to an agent still at its dialog ends `blocked` at once? Proposed: yes.

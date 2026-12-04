@@ -43,14 +43,26 @@ One word, `read`, as `SandboxReach` spells it (`packages/contract/src/workflow/s
 
 Not proposed: `grant.write`, `network` or `use`; a "workspace" concept; a `hide` for authors.
 
+## Measured
+
+2026-12-04, claude 2.1.336, headless, haiku:
+
+- `--add-dir` stops the outside-folder refusal: a read there was denied in `default` mode without
+  it and succeeded with it.
+- It is not read-only. The folder becomes a working directory under the project's rules, so an
+  edit there was denied in `default` and made in `acceptEdits`. On a host claude, `read` asks for
+  what the mode then allows in full; a sandbox's `read` is the only one that holds.
+
 ## To measure
 
-- M1. Does `--add-dir` stop claude's outside-folder prompt, in a pane and headless, and does it
-  also let claude edit there?
+- M1. The same in a pane, where the refusal is a dialog.
+- M2. Whether `--add-dir` changes what Bash may do in the folder.
 
 ## Open questions
 
 - **Q1.** `grant: { read }`, or a bare `read` on the agent? Proposed: `grant`, the designed slot.
+  Since claude may also write there (Measured), a name that says read promises more than a host
+  agent keeps; `dirs`, as the report asked, promises less.
 - **Q2.** `sandbox` together with `grant`: refused, or ignored? Proposed: refused.
 - **Q3.** May the box's `read` name a path outside the repository, such as a sibling checkout?
   Proposed: yes, each hidden as its own root.
