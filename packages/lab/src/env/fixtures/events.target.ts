@@ -1,8 +1,30 @@
-import { defineTarget } from "../index";
+import { defineTarget, type StartEvent } from "../index";
+
+type Input = {
+  /** Runs the plain fixture workflow instead. */
+  plain?: boolean;
+  event?: StartEvent;
+  argv?: string[];
+  stopAfter?: string;
+  stubs?: Record<string, unknown>;
+};
 
 export default defineTarget({
   version: "1.0.0",
   sandbox: { by: "workflow" },
-  workflow: () => import("./app/events"),
-  setup: () => ({}),
+  // The plain one, cast: a case that gives it an event is refused before it runs.
+  workflow: (trial) =>
+    ((trial.input as Input).plain ? import("./app/workflow") : import("./app/events")) as Promise<
+      typeof import("./app/events")
+    >,
+  setup: (trial) => {
+    const input: Input = trial.input;
+    // Both at once, as a wrong setup would: the lab refuses it.
+    return {
+      ...(input.event ? { event: input.event } : {}),
+      ...(input.argv ? { argv: input.argv } : {}),
+      ...(input.stopAfter ? { stopAfterStage: input.stopAfter } : {}),
+      ...(input.stubs ? { stubStages: input.stubs } : {}),
+    } as { event: StartEvent };
+  },
 });

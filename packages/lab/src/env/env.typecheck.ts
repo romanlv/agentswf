@@ -122,6 +122,30 @@ export const stopAfterGrading = defineGrading<typeof stopAfter>({
   },
 });
 
+/** A run an event starts: the event in place of argv, never both. */
+export const eventStarted = defineTarget({
+  version: "1.0.0",
+  sandbox: { by: "workflow" },
+  workflow: () => import("./fixtures/app/events"),
+  setup: () => ({
+    event: {
+      runId: "PROJ-7",
+      name: "ticket.seen",
+      data: { ticket: "PROJ-7", mode: "plain" },
+      eventId: "seen-1",
+    },
+    stopAfterStage: "plan-seen-1",
+  }),
+});
+
+export const eventAndArgv = defineTarget({
+  version: "1.0.0",
+  sandbox: { by: "workflow" },
+  workflow: () => import("./fixtures/app/events"),
+  // @ts-expect-error A run an event starts has no argv.
+  setup: () => ({ argv: ["x"], event: { runId: "PROJ-7", name: "ticket.seen", data: {} } }),
+});
+
 // `trial.params` holds what `params` declares, a default or `required()`, and nothing else.
 export const declared = defineTarget({
   version: "1.0.0",
