@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import type { SemanticCheck } from "@agentswf/contract";
+import { FROZEN_LOOP_MS } from "./deadlines";
 import { readAccepted, readAnswers, recordAnswer, writeAcceptedExclusive } from "./ops";
 import {
   createResultSlotRegistry,
@@ -575,6 +576,59 @@ describe("waiting and bounded commit admission", () => {
     await expect(binding.settled).resolves.toMatchObject({ kind: "failed" });
   });
 
+  test("a write that finished while the loop was frozen beats its overdue bound", async () => {
+    const timers = manualTimers();
+    const entered = deferred();
+    const gate = deferred<boolean>();
+    let now = NOW;
+    const slots = createResultSlotRegistry({
+      runDir: tempRunDir(),
+      now: () => now,
+      schedule: timers.schedule,
+      persistenceMs: 5,
+      persistence: persistenceWith({
+        async writeAcceptedExclusive() {
+          entered.resolve();
+          return gate.promise;
+        },
+      }),
+    });
+    const binding = await slots.open(call());
+    const submission = slots.submit(answer());
+    await entered.promise;
+    now += 30_000;
+    timers.fire(5);
+    gate.resolve(true);
+    await expect(submission).resolves.toMatchObject({ kind: "accepted" });
+    await expect(binding.settled).resolves.toMatchObject({ kind: "accepted" });
+  });
+
+  test("a hung write still fails once the loop has run past its frozen bound", async () => {
+    const timers = manualTimers();
+    const entered = deferred();
+    let now = NOW;
+    const slots = createResultSlotRegistry({
+      runDir: tempRunDir(),
+      now: () => now,
+      schedule: timers.schedule,
+      persistenceMs: 5,
+      persistence: persistenceWith({
+        async writeAcceptedExclusive() {
+          entered.resolve();
+          return new Promise<boolean>(() => {});
+        },
+      }),
+    });
+    await slots.open(call());
+    const rejected = slots.submit(answer()).catch((error) => error);
+    await entered.promise;
+    now += 30_000;
+    timers.fire(5);
+    now += FROZEN_LOOP_MS;
+    timers.fire(FROZEN_LOOP_MS);
+    expect(await rejected).toMatchObject({ message: "result persistence timed out" });
+  });
+
   test("hung audit is bounded and never loses a durably accepted answer", async () => {
     const timers = manualTimers();
     const auditing = deferred();
@@ -606,7 +660,13 @@ test("the timestamp checked for deadline eligibility is the recorded admission t
   let times: number[] = [];
   const slots = createResultSlotRegistry({ runDir: tempRunDir(), now: () => times.shift() ?? NOW });
   const binding = await slots.open(call());
-  times = [NOW, DEADLINE.unixMilliseconds - 1, DEADLINE.unixMilliseconds];
+  // The write's bound reads one when it is armed.
+  times = [
+    NOW,
+    DEADLINE.unixMilliseconds - 1,
+    DEADLINE.unixMilliseconds,
+    DEADLINE.unixMilliseconds,
+  ];
   await expect(slots.submit(answer())).resolves.toMatchObject({
     kind: "accepted",
     admittedAt: DEADLINE.unixMilliseconds - 1,

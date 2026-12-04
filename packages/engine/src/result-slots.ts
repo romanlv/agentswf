@@ -3,7 +3,7 @@ import type { CandidateSource } from "@agentswf/contract/records";
 import type { JsonSchema } from "@agentswf/contract/schema";
 import type { GivenInput, ResultSubmitCode } from "@agentswf/contract/wire";
 import type { AbsoluteDeadline } from "@agentswf/contract/workflow";
-import { scheduleAt } from "./deadlines";
+import { scheduleAt, scheduleBound } from "./deadlines";
 import { messageOf } from "./errors";
 import { recordAnswer, writeAcceptedExclusive } from "./ops";
 import { evaluateGiven } from "./result-validation";
@@ -93,7 +93,12 @@ export function createResultSlotRegistry(options: ResultSlotRegistryOptions): Re
   const bounded = <T>(pending: Promise<T>, milliseconds: number, reason: string): Promise<T> => {
     let cancel = () => {};
     const expiry = new Promise<never>((_resolve, reject) => {
-      cancel = schedule(milliseconds, () => reject(new SlotTimeoutError(reason)));
+      cancel = scheduleBound(
+        milliseconds,
+        () => reject(new SlotTimeoutError(reason)),
+        schedule,
+        now,
+      );
     });
     return Promise.race([pending, expiry]).finally(() => cancel());
   };

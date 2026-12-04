@@ -75,6 +75,31 @@ export function scheduleAt(deadline: AbsoluteDeadline, action: () => void): () =
   };
 }
 
+/** How late a timer fires before the event loop is taken to have been frozen. */
+export const FROZEN_LOOP_MS = 1_000;
+
+/**
+ * Calls `expire` after `milliseconds`, as `schedule` does, for a short bound on engine I/O. A timer
+ * that fires more than FROZEN_LOOP_MS late was held up by a frozen loop, a synchronous call in
+ * workflow code, during which the I/O it bounds may have finished unseen: the bound gives it
+ * FROZEN_LOOP_MS of a running loop before it expires.
+ */
+export function scheduleBound(
+  milliseconds: number,
+  expire: () => void,
+  schedule: (delayMilliseconds: number, action: () => void) => () => void,
+  now: () => number = Date.now,
+): () => void {
+  let due = now() + milliseconds;
+  const fire = () => {
+    if (now() - due <= FROZEN_LOOP_MS) return expire();
+    due = now() + FROZEN_LOOP_MS;
+    cancel = schedule(FROZEN_LOOP_MS, fire);
+  };
+  let cancel = schedule(milliseconds, fire);
+  return () => cancel();
+}
+
 /** The earlier of two deadlines, an absent one being none. */
 export function earlierDeadline(
   left: AbsoluteDeadline,

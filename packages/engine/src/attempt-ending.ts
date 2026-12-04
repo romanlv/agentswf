@@ -202,8 +202,9 @@ function findCancellation(error: unknown): WorkflowCancelledError | undefined {
 
 function errorDetail(error: unknown): string {
   if (error instanceof WorkflowRunError) return errorDetail(error.cause);
+  // A cleanup failure that also failed the run is in it twice: as the failure and beside it.
   return error instanceof AggregateError
-    ? error.errors.map(errorDetail).join("; ")
+    ? [...new Set(error.errors)].map(errorDetail).join("; ")
     : messageOf(error);
 }
 

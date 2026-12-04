@@ -83,6 +83,11 @@ The same goes for structure: split the work into functions that take `wf`, impor
 other files, and run agents side by side with [`wf.parallel`](/guide/parallel-and-loops) or loop until a
 reviewer approves ([Loops](/guide/parallel-and-loops#round-after-round)).
 
+Run processes and read files with async calls, such as `Bun.spawn` and `Bun.file(path).text()`,
+never `Bun.spawnSync` or `readFileSync`: your code shares awf's event loop, so a call that blocks
+it stops awf from seeing every agent's answers until it returns, and can fail an agent that
+already finished.
+
 ## Stopping with a reason
 
 `wf.stop(reason)` ends the run `stopped`: on purpose, with a reason, rather than failed. Use it

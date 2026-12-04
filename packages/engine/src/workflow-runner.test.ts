@@ -27,6 +27,7 @@ import type {
   HarnessTurn,
 } from "@agentswf/harness/adapter";
 import { createFakeAdapter } from "@agentswf/harness/testing";
+import { decideEnding } from "./attempt-ending";
 import { type DecisionScope, RunDecisions } from "./decisions/directory";
 import { readAccepted } from "./ops";
 import { createRun, openRun, readEvents, readTurns } from "./runs";
@@ -1245,6 +1246,10 @@ describe("runWorkflow", () => {
     expect(String((result.cause as AggregateError).errors)).toContain(
       "cleanup-unresolved: hanging",
     );
+    const { reason } = decideEnding({ error: result }, undefined, () => "").ending as {
+      reason: string;
+    };
+    expect(reason.split("cleanup-unresolved: hanging")).toHaveLength(2);
     expect(operationSignal?.aborted).toBe(true);
     expect(adapter.closed).toEqual(["hanging"]);
   }, 5_000);
