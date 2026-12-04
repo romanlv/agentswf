@@ -98,12 +98,26 @@ Folders an agent may read are [[read-folders]].
   the command is not measured.
 - claude has a newer flag, `--permission-prompts none|host`, not tried.
 
+
+The same day in a pane, `default` mode:
+
+- With `denyInsteadOfPrompting`, no dialog: an outside-folder read and the `${(f)d}` loop were
+  denied at once and the turn ended. The model did not rewrite the loop, and said the denial told
+  it not to retry. So the rule needs a line in the agent's prompt that a denied command may be
+  rewritten plainly.
+- `--permission-prompts none` did nothing in a pane; its help says `--print` only.
+- **Text typed into a pane at a dialog is swallowed, and its Enter chooses the highlighted option,
+  "Yes".** `herdr agent prompt`, which awf delivers with, refuses a blocked agent ("is blocked and
+  requires interactive input"), and awf's one extra Enter is pressed only while the screen shows
+  the marked prompt in the input box (`packages/harness/src/adapters/herdr.ts:1884-1920`), so awf
+  is not known to approve a dialog this way. Any new path that sends keys to a pane must check
+  for `blocked` first.
+
 ## To measure
 
-- M1. The same in a pane, where the setting's real effect is that no dialog blocks the turn.
+- M1. `auto` mode in a pane, and a model other than haiku.
 - M2. The classifier's price: `auto` against `dontAsk` with the same allow rule.
 - M3. The question read off a real dialog (138d0b7c picks the screen's last line ending in `?`).
-- M4. What a paste into a pane at a dialog does today.
 
 ## Open questions
 

@@ -53,9 +53,11 @@ Not proposed: `grant.write`, `network` or `use`; a "workspace" concept; a `hide`
   edit there was denied in `default` and made in `acceptEdits`. On a host claude, `read` asks for
   what the mode then allows in full; a sandbox's `read` is the only one that holds.
 
+- In a pane, in `default` mode: without it, a dialog ("Read file … Do you want to proceed?") and
+  Herdr `blocked`; with it, no dialog and the read answered.
+
 ## To measure
 
-- M1. The same in a pane, where the refusal is a dialog.
 - M2. Whether `--add-dir` changes what Bash may do in the folder.
 
 ## Open questions
