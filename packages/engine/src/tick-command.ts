@@ -8,8 +8,8 @@ import { exists } from "./files";
 import { ENGINE_VARIABLE, type InstalledEngine, type ProjectEngine } from "./hand-over";
 import help from "./help/tick.txt" with { type: "text" };
 import {
-  checkCredentials,
   checkHarness,
+  checkMeteredKey,
   checkName,
   checkSession,
   recordedNeeds,
@@ -189,15 +189,25 @@ function readiness(
   runner?: RunProcess,
 ): (run: Run) => Promise<void> {
   const checked = new Map<string, Promise<HostCheckJson>>();
+  const read = new Map<string, ReturnType<typeof wokenEnvironment>>();
   return async (run) => {
     const needs = recordedNeeds(await readEvents(run.dir));
     const { cwd } = run.record;
-    const { environment, envFile } = wokenEnvironment(waker, cwd, run.record.env?.PATH);
-    const exact = inEnvironment(environment, runner);
+    const path = run.record.env?.PATH;
+    const reading = read.get(`${cwd}\0${path}`) ?? wokenEnvironment(waker, cwd, path);
+    read.set(`${cwd}\0${path}`, reading);
+    let woken: Awaited<typeof reading>;
+    try {
+      woken = await reading;
+    } catch (error) {
+      throw new NotReady([{ check: "environment", result: "not-ready", reason: messageOf(error) }]);
+    }
+    const { environment, envFile } = woken;
+    const exact = inEnvironment(environment, cwd, runner);
     const launched = { envFile, cwd, wakerLogins: wakerLogins(waker).split(",").filter(Boolean) };
     const note = (harness: Harness) => wokenLoginNote(harness, launched, environment);
     const once = (part: string, check: () => HostCheckJson | Promise<HostCheckJson>) => {
-      const key = `${JSON.stringify(environment)}\0${part}`;
+      const key = `${cwd}\0${JSON.stringify(environment)}\0${part}`;
       let checking = checked.get(key);
       if (!checking) {
         checking = Promise.resolve().then(check);
@@ -206,7 +216,7 @@ function readiness(
       return checking;
     };
     const checks = await Promise.all([
-      once("credentials", () => checkCredentials(environment)),
+      once("metered-key", () => checkMeteredKey(environment)),
       ...needs.harnesses.map((harness) => once(harness, () => checkHarness(harness, exact, note))),
       ...(needs.session ? [once("session", () => checkSession(environment, exact))] : []),
     ]);

@@ -39,7 +39,7 @@ export async function checkLogin(harness: string, run: RunProcess): Promise<void
 
 /**
  * Everything a run with `needs` would be refused for at its start or its agents' opening, checked
- * in the environment it would get, which `run` runs in: its credentials, each harness's login, with
+ * in the environment it would get, which `run` runs in: no metered key, each harness's login, with
  * `note` said beside a failed one, and its Herdr session. Starts nothing.
  */
 export async function checkHost(
@@ -49,20 +49,20 @@ export async function checkHost(
   note?: (harness: Harness) => string,
 ): Promise<HostCheckJson[]> {
   return [
-    checkCredentials(environment),
+    checkMeteredKey(environment),
     ...(await Promise.all(needs.harnesses.map((harness) => checkHarness(harness, run, note)))),
     ...(needs.session ? [await checkSession(environment, run)] : []),
   ];
 }
 
-export function checkCredentials(
+export function checkMeteredKey(
   environment: Readonly<Record<string, string | undefined>>,
 ): HostCheckJson {
   try {
     refuseMeteredCredentials(environment);
-    return { check: "credentials", result: "ready" };
+    return { check: "metered-key", result: "ready" };
   } catch (error) {
-    return { check: "credentials", result: "not-ready", reason: messageOf(error) };
+    return { check: "metered-key", result: "not-ready", reason: messageOf(error) };
   }
 }
 
@@ -127,7 +127,8 @@ export function describeChecks(checks: readonly HostCheckJson[]): string {
 
 export function checkName(check: HostCheckJson): string {
   if (check.check === "login") return `${check.harness} login`;
-  return check.check === "session" ? "herdr session" : "credentials";
+  if (check.check === "metered-key") return "no metered key";
+  return check.check === "session" ? "herdr session" : "environment";
 }
 
 function checkSaid(check: HostCheckJson): string {

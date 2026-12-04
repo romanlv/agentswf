@@ -454,18 +454,19 @@ export function openRuntime(environment: Readonly<Record<string, string | undefi
 const PANE_WITHHELD_ENVIRONMENT = [...WITHHELD_ENVIRONMENT, "HERDR_CONFIG_PATH"];
 
 /**
- * `run` in exactly `environment`, less what no agent inherits: how a check of what a woken run would
- * meet runs its harnesses' commands.
+ * `run` in exactly `environment` and in `cwd`, the project's, less what no agent inherits: how a
+ * check of what a woken run would meet runs its harnesses' commands.
  */
 export function inEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
+  cwd: string,
   run: RunProcess = runProcess,
 ): RunProcess {
   const cleared = Object.fromEntries(Object.keys(process.env).map((name) => [name, undefined]));
   const exact: RunProcess = (input) =>
     "group" in input
       ? run(input)
-      : run({ ...input, env: { ...cleared, ...environment, ...input.env } });
+      : run({ ...input, cwd: input.cwd ?? cwd, env: { ...cleared, ...environment, ...input.env } });
   return withholding(exact, WITHHELD_ENVIRONMENT);
 }
 

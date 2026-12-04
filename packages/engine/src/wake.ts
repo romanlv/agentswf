@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import type { WakeDid, WakeWhy } from "@agentswf/contract/records";
 import { WIRE_VERSION } from "@agentswf/contract/wire";
@@ -8,7 +8,6 @@ import { messageOf } from "./errors";
 import { exists } from "./files";
 import { LOGIN_ENVIRONMENT } from "./login-environment";
 import { coordinatorDir } from "./machine";
-import { envEntries } from "./project-env";
 import { liveHolder, runOpenFile } from "./run-lock";
 import { wakeCause } from "./run-policy/waits";
 import { statusOf, stuckOf } from "./run-state";
@@ -157,21 +156,52 @@ export function attemptEnvironment(
 }
 
 /**
- * What a run woken in `cwd` starts with, before anything of its own: `attemptEnvironment`'s, then
- * `cwd`'s `.env` where a name is still unset, as Bun reads it at the attempt's start. With the file
- * read, if there was one.
+ * What a run woken in `cwd` starts with, before anything of its own: `attemptEnvironment`'s with
+ * the project's env files over it, read by Bun itself as at the attempt's start, so `.env.local`,
+ * comments and expansion are Bun's. With the project's `.env`, if there is one. Throws why it could
+ * not be read.
  */
-export function wokenEnvironment(
+export async function wokenEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
   cwd: string,
   recordedPath: string | undefined,
-): { environment: Record<string, string>; envFile: string | undefined } {
-  const woken = attemptEnvironment(environment, recordedPath);
+): Promise<{ environment: Record<string, string>; envFile: string | undefined }> {
   const file = join(cwd, ".env");
-  if (!existsSync(file)) return { environment: woken, envFile: undefined };
-  for (const [name, value] of envEntries(readFileSync(file, "utf8"))) woken[name] ??= value;
-  return { environment: woken, envFile: file };
+  const envFile = existsSync(file) ? file : undefined;
+  let child: ReturnType<typeof Bun.spawn>;
+  try {
+    child = Bun.spawn({
+      cmd: [process.execPath, "-e", "process.stdout.write(JSON.stringify(process.env))"],
+      cwd,
+      env: attemptEnvironment(environment, recordedPath),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: ENVIRONMENT_READ_MS,
+      killSignal: "SIGKILL",
+    });
+  } catch (error) {
+    throw new Error(
+      `could not read the environment a woken run in ${cwd} gets: ${messageOf(error)}`,
+    );
+  }
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout as ReadableStream).text(),
+    new Response(child.stderr as ReadableStream).text(),
+    child.exited,
+  ]);
+  if (code !== 0 || child.signalCode !== null) {
+    const why =
+      child.signalCode !== null
+        ? `bun did not print it within ${ENVIRONMENT_READ_MS / 1000} s`
+        : stderr.trim() || `bun exited ${code}`;
+    throw new Error(`could not read the environment a woken run in ${cwd} gets: ${why}`);
+  }
+  return { environment: JSON.parse(stdout) as Record<string, string>, envFile };
 }
+
+/** How long Bun has to print a woken run's environment. */
+const ENVIRONMENT_READ_MS = 10_000;
 
 /**
  * The login variables set in the waker's environment, by name: its attempt says which it did not

@@ -41,7 +41,7 @@ test("checks credentials, each harness's login and the session a woken run would
   );
   expect(checks).toEqual([
     {
-      check: "credentials",
+      check: "metered-key",
       result: "not-ready",
       reason: "subscription runtime refused metered credential environment: ANTHROPIC_API_KEY",
     },
@@ -72,7 +72,7 @@ test("a session awf starts itself is not asked of Herdr; another is ready when i
   const calls: string[] = [];
   const own = await checkHost({ harnesses: [], session: true }, {}, machine({}, calls));
   expect(own).toEqual([
-    { check: "credentials", result: "ready" },
+    { check: "metered-key", result: "ready" },
     {
       check: "session",
       result: "skipped",

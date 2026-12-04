@@ -725,11 +725,11 @@ const ROWS: Row[] = [
   {
     command: "doctor",
     failure: "no such harness",
-    argv: () => ["--harness", "nope"],
+    argv: () => ["nope"],
     code: "usage",
     exit: 2,
     v: 1,
-    says: /unknown harness nope/,
+    says: /unknown harness or option: nope/,
   },
   {
     command: "reply",

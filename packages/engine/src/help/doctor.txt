@@ -1,12 +1,16 @@
-usage: awf doctor [--harness <name>]... [--cwd <directory>] [--json]
+usage: awf doctor [harness...] [--cwd <directory>] [--json]
 
 Checks what a run woken in --cwd, the project, would need of this machine, in the environment it
-would get: who and where the engineer is, proxies, this shell's PATH, and the project's .env, none
-of this shell's tokens or settings. No metered credential in it, each harness's subscription
-login, and the Herdr session AWF_HERDR_SESSION names when awf does not start it: one awf starts
-itself, named awf or awf-…, is not asked. Checks each harness named with --harness, or each one
-on that PATH when none is. Starts no session and checks no sandbox. awf tick makes the same check
-before it wakes a run, for the harnesses the run's agents used.
+would get: who and where the engineer is, proxies, this shell's PATH, and the project's env files
+as Bun reads them there, none of this shell's tokens or settings. No metered key set in it, each
+harness's subscription login, and the Herdr session AWF_HERDR_SESSION names when awf does not
+start it: one awf starts itself, named awf or awf-…, is not asked. Checks each harness named, one
+whose command is not on that PATH failing; with none named, each one on that PATH. Starts no
+session and checks no sandbox. awf tick makes the same check before it wakes a run, for the
+harnesses the run's agents have opened before.
+
+From a terminal it can't show all a scheduler's run gets, such as the keychain or the PATH a run
+recorded: awf tick's own check covers a woken run.
 
 Prints a line for each check: ready, not ready with what to do about it, or skipped and why.
 --json prints one document, the checks in that order, or a refusal whose code says why it failed:

@@ -1375,12 +1375,12 @@ export type TickResultJson = {
 };
 
 /**
- * One thing a woken run needs of this machine, checked as it would meet it: no metered credential
- * in its environment, a harness's login, and the Herdr session its TUI agents open in. Tier:
- * public, for reading.
+ * One thing a woken run needs of this machine, checked as it would meet it: its environment, as an
+ * attempt reads it in the project; no metered key set in it (`metered-key` is ready when none is); a
+ * harness's login; and the Herdr session its TUI agents open in. Tier: public, for reading.
  */
 export type HostCheckJson = {
-  check: "credentials" | "login" | "session";
+  check: "environment" | "metered-key" | "login" | "session";
   /** The harness whose login it is. */
   harness?: HarnessKind;
   result: "ready" | "not-ready" | "skipped";

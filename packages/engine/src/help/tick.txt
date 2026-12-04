@@ -15,11 +15,11 @@ settings come from the project's .env, which the attempt reads at its start, nev
 shell, scheduler or reply that woke it. When an agent's login check then fails, its error names
 that .env, or says there was none, and the login variables the waker had that the attempt didn't.
 
-Before it starts or continues a run, it checks in that environment what the run's agents used, as
-awf doctor does: each harness's login, no metered credential, and the Herdr session for its TUI
-agents. A run that fails it is not woken and no attempt is written, so it never counts towards
-stuck and the next tick checks again. A harness none of the run's agents has opened yet isn't
-checked.
+Before it starts or continues a run, it checks in that environment what the run's agents have
+opened before, as awf doctor does: their harnesses' logins, no metered key, and the Herdr session
+for TUI agents. A run that fails it is not woken and no attempt is written, so it never counts
+towards stuck and the next tick checks again. A run whose first agent never opened has recorded
+nothing to check and is woken as before; gate what starts runs with awf doctor.
 
 Prints a line for each run it woke, and nothing when it woke none; on stderr, a line for each
 run stuck after three failures in a row, one for each check a run failed, with what to do about

@@ -1066,6 +1066,65 @@ describe("awf tick", () => {
     );
   });
 
+  test("tick checks the session a TUI agent opened in, through --all too; a run that never opened an agent is woken unchecked", async () => {
+    const p = project();
+    const tui = await keyedRun(p, "tui", [ended("failed")]);
+    const line = {
+      version: 1,
+      attempt: 1,
+      at: new Date().toISOString(),
+      kind: "operation-failed",
+      of: "turn",
+      callPath: [],
+      agent: "a",
+      operationId: "o",
+      execution: { harness: "codex", model: "m" },
+      error: "x",
+    };
+    await appendFile(join(tui.dir, "log.jsonl"), `${JSON.stringify(line)}\n`);
+    // Its first agent's open failed before anything was written: nothing says what it needs.
+    await keyedRun(p, "fresh", [ended("failed")]);
+    const run: RunProcess = async ({ argv }) => ({
+      stdout:
+        argv[0] === "codex"
+          ? "Logged in using ChatGPT"
+          : JSON.stringify({ sessions: [{ name: "journal", running: false }] }),
+      stderr: "",
+      exitCode: 0,
+      timedOut: false,
+    });
+    const out: string[] = [];
+    const launch = fakeLaunch();
+    const code = await tickCommand(
+      ["--all", "--json"],
+      dirs.tempRunDir(),
+      { stdout: (t) => out.push(t), stderr: () => undefined },
+      {
+        home: p.home,
+        environment: { PATH: "/usr/bin:/bin", AWF_HERDR_SESSION: "journal" },
+        launch,
+        run,
+      },
+    );
+    expect(code).toBe(1);
+    const result = JSON.parse(out[0]!) as TickResultJson;
+    expect(result.woke.map((each) => each.ref)).toEqual(["dd-case/fresh"]);
+    expect(result.notReady).toEqual([
+      {
+        ref: "dd-case/tui",
+        checks: [
+          {
+            check: "session",
+            result: "not-ready",
+            reason:
+              "Herdr session journal is not running, and awf starts only sessions named awf or awf-…; start it with `herdr --session journal server`",
+          },
+        ],
+      },
+    ]);
+    expect(launch.launched).toHaveLength(1);
+  });
+
   test("tick --all passes over a project only plain runs registered, whatever its engine", async () => {
     const p = project();
     const plainOnly = dirs.tempRunDir();
