@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WakeDid, WakeWhy } from "@agentswf/contract/records";
 import { WIRE_VERSION } from "@agentswf/contract/wire";
@@ -8,6 +8,7 @@ import { messageOf } from "./errors";
 import { exists } from "./files";
 import { LOGIN_ENVIRONMENT } from "./login-environment";
 import { coordinatorDir } from "./machine";
+import { envEntries } from "./project-env";
 import { liveHolder, runOpenFile } from "./run-lock";
 import { wakeCause } from "./run-policy/waits";
 import { statusOf, stuckOf } from "./run-state";
@@ -142,14 +143,31 @@ export async function wake(run: Run, context: WakeContext): Promise<Woken> {
  */
 export function attemptEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
-  run: Run,
+  recordedPath: string | undefined,
 ): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(environment)) {
     if (value !== undefined && (KEPT.has(name) || KEPT_PREFIXES.some((p) => name.startsWith(p))))
       kept[name] = value;
   }
-  return { ...kept, PATH: run.record.env?.PATH ?? environment.PATH ?? "" };
+  return { ...kept, PATH: recordedPath ?? environment.PATH ?? "" };
+}
+
+/**
+ * What a run woken in `cwd` starts with, before anything of its own: `attemptEnvironment`'s, then
+ * `cwd`'s `.env` where a name is still unset, as Bun reads it at the attempt's start. With the file
+ * read, if there was one.
+ */
+export function wokenEnvironment(
+  environment: Readonly<Record<string, string | undefined>>,
+  cwd: string,
+  recordedPath: string | undefined,
+): { environment: Record<string, string>; envFile: string | undefined } {
+  const woken = attemptEnvironment(environment, recordedPath);
+  const file = join(cwd, ".env");
+  if (!existsSync(file)) return { environment: woken, envFile: undefined };
+  for (const [name, value] of envEntries(readFileSync(file, "utf8"))) woken[name] ??= value;
+  return { environment: woken, envFile: file };
 }
 
 /**
@@ -227,7 +245,7 @@ function detachedLaunch(context: WakeContext): Launch {
     mkdirSync(join(run.dir, "launches"), { recursive: true, mode: 0o700 });
     const log = openSync(path, "a", 0o600);
     const env = {
-      ...attemptEnvironment(context.environment, run),
+      ...attemptEnvironment(context.environment, run.record.env?.PATH),
       AWF_LAUNCH: launch,
       AWF_WAKER_LOGINS: wakerLogins(context.environment),
     };

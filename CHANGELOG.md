@@ -9,6 +9,14 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Added
+
+- `awf doctor [--harness {name}]... [--cwd {directory}] [--json]` checks what a run woken in the
+  project would need of this machine, in the environment it would get: no metered credential, each
+  harness's subscription login, and the Herdr session `AWF_HERDR_SESSION` names when awf does not
+  start it. A line for each check, with what to do about one that fails; exit 1 while anything is
+  not ready. With no `--harness`, it checks the harnesses on the `PATH`.
+
 ### Fixed
 
 - A woken run whose agent's login check fails says why it may lack a login its waker had: the

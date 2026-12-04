@@ -723,6 +723,15 @@ const ROWS: Row[] = [
     says: /unknown harness or option: nope/,
   },
   {
+    command: "doctor",
+    failure: "no such harness",
+    argv: () => ["--harness", "nope"],
+    code: "usage",
+    exit: 2,
+    v: 1,
+    says: /unknown harness nope/,
+  },
+  {
     command: "reply",
     failure: "no run named",
     argv: () => [],

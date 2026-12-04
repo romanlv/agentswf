@@ -1370,6 +1370,26 @@ export type TickResultJson = {
 };
 
 /**
+ * One thing a woken run needs of this machine, checked as it would meet it: no metered credential
+ * in its environment, a harness's login, and the Herdr session its TUI agents open in. Tier:
+ * public, for reading.
+ */
+export type HostCheckJson = {
+  check: "credentials" | "login" | "session";
+  /** The harness whose login it is. */
+  harness?: HarnessKind;
+  result: "ready" | "not-ready" | "skipped";
+  /** Why it is not ready, naming the fix, or why nothing was checked. */
+  reason?: string;
+};
+
+/** `awf doctor --json`: what a run woken in the project would meet, each checked as it would. */
+export type DoctorResultJson = {
+  v: 1;
+  checks: HostCheckJson[];
+};
+
+/**
  * `awf park --json`: `asked` the attempt to park, `asked-already` when a park was asked of it
  * before, or `parked-already` when no attempt is live. `warm`: it sits at its wait, and parks now.
  */

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import type { HarnessAllowance } from "@agentswf/contract/records";
 import type { SandboxEnvironmentKey } from "@agentswf/contract/workflow";
 import {
-  type Absent,
   type CallerPane,
   callingSession,
   createCallerHostFactory,
@@ -17,12 +16,8 @@ import {
   type Harness,
   type HerdrConfig,
   harnessState,
-  isAbsent,
   type RunProcess,
   readAllowance,
-  readClaudeBilling,
-  readCodexBilling,
-  readCursorLogin,
   runAttached,
   runProcess,
   withholding,
@@ -46,6 +41,11 @@ import {
   runSessionName,
 } from "./herdr-run-session";
 import { markWorkspace } from "./herdr-workspace-marks";
+import {
+  checkLogin,
+  METERED_CREDENTIAL_ENVIRONMENT,
+  refuseMeteredCredentials,
+} from "./host-readiness";
 import { type Launched, launchedLoginNote } from "./login-environment";
 
 export type { RunSession } from "./herdr-run-session";
@@ -407,10 +407,6 @@ export async function callerSession(
   return name;
 }
 
-const METERED_CREDENTIAL_ENVIRONMENT = [
-  ...new Set(Object.values(HARNESSES).flatMap((spec) => spec.meteredCredentials)),
-];
-
 /** What every harness's session sets for the commands it runs, `awf` among them. */
 const CALLING_SESSION_ENVIRONMENT = [
   ...new Set(
@@ -457,13 +453,20 @@ export function openRuntime(environment: Readonly<Record<string, string | undefi
  */
 const PANE_WITHHELD_ENVIRONMENT = [...WITHHELD_ENVIRONMENT, "HERDR_CONFIG_PATH"];
 
-function refuseMeteredCredentials(environment: Readonly<Record<string, string | undefined>>): void {
-  const configured = METERED_CREDENTIAL_ENVIRONMENT.filter((name) => environment[name]?.trim());
-  if (configured.length > 0) {
-    throw new Error(
-      `subscription runtime refused metered credential environment: ${configured.join(", ")}`,
-    );
-  }
+/**
+ * `run` in exactly `environment`, less what no agent inherits: how a check of what a woken run would
+ * meet runs its harnesses' commands.
+ */
+export function inEnvironment(
+  environment: Readonly<Record<string, string | undefined>>,
+  run: RunProcess = runProcess,
+): RunProcess {
+  const cleared = Object.fromEntries(Object.keys(process.env).map((name) => [name, undefined]));
+  const exact: RunProcess = (input) =>
+    "group" in input
+      ? run(input)
+      : run({ ...input, env: { ...cleared, ...environment, ...input.env } });
+  return withholding(exact, WITHHELD_ENVIRONMENT);
 }
 
 /**
@@ -480,11 +483,9 @@ function loginChecked(
 ): AgentRunHostFactory {
   const checks = new Map<string, Promise<void>>();
   const check = (harness: string): Promise<void> => {
-    const login = Object.hasOwn(LOGINS, harness) ? LOGINS[harness as Harness] : undefined;
-    if (!login || isAbsent(login)) return Promise.resolve();
     let checking = checks.get(harness);
     if (!checking) {
-      checking = login(run).catch((error: unknown) => {
+      checking = checkLogin(harness, run).catch((error: unknown) => {
         if (!woken) throw error;
         const note = launchedLoginNote(harness as Harness, woken.launched, woken.environment);
         throw new Error(`${messageOf(error)}. ${note}`);
@@ -510,31 +511,3 @@ function loginChecked(
     },
   };
 }
-
-/** The subscription login each harness's agents need, or why none is checked. */
-const LOGINS: Readonly<Record<Harness, ((run: RunProcess) => Promise<void>) | Absent>> = {
-  async claude(run) {
-    const claude = await readClaudeBilling(run);
-    if (claude !== "subscription") {
-      throw new Error(
-        `Claude subscription authentication is required (claude.ai login or \`claude setup-token\`); \`claude auth status\` reads as ${claude}`,
-      );
-    }
-  },
-  async codex(run) {
-    const codex = await readCodexBilling(run);
-    if (codex !== "subscription") {
-      throw new Error(
-        `Codex subscription authentication is required (ChatGPT login); \`codex login status\` reads as ${codex}`,
-      );
-    }
-  },
-  pi: { absent: "pi's login is per provider, and each agent's model names its own" },
-  async cursor(run) {
-    if (!(await readCursorLogin(run))) {
-      throw new Error(
-        "Cursor authentication is required (`cursor-agent login`, or a key in CURSOR_API_KEY); `cursor-agent status` reads as logged out and `cursor-agent --list-models` refuses",
-      );
-    }
-  },
-};

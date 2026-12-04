@@ -139,14 +139,7 @@ async function runningSession(
   workspaces: ListedWorkspace[] | undefined;
   sessionDir: string | undefined;
 }> {
-  const listed = await deps.run({
-    argv: ["herdr", "session", "list", "--json"],
-    timeoutMs: 10_000,
-  });
-  if (listed.exitCode !== 0) {
-    throw new Error(`herdr session list failed: ${(listed.stderr || listed.stdout).trim()}`);
-  }
-  const sessionDir = parseSessions(listed.stdout).find((session) => session.name === name);
+  const sessionDir = (await listSessions(deps.run)).find((session) => session.name === name);
   // Listed running may be another run's server, not yet serving.
   if (sessionDir?.running === true) {
     return {
@@ -155,17 +148,43 @@ async function runningSession(
       sessionDir: sessionDir.sessionDir,
     };
   }
-  if (!OWN_SESSION.test(name)) {
-    throw new Error(
-      `Herdr session ${name} is not running, and awf starts only sessions named awf or awf-…; start it with \`herdr --session ${name} server\``,
-    );
-  }
+  if (!OWN_SESSION.test(name)) throw notStarted(name);
   // Two runs starting it at once both say so: the one that lost the race can't tell.
   return {
     started: true,
     workspaces: await startServer(name, sessionDir?.sessionDir, deps),
     sessionDir: sessionDir?.sessionDir,
   };
+}
+
+function notStarted(name: string): Error {
+  return new Error(
+    `Herdr session ${name} is not running, and awf starts only sessions named awf or awf-…; start it with \`herdr --session ${name} server\``,
+  );
+}
+
+/**
+ * What `ensureRunSession` would refuse a run's TUI agents for now, thrown, without starting or
+ * sweeping anything: a name Herdr can't use, or a session awf does not start that is not running.
+ * Why Herdr was not asked, for a session awf starts itself.
+ */
+export async function checkRunSession(
+  environment: Readonly<Record<string, string | undefined>>,
+  run: RunProcess,
+): Promise<string | undefined> {
+  const name = runSessionName(environment);
+  if (OWN_SESSION.test(name)) return `awf starts Herdr session ${name} itself when a run needs it`;
+  const listed = await listSessions(run);
+  if (!listed.some((session) => session.name === name && session.running)) throw notStarted(name);
+  return undefined;
+}
+
+async function listSessions(run: RunProcess): Promise<ListedSession[]> {
+  const listed = await run({ argv: ["herdr", "session", "list", "--json"], timeoutMs: 10_000 });
+  if (listed.exitCode !== 0) {
+    throw new Error(`herdr session list failed: ${(listed.stderr || listed.stdout).trim()}`);
+  }
+  return parseSessions(listed.stdout);
 }
 
 /**

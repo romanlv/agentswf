@@ -436,7 +436,6 @@ describe("a launch that never claims an attempt", () => {
 });
 
 test("an attempt gets who and where the engineer is and the recorded PATH; .env gives the rest", () => {
-  const run = { record: { env: { PATH: "/recorded" } } } as Run;
   expect(
     attemptEnvironment(
       {
@@ -447,7 +446,7 @@ test("an attempt gets who and where the engineer is and the recorded PATH; .env 
         ANTHROPIC_API_KEY: "sk-sender",
         AWF_HERDR_SESSION: "other",
       },
-      run,
+      "/recorded",
     ),
   ).toEqual({
     HOME: "/home/e",

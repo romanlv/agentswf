@@ -86,6 +86,26 @@ continues it once, not twice. Overlapping ticks are harmless, and the schedule i
 timer may be: with a tick every five minutes, the checker above starts up to five minutes after
 the hour.
 
+### Check the machine
+
+On a new machine, or after a login changes, run `awf doctor` in the project before you schedule
+anything:
+
+```text
+$ awf doctor
+credentials    ready
+claude login   not ready: Claude subscription authentication is required (claude.ai login or `claude setup-token`); `claude auth status` reads as unknown. A woken run gets none of the waker's tokens or settings: logins come from the project's .env, and /work/api has none. The waker has CLAUDE_CODE_OAUTH_TOKEN, which a woken run does not get
+codex login    ready
+pi login       skipped: pi is not on the PATH a woken run gets
+cursor login   skipped: cursor-agent is not on the PATH a woken run gets
+herdr session  skipped: awf starts Herdr session awf itself when a run needs it
+```
+
+It checks the harnesses on your `PATH`, or the ones `--harness` names, in the environment a
+woken run gets rather than your shell's, and exits 1 while anything is not ready. Here the token
+is only exported in the shell: putting it in the project's `.env` fixes it.
+[awf doctor](/reference/awf#doctor) has its options.
+
 ### cron
 
 On Linux, one line in `crontab -e` ticks every five minutes:
@@ -186,6 +206,7 @@ below). [Harnesses](/guide/harnesses#where-panes-go) covers panes and placement.
   the run was made, a few plain variables such as `HOME` and `LANG`, and the project's `.env`. It
   doesn't inherit the environment of whatever woke it, cron, `awf emit` or `awf wake`, so a token
   exported there never reaches it: put a variable a woken run needs in the project's `.env`.
+  `awf doctor` checks the logins as such a run would see them.
 - **The `PATH` that sticks is the first sender's.** A run made by an event records the sender's
   `PATH`, and every attempt after uses it to find `claude` or `codex`. A webhook or CI job with a
   short `PATH` makes runs that can't find their harnesses or `herdr`: give it a `PATH` that holds
