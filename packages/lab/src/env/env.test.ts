@@ -39,6 +39,14 @@ type Run = {
   signal?: "SIGTERM" | "SIGINT";
 };
 
+/** The start event of the fixture that reads its subject from its run id. */
+const seen = (mode: string) => ({
+  runId: "PROJ-7",
+  name: "ticket.seen",
+  data: { ticket: "PROJ-7", mode },
+  eventId: "seen-1",
+});
+
 let count = 0;
 async function trial(run: Run): Promise<Trial> {
   const dir = join(base, String(++count));
@@ -212,7 +220,43 @@ const runs = {
   preconditionLate: { input: { scenario: "precondition-late", argv: ["plain"] } },
   requireEvidence: { input: { scenario: "require-evidence", argv: ["plain"] } },
   prepare: { input: { scenario: "plain", argv: ["bad"] } },
-  events: { env: "events.target.ts" },
+  eventStarted: { env: "events.target.ts", input: { event: seen("plain") } },
+  eventStopAfter: {
+    env: "events.target.ts",
+    input: { event: seen("signal"), stopAfter: "plan-seen-1" },
+  },
+  eventStubbed: {
+    env: "events.target.ts",
+    input: { event: seen("plain"), stubs: { "plan-seen-1": "given plan" } },
+  },
+  eventTimer: { env: "events.target.ts", input: { event: seen("timer") } },
+  eventSignal: { env: "events.target.ts", input: { event: seen("signal") } },
+  eventReceive: { env: "events.target.ts", input: { event: seen("receive") } },
+  eventSelect: { env: "events.target.ts", input: { event: seen("select") } },
+  eventSelectStopped: {
+    env: "events.target.ts",
+    input: { event: seen("select"), stopAfter: "plan-seen-1" },
+  },
+  eventKeepAlive: { env: "events.target.ts", input: { event: seen("keep-alive") } },
+  eventReceiveInStage: { env: "events.target.ts", input: { event: seen("receive-in-stage") } },
+  eventNotJson: {
+    env: "events.target.ts",
+    input: { event: { ...seen("plain"), eventId: undefined }, notJson: true },
+  },
+  eventUnknown: { env: "events.target.ts", input: { event: { ...seen("plain"), name: "nope" } } },
+  eventNotAStart: {
+    env: "events.target.ts",
+    input: { event: { runId: "PROJ-7", name: "ticket.closed", data: { by: "x" } } },
+  },
+  eventBadData: {
+    env: "events.target.ts",
+    input: { event: { ...seen("plain"), data: { ticket: 7, mode: "plain" } } },
+  },
+  eventBadRunId: { env: "events.target.ts", input: { event: { ...seen("plain"), runId: "-x" } } },
+  eventAwfId: { env: "events.target.ts", input: { event: { ...seen("plain"), eventId: "awf.x" } } },
+  eventAndArgv: { env: "events.target.ts", input: { event: seen("plain"), argv: ["plain"] } },
+  eventMissing: { env: "events.target.ts", input: { argv: ["plain"] } },
+  eventOnPlain: { env: "events.target.ts", input: { plain: true, event: seen("plain") } },
   loadedEarly: { env: "early.target.ts" },
   located: { env: "located.target.ts" },
   missing: { env: "missing.target.ts" },
@@ -491,6 +535,97 @@ describe("stages", () => {
   });
 });
 
+describe("a workflow an event starts", () => {
+  test("gets the event as wf.started and from its first receive, its id and the run id as the case names them", () => {
+    const t = results.eventStarted;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)?.result).toEqual({
+      runId: "PROJ-7",
+      started: { name: "ticket.seen", data: { ticket: "PROJ-7", mode: "plain" }, from: "operator" },
+      firstReceived: true,
+      plan: "plan for PROJ-7",
+      act: "acted on PROJ-7",
+    });
+    expect(endOf(t)?.stages).toEqual({ "plan-seen-1": "plan for PROJ-7", act: "acted on PROJ-7" });
+  });
+
+  test("stopAfterStage ends it before a wait on a later event", () => {
+    const t = results.eventStopAfter;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)).toMatchObject({
+      stoppedAfter: "plan-seen-1",
+      stages: { "plan-seen-1": "plan for PROJ-7" },
+    });
+  });
+
+  test("stubStages gives a stage its value", () => {
+    const t = results.eventStubbed;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)).toMatchObject({
+      stages: { act: "acted on PROJ-7" },
+      stubbedStages: { "plan-seen-1": "given plan" },
+    });
+  });
+
+  test("a wait on a later event errors the trial at once as the dataset's, naming stopAfterStage", () => {
+    for (const [t, what] of [
+      [results.eventSignal, "race closed's closed waits for ticket.closed"],
+      [results.eventSelect, "race closed's closed waits for ticket.closed"],
+      [results.eventReceive, "a receive() after the one that took the start event"],
+      [results.eventTimer, "a receive() after the one that took the start event"],
+    ] as const) {
+      expect(t.exitCode).toBe(1);
+      expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "events" });
+      expect(errorOf(t)?.reason).toStartWith(what);
+      expect(errorOf(t)?.reason).toContain("stopAfterStage");
+      expect(timedOutOf(t)).toBeUndefined();
+    }
+  });
+
+  test("a select whose branch is a signal of its name takes the start event, a signal made early waits for nothing", () => {
+    const t = results.eventSelectStopped;
+    expect(t.exitCode).toBe(0);
+    expect(endOf(t)).toMatchObject({ stoppedAfter: "plan-seen-1" });
+  });
+
+  test("an agent with keepAlive errors the trial as the dataset's, before it opens", () => {
+    const t = results.eventKeepAlive;
+    expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "events" });
+    expect(errorOf(t)?.reason).toStartWith("agent helper has keepAlive");
+  });
+
+  test("receive() in a stage is refused as the engine refuses it", () => {
+    const t = results.eventReceiveInStage;
+    expect(errorOf(t)).toMatchObject({ by: "workflow", phase: "body" });
+    expect(errorOf(t)?.reason).toStartWith("receive() is refused in stage early");
+  });
+
+  test("an event the workflow can't start with is refused before it runs", () => {
+    const reasons = {
+      eventUnknown: "declares no event nope; its events are ticket.seen, ticket.closed",
+      eventNotAStart:
+        "ticket.closed starts no run of case-fixture-events; its starts are ticket.seen",
+      eventBadData: "ticket.seen's data does not fit its schema: /ticket: ",
+      eventMissing: "starts on events: setup returns event",
+      eventOnPlain: "declares no events: give it argv",
+    } as const;
+    for (const [name, reason] of Object.entries(reasons)) {
+      const t = results[name as keyof typeof reasons];
+      expect(errorOf(t)).toMatchObject({ by: "dataset", phase: "body", code: "events" });
+      expect(errorOf(t)?.reason).toContain(reason);
+      expect(endOf(t)).toBeUndefined();
+    }
+  });
+
+  test("an event with argv, or an id awf would refuse, is a wrong setup", () => {
+    expect(errorOf(results.eventAndArgv)).toMatchObject({ by: "dataset", code: "threw" });
+    expect(errorOf(results.eventAndArgv)?.reason).toContain("argv and event");
+    expect(errorOf(results.eventBadRunId)?.reason).toContain("event.runId");
+    expect(errorOf(results.eventAwfId)?.reason).toContain("event.eventId");
+    expect(errorOf(results.eventNotJson)?.reason).toContain("event.data is JSON");
+  });
+});
+
 describe("evidence", () => {
   test("evidence throwing is the dataset's, and keeps no record", () => {
     const t = results.evidenceThrows;
@@ -628,16 +763,6 @@ describe("whose error", () => {
 
   test("the workflow's prepare refusing the argv is the dataset's", () => {
     expect(errorOf(results.prepare)).toMatchObject({ by: "dataset", code: "prepare" });
-  });
-
-  test("a workflow with events is refused", () => {
-    expect(errorOf(results.events)).toMatchObject({
-      by: "dataset",
-      code: "events",
-      reason: expect.stringContaining(
-        "a workflow without events whose stages call the same functions",
-      ),
-    });
   });
 
   test("a workflow target.ts imported before setup is refused", () => {
