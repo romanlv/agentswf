@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import type { SemanticCheck } from "@agentswf/contract";
-import { FROZEN_LOOP_MS } from "./deadlines";
+import { FROZEN_LOOP_GRACE_MS, FROZEN_LOOP_REARMS } from "./deadlines";
 import { readAccepted, readAnswers, recordAnswer, writeAcceptedExclusive } from "./ops";
 import {
   createResultSlotRegistry,
@@ -408,7 +408,10 @@ function manualTimers() {
     fire(delay: number) {
       const callbacks = [...(pending.get(delay) ?? [])];
       expect(callbacks.length).toBeGreaterThan(0);
-      for (const callback of callbacks) callback();
+      for (const callback of callbacks) {
+        pending.get(delay)?.delete(callback);
+        callback();
+      }
     },
   };
 }
@@ -576,32 +579,35 @@ describe("waiting and bounded commit admission", () => {
     await expect(binding.settled).resolves.toMatchObject({ kind: "failed" });
   });
 
-  test("a write that finished while the loop was frozen beats its overdue bound", async () => {
-    const timers = manualTimers();
-    const entered = deferred();
-    const gate = deferred<boolean>();
-    let now = NOW;
-    const slots = createResultSlotRegistry({
-      runDir: tempRunDir(),
-      now: () => now,
-      schedule: timers.schedule,
-      persistenceMs: 5,
-      persistence: persistenceWith({
-        async writeAcceptedExclusive() {
-          entered.resolve();
-          return gate.promise;
-        },
-      }),
-    });
-    const binding = await slots.open(call());
-    const submission = slots.submit(answer());
-    await entered.promise;
-    now += 30_000;
-    timers.fire(5);
-    gate.resolve(true);
-    await expect(submission).resolves.toMatchObject({ kind: "accepted" });
-    await expect(binding.settled).resolves.toMatchObject({ kind: "accepted" });
-  });
+  test.each([505, 30_000])(
+    "a write that finished in a %ims freeze beats its overdue 5ms bound",
+    async (frozen) => {
+      const timers = manualTimers();
+      const entered = deferred();
+      const gate = deferred<boolean>();
+      let now = NOW;
+      const slots = createResultSlotRegistry({
+        runDir: tempRunDir(),
+        now: () => now,
+        schedule: timers.schedule,
+        persistenceMs: 5,
+        persistence: persistenceWith({
+          async writeAcceptedExclusive() {
+            entered.resolve();
+            return gate.promise;
+          },
+        }),
+      });
+      const binding = await slots.open(call());
+      const submission = slots.submit(answer());
+      await entered.promise;
+      now += frozen;
+      timers.fire(5);
+      gate.resolve(true);
+      await expect(submission).resolves.toMatchObject({ kind: "accepted" });
+      await expect(binding.settled).resolves.toMatchObject({ kind: "accepted" });
+    },
+  );
 
   test("a hung write still fails once the loop has run past its frozen bound", async () => {
     const timers = manualTimers();
@@ -624,8 +630,42 @@ describe("waiting and bounded commit admission", () => {
     await entered.promise;
     now += 30_000;
     timers.fire(5);
-    now += FROZEN_LOOP_MS;
-    timers.fire(FROZEN_LOOP_MS);
+    now += FROZEN_LOOP_GRACE_MS;
+    timers.fire(FROZEN_LOOP_GRACE_MS);
+    expect(await rejected).toMatchObject({ message: "result persistence timed out" });
+  });
+
+  test("a hung write fails after a few freezes, however often the loop freezes", async () => {
+    const timers = manualTimers();
+    const entered = deferred();
+    let now = NOW;
+    const slots = createResultSlotRegistry({
+      runDir: tempRunDir(),
+      now: () => now,
+      schedule: timers.schedule,
+      persistenceMs: 5,
+      persistence: persistenceWith({
+        async writeAcceptedExclusive() {
+          entered.resolve();
+          return new Promise<boolean>(() => {});
+        },
+      }),
+    });
+    await slots.open(call());
+    let failed = false;
+    const rejected = slots.submit(answer()).catch((error) => {
+      failed = true;
+      return error;
+    });
+    await entered.promise;
+    now += 30_000;
+    timers.fire(5);
+    for (let freeze = 1; freeze <= FROZEN_LOOP_REARMS; freeze++) {
+      await Bun.sleep(0);
+      expect(failed).toBe(false);
+      now += FROZEN_LOOP_GRACE_MS + 30_000;
+      timers.fire(FROZEN_LOOP_GRACE_MS);
+    }
     expect(await rejected).toMatchObject({ message: "result persistence timed out" });
   });
 

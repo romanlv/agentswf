@@ -76,13 +76,17 @@ export function scheduleAt(deadline: AbsoluteDeadline, action: () => void): () =
 }
 
 /** How late a timer fires before the event loop is taken to have been frozen. */
-export const FROZEN_LOOP_MS = 1_000;
+export const FROZEN_LOOP_LATE_MS = 100;
+/** How long a bound held up by a frozen loop waits on a running one before it expires. */
+export const FROZEN_LOOP_GRACE_MS = 1_000;
+/** How many freezes one bound waits out: code that blocks every second can't hold it open. */
+export const FROZEN_LOOP_REARMS = 3;
 
 /**
  * Calls `expire` after `milliseconds`, as `schedule` does, for a short bound on engine I/O. A timer
- * that fires more than FROZEN_LOOP_MS late was held up by a frozen loop, a synchronous call in
- * workflow code, during which the I/O it bounds may have finished unseen: the bound gives it
- * FROZEN_LOOP_MS of a running loop before it expires.
+ * that fires more than FROZEN_LOOP_LATE_MS late was held up by a frozen loop, a synchronous call
+ * in workflow code, during which the I/O it bounds may have finished unseen: the bound gives it
+ * FROZEN_LOOP_GRACE_MS of a running loop before it expires, up to FROZEN_LOOP_REARMS times.
  */
 export function scheduleBound(
   milliseconds: number,
@@ -91,10 +95,12 @@ export function scheduleBound(
   now: () => number = Date.now,
 ): () => void {
   let due = now() + milliseconds;
+  let rearms = 0;
   const fire = () => {
-    if (now() - due <= FROZEN_LOOP_MS) return expire();
-    due = now() + FROZEN_LOOP_MS;
-    cancel = schedule(FROZEN_LOOP_MS, fire);
+    if (now() - due <= FROZEN_LOOP_LATE_MS || rearms === FROZEN_LOOP_REARMS) return expire();
+    rearms += 1;
+    due = now() + FROZEN_LOOP_GRACE_MS;
+    cancel = schedule(FROZEN_LOOP_GRACE_MS, fire);
   };
   let cancel = schedule(milliseconds, fire);
   return () => cancel();

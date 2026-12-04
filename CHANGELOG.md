@@ -22,7 +22,7 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   as `its harness asks: Do you want to proceed?`, instead of the word `blocked` again.
 - An agent's answer saved while workflow code blocked the event loop, such as during a long
   `Bun.spawnSync`, is no longer failed with `result persistence timed out` and the agent redone:
-  a bound that fires more than a second late gives the save another second first. The guide's
+  a bound that fires late gives the save another second first. The guide's
   Workflows page says to use async process and file calls.
 - An attempt that fails with `cleanup-unresolved` says so once in `attempts/{n}.json`'s
   `reason`, not twice.
