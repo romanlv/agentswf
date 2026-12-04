@@ -54,3 +54,45 @@ Notes:
   prompts, and `denyInsteadOfPrompting` would deny every other prompt with them.
 - Measure first: one host claude turn of several shell commands in `auto` against `dontAsk` with
   the same allow rule, to price the classifier before choosing a default.
+
+## Proposed direction (2026-12-04)
+
+Build the rule [[permissions]] already states, "Nobody asks a human": every turn awf drives on a
+host claude denies instead of prompting, as a sandboxed one does
+(`packages/harness/src/sandbox-needs.ts:82`), with a person's resume of the session exempt as
+today. The model sees the denial and adapts or reports it. One mode per harness that never asks,
+fixed in code and recorded in `output.json`, rather than a mode option per agent. Only an
+[[attended-agent]] prompts.
+
+This takes in what [[unattended-runs]] wanted for prompts, without a flag that marks a run
+unwatched: the rule holds whether or not anyone watches.
+
+What it leaves is a dialog awf can't answer beforehand. Reported 2026-12:
+
+- **A retry meets the same dialog.** A turn that ends at a dialog is `blocked`, with the dialog's
+  question as its reason (138d0b7c). The dialog stays on the screen and the agent stays open: only
+  `timed-out` and `failed` close it (`packages/engine/src/workflow-runner.ts:3917`). The engine does
+  not retry a `blocked` turn; the workflow or the next tick does, into the same dialog. Proposed: a
+  turn sent to an agent still at its dialog ends `blocked` at once with the same question, and
+  nothing is pasted into the dialog. awf never answers or dismisses one.
+- **`awf park` on a pane at a dialog** fails its compaction in 0 s, as reported; the code agrees
+  (`park` makes each agent's `onTimeout` due, and a pane compaction settles the agent first,
+  `packages/harness/src/adapters/herdr.ts:1745-1753`), not reproduced. "The next attempt fails at
+  once" is not explained yet.
+
+Folders an agent may read are [[read-folders]].
+
+## To measure
+
+- M1. Host claude with `denyInsteadOfPrompting`, in `auto` and in `default`: do Edit and Write
+  still work, does the heredoc `wfa result` pass, and is a command claude can't parse denied at
+  once?
+- M2. The classifier's price: `auto` against `dontAsk` with the same allow rule.
+- M3. The question read off a real dialog (138d0b7c picks the screen's last line ending in `?`).
+- M4. What a paste into a pane at a dialog does today.
+
+## Open questions
+
+- **Q1.** Deny instead of prompting for every host claude turn, with no per-agent mode option?
+  Proposed: yes, once M1 holds.
+- **Q2.** A turn sent to an agent still at its dialog ends `blocked` at once? Proposed: yes.

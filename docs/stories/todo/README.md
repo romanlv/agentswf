@@ -68,7 +68,7 @@ no process left. The autoresearch loop is a long-term bet, and security edge cas
 - **P3** — the loop's research, the rest of the launch, or nice to have.
 
 `_list.base` shows the same in Obsidian, sorted by priority. Reset 2026-11-02, from the
-2026-10-04 list, and re-triaged against the code 2026-11-29.
+2026-10-04 list, and re-triaged against the code 2026-11-29 and, from a month's reports of real use, 2026-12-04.
 
 ### P0
 
@@ -78,19 +78,24 @@ process liveness without `ps`.
 
 ### P1
 
+- [[host-readiness]] — one check of logins and the Herdr session, by `awf doctor` and by `awf tick`
+  before it wakes a run.
+- [[agent-permission-mode]] — a host agent never prompts a person; its mode is fixed and recorded.
+- [[read-folders]] — an agent, and the lab's box, read folders beside their own.
+- [[lab-event-trials]] — a case runs a workflow an event starts.
 - [[stopped-run-recovery]] — a stop names each agent's `awf open`, and can keep its agent open for
   a person to finish the step.
 - [[concurrent-agents]] — a dozen agents at once stay reliable: E4 measured, a limit if the
   numbers call for one.
-- [[unattended-runs]] — a run nobody watches denies safety-check prompts and opens no panes.
-- [[agent-permission-mode]] — host claude runs in auto mode, a classifier on every command.
-- [[agent-own-config]] — an agent runs on the setup the workflow gives it, not the operator's.
+- [[claude-file-login]], then [[agent-own-config]] — a claude signs in from a login file, so an
+  agent can run on the setup the workflow gives it, not the operator's.
 
 ### P2
 
 - [[herdr-pane-settlement]] — verified release, a new pane for a session, releasing one agent
   while its run stays live.
-- [[claude-file-login]] — a sandboxed claude signs in from a login file, not a setup token.
+- [[unattended-runs]] — a run nobody watches opens no panes.
+- [[allowance-unknown]] — allowance tells a plan it couldn't read from one nearly used.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
 - [[context-size]], [[agent-identity]], [[attended-agent]].
 - [[run-in-background]], [[mid-turn-messages]], [[workflow-state]], [[workflow-schedules]].
@@ -104,6 +109,8 @@ process liveness without `ps`.
 - [[comparison-efficiency]], [[loop-next]] — the loop's next version, when it runs again.
 - [[live-spend-limits]], [[plan-percent-value]] — what spend records enforce and are worth.
 - [[serve-several-projects]] — one server, and `awf runs`, across projects.
+- [[run-move]] — a project's runs move to another folder or host; waits on storage beyond local
+  files.
 - [[workflow-in-sandbox]], [[sandbox-host-protection]], [[srt-install-check]] — containment's
   edge cases.
 - [[npm-launch]], [[scrub-private-references]], [[node-runtime]], [[live-eval-disclosure]] —

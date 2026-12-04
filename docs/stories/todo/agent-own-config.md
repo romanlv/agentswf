@@ -5,7 +5,7 @@ status: todo
 priority: P1
 epic: agent-config
 discovered_in: "story 029, task 1, 2026-10-12"
-depends_on: []
+depends_on: ["claude-file-login"]
 ---
 
 # An agent runs on the setup the workflow gives it, not the operator's

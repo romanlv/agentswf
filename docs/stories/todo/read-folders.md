@@ -1,0 +1,59 @@
+---
+title: An agent reads folders beside its own
+type: story
+status: todo
+priority: P1
+epic: agent-config
+discovered_in: "the datadog-watcher's investigator and agent-qa's eval, 2026-12; awf-improvements #3"
+depends_on: []
+---
+
+# An agent reads folders beside its own
+
+A workflow names the extra folders an agent may read, in the words a sandbox already uses, and the
+lab's box takes the same list.
+
+Why it matters, twice in one week:
+
+- The watcher's investigator works in `air/` and reads notes in `wf-data/`. claude's one-time "read
+  outside the working directories" prompt ended its turn `blocked`, twice. `AgentOpenSpec` has
+  `cwd`, `skills` and `sandbox` and no folder option
+  (`packages/contract/src/workflow/agents.ts:109-123`); claude gets `--add-dir` only for skills
+  (`packages/harness/src/capabilities/skills.ts:53-57`).
+- agent-qa's agents read a workspace overlay, skills in the repository root's `.agents/`, a sibling
+  checkout and a worktree. The lab's box reads `[code folder, case folder]`, hard-coded
+  (`packages/lab/src/lab/trial.ts:154`), and its `sandbox` option has no `read`
+  (`packages/lab/src/env/index.ts:158-170`). The eval fell back to `by: "workflow"`, its answer keys
+  hidden only because that workflow's own read list happened to leave them out.
+
+## Proposed
+
+One word, `read`, as `SandboxReach` spells it (`packages/contract/src/workflow/sandboxes.ts:10-14`):
+
+1. **An agent without a sandbox**: `grant: { read: [...] }` on `AgentOpenSpec`, the first axis of
+   the `Grant` in [[permissions#The harness level]]. claude gets `--add-dir` per path, by the route
+   skills use. codex, cursor and pi already read everything on the host; the record says so. It is
+   a request to the harness, not a boundary.
+2. **An agent in a sandbox** gets its folders from the sandbox, as today. `sandbox` with `grant` is
+   refused at open, naming the sandbox's `read`.
+3. **The lab's box**: `sandbox.read` on the target, with `by: "lab"` only, relative to `target.ts`
+   and part of what identifies a reusable result. Each added path is hidden as a root of its own:
+   its `.git` and its repository's (a worktree's `.git` is a file naming the main one, which needs
+   hiding too), its git-ignored files, and every eval folder's keys and grading files beneath it.
+
+Not proposed: `grant.write`, `network` or `use`; a "workspace" concept; a `hide` for authors.
+
+## To measure
+
+- M1. Does `--add-dir` stop claude's outside-folder prompt, in a pane and headless, and does it
+  also let claude edit there?
+
+## Open questions
+
+- **Q1.** `grant: { read }`, or a bare `read` on the agent? Proposed: `grant`, the designed slot.
+- **Q2.** `sandbox` together with `grant`: refused, or ignored? Proposed: refused.
+- **Q3.** May the box's `read` name a path outside the repository, such as a sibling checkout?
+  Proposed: yes, each hidden as its own root.
+
+Notes: the prompt itself, and what a turn does when nobody answers, is [[agent-permission-mode]].
+Design studies 2026-12-04.

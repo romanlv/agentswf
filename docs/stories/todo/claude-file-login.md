@@ -2,7 +2,7 @@
 title: A sandboxed claude runs on a login file, as codex and pi do
 type: story
 status: todo
-priority: P2
+priority: P1
 epic: sandbox
 discovered_in: "investigation, 2026-10-18"
 depends_on: []

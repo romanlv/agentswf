@@ -46,6 +46,13 @@ how to continue; and `awf open` (story 042) reopens an agent's session.
    checks (`fresh`), which 018 lists as later. Reopening each agent's native session on a restart,
    rather than opening fresh ones, belongs to the reopen design.
 
+4. **A parked run whose conversation is gone says so.** A long-parked run lost its claude
+   conversation (reported 2026-12, not reproduced). awf neither reads nor sets claude's
+   `cleanupPeriodDays`, which by claude's documentation sweeps sessions after 30 days
+   ([`chat-threads.md`](../../research/chat-threads.md)), and nothing copies a session at park.
+   First: `awf runs {id}` warns when a parked run's session file is missing. A copy kept in the run
+   waits for a confirmed loss.
+
 ## Open questions
 
 - **Q1.** Is the debug wait a run-level flag, a per-turn option, or both? A workflow may want it
