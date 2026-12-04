@@ -631,7 +631,13 @@ describe("whose error", () => {
   });
 
   test("a workflow with events is refused", () => {
-    expect(errorOf(results.events)).toMatchObject({ by: "dataset", code: "events" });
+    expect(errorOf(results.events)).toMatchObject({
+      by: "dataset",
+      code: "events",
+      reason: expect.stringContaining(
+        "a workflow without events whose stages call the same functions",
+      ),
+    });
   });
 
   test("a workflow target.ts imported before setup is refused", () => {

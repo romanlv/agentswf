@@ -28,6 +28,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   `reason`, not twice.
 - A turn of the calling session under `awf run --here` that ends at a dialog gives the dialog's
   question as its reason, as a terminal-pane agent's does, instead of the word `blocked`.
+- `awf-lab` refusing a workflow with `events` says the way round: evaluate a phase of it from a
+  workflow without events whose stages call the same functions.
 
 ## 0.4.1 — 2026-12-02
 

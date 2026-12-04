@@ -554,7 +554,10 @@ async function runInTrial<M extends WorkflowModule>(
     );
   }
   if (inner.events !== undefined) {
-    return refuse("events", "a workflow with events can't be run on a case");
+    return refuse(
+      "events",
+      "a workflow with events can't be run on a case yet: evaluate a phase of it from a workflow without events whose stages call the same functions",
+    );
   }
   const copied = copiedModule(mocks.files, folders.root, folders.scratch);
   if (copied) {
