@@ -81,10 +81,15 @@ A run it can't wake until you act, one that is `stuck` or one it can't read, get
 and makes it exit 1, so a scheduler that watches exit codes tells you; the other runs are still
 woken.
 
-Before it wakes a run, it checks what that run's agents used in the environment the run would get:
-each harness's login and the Herdr session. A run that fails the check isn't woken, gets a line
-on stderr saying what to fix, and makes the tick exit 1. No attempt is written, so the run is no
-nearer `stuck`, and the first tick after the fix wakes it.
+Before it wakes a run, it checks what that run's agents have opened before, in the environment
+the run would get: each of their harnesses' logins and the Herdr session. A run that fails the
+check isn't woken, gets a line on stderr saying what to fix, and makes the tick exit 1. No attempt
+is written, so the run is no nearer `stuck`, and the first tick after the fix wakes it.
+
+The check knows only what a run has recorded. A run whose first agent never opened, as when its
+first login check failed, has recorded no harness, and a tick wakes it unchecked; `awf emit` and
+`awf run --id` check nothing. Such a run still fails on a missing login and is `stuck` after
+three, so gate a scheduled command that starts runs on `awf doctor`, as [cron](#cron) shows.
 
 Every wake takes the run's lock, so a tick that comes while an event is waking the same run
 continues it once, not twice. Overlapping ticks are harmless, and the schedule is only how late a
@@ -98,18 +103,19 @@ anything:
 
 ```text
 $ awf doctor
-credentials    ready
-claude login   not ready: Claude subscription authentication is required (claude.ai login or `claude setup-token`); `claude auth status` reads as unknown. A woken run gets none of the waker's tokens or settings: logins come from the project's .env, and /work/api has none. The waker has CLAUDE_CODE_OAUTH_TOKEN, which a woken run does not get
-codex login    ready
-pi login       skipped: pi is not on the PATH a woken run gets
-cursor login   skipped: cursor-agent is not on the PATH a woken run gets
-herdr session  skipped: awf starts Herdr session awf itself when a run needs it
+no metered key  ready
+claude login    not ready: Claude subscription authentication is required (claude.ai login or `claude setup-token`); `claude auth status` reads as unknown. A woken run gets none of the waker's tokens or settings: logins come from the project's .env, and /work/api has none. The waker has CLAUDE_CODE_OAUTH_TOKEN, which a woken run does not get
+codex login     ready
+pi login        skipped: pi is not on the PATH a woken run gets
+cursor login    skipped: cursor-agent is not on the PATH a woken run gets
+herdr session   skipped: awf starts Herdr session awf itself when a run needs it
 ```
 
-It checks the harnesses on your `PATH`, or the ones `--harness` names, in the environment a
-woken run gets rather than your shell's, and exits 1 while anything is not ready. Here the token
-is only exported in the shell: putting it in the project's `.env` fixes it.
-[awf doctor](/reference/awf#doctor) has its options.
+It checks the harnesses on your `PATH`, or the ones you name, in the environment a woken run gets
+rather than your shell's, and exits 1 while anything is not ready. Here the token is only exported
+in the shell: putting it in the project's `.env` fixes it. Run from a terminal, it can't show all
+a scheduler's run gets, such as access to the keychain or the `PATH` a run recorded; `awf tick`'s
+own check covers a woken run. [awf doctor](/reference/awf#doctor) has its options.
 
 ### cron
 
@@ -117,6 +123,13 @@ On Linux, one line in `crontab -e` ticks every five minutes:
 
 ```sh
 */5 * * * * PATH="$HOME/.bun/bin:/usr/local/bin:/usr/bin:/bin" awf tick --all >> "$HOME/.awf/tick.log" 2>&1
+```
+
+A scheduled command that starts a run, rather than waking one, passes no check of its own: put
+`awf doctor` before it, naming the harnesses its agents use, so a missing login starts nothing:
+
+```sh
+0 6 * * * cd /work/api && PATH="$HOME/.bun/bin:/usr/local/bin:/usr/bin:/bin" awf doctor claude && awf run flows/daily.ts --id daily >> "$HOME/.awf/daily.log" 2>&1
 ```
 
 `awf` runs on Bun, so `PATH` must hold Bun's `bin` directory, which cron's short default `PATH`

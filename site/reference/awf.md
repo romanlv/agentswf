@@ -248,7 +248,7 @@ run's time and tokens.
 
 Checks what a run woken in this project would need of this machine before any run needs it: each
 harness's login and the Herdr session, in the environment a woken run gets. `awf tick` makes the
-same check before it wakes a run. [Hosting events](/guide/hosting-events#check-the-machine) covers
+same check before it wakes a run, for what the run has opened before. [Hosting events](/guide/hosting-events#check-the-machine) covers
 when to run it.
 
 ```text
