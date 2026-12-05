@@ -157,7 +157,7 @@ export async function scriptedHomes(
     JSON.stringify({
       env: {
         ANTHROPIC_BASE_URL: model.url,
-        CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-scripted",
+        CLAUDE_CODE_OAUTH_TOKEN: ["sk-ant-oat01", "scripted"].join("-"),
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       },
     }),

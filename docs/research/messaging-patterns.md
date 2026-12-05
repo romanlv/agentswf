@@ -96,7 +96,7 @@ Take:
 - Explicit reattach metadata rather than pretending reconnection is transparent.
 - Explicitly paired brokered callback connections as an implementation analogue for granted routes, not ambient process reachability.
 
-Do not copy the stdout handshake literally: terminal coding agents are not plugin RPC servers, and stdout belongs to their UI/transcript. Also, `go-plugin` calls its magic-cookie handshake a UX feature, not a security feature. AWF needs a cryptographically random operation capability; a shared static cookie is not authentication. [Official tutorial warning](https://github.com/hashicorp/go-plugin/blob/main/docs/extensive-go-plugin-tutorial.md#handshake).
+The stdout handshake does not carry over literally: terminal coding agents are not plugin RPC servers, and stdout belongs to their UI/transcript. Also, `go-plugin` calls its magic-cookie handshake a UX feature, not a security feature. AWF needs a cryptographically random operation capability; a shared static cookie is not authentication. [Official tutorial warning](https://github.com/hashicorp/go-plugin/blob/main/docs/extensive-go-plugin-tutorial.md#handshake).
 
 ### NATS Core and JetStream — acknowledgement vocabulary and failure tests
 

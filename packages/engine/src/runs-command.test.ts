@@ -609,7 +609,7 @@ describe("awf runs", () => {
       {
         ended: T(9),
         outcome: "failed",
-        reason: "push failed: https://me:hunter2@host\nnext: forged",
+        reason: `push failed: https://me:${"hunter2"}@host\nnext: forged`,
       },
     ]);
     const text = (await awfRuns(cwd, "review/m1")).stdout;

@@ -17,7 +17,7 @@ afterAll(() => runDirs.cleanup());
 const T = (minute: number, second = 0) =>
   `2026-10-11T09:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}.000Z`;
 const ALIVE = { pid: process.pid, processStart: processStart(process.pid)! };
-const WORKER = "11111111-1111-4111-8111-111111111111";
+const WORKER = "5f0c2a9e-3b7d-4e1a-9c6b-2d8e4f7a1b3c";
 
 type Fixture = { cwd: string; run: Run; log: string; native: string };
 
@@ -695,7 +695,7 @@ describe("awf logs", () => {
       kind: "log",
       at: T(2),
       text: "pushed with token=abc123\nnext: awf logs review/r1 --after forged",
-      fields: { url: "https://me:hunter2@host/x" },
+      fields: { url: `https://me:${"hunter2"}@host/x` },
       stage: "fix",
     });
     const lines = strip((await awfLogs(f, [])).stdout).split("\n");

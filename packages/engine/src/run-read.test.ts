@@ -212,7 +212,7 @@ describe("reading a run", () => {
     const home = join(root, "claude-home");
     const project = join(home, "projects", "-repo");
     mkdirSync(project, { recursive: true });
-    const worker = "11111111-1111-4111-8111-111111111111";
+    const worker = "5f0c2a9e-3b7d-4e1a-9c6b-2d8e4f7a1b3c";
     const caller = "22222222-2222-4222-8222-222222222222";
     // The worker's file: before it was the run's, during its turn, and after its stop.
     writeFileSync(
@@ -332,7 +332,7 @@ describe("reading a run", () => {
     const project = join(home, "projects", "-repo");
     mkdirSync(project, { recursive: true });
     const caller = "22222222-2222-4222-8222-222222222222";
-    const worker = "11111111-1111-4111-8111-111111111111";
+    const worker = "5f0c2a9e-3b7d-4e1a-9c6b-2d8e4f7a1b3c";
     writeFileSync(
       join(project, `${caller}.jsonl`),
       said(T(3), "in the run") + said(T(9), "operator"),

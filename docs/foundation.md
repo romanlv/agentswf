@@ -499,7 +499,7 @@ The point of the table is that none of these get quietly built because a directo
 
 **The tripwire on `contract`.** It holds schema, record formats, wire messages, the usage record,
 messaging types and the author surface, and subpaths keep that navigable. The signals to split are
-a subpath needing a dependency the others do not, a runtime constraint the others do not share, or
+a subpath needing a dependency or a runtime constraint of its own, or
 a release cadence that has to differ because something outside consumes it independently.
 
 ## 11. Integration story
