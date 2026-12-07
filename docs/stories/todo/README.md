@@ -96,6 +96,8 @@ process liveness without `ps`.
   while its run stays live.
 - [[unattended-runs]] — a run nobody watches opens no panes.
 - [[allowance-unknown]] — allowance tells a plan it couldn't read from one nearly used.
+- [[runtime-agent-keys]] — a turn's end reaches the workflow for an agent key known only at run
+  time.
 - [[release-after-frozen-loop]] — an answered agent's release survives workflow code that blocked
   the event loop.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
