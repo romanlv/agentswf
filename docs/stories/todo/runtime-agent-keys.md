@@ -19,6 +19,8 @@ written out ahead. A library that opens sessions as the work calls for them can'
 - The experiment's rules library declares 10,000 `{key}:ended` events for each agent name, and
   10,000 more for each session it may have to replace after one closes. That meets the run's hard
   cap on events and puts tens of thousands of entries in the run's events record.
+- Declaring them costs time too: about 7 ms a definition, the library's suites taking 9.5 s with
+  10,000 keys against 7.2 s with 999 (reported from awf 0.4.1, not measured again on main).
 - A session can't be named for something known only at run time: a finding's id, a test case's id.
 - Where it showed: a review by several agents, where after a push each open finding goes back to
   the session that found it; and QA's one tester session for each case.
@@ -41,7 +43,8 @@ pattern matches" (2).
 
 A closed session is told only by an error's message, `logical agent is closed`
 (`packages/engine/src/workflow-runner.ts`, five sites), which the library matches exactly. A typed
-error or a field would remove that match.
+error or a field would remove that match. `agentswf/testing` has no way to close a session in a test,
+so the library's handling of a closed one is untested; a test needs one to end closed.
 
 ## Open questions
 

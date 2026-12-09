@@ -98,6 +98,8 @@ process liveness without `ps`.
 - [[allowance-unknown]] — allowance tells a plan it couldn't read from one nearly used.
 - [[runtime-agent-keys]] — a turn's end reaches the workflow for an agent key known only at run
   time.
+- [[events-so-far]] — a workflow reads the events that have arrived, without waiting.
+- [[repeating-stages]] — a stage repeats in a run that loops for weeks; may be [[workflow-state]]'s.
 - [[release-after-frozen-loop]] — an answered agent's release survives workflow code that blocked
   the event loop.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
@@ -120,3 +122,4 @@ process liveness without `ps`.
 - [[npm-launch]], [[scrub-private-references]], [[node-runtime]], [[live-eval-disclosure]] —
   the launch.
 - [[workflow-test-generated-answers]], [[workflow-test-virtual-time]].
+- [[select-time-branch]], [[testing-crash-timing]] — small, from a library built on awf.

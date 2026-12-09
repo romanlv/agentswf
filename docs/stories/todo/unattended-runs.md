@@ -31,3 +31,9 @@ Notes:
   placement, or every run unless an operator attaches?
 - **Q2.** Does an unattended run's default placement override a workflow's explicit
   `placement: "tui"`?
+
+Reported 2026-12-09, from a rules library built on awf: a run parks only at a wait with no turn
+running, so an event run whose turns last an hour is seldom parked, and its process is what a
+crash loses. The rule is deliberate (`site/reference/workflow-api.md`, Parking). It matters here
+because a run nobody watches then holds a live process for most of its life; what placement such
+a run gets should be chosen knowing that.
