@@ -59,7 +59,8 @@ Seven boundaries, enforced by `bun run scripts/check-boundaries.ts`:
 
 ```sh
 bun install
-bun test                  # everything; no live agents, no cost
+bun test                  # deterministic: starts no harness, no cost
+bun run test:harness      # the real harness CLIs on a scripted model; needs pi, codex and claude
 bunx tsc --noEmit
 bun run scripts/check-boundaries.ts
 bun run check             # Biome lint and format check, tsc, and the boundaries
@@ -70,6 +71,9 @@ bun run eval              # live agents on cheap models; docs/testing.md has the
 `bun install` points `core.hooksPath` at `.githooks`, whose pre-commit runs Biome's safe fixes on the
 staged files and stages the result; what it cannot fix blocks the commit. Biome skips `docs` and fixtures. A lint rule is suppressed only at its
 site, with a `biome-ignore` comment saying why.
+
+`*.harness.ts` is any test that starts a real harness CLI. It is free, excluded from `bun test`, and
+run by `bun run test:harness`; CI runs both.
 
 `*.eval.ts` is anything that spends money on live agents. It is excluded from `bun test` and
 run explicitly: `bun run eval` runs them all. [`docs/testing.md`](docs/testing.md) says which live check
