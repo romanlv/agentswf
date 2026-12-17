@@ -33,7 +33,7 @@ function openai(input: number, cached: number, output: number, write = input * 1
 
 /**
  * List prices, read on 2026-09-23 (Claude Sonnet 5.5 on 2026-09-29, Claude Fable 5.2 on 2026-11-25, GPT-6.1 Sol on 2026-10-01, Claude Haiku 5.5 on 2026-10-07) from https://platform.claude.com/docs/en/about-claude/pricing
- * and https://developers.openai.com/api/docs/pricing, Gemini 4 Neon on 2026-11-25 from
+ * and https://developers.openai.com/api/docs/pricing, Gemini 4 Neon on 2026-11-25 (Carbon and Hydrogen on 2026-12-16) from
  * https://aistudio.google.com/docs/pricing, and on 2026-09-26 from OpenRouter for Jev. A subscription is not charged per token,
  * but its allowance is drawn down roughly in proportion to these, so they price any run the same
  * way whoever pays for it.
@@ -79,6 +79,26 @@ const RATES: Record<string, ModelRate> = {
     ["", "-low", "-medium", "-high", "-xhigh"].map((effort) => [
       `gemini-4-neon${effort}`,
       openai(3, 0.15, 15, 0),
+    ]),
+  ),
+  // Read on 2026-12-16 from the same page; agy records each with its effort, at the same rate.
+  ...Object.fromEntries(
+    ["", "-low", "-medium", "-high"].map((effort) => [
+      `gemini-4-carbon${effort}`,
+      openai(4, 0.2, 20, 0),
+    ]),
+  ),
+  ...Object.fromEntries(
+    ["", "-low", "-medium", "-high", "-xhigh"].map((effort) => [
+      `gemini-4-hydrogen${effort}`,
+      openai(1.5, 0.075, 7.5, 0),
+    ]),
+  ),
+  // agy records Claude's models with their effort too.
+  ...Object.fromEntries(
+    ["-low", "-medium", "-high"].flatMap((effort) => [
+      [`claude-opus-5-5${effort}`, anthropic(4, 20, 0.05)],
+      [`claude-sonnet-5-5${effort}`, anthropic(2, 10, 0.05)],
     ]),
   ),
   // OpenRouter's listing, read on 2026-09-26: input only; output is reported and not charged.

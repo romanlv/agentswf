@@ -21,7 +21,7 @@ release.
 
 - **Bun 1.4 or later.**
 - **git.**
-- **At least one coding agent CLI, logged in:** claude, codex, pi or cursor. awf drives the CLI
+- **At least one coding agent CLI, logged in:** claude, codex, pi, cursor or agy. awf drives the CLI
   you already use, on your own login; it has no account of its own.
 - **[Herdr](https://herdr.dev)**, for TUI agents. A TUI agent runs its harness's own interface in a terminal pane you can
   watch and type into, and that is the default. A headless agent runs as a plain process and needs
@@ -117,8 +117,8 @@ to your coding agent, and it moves the workflow over.
 
 - **A workflow file is trusted code**: it runs with your permissions, so sandbox the agents, not
   the workflow ([Security](/guide/security#a-workflow-is-trusted-code)).
-- **Each harness is its own install.** awf doesn't install or update claude, codex, pi, cursor or
-  Herdr; keep each logged in with its own command.
+- **Each harness is its own install.** awf doesn't install or update claude, codex, pi, cursor, agy
+  or Herdr; keep each logged in with its own command.
 - **Work on agents.wf itself** runs from a clone instead; the
   [README](https://github.com/romanlv/agentswf#contributing) says how, and how to run a project's
   workflows on that clone.

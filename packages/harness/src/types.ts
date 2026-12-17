@@ -1,4 +1,4 @@
-export type Harness = "claude" | "codex" | "pi" | "cursor";
+export type Harness = "claude" | "codex" | "pi" | "cursor" | "agy";
 
 /**
  * A per-harness table's entry for a harness that lacks what the table holds, with why: every

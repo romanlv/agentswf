@@ -173,6 +173,7 @@ const SESSION_VARIABLES = [
   "CODEX_SESSION_ID",
   "PI_SESSION_ID",
   "CURSOR_CONVERSATION_ID",
+  "ANTIGRAVITY_CONVERSATION_ID",
 ];
 
 /** `environment` without the session `awf-lab` was started from, if it was started from one. */
@@ -208,7 +209,7 @@ function parseRecord(stdout: string): { record?: RunOutput; unread?: string } {
   return { record };
 }
 
-// Claude's and codex's say `subscription authentication`, cursor's `Cursor authentication`.
+// Claude's, codex's and agy's say `subscription authentication`, cursor's `Cursor authentication`.
 const LOGIN_REFUSED = /authentication is required/;
 
 /**

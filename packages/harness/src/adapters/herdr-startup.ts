@@ -177,6 +177,15 @@ export const STARTUP_BLOCKS: Readonly<Record<Harness, readonly StartupBlockSpec[
   pi: [],
   // `--trust` skips its trust screen; it showed no other (story 019).
   cursor: [],
+  // agy 1.5.32 opens on it in a directory not yet trusted; its cursor starts on Yes. A
+  // `--settings` trust holds for that one directory only, which a launch does not know.
+  agy: [
+    {
+      id: "agy-trust",
+      phrases: ["Do you trust the contents of this project?", "> Yes, I trust this folder"],
+      keys: ["enter"],
+    },
+  ],
 };
 
 /**

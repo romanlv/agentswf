@@ -37,6 +37,10 @@ export const RUNTIMES = {
   "cursor-headless": {
     execution: { harness: "cursor", model: "composer-2.5", placement: "headless" },
   },
+  agy: { execution: { harness: "agy", model: "gemini-4-neon-low" } },
+  "agy-headless": {
+    execution: { harness: "agy", model: "gemini-4-neon-low", placement: "headless" },
+  },
 } as const satisfies Record<string, { execution: ExecutionConfig; inventoryLines?: number }>;
 
 type RuntimeName = keyof typeof RUNTIMES;

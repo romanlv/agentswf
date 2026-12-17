@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Harness } from "./types";
+import { type Absent, type Harness, isAbsent } from "./types";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -10,7 +10,11 @@ export const HOME_ENV = {
   codex: "CODEX_HOME",
   pi: "PI_CODING_AGENT_DIR",
   cursor: "CURSOR_CONFIG_DIR",
-} as const satisfies Record<Harness, string>;
+  // `ANTIGRAVITY_APP_DATA_DIR` is what it tells its agent's shell, and moves nothing (agy 1.5.32).
+  agy: {
+    absent: "agy keeps its state under HOME/.gemini, which no variable of its own moves",
+  },
+} as const satisfies Record<Harness, string | Absent>;
 
 /**
  * Where each harness keeps its state when its variable is unset. cursor's is its config directory,
@@ -24,6 +28,7 @@ const DEFAULT_STATE: Record<Harness, (home: string, environment: Environment) =>
     environment.XDG_CONFIG_HOME?.trim()
       ? join(environment.XDG_CONFIG_HOME, "cursor")
       : join(home, ".cursor"),
+  agy: (home) => join(home, ".gemini", "antigravity-cli"),
 };
 
 /** The operator's own state directory for each harness, where its environment moved it or not. */
@@ -31,13 +36,17 @@ export function harnessState(
   environment: Environment = process.env,
 ): Readonly<Record<Harness, string>> {
   const home = environment.HOME ?? homedir();
-  const state = (harness: Harness) =>
-    environment[HOME_ENV[harness]]?.trim() || DEFAULT_STATE[harness](home, environment);
+  const state = (harness: Harness) => {
+    const variable: string | Absent = HOME_ENV[harness];
+    const moved = isAbsent(variable) ? undefined : environment[variable]?.trim();
+    return moved || DEFAULT_STATE[harness](home, environment);
+  };
   return {
     claude: state("claude"),
     codex: state("codex"),
     pi: state("pi"),
     cursor: state("cursor"),
+    agy: state("agy"),
   };
 }
 
@@ -47,4 +56,10 @@ export function harnessState(
  */
 export function sharedSkillsRoot(environment: Environment = process.env): string | undefined {
   return environment.HOME ? join(environment.HOME, ".agents", "skills") : undefined;
+}
+
+/** The variable that moves `harness`'s state to `state`, or nothing where none does. */
+export function homeEnv(harness: Harness, state: string): Record<string, string> {
+  const variable: string | Absent = HOME_ENV[harness];
+  return isAbsent(variable) ? {} : { [variable]: state };
 }

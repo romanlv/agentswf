@@ -4,10 +4,10 @@ import type { OutputRecord } from "../packages/contract/src/records";
 import { assertLiveOptIn, recorded, report, runLive } from "./live";
 
 /**
- * Every harness awf runs, live, on its cheapest model: each headless, and claude, pi and cursor in a
+ * Every harness awf runs, live, on its cheapest model: each headless, and claude, pi, cursor and agy in a
  * Herdr pane, each answering a follow-up in the same session. Each must answer right through
  * `wfa result`, and each agent's spend must be read on its subscription, but cursor's: what it bills
- * is unknown, and in a pane it prints no usage. One run of seven agents, about 40 s and $0.08 at
+ * is unknown, and in a pane it prints no usage. One run of nine agents, about 40 s and $0.26 at
  * list prices.
  */
 const QUICK_CHECK = join(import.meta.dir, "../examples/quick-check/workflow.ts");
@@ -19,6 +19,8 @@ const HARNESSES = [
   "claude-headless",
   "cursor",
   "cursor-tui",
+  "agy",
+  "agy-tui",
 ] as const;
 
 export function problems(exitCode: number, record: OutputRecord | undefined): string[] {

@@ -9,8 +9,8 @@ import {
 import Type from "typebox";
 
 /**
- * A cheap model for each, so a check costs cents. Each runs headless, and claude, pi and cursor in
- * their TUI as well.
+ * A cheap model for each, so a check costs cents. Each runs headless, and claude, pi, cursor and agy
+ * in their TUI as well.
  */
 export const RUNTIMES = {
   codex: { harness: "codex", model: "gpt-6-luna", placement: "headless" },
@@ -24,6 +24,8 @@ export const RUNTIMES = {
   "claude-headless": { harness: "claude", model: "claude-haiku-5-5", placement: "headless" },
   cursor: { harness: "cursor", model: "composer-2.5", placement: "headless" },
   "cursor-tui": { harness: "cursor", model: "composer-2.5" },
+  agy: { harness: "agy", model: "gemini-4-neon-medium", placement: "headless" },
+  "agy-tui": { harness: "agy", model: "gemini-4-neon-medium" },
 } as const satisfies Record<string, ExecutionConfig>;
 
 type RuntimeName = keyof typeof RUNTIMES;

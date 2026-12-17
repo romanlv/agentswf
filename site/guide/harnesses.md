@@ -5,7 +5,7 @@ description: Picking each agent's harness, model and effort, which logins awf ru
 
 # Harnesses
 
-A harness is the coding agent CLI an agent runs in: claude (Claude Code), codex, pi or cursor. Each
+A harness is the coding agent CLI an agent runs in: claude (Claude Code), codex, pi, cursor or agy (Google Antigravity). Each
 agent's `runtime` says which harness, which model, how hard it thinks, and whether it runs in a
 [TUI or headless](/guide/how-it-works#the-words). One workflow can mix them, so a planner can
 think hard in its TUI on your Claude plan while a cheap model lists files with nothing to watch.
@@ -48,6 +48,7 @@ hardest step. Model names are the harness's own, so its CLI, not awf, says which
 | codex | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | pi | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | cursor | none: name the variant as the model, `gpt-5.6-luna-high` |
+| agy | `none`, `low`, `medium`, `high`, `xhigh`, `max`, each model some; agy refuses one a model lacks |
 
 A level the harness doesn't list rejects the open before anything runs:
 
@@ -96,6 +97,7 @@ refusing the run.
 | codex | every agent on OpenAI's models | | a provider other than OpenAI |
 | pi | the model's provider signed in with `/login` | the provider set up with an API key | neither could be told |
 | cursor | | | always: nothing cursor reports tells plan usage from on-demand usage |
+| agy | a Google login | | anything else |
 
 The login checks above are why a claude or codex agent awf opens is never metered; a session
 you hand the run with `awf run --here` is read as it is logged in. The run's closing line gives one

@@ -1,6 +1,6 @@
 # Adding a harness
 
-A harness is a terminal coding agent awf drives: claude, codex, pi, cursor. This page is what
+A harness is a terminal coding agent awf drives: claude, codex, pi, cursor, agy. This page is what
 adding one takes. The compiler holds most of it. The rest is measurement, which no type can
 check, and every fact in a harness's file should trace back to one.
 

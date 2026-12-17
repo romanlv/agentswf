@@ -20,6 +20,7 @@ import {
   isAbsent,
   type RunProcess,
   readAllowance,
+  readAntigravityBilling,
   readClaudeBilling,
   readCodexBilling,
   readCursorLogin,
@@ -543,6 +544,14 @@ const LOGINS: Readonly<Record<Harness, ((run: RunProcess) => Promise<void>) | Ab
     if (!(await readCursorLogin(run))) {
       throw new Error(
         "Cursor authentication is required (`cursor-agent login`, or a key in CURSOR_API_KEY); `cursor-agent status` reads as logged out and `cursor-agent --list-models` refuses",
+      );
+    }
+  },
+  async agy(run) {
+    const agy = await readAntigravityBilling(run);
+    if (agy !== "subscription") {
+      throw new Error(
+        `Antigravity subscription authentication is required (a Google login: run \`agy login\`); \`agy login --status\` reads as ${agy}`,
       );
     }
   },

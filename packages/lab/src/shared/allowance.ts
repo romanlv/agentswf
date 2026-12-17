@@ -5,7 +5,7 @@ import { awfCommand } from "./runner";
  * The harnesses `awf allowance` knows, as `awf allowance --help` lists them: the lab may not import
  * the harness package. A harness added there and not here is not waited on.
  */
-const HARNESSES = new Set(["claude", "codex", "pi", "cursor"]);
+const HARNESSES = new Set(["claude", "codex", "pi", "cursor", "agy"]);
 
 /** How long a read stands for every run that asks: a cursor read opens a pane. */
 const FRESH_MS = 60_000;
