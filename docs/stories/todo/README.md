@@ -100,6 +100,9 @@ process liveness without `ps`.
   time.
 - [[events-so-far]] — a workflow reads the events that have arrived, without waiting.
 - [[repeating-stages]] — a stage repeats in a run that loops for weeks; may be [[workflow-state]]'s.
+- [[lab-case-groups]], [[lab-workflow-sandbox-default]], [[lab-report-ops]] — the lab, from evals of
+  a review workflow: cases sharing data as a group, agents opened with no sandbox, each agent's
+  answer in the report.
 - [[release-after-frozen-loop]] — an answered agent's release survives workflow code that blocked
   the event loop.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
