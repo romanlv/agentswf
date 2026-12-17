@@ -5645,6 +5645,10 @@ describe("the command line says what is wrong, and what to do", () => {
       "awf-lab: run takes no words, only flags; got a: --cases {a,b} picks cases, --dataset {name} a dataset",
     );
     expect(fake.calls).toHaveLength(0);
+    expect((await lab(where, ["run", "ds"], { runner: fake.runner })).err).toBe(
+      "awf-lab: run takes no words, only flags; ds is a dataset: awf-lab run --dataset ds",
+    );
+    expect(fake.calls).toHaveLength(0);
     expect((await lab(where, ["runs", "x", "y"])).err).toBe(
       "awf-lab: runs takes no words; got x y",
     );
