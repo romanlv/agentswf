@@ -244,6 +244,11 @@ export async function runCases(
         return await caseCommand(context, names);
       case "run":
         if (names.length > 0) {
+          if (names.length === 1 && namesDataset(context, names[0]!)) {
+            throw new Refusal(
+              `run takes no words, only flags; ${names[0]} is a dataset: awf-lab run --dataset ${names[0]}`,
+            );
+          }
           throw new Refusal(
             `run takes no words, only flags; got ${names.join(" ")}: --cases {a,b} picks cases, --dataset {name} a dataset`,
           );
@@ -281,6 +286,15 @@ export async function runCases(
 }
 
 const CASE_VERBS = ["new", "capture", "pin", "check"];
+
+/** Whether a stray word of `run` is a dataset's name, so the refusal can give the flag. */
+function namesDataset(context: Context, word: string): boolean {
+  try {
+    return workspaceOf(context).datasets.some((d) => d.name === word);
+  } catch {
+    return false;
+  }
+}
 
 /** `-C {folder}`: the folder the command runs as if started in, as `git -C` does. */
 function folderOf(cwd: string, given: string | undefined): string {

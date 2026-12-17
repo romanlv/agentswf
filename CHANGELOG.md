@@ -26,6 +26,16 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   its way, and may mention that a star helps others discover the project. It files and stars
   nothing itself.
 
+### Fixed
+
+- awf-lab's refusal of a key's marker says a marker's words are lowercase letters only, with no
+  digits; it used to call `verify-amber-f14` no lowercase words.
+- An agent in a box (`awf run --in`, and every awf-lab trial) whose login check fails says why the
+  box carried in no login for it, such as `CLAUDE_CODE_OAUTH_TOKEN` not set where `awf run`
+  started, and that it may be set there or in the project's `.env`.
+- `awf-lab run {dataset}` is still refused, and now says the form it meant: `awf-lab run --dataset
+  {dataset}`.
+
 ## 0.4.2 — 2026-12-04
 
 ### Fixed
