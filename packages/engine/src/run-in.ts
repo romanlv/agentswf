@@ -21,18 +21,35 @@ type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
  * What marks an `awf run` as one `awf run --in` started inside its box: JSON, `{ "webSearch": true }`
- * where the box keeps the agents' web tools. Not the operator's to set.
+ * where the box keeps the agents' web tools, and `unlogged`, why each harness's login stayed out.
+ * Not the operator's to set.
  */
 export const BOX_ENV = "AWF_BOX";
 
+type Box = { webSearch: boolean; unlogged: Record<string, string> };
+
 /** The box a process with `environment` runs in, as `--in` marked it; absent outside one. */
-export function boxOf(environment: Environment): { webSearch: boolean } | undefined {
+export function boxOf(environment: Environment): Box | undefined {
   const marked = environment[BOX_ENV];
   if (marked === undefined) return undefined;
   try {
-    return { webSearch: (JSON.parse(marked) as { webSearch?: unknown })?.webSearch === true };
+    const { webSearch, unlogged } = JSON.parse(marked) as {
+      webSearch?: unknown;
+      unlogged?: unknown;
+    };
+    return {
+      webSearch: webSearch === true,
+      unlogged:
+        typeof unlogged === "object" && unlogged !== null
+          ? Object.fromEntries(
+              Object.entries(unlogged).filter(
+                (e): e is [string, string] => typeof e[1] === "string",
+              ),
+            )
+          : {},
+    };
   } catch {
-    return { webSearch: false };
+    return { webSearch: false, unlogged: {} };
   }
 }
 
@@ -118,12 +135,16 @@ export async function prepareBox(command: RunCommand, options: BoxOptions): Prom
     const env: Record<string, string> = {};
     const harnesses: HarnessSandboxNeeds[] = [];
     const logins: Harness[] = [];
+    const unlogged: Record<string, string> = {};
     for (const harness of Object.keys(HARNESSES) as Harness[]) {
       const needs = await boxNeeds(harness, boxHome, environment);
       const state = harnessState({ HOME: boxHome })[harness];
       // Where the operator's environment moved a harness's state, the box moves it back.
       Object.assign(env, { [HOME_ENV[harness]]: state });
-      if (isAbsent(needs)) continue;
+      if (isAbsent(needs)) {
+        unlogged[harness] = needs.absent;
+        continue;
+      }
       await mkdir(dirname(state), { recursive: true, mode: 0o700 });
       seeded.push(
         await seedHome(state, join(directory, `staging-${harness}`), needs, sandbox.cwd, locks),
@@ -170,7 +191,10 @@ export async function prepareBox(command: RunCommand, options: BoxOptions): Prom
         TMPPREFIX: join(temp, "zsh"),
         npm_config_cache: join(temp, "npm"),
         AWF_CONTROL_ROOT: controlRoot,
-        [BOX_ENV]: JSON.stringify(sandbox.webSearch ? { webSearch: true } : {}),
+        [BOX_ENV]: JSON.stringify({
+          ...(sandbox.webSearch ? { webSearch: true } : {}),
+          ...(Object.keys(unlogged).length > 0 ? { unlogged } : {}),
+        }),
       },
       logins,
       finish,

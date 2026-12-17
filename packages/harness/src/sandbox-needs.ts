@@ -374,7 +374,11 @@ export async function boxNeeds(
   const needs = sandboxed(harness);
   if (isAbsent(needs)) return needs;
   const tokenValue = needs.token ? environment[needs.token.env]?.trim() : undefined;
-  if (needs.token && !tokenValue) return { absent: `${needs.token.env} is not set` };
+  if (needs.token && !tokenValue) {
+    return {
+      absent: `${needs.token.env} (${needs.token.from}) is not set where awf run started: set it there, or in the project's .env`,
+    };
+  }
   const operator = harnessState(environment)[harness];
   for (const { file } of needs.seed) {
     if (!(await Bun.file(join(operator, file)).exists())) {

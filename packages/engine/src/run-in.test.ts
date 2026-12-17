@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { RunBoxContext, SandboxProvider, SandboxProviders } from "@agentswf/sandbox";
 import { runOperatorCli } from "./operator-cli";
 import { parseCommand } from "./run-command";
-import { awfReads, prepareBox, workflowReads } from "./run-in";
+import { awfReads, boxOf, prepareBox, workflowReads } from "./run-in";
 import { openRun } from "./runs";
 import { createTempRunDirs, eventProject } from "./testing";
 
@@ -105,8 +105,10 @@ describe("awf run --in: the box made ready", () => {
     expect(box.env).toMatchObject({
       CODEX_HOME: join(boxHome, ".codex"),
       CLAUDE_CONFIG_DIR: join(boxHome, ".claude"),
-      AWF_BOX: "{}",
     });
+    // What a login check inside says of a login the box did not carry.
+    expect(boxOf(box.env)?.unlogged.claude).toStartWith("CLAUDE_CODE_OAUTH_TOKEN (from");
+    expect(boxOf(box.env)?.unlogged.codex).toBeUndefined();
     expect(box.env.HERDR_SOCKET_PATH).toBeUndefined();
     expect(box.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
     // codex by its name, through one link straight to its executable.
