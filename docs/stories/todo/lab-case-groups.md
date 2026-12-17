@@ -1,5 +1,5 @@
 ---
-title: Cases that share data as a group
+title: Data that cases of several datasets share
 type: story
 status: todo
 priority: P2
@@ -8,7 +8,7 @@ discovered_in: "evals for a review workflow on agentswf 0.4.2, reported 2026-12-
 depends_on: []
 ---
 
-# Cases that share data as a group
+# Data that cases of several datasets share
 
 Several cases of one data folder are built on data only that group shares, such as the rounds of
 one merge request.
@@ -19,14 +19,22 @@ repository bundle and thread. Its authors wanted `cases/{mr}/{round}`. What they
 thin cases that point at `evals/mrs/{mr}/` and read it through `import.meta.dir`, which is outside
 the copy the lab makes of a case's input and outside what it tracks to tell a stale result.
 
-A key's `shared` already names the paths of `shared/` a case is built with, each a file or a whole
-folder. So a group's data can sit at `shared/{mr}/` and each of its cases name it. That may be the
-whole answer, and what is missing is a guide line.
+## Answered 2026-12-17
+
+The authors had not seen the key's `shared`. Data at `shared/{mr}/`, named by each of that merge
+request's cases, covers a group inside one dataset, and flat case names (`2803-p9`) are fine once
+the data is grouped. A guide section on it is being written as a small fix.
+
+What is left: two datasets (`followup` and `verify`) use the same merge request's data, and
+`shared/` belongs to one data folder. The data then sits twice or outside both. They put it
+outside, in `evals/mrs/{mr}/`, read through `import.meta.dir`, which the lab neither copies into
+the built case nor tracks for staleness.
 
 ## Open questions
 
-- Q1: is `shared: [{mr}/]` in each case's key enough, with a guide section on case groups, or do
-  cases nest (`cases/{group}/{case}`), a change to the data folder's format and to case ids?
+- Q1: data several datasets share: a shared folder at the lab's level, a key's `shared` reaching a
+  sibling dataset's, or two datasets pointing at one data folder (does `dataDir` already allow
+  it)?
 
-Notes: `site/reference/awf-lab.md`, the data folder and the key's `shared`. First step is asking
-the authors whether they tried the key's `shared`, and what it lacked.
+Notes: `site/reference/awf-lab.md`, the data folder and the key's `shared`. Check first whether
+two datasets can name one data folder today; if they can, this is a guide line too.
