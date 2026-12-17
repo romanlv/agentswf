@@ -15,6 +15,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   its way, and may mention that a star helps others discover the project. It files and stars
   nothing itself.
 
+### Fixed
+
+- awf-lab's refusal of a key's marker says a marker's words are lowercase letters only, with no
+  digits; it used to call `verify-amber-f14` no lowercase words.
+
 ## 0.4.2 — 2026-12-04
 
 ### Fixed

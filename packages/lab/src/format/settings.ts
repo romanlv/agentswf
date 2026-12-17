@@ -548,7 +548,8 @@ export function passProblem(pass: string | undefined): string | undefined {
 export const SETTINGS_PATTERNS: Readonly<Record<string, string>> = {
   [DURATION_PATTERN]: "a number and a unit, such as 30m or 90s",
   [PASS_PATTERN]: "all, or the share of trials that must pass, such as 2/3",
-  [MARKER_PATTERN]: "three or more lowercase words joined by hyphens",
+  [MARKER_PATTERN]:
+    "three or more words of lowercase letters a-z, no digits, joined by hyphens, such as lantern-copper-walrus",
   [TAG_PATTERN]: "lowercase letters, digits and hyphens",
   [PARAM_PATTERN]: "a letter, then letters, digits, - or _",
   [NAME_PATTERN]: "letters, digits, '.', '_' and '-', starting with a letter or digit",

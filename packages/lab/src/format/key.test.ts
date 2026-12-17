@@ -127,6 +127,9 @@ describe("parseKey", () => {
     expect(said("---\ntags: [a]\n---\n")).toEqual([
       "no marker: case new writes one; copy one from another key, or remake the case",
     ]);
+    expect(said("---\nmarker: verify-amber-f14\n---\n")).toEqual([
+      'marker is three or more words of lowercase letters a-z, no digits, joined by hyphens, such as lantern-copper-walrus, not "verify-amber-f14"',
+    ]);
     expect(said(key("pass: half\n"))).toEqual([
       'pass is all, or the share of trials that must pass, such as 2/3, not "half"',
     ]);
