@@ -6,8 +6,8 @@ import {
   boxNeeds,
   HARNESSES,
   type Harness,
-  HOME_ENV,
   harnessState,
+  homeEnv,
   isAbsent,
 } from "@agentswf/harness";
 import { type HarnessSandboxNeeds, resolveRunBox, type SandboxProviders } from "@agentswf/sandbox";
@@ -122,7 +122,7 @@ export async function prepareBox(command: RunCommand, options: BoxOptions): Prom
       const needs = await boxNeeds(harness, boxHome, environment);
       const state = harnessState({ HOME: boxHome })[harness];
       // Where the operator's environment moved a harness's state, the box moves it back.
-      Object.assign(env, { [HOME_ENV[harness]]: state });
+      Object.assign(env, homeEnv(harness, state));
       if (isAbsent(needs)) continue;
       await mkdir(dirname(state), { recursive: true, mode: 0o700 });
       seeded.push(

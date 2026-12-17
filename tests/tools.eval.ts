@@ -13,15 +13,16 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * tool with no input; labels one, a tool taught as JSON; closes both, a tool taught with flags, one
  * with a title holding `'` and `$HOME` as its reason; and returns its result with flags. `slow`
  * then makes `list_open` take longer than a harness lets a shell command run (M2): 15 s on codex,
- * which hands it back at 10 s, and 40 s on cursor, which backgrounds it at 30 s; its handler must run
- * once, with no refusal. Eight agents, about a minute; all but pi came to about $0.11 at list
- * prices. `slow` two more, about two minutes.
+ * which hands it back at 10 s, 40 s on cursor, which backgrounds it at 30 s, and 15 s on agy, which
+ * hands it back at 5 s; its handler must run once, with no refusal. Ten agents, about a minute; all
+ * but pi came to about $0.28 at list prices. `slow` three more, about three minutes.
  */
 const TOOLS = join(import.meta.dir, "../examples/tools/workflow.ts");
 export const ALL = Object.keys(RUNTIMES);
 const SLOW: [string, number][] = [
   ["codex", 15_000],
   ["cursor", 40_000],
+  ["agy", 15_000],
 ];
 
 async function run(workDir: string, argv: string[]) {

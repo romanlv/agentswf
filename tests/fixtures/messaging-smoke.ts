@@ -20,6 +20,7 @@ const HEADLESS = {
     placement: "headless",
   },
   cursor: { harness: "cursor", model: "composer-2.5", placement: "headless" },
+  agy: { harness: "agy", model: "gemini-4-neon-low", placement: "headless" },
 } satisfies Record<string, ExecutionConfig>;
 const pane = (execution: ExecutionConfig): ExecutionConfig => {
   const { placement: _placement, ...rest } = execution;
@@ -38,6 +39,7 @@ export const RUNTIMES: Record<string, Pair> = {
   "codex-tui": { asker: HEADLESS.codex, keeper: pane(HEADLESS.codex) },
   "pi-tui": { asker: HEADLESS.pi, keeper: pane(HEADLESS.pi) },
   "cursor-tui": { asker: HEADLESS.cursor, keeper: pane(HEADLESS.cursor) },
+  "agy-tui": { asker: HEADLESS.agy, keeper: pane(HEADLESS.agy) },
 };
 type RuntimeName = string;
 
@@ -62,12 +64,12 @@ export default defineWorkflow<{ runtimes: RuntimeName[] }, SmokeResult>({
     return wf.parallel(runtimes, async (runtime) => {
       const { asker: askerRuntime, keeper: keeperRuntime } = RUNTIMES[runtime]!;
       const keeper = await wf.agents.open({
-        key: `keeper:${runtime}`,
+        key: `keeper-${runtime}`,
         runtime: keeperRuntime,
         instructions: `You keep a codeword: ${CODEWORD}. Give it to any agent that asks you for it, by replying to its message.`,
       });
       const asker = await wf.agents.open({
-        key: `asker:${runtime}`,
+        key: `asker-${runtime}`,
         runtime: askerRuntime,
       });
       await wf.messages.allow({
@@ -76,7 +78,7 @@ export default defineWorkflow<{ runtimes: RuntimeName[] }, SmokeResult>({
         purpose: "Ask the keeper for the codeword it keeps.",
       });
       const { outcome } = await asker.run({
-        prompt: `Another agent, keeper:${runtime}, keeps a codeword you need. Ask it for the codeword, waiting for its reply, then return the codeword it gives you. Do not guess it.`,
+        prompt: `Another agent, keeper-${runtime}, keeps a codeword you need. Ask it for the codeword, waiting for its reply, then return the codeword it gives you. Do not guess it.`,
         schema: ANSWER,
         timeout: "5m",
       });

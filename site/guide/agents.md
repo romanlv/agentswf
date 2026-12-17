@@ -214,6 +214,6 @@ host, a cursor agent with `skills` is refused.
 
 - [The workflow API: Agents](/reference/workflow-api#agents): every option of `open`, `run`,
   `compact`, `set` and `fork`, with its default.
-- [Harnesses](/guide/harnesses): claude, codex, pi and cursor; models and effort; TUI or
+- [Harnesses](/guide/harnesses): claude, codex, pi, cursor and agy; models and effort; TUI or
   headless.
 - [The review loop](/patterns/review-loop): one agent implements, another reviews, until approved.

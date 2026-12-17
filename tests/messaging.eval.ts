@@ -8,15 +8,15 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
 /**
  * Story 029's delivery smoke, with `--await-reply` turned on for what it runs: a question wakes a
  * keeper that has never run, its answer resumes the asker's same call, and the record says what
- * confirmed each delivery. With no names, the four headless pairs; `claude-tui`, `codex-tui`,
- * `pi-tui` and `cursor-tui` run a pane's. Two agents each.
+ * confirmed each delivery. With no names, the five headless pairs; `claude-tui`, `codex-tui`,
+ * `pi-tui`, `cursor-tui` and `agy-tui` run a pane's. Two agents each.
  */
 const SMOKE = join(import.meta.dir, "fixtures/messaging-smoke.ts");
 
 /**
  * Whether a delivery to this side can be confirmed: a claude pane's receipt, or a headless
  * session's own record but cursor's, which keeps its chats in a SQLite store awf cannot read. A
- * codex, pi or cursor pane gives no evidence.
+ * codex, pi, cursor or agy pane gives no evidence.
  */
 function confirmable(name: string, side: "asker" | "keeper"): boolean {
   const { asker, keeper } = RUNTIMES[name]!;
@@ -48,12 +48,12 @@ export async function problems(
     .filter(Boolean)
     .map((line) => JSON.parse(line) as RunLogLine);
   for (const name of names) {
-    const keeper = `keeper:${name}`;
+    const keeper = `keeper-${name}`;
     const woken = lines.some(
       (line) => line.kind === "turn" && line.agent === keeper && line.cause?.message.from,
     );
     if (!woken) found.push(`${name}: the keeper was not woken by the question`);
-    for (const agent of [keeper, `asker:${name}`]) {
+    for (const agent of [keeper, `asker-${name}`]) {
       const expected = confirmable(name, agent === keeper ? "keeper" : "asker")
         ? "observed"
         : "unconfirmed";
@@ -68,7 +68,7 @@ export async function problems(
     }
     // The answer continued the asker's own call: one operation, carried by more than one turn.
     const asks = lines.filter(
-      (line) => line.kind === "operation-started" && line.agent === `asker:${name}`,
+      (line) => line.kind === "operation-started" && line.agent === `asker-${name}`,
     );
     if (asks.length !== 1) found.push(`${name}: the asker ran ${asks.length} operations, not 1`);
   }
@@ -88,6 +88,7 @@ if (import.meta.main) {
         codex: { headless: true },
         pi: { headless: true },
         cursor: { headless: true },
+        agy: { headless: true },
       }),
   });
   report(await problems(exitCode, record, names), {

@@ -9,6 +9,17 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Added
+
+- agy, Google's Antigravity CLI, is a harness: `harness: "agy"`, on any model `agy models`
+  lists. It runs headless and in its TUI, resumes, forks, compacts with a focus, switches model
+  and effort with `set`, runs `awf run --here`, and its usage is read from its transcripts and
+  priced; `awf allowance` reads its quota. It needs a Google login (`agy login`). It is refused
+  skills and sandboxes: its login is in the keychain, and it reads your skills under `~/.gemini`.
+  A headless agy agent may `wfa send --await-reply`.
+- A sandboxed agent can no longer write agy's project hooks and plugins (`.agents/hooks.json`,
+  `.agents/plugins` and their `.agent`, `_agents`, `_agent` twins), which your next agy would run.
+
 ### Changed
 
 - The `AGENTS.md` that `awf init` writes has your agent offer to draft an issue when awf gets in

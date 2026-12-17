@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import type { HarnessSandboxNeeds } from "@agentswf/sandbox";
 import { CLAUDE_SESSION_SETTINGS } from "./harnesses/claude-settings";
 import { harnessSpec } from "./spec";
-import { HOME_ENV, harnessState } from "./state";
+import { harnessState, homeEnv } from "./state";
 import { type Absent, type Harness, isAbsent } from "./types";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -228,6 +228,10 @@ const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
         "cursor reads skills under HOME, which on the host is git's and every tool's home too, and its login does not follow a moved one",
     },
   },
+  agy: {
+    absent:
+      "agy keeps its Google login in the macOS keychain, which a home of its own does not reach, and takes no plan token in its stead; a Gemini API key would bill per token (agy 1.5.32)",
+  },
 };
 
 /** `harness`'s sandbox needs, or why it has none. */
@@ -264,7 +268,7 @@ function ownHome(
 ): Pick<HarnessSandboxNeeds, "env" | "seed" | "defaults"> {
   const state = harnessState(environment)[harness];
   return {
-    env: sandboxed.env?.(home) ?? { [HOME_ENV[harness]]: home },
+    env: sandboxed.env?.(home) ?? homeEnv(harness, home),
     seed: sandboxed.seed.map(({ file, refreshes }) => ({
       from: join(state, file),
       to: join(home, file),
@@ -395,7 +399,7 @@ export async function boxNeeds(
   const { HOME: _, ...env } = own.env;
   return {
     ...own,
-    env: { ...env, [HOME_ENV[harness]]: state },
+    env: { ...env, ...homeEnv(harness, state) },
     secrets: needs.token && tokenValue ? { [needs.token.env]: tokenValue } : {},
     domains:
       harness === "pi"

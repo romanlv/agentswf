@@ -175,3 +175,25 @@ export function loginFailure(
     login: { harness, ...(need.provider ? { provider: need.provider } : {}), run: check.run },
   };
 }
+
+const AGY_REFUSED = /^Error: authentication required\./;
+
+/**
+ * agy 1.5.32: without a login a headless turn exits 1 with `Error: authentication required.` on
+ * stderr; its TUI opens on its sign-in screen. A refused login was not captured: its Google login is
+ * in the keychain, where no made-up one can be put.
+ */
+export const antigravityLogin: LoginCheck = {
+  headless(_stdout, stderr) {
+    const line = drawn(stderr, AGY_REFUSED);
+    return line ? { said: said(line) } : undefined;
+  },
+  screen(screen) {
+    const line = drawn(
+      screen,
+      /^Welcome to the Antigravity CLI\. You are currently not signed in\./,
+    );
+    return line ? { said: said(line) } : undefined;
+  },
+  run: "run `agy login`",
+};

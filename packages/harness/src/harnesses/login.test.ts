@@ -24,6 +24,7 @@ const CASES = [
   ["pi", "missing", "openai-codex", "No API key found for openai-codex"],
   ["pi", "refused", "openai-codex", "OAuth refresh failed for openai-codex"],
   ["pi", "refused-anthropic", "anthropic", "OAuth refresh failed for anthropic"],
+  ["agy", "missing", undefined, "Error: authentication required."],
 ] as const;
 
 describe("a harness that cannot sign in", () => {
@@ -47,6 +48,7 @@ describe("a harness that cannot sign in", () => {
     ["cursor", "refused", undefined, "The provided API key is invalid"],
     ["pi", "missing", "openai-codex", "No API key found for openai-codex"],
     ["pi", "refused", "openai-codex", "OAuth refresh failed for openai-codex"],
+    ["agy", "missing", undefined, "You are currently not signed in"],
   ] as const) {
     test(`${harness} ${kind}, on its screen`, () => {
       const need = check(harness).screen(fixture(`${harness}-${kind}.screen`));
