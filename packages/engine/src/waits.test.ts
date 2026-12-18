@@ -294,8 +294,8 @@ test("in an agent's window the wait sleeps to its end, looking once, then parks"
   await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
   expect(Date.now()).toBeGreaterThanOrEqual(end);
   expect(live).toEqual([end]);
-  // Once in the window and once past it: no look each second.
-  expect(looks).toBe(2);
+  // Once in the window, once past it and once as it parks: no look each second.
+  expect(looks).toBe(3);
 });
 
 test("a due onTimeout runs before the wait parks, after an event already there is taken", async () => {

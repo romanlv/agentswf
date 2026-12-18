@@ -1525,7 +1525,7 @@ class WorkflowOwner {
    */
   idle(): boolean {
     return (
-      this.options.stages.openStage === undefined &&
+      !this.options.stages.working &&
       this.#inFlight.size === 0 &&
       [...this.#logical.values()].every((agent) => !agent.busy)
     );

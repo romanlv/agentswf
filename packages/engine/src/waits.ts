@@ -497,6 +497,8 @@ export class RunWaits {
           const parked = await this.options.locked(async () => {
             const now = this.#now();
             if (hasWork(await readWaits(runDir, now), takes)) return false;
+            // Code beside this wait may have begun a stage or a turn since it was found idle.
+            if (!parking.idle()) return false;
             await parking.park(wait);
             return true;
           });

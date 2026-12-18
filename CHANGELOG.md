@@ -55,6 +55,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   started, and that it may be set there or in the project's `.env`.
 - `awf-lab run {dataset}` is still refused, and now says the form it meant: `awf-lab run --dataset
   {dataset}`.
+- A workflow with events that works in stages while another part of its code waits, such as one that
+  listens to a chat while it tests, no longer parks between two stages and leaves the rest undone until
+  the next event.
 
 ## 0.4.2 — 2026-12-04
 
