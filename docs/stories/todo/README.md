@@ -108,6 +108,8 @@ process liveness without `ps`.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
 - [[context-size]], [[agent-identity]], [[attended-agent]].
 - [[run-in-background]], [[mid-turn-messages]], [[workflow-state]], [[workflow-schedules]].
+- [[top-to-bottom-workflows]] — an event workflow is written in the order its work happens.
+- [[run-chat]] — a person talks to a run while it works, through a side agent a workflow takes whole.
 - [[test-clock-start]] — a workflow test's clock starts when the test says, and scripts read it.
 - [[coordinator-app-trials]] — an app and an existing host drive a run as its coordinator.
 - [[linux-host-sandbox]] — a sandbox on the host on Linux, where awf refuses srt (X24).

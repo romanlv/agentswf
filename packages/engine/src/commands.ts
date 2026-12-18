@@ -1,4 +1,5 @@
 import { allowanceUsage } from "./allowance-command";
+import { checkUsage } from "./check-command";
 import { shellLine } from "./command-line";
 import { doctorUsage } from "./doctor-command";
 import { emitUsage } from "./emit-command";
@@ -23,6 +24,11 @@ export const COMMANDS = [
     group: "Run a workflow",
     commands: { run: "Start a run of a workflow file, or continue one" },
     help: runUsage,
+  },
+  {
+    group: "Run a workflow",
+    commands: { check: "Say what is wrong with a workflow and its files, without a run" },
+    help: checkUsage,
   },
   { group: "Run a workflow", commands: { test: "Run a workflow's tests" }, help: testUsage },
   {

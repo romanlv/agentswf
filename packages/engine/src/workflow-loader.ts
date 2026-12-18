@@ -11,11 +11,18 @@ import {
   WORKFLOW_KIND,
   type Workflow,
 } from "@agentswf/contract/workflow";
+import {
+  type Collected,
+  collect,
+  DefinitionError,
+  type OperatorName,
+} from "@agentswf/definitions/collect";
 import * as typebox from "typebox";
 import * as typeboxValue from "typebox/value";
 import * as typeboxSurface from "./author-typebox";
 import { messageOf } from "./errors";
 import { realPath } from "./files";
+import { DECISION_ALIASES, OPERATOR_ALIASES } from "./operator-aliases";
 import { checkProjectEngine, EngineRefused } from "./project-engine";
 import { projectOf } from "./projects";
 import { idProblem } from "./runs";
@@ -49,6 +56,11 @@ export function serveAuthorSurface(): void {
       for (const [name, exports] of Object.entries(AUTHOR_SURFACE)) {
         build.module(name, () => ({ exports, loader: "object" }));
       }
+      // Loaded when a workflow asks for it: most read no file, and it brings a YAML parser.
+      build.module("agentswf/definitions", async () => ({
+        exports: await import("@agentswf/definitions"),
+        loader: "object",
+      }));
     },
   });
 }
@@ -107,7 +119,14 @@ async function load(file: string, cwd: string, home: string): Promise<LoadedWork
   checkProjectEngine(project, { file: absolute });
 
   serveAuthorSurface();
-  const namespace: unknown = await import(pathToFileURL(absolute).href);
+  const namespace = await collect(async (collected): Promise<unknown> => {
+    try {
+      return await import(pathToFileURL(absolute).href);
+    } finally {
+      // Before any other error: a file that is wrong is what broke the code that uses it.
+      await checkDefinitions(collected);
+    }
+  });
   const given = record(namespace)?.default;
   if (!isWorkflow(given)) throw new Error(`default export must be an ${WORKFLOW_KIND} workflow`);
   const { name, version } = given.meta;
@@ -140,6 +159,32 @@ async function load(file: string, cwd: string, home: string): Promise<LoadedWork
       );
   }
   return { file: absolute, workflow: given };
+}
+
+/** Refuses a workflow for what the files it read got wrong, every problem of every file at once. */
+async function checkDefinitions({ problems, names }: Collected): Promise<void> {
+  const all = [...problems];
+  if (names.length > 0) {
+    const { runtimeProblem } = await import("./execution");
+    const { skillProblem } = await import("./skills/sources");
+    const problemOf = (name: OperatorName) => {
+      if ("runtime" in name) return runtimeProblem(name.runtime, OPERATOR_ALIASES);
+      if ("skill" in name) return skillProblem(name.skill);
+      return Object.hasOwn(DECISION_ALIASES, name.model)
+        ? undefined
+        : `unknown decision model "${name.model}"; there is ${Object.keys(DECISION_ALIASES).join(", ")}`;
+    };
+    for (const name of names) {
+      const problem = problemOf(name);
+      if (problem) all.push({ file: name.file, line: name.line, problem });
+    }
+  }
+  if (all.length === 0) return;
+  // Each once: two modules may read one file.
+  const once = new Map(all.map((each) => [`${each.file} ${each.line} ${each.problem}`, each]));
+  throw new DefinitionError(
+    [...once.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line),
+  );
 }
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;

@@ -226,6 +226,19 @@ const RULES: Rule[] = [
       ISSUES_REFS,
     ],
   },
+  // What a workflow's .md files become is what awf already takes, so the reader needs the types and
+  // nothing that runs them; it reads its files and parses YAML, which contract may not (ADR 0017).
+  {
+    dir: "packages/definitions",
+    allow: ["@agentswf/contract", "@agentswf/contract/*"],
+    forbid: [
+      {
+        pattern: /^(?!node:|bun:test$|yaml$|typebox(?:\/|$)|@agentswf\/|\.)/,
+        reason: "definitions imports contract, typebox and yaml alone",
+      },
+      ISSUES_REFS,
+    ],
+  },
   // The agent's side of the wire: bundled into one file the agent's sandbox can read, it reaches the
   // engine around it only over the control plane.
   {
@@ -262,16 +275,16 @@ const RULES: Rule[] = [
     pure: true,
   },
   { dir: COMPARE, files: "**/*.test.ts", allow: [] },
-  // An example imports what an author outside the repository does: `agentswf/workflow`, and
-  // `agentswf/typebox` for its schemas.
+  // An example imports what an author outside the repository does: `agentswf/workflow`,
+  // `agentswf/typebox` for its schemas, and `agentswf/definitions` for its agents' files.
   {
     dir: "examples",
     except: ["**/*.test.ts", "**/*.driver.ts", "**/evals/**", "nudges/ledger.ts"],
     forbid: [
       {
-        pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox)$))/,
+        pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|definitions)$))/,
         reason:
-          "a workflow is written against the author surface, agentswf/workflow and agentswf/typebox",
+          "a workflow is written against the author surface, agentswf/workflow, agentswf/typebox and agentswf/definitions",
       },
     ],
     pure: true,
@@ -308,8 +321,9 @@ const RULES: Rule[] = [
     files: "**/evals/**/*.ts",
     forbid: [
       {
-        pattern: /^(@agentswf\/(?!lab$)|agentswf(?!\/(workflow|typebox)$))/,
-        reason: "a workflow's cases use @agentswf/lab, agentswf/workflow and agentswf/typebox",
+        pattern: /^(@agentswf\/(?!lab$)|agentswf(?!\/(workflow|typebox|definitions)$))/,
+        reason:
+          "a workflow's cases use @agentswf/lab and the author surface, agentswf/workflow, agentswf/typebox and agentswf/definitions",
       },
     ],
   },
@@ -320,9 +334,8 @@ const RULES: Rule[] = [
     files: "**/*.test.ts",
     forbid: [
       {
-        pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|testing)$))/,
-        reason:
-          "a workflow's test uses agentswf/workflow, agentswf/typebox and agentswf/testing alone",
+        pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|definitions|testing)$))/,
+        reason: "a workflow's test uses the author surface and agentswf/testing alone",
       },
     ],
   },

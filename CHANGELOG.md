@@ -32,6 +32,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   `AWF_HERDR_SESSION` names when awf does not start it. A line for each check, with what to do
   about one that fails; exit 1 while anything is not ready. With no harness named, it checks those
   on the `PATH`.
+- Agents defined in files: `readAgent` from `agentswf/definitions` reads an agent's `.md`, which has
+  the events it acts on, the prompt for each, and its runtime and skills. The events, what comes with
+  each and the form of the answer stay in your TypeScript, and a name in one that the other doesn't
+  have is refused at its line. `readRouter` reads a decision model's questions the same way
+  ([Definitions](https://agents.wf/guide/definitions)).
+- `awf check {workflow.ts}` says what is wrong with a workflow and the files it reads, without a run.
 
 ### Changed
 

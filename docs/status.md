@@ -435,6 +435,10 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
 - [046 — run a whole workflow in a box](stories/046-workflow-in-a-box.md): done, approved 2026-11-29.
   `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,
   each harness login carried in as a sandboxed agent's; codex now logs in inside awf-lab's box.
+- [048 — an agent is defined in a file a person can read](stories/048-agent-definitions.md): in
+  progress, built, waiting for the operator's review and a live run. `agentswf/definitions` reads an agent's or a router's `.md`, and `awf check` says
+  what is wrong with a workflow without a run (ADR 0017). It runs on scripted agents, in
+  `examples/branch-review` and `examples/qa`; no live agent has worked from a file yet.
 
 The inbox of possible stories is [`stories/todo/`](stories/todo/).
 

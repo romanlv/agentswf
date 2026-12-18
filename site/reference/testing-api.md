@@ -516,6 +516,6 @@ awf test                               # every *.test.ts and *.spec.ts under her
 awf test summarize.test.ts -t nudged   # one file, the tests whose names match
 ```
 
-`awf test` serves `agentswf/workflow`, `agentswf/client`, `agentswf/testing` and `typebox` itself,
+`awf test` serves `agentswf/workflow`, `agentswf/typebox`, `agentswf/definitions`, `agentswf/client`, `agentswf/testing` and `typebox` itself,
 so a folder that declares none of them needs nothing installed, and takes paths, `-t`, `--watch` and `--timeout` (5 s a test by default). Its help is
 on [the `awf` reference](/reference/awf#test).

@@ -27,6 +27,7 @@ import {
 } from "./attempt-ending";
 import { type Kept, keepRecords } from "./attempt-output";
 import { continueCommand, printEnding, toldOf } from "./attempt-view";
+import { checkCommand } from "./check-command";
 import { placeFlags, shellLine } from "./command-line";
 import { type CommandName, helpOf, index, isCommand, reference, unknownCommand } from "./commands";
 import {
@@ -250,6 +251,7 @@ export async function runOperatorCli(
   const output = { stdout, stderr, notice, terminal, now };
   const handlers = {
     run: () => runCommand(argv, environment, output),
+    check: () => checkCommand(argv.slice(1), cwd, { stdout, stderr }, { home: environment.home }),
     test: () => {
       const captured = environment.stdout || environment.stderr ? { stdout, stderr } : undefined;
       return testCommand(argv.slice(1), cwd, {

@@ -272,7 +272,10 @@ describe("runWorkflow", () => {
       runtime: runtime(adapter),
     });
 
-    expect(result.value).toEqual(["fulfilled", "Error: unknown runtime alias: no-such-alias"]);
+    expect(result.value).toEqual([
+      "fulfilled",
+      expect.stringMatching(/^Error: unknown runtime alias: no-such-alias; there is /),
+    ]);
   });
 
   for (const nudgePrompt of ["Report the verdict now.", undefined]) {

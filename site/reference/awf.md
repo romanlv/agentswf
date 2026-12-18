@@ -98,6 +98,15 @@ attempt. `--timeout` is on [Timeouts](/guide/timeouts), `--sandbox` and `--in` o
 <!--@include: @/../packages/engine/src/help/run.txt-->
 ```
 
+### awf check {#check}
+
+Says what is wrong with a workflow before any run: in its file, and in the `.md` files its agents are
+defined in. [Definitions](/guide/definitions) covers those.
+
+```text
+<!--@include: @/../packages/engine/src/help/check.txt-->
+```
+
 ### awf test {#test}
 
 Runs a workflow's tests, each agent replaced by scripted answers: no agent starts, nothing is

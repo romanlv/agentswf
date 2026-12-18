@@ -33,3 +33,4 @@ One file per decision: what was decided, what it replaces, and what evidence mov
   the project's `agentswf`
 - [0016](0016-a-run-started-from-code-records-its-args.md) — a run started from code records its
   args
+- [0017](0017-agents-defined-in-files.md) — agents are defined in files, read by a package of its own

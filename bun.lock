@@ -31,6 +31,7 @@
       },
       "dependencies": {
         "@agentswf/contract": "workspace:*",
+        "@agentswf/definitions": "workspace:*",
         "@agentswf/engine": "workspace:*",
       },
     },
@@ -38,11 +39,21 @@
       "name": "@agentswf/contract",
       "version": "0.4.2",
     },
+    "packages/definitions": {
+      "name": "@agentswf/definitions",
+      "version": "0.4.2",
+      "dependencies": {
+        "@agentswf/contract": "workspace:*",
+        "typebox": "^1.3.34",
+        "yaml": "^2.9.1",
+      },
+    },
     "packages/engine": {
       "name": "@agentswf/engine",
       "version": "0.4.2",
       "dependencies": {
         "@agentswf/contract": "workspace:*",
+        "@agentswf/definitions": "workspace:*",
         "@agentswf/harness": "workspace:*",
         "@agentswf/sandbox": "workspace:*",
         "typebox": "^1.3.34",
@@ -88,6 +99,8 @@
   },
   "packages": {
     "@agentswf/contract": ["@agentswf/contract@workspace:packages/contract"],
+
+    "@agentswf/definitions": ["@agentswf/definitions@workspace:packages/definitions"],
 
     "@agentswf/e4-concurrency": ["@agentswf/e4-concurrency@workspace:experiments/e4-concurrency"],
 

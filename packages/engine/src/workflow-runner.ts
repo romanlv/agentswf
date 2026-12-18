@@ -73,7 +73,6 @@ import {
   type ParticipantDirectory,
   type ParticipantRef,
   type ParticipantSpec,
-  type PlacementChoice,
   placementOf,
   positiveDurationMilliseconds,
   type RaceBranches,
@@ -148,6 +147,7 @@ import type { DecisionInstallation } from "./decisions/seam";
 import { parseWhen } from "./duration";
 import { emitEvent } from "./emit";
 import { messageOf } from "./errors";
+import { knownPlacement, resolveExecution, storedPlacement, withKnownEffort } from "./execution";
 import {
   asTimeoutHandler,
   checkedKeepAlive,
@@ -1953,7 +1953,7 @@ class WorkflowOwner {
     const keepAlive = given === undefined ? undefined : checkedKeepAlive(spec.key, given);
     const execution = existing
       ? constrainExistingExecution(spec.runtime, existing.identity.execution)
-      : withKnownEffort(resolveExecution(spec.runtime, this.options.runtime));
+      : withKnownEffort(resolveExecution(spec.runtime, this.options.runtime.aliases));
     const paneless = {
       headless: placementOf(execution) === "headless",
       sandboxed:
@@ -4908,45 +4908,6 @@ function operationPrompt(
   ].join("\n");
 }
 
-function resolveExecution(
-  selection: RuntimeSelection,
-  runtime: AgentRuntimeConfig,
-): AgentExecution {
-  if (typeof selection === "string") return resolveAlias(selection, runtime);
-  if ("alias" in selection) {
-    const resolved = resolveAlias(selection.alias, runtime);
-    for (const field of ["harness", "model"] as const) {
-      const required = selection[field];
-      if (required !== undefined && !isDeepStrictEqual(required, resolved[field])) {
-        throw new Error(`runtime alias ${selection.alias} does not satisfy required ${field}`);
-      }
-    }
-    return {
-      ...resolved,
-      ...(selection.effort === undefined ? {} : { effort: selection.effort }),
-      ...storedPlacement(selection),
-    };
-  }
-  const { harness, model, effort } = selection;
-  return {
-    harness,
-    model,
-    ...(effort === undefined ? {} : { effort }),
-    ...storedPlacement(selection),
-  };
-}
-
-/** An agent at an effort its harness does not list is refused before anything runs. */
-function withKnownEffort(execution: AgentExecution): AgentExecution {
-  if (execution.effort === undefined) return execution;
-  if (typeof execution.effort !== "string") {
-    throw new Error(`an effort is a level's name, not ${JSON.stringify(execution.effort)}`);
-  }
-  const refused = effortRefusal(execution.harness, execution.effort);
-  if (refused) throw new Error(refused);
-  return execution;
-}
-
 /** What `set` changes. */
 type SettingsChange = Partial<Pick<AgentExecution, "model" | "effort">>;
 
@@ -4957,26 +4918,6 @@ const REMOVED_SETTINGS_FIELDS = new Set(["id", "deadline", "timeoutMs"]);
 
 function sessionSettings({ model, effort }: AgentExecution): SessionSettings {
   return { model, ...(effort === undefined ? {} : { effort }) };
-}
-
-/** A TUI is the default and is left unsaid, so the same agent always has one identity. */
-function storedPlacement(choice: PlacementChoice): PlacementChoice {
-  knownPlacement(choice);
-  return placementOf(choice) === "headless" ? { placement: "headless" } : {};
-}
-
-/** A workflow is untyped JavaScript at run time; a misspelt placement must not become a TUI. */
-function knownPlacement(choice: PlacementChoice): void {
-  if (
-    choice.placement !== undefined &&
-    choice.placement !== "tui" &&
-    choice.placement !== "headless"
-  ) {
-    const renamed = (choice.placement as string) === "pane" ? ` ("pane" is now "tui")` : "";
-    throw new Error(
-      `unknown placement ${JSON.stringify(choice.placement)}; expected tui or headless${renamed}`,
-    );
-  }
 }
 
 /**
@@ -5066,18 +5007,6 @@ function constrainExistingExecution(
     throw new Error("existing agent uses a different placement");
   }
   return existing;
-}
-
-function resolveAlias(alias: string, runtime: AgentRuntimeConfig): AgentExecution {
-  const selected = runtime.aliases[alias];
-  if (!selected) throw new Error(`unknown runtime alias: ${alias}`);
-  // Placement is the agent's to choose, never the operator's, so only the target is copied.
-  return {
-    harness: selected.harness,
-    model: selected.model,
-    ...(selected.effort === undefined ? {} : { effort: selected.effort }),
-    alias,
-  };
 }
 
 function assertCompatibleAgent(
