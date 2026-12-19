@@ -81,6 +81,8 @@ process liveness without `ps`.
 - [[host-readiness]] — one check of logins and the Herdr session, by `awf doctor` and by `awf tick`
   before it wakes a run.
 - [[agent-permission-mode]] — a host agent never prompts a person; its mode is fixed and recorded.
+- [[claude-workspace-trust]] — what awf does at claude's trust prompt, which today writes trust
+  into the operator's own config, and at the auto mode prompt after it.
 - [[read-folders]] — an agent, and the lab's box, read folders beside their own.
 - [[lab-event-trials]] — a case runs a workflow an event starts.
 - [[stopped-run-recovery]] — a stop names each agent's `awf open`, and can keep its agent open for
@@ -100,9 +102,7 @@ process liveness without `ps`.
   time.
 - [[events-so-far]] — a workflow reads the events that have arrived, without waiting.
 - [[repeating-stages]] — a stage repeats in a run that loops for weeks; may be [[workflow-state]]'s.
-- [[lab-case-groups]], [[lab-workflow-sandbox-default]], [[lab-report-ops]] — the lab, from evals of
-  a review workflow: data several datasets share, agents opened with no sandbox, each agent's
-  answer in the report.
+- [[lab-report-ops]] — the report shows what each agent in a trial answered.
 - [[release-after-frozen-loop]] — an answered agent's release survives workflow code that blocked
   the event loop.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
@@ -125,4 +125,5 @@ process liveness without `ps`.
 - [[npm-launch]], [[scrub-private-references]], [[node-runtime]], [[live-eval-disclosure]] —
   the launch.
 - [[workflow-test-generated-answers]], [[workflow-test-virtual-time]].
+- [[lab-case-groups]] — data that cases of several datasets share.
 - [[select-time-branch]], [[testing-crash-timing]] — small, from a library built on awf.

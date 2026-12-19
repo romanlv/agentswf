@@ -2,7 +2,7 @@
 title: Data that cases of several datasets share
 type: story
 status: todo
-priority: P2
+priority: P3
 epic: loop
 discovered_in: "evals for a review workflow on agentswf 0.4.2, reported 2026-12-17"
 depends_on: []
@@ -30,11 +30,18 @@ What is left: two datasets (`followup` and `verify`) use the same merge request'
 outside, in `evals/mrs/{mr}/`, read through `import.meta.dir`, which the lab neither copies into
 the built case nor tracks for staleness.
 
+## Checked 2026-12-19
+
+- There is no shared folder at the lab's level. A key's `shared` path must sit inside its own
+  data folder's `shared/`, and a symlink there is refused.
+- Two entries in the lab's config can set `data` to one folder. Both datasets then read the same
+  `shared/`, and the same `cases/`: each would run the other's cases unless its run names cases or
+  tags.
+
 ## Open questions
 
-- Q1: data several datasets share: a shared folder at the lab's level, a key's `shared` reaching a
-  sibling dataset's, or two datasets pointing at one data folder (does `dataDir` already allow
-  it)?
+- Q1: is one data folder for both datasets, each choosing its cases by tag, good enough to write
+  down as the way? Or does a dataset need data from a folder that isn't its own?
 
-Notes: `site/reference/awf-lab.md`, the data folder and the key's `shared`. Check first whether
-two datasets can name one data folder today; if they can, this is a guide line too.
+Notes: `site/reference/awf-lab.md`, the data folder, the key's `shared`, and `datasets` in the
+config. The guide's section on `shared` for one subject's cases went in with cca186e3.
