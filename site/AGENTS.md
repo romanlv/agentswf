@@ -161,7 +161,7 @@ One page owns each of these; every other page says it in a clause at most and li
 | Nudges: the default, custom, `nudge: false`, a claude TUI agent's `wfa waiting` | `/guide/timeouts` |
 | `parallel`'s deadline rejecting and dropping gathered results | `/guide/timeouts` |
 | Timers: a name's fixed time, moving one (cancel and rename, or `wf.at`), when a due timer fires | `/guide/timers` |
-| What an agent's `.md` file decides and what the code does; placeholders; routers | `/guide/definitions`; every field on `/reference/definitions` |
+| What an agent's `.md` file decides and what the code does; placeholders; extending it; routers | `/guide/definitions`; every field on `/reference/definitions` |
 | `testWorkflow` doesn't call `prepare`; deadlines are real time in tests | `/guide/testing` |
 | Exit codes and how a run ends; the commands (`--id`, `--continue`, `--from-stage`, `--values`) and the stage rules | `/guide/runs` |
 | What survives a failure, stop or crash; what a code change between attempts does | `/guide/durability` |

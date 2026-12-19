@@ -12,7 +12,7 @@ depends_on: ["006", "035"]
 
 # An agent is defined in a file a person can read
 
-**Where it stands, 2026-12-18.** Built, and it runs on scripted agents. No live agent has worked from a file:
+**Where it stands, 2026-12-19.** Built, and it runs on scripted agents. No live agent has worked from a file:
 that is task 6, and yours. Start with the next section.
 
 ## For your review
@@ -45,8 +45,8 @@ About 20 minutes. Nothing here starts an agent, but for step 6.
   you said to go on with it. awf can add a setting later without breaking a file of yours.
 - [ ] **Q2. Does a router's file keep `on`?** It says which event the file is for, and is only compared with the
   code. A reviewer would drop it, as it does nothing. **I'd keep it**, so that the file reads on its own.
-- [ ] **Q3. `schema` for an answer's form?** The experiment had `answers`. I took awf's own word, from
-  `agent.run`. **I'd keep it.**
+- [x] **Q3. What is the form of an answer called?** `output`, beside `input`: changed 2026-12-19, as `schema`
+  didn't say which way it went. `agent.run` still calls it `schema`.
 - [ ] **Q4. Your spec asked for one example, and there are two.** `branch-review` is the smallest that shows the
   idea, `qa` is close to your own. **I'd keep both.**
 - [ ] **Q5. Should `readAgent` take a TypeBox schema without `typed(...)`?** It is the noisiest thing left on the code's
@@ -116,8 +116,8 @@ const CASE = typed(Type.Object({ case: TestCase, url: Type.String() }));
 const tester = readAgent(new URL("./agents/tester.md", import.meta.url), {
   fields: typed(Type.Object({ account: Type.String() })),
   events: {
-    "planner.good-plan": { input: CASE, schema: RESULT },
-    "chat.retest": { input: CASE, schema: RESULT },
+    "planner.good-plan": { input: CASE, output: RESULT },
+    "chat.retest": { input: CASE, output: RESULT },
   },
 });
 
@@ -285,7 +285,7 @@ What the experiment showed:
 **`packages/definitions`** turns a file and the code's side of it into what awf already takes:
 
 - `readAgent(file, { fields, events })` reads one agent's file, a `URL` beside the workflow. Each event
-  has the `input` that comes with it and the `schema` of its answer; absent, the agent answers in text.
+  has the `input` that comes with it and the `output`, the schema of its answer; absent, the agent answers in text.
   - `.turn(event, input)` is what `agent.run` and `agent.start` take: `prompt`, `schema` and `timeout`.
   - `.open` is what `agents.open` takes beside the key: `runtime`, `instructions` and `skills`.
   - `.fields` are the workflow's own, typed by their schema.
@@ -356,7 +356,8 @@ were settled by that review; the first four are names that cost something to cha
 
 - `readAgent`, `.open`, `.turn(event, input)`, `.fields`. `.turn` because that is awf's word for what it
   gives.
-- An event's `input` and `schema`: a tool's word for what comes in, and `run`'s for the answer.
+- An event's `input` and `output`: what comes in and what goes back. `.turn` hands `output` to `run` as its
+  `schema`.
 - `confidence` for a router's bar, the operator's word. jev uses it for a choice or a score, never for a
   yes or no; a router that asks those one day will need another.
 - `route` throws what `decide` throws. The experiment gave no events when the model failed, which reads the
@@ -471,9 +472,9 @@ Done when:
 
 ## Verification
 
-Automated, 2026-12-18, on the final code:
+Automated, 2026-12-19, on the final code, but for the packed packages, which are of 12-18:
 
-- [x] `bun test --timeout 60000`: 3267 pass, 34 skipped, 0 fail. At the usual 5 s a test, up to five of the lab's time out
+- [x] `bun test --timeout 60000`: 3272 pass, 34 skipped, 0 fail. At the usual 5 s a test, up to five of the lab's time out
   on this machine when it is slow. `paired.test.ts` does on a copy without this change too.
 - [x] `bun run check`: Biome, `tsc`, boundaries.
 - [x] `cd site && bun run build`: every page, link and sample.
@@ -511,9 +512,17 @@ Not run, as nothing here can: a live agent, a live decision model, `bun run test
 - A second look at the fixes found nothing blocking or important. Its six small findings are fixed too: among
   them `{$url}`, a lone `!`, a typo in a nested field, and messages that named the wrong cause.
 
-**Not reviewed yet:** what changed after that review. The reader read, checked and then defined (12-17), a router's
-text as the model's state, `examples/qa` testing and talking side by side, and the engine's parking fix in
-`waits.ts` and `stage-ledger.ts` (12-18). All are tested; no second reader has seen them.
+**What changed after that, and the site's new pages, 2026-12-19**, two read-only subagents:
+
+- Correctness: three findings, each reproduced and fixed.
+  - A run could still park while its code posted to a participant: a post now counts as work.
+  - The test of the parking fix passed without it. Its tests now work for longer than the wait goes between
+    two looks, and all four fail without the fix.
+  - In `examples/qa`, a reporter whose turn failed ended the run. The next thing is asked of a new one.
+- Design and docs: five small findings, all fixed: a stale error message, a sample that let a setting be
+  read by nothing, and three places where a page said too much or too little.
+- Found sound: the definitions reader and router, the rename to `output`, and that no run is kept from
+  parking.
 
 ## Readiness
 
@@ -530,6 +539,8 @@ text as the model's state, `examples/qa` testing and talking side by side, and t
   its state. The operator asked if that was needed: it isn't, as jev's own tutorial asks in plain words. The text
   of a router's file is now the state, with the `{placeholders}` an agent's file has, so there is one syntax and
   the file shows all that the model sees. Neither form was measured on the real model.
+- 2026-12-19: a key an event doesn't have is refused. `awf run` doesn't run `tsc`, and `tsc` takes it too, so a
+  misspelt `output` meant an answer in text without a word.
 - 2026-12-18: `examples/qa` answered the team only between rounds of testing. It now tests and talks side by side,
   and 9 of its tests are of that: a question while planning and while testing, a message that wakes it once
   parked, a request to test again during a round, one message that is both, one that is neither, a decision

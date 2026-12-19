@@ -1,6 +1,6 @@
 ---
 title: Definitions
-description: "An agent in a .md file a person can read: which events it acts on, what it is told at each, and how awf check finds a wrong name in it without a run."
+description: "An agent in a .md file a person can read: which events it acts on and what it is told at each, how to extend it with your own settings and rules, and how awf check finds a wrong name without a run."
 ---
 
 # Definitions
@@ -26,13 +26,26 @@ The code says what can happen, and what comes with it:
 
 The input and the answer are typed by the event's schemas, as they are when you write the call yourself.
 
+## The file
+
+A file has three parts:
+
+| Part | What it is |
+| --- | --- |
+| the frontmatter, between `---` lines | how the agent runs (`runtime`, `skills`), `on`: the events it acts on, and [your own settings](#fields) |
+| the text before the first `##` | the agent's instructions, told once, before any event |
+| each `##` section | a prompt, which `do` names by its title |
+
+An entry of `on` names an `event`, and then a section with `do`, or a short `prompt` of its own. Either
+can have a `timeout` for the turn.
+
 ## Who decides what
 
 | The file | The code |
 | --- | --- |
 | which prompt answers an event | which events there are, and when one is sent |
 | what the prompt says, with `{placeholders}` | what a placeholder can be: the event's `input` |
-| the agent's runtime, skills and timeouts | the form of the answer: the event's `schema` |
+| the agent's runtime, skills and timeouts | the form of the answer: the event's `output` |
 | the values of your own settings, under `fields` | which settings there are: `fields` |
 
 The file has no conditions, steps or order. Those are the workflow's.
@@ -54,6 +67,9 @@ planner.md:5: unknown event "pr.raedy"; did you mean "pr.ready"?
 tester.md:25: unknown placeholder "case.titel"; did you mean "case.title"?; for the text itself write \{case.titel}
 ```
 
+A file whose frontmatter has a mistake of its own, such as a misspelt field, is compared with the code
+once that is put right.
+
 `awf run` refuses the same mistakes. Your tests do too, but for a runtime, skill or decision model awf
 doesn't have, which they find when they reach that agent. `awf check` doesn't check types: `tsc` does.
 
@@ -68,10 +84,33 @@ doesn't have, which they find when they reach that agent. `awf check` doesn't ch
 - **In the frontmatter, put a `prompt` with a `#` in it in quotes**, or in a block after `|`. YAML takes
   ` #` for a comment. A `##` section needs neither.
 - **What is filled in is never read for placeholders**, so a comment with braces in it is safe to pass.
-- **The text before the first `##`** is the agent's instructions, told once, before any event. It can
-  use your own settings only.
+- **The instructions can use your own settings only**, as they are told before any event.
 
-## Settings of your own {#fields}
+## Extend it {#extend}
+
+The format is small: there are no plugins, and no new keys beside awf's. You extend it from your code.
+
+| To | Do |
+| --- | --- |
+| act on something new | [add an event](#new-event) to `events` and to `on` |
+| say something new in a prompt | add it to the event's `input`, and write its `{placeholder}` |
+| get an answer of another form | change the event's `output` |
+| say something about an agent that awf has no field for | declare [a setting](#fields) under `fields` |
+| hold every file to a convention | [wrap `readAgent`](#shared), or [add a rule](#rules) |
+
+### A new event {#new-event}
+
+1. Add it to `events`, with the `input` that comes with it and the `output` you expect back.
+2. Add it under `on` in the file, with a `do` and its `##` section, or a `prompt`.
+3. Send it where it happens: `agent.run(reviewer.turn("ci.failed", { url }))`.
+
+Do one side and not the other, and `awf check` says which is missing:
+
+```text
+reviewer.md:4: the code also sends "ci.failed"; add it under on
+```
+
+### Settings of your own {#fields}
 
 What your workflow needs to know about an agent, and awf doesn't, goes under `fields`. Here is
 `tester.md`, of the QA example:
@@ -82,8 +121,40 @@ The code says which there are, and of what type:
 
 <<< @/../examples/qa/agents.ts#tester
 
-Its prompts can then say `{account}`, and the code reads `tester.fields.concurrency`, a number. awf does
-nothing with them: what a setting means is where you use it.
+Its prompts can then say `{account}`, and the code reads `tester.fields.concurrency`, a number.
+
+A setting can be text, a number, a boolean, a list or an object, with `Type.Optional` for one a file may
+leave out. One that is misspelt, missing or of another type is refused, as awf's own fields are.
+
+### Shared by every agent {#shared}
+
+`readAgent` is a function, so a convention of yours can be one around it: where the files are, and which
+settings each agent has. The sample here has two agents, a writer and an editor who checks its work.
+This is the writer:
+
+<<< @/../examples/site/guide/definitions/writer.md
+
+<<< @/../examples/site/guide/definitions.ts#member
+
+### What a setting does {#act}
+
+awf does nothing with a setting of yours. It means what your code does with it:
+
+<<< @/../examples/site/guide/definitions.ts#act
+
+The same goes for what a file doesn't have. `.open` and `.turn(…)` are plain objects, so add to them: a
+`label` on a turn as here, or a `cwd`, `tools` or a `sandbox` on `agents.open`. Where those depend on
+the agent, have a setting say which, and let your code decide what it grants.
+
+### A rule of your own {#rules}
+
+A workflow reads its files as it loads, so a rule written after them holds under `awf check`, `awf run`
+and your tests:
+
+<<< @/../examples/site/guide/definitions.ts#rule
+
+Name the file in the message: unlike awf's own, it has no line to point at. The whole sample is
+[`examples/site/guide/definitions.ts`](https://github.com/romanlv/agentswf/blob/main/examples/site/guide/definitions.ts).
 
 ## An event code can't place {#routers}
 
@@ -99,6 +170,9 @@ yes-or-no question about it, all asked in one call:
 
 `message.route(wf, { key, input })` gives as `events` those the model is at least `confidence` sure of, so a
 message can be both, or neither. It rejects when the model fails.
+
+To act on something new, add a question under `emits`, the event's name to `emits` in the code, and what
+to do about it. A router's file has no settings of your own.
 
 Use it only where code can't tell. A `@mention` or a label is an `if`.
 

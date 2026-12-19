@@ -69,8 +69,8 @@ const Case = Type.Object({
 });
 const Result = Type.Object({ passed: Type.Boolean() });
 const EVENTS = {
-  "case.ready": { input: Case, schema: Result },
-  "case.retry": { input: Case, schema: Result },
+  "case.ready": { input: Case, output: Result },
+  "case.retry": { input: Case, output: Result },
   "chat.question": { input: Type.Object({ text: Type.String() }) },
 } satisfies Record<string, EventSpec>;
 const FIELDS = Type.Object({ account: Type.String(), tries: Type.Optional(Type.Integer()) });
@@ -424,6 +424,9 @@ describe("an agent's file", () => {
 
   test("a schema the engine wouldn't take is refused, and so is a name that means two things", () => {
     expect(() => testerOf(TESTER, { x: { input: Type.String() } })).toThrow("an object's schema");
+    expect(() => testerOf(TESTER, { x: { schema: Type.String() } as object })).toThrow(
+      '"x" has "schema"; an event has input and output',
+    );
     expect(() => testerOf(TESTER, { x: { input: { type: "object" } } })).toThrow(
       'the input of "x"',
     );

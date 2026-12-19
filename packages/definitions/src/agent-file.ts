@@ -82,7 +82,8 @@ function misplaced(fields: Fields): Record<string, string> {
       ["key", "cwd", "sandbox", "pane", "tools", "keepAlive"],
       "is given in code, to agents.open",
     ),
-    ...each(["schema", "label", "nudge"], "is given in code, to agent.run"),
+    ...each(["schema", "output"], "is given in code, as an event's output"),
+    ...each(["label", "nudge"], "is given in code, to agent.run"),
     ...each(Object.keys(fields.properties), "goes under fields"),
   };
 }
@@ -113,24 +114,29 @@ export type AgentFile = {
 
 /** What the code says of its events, by name, and of its own fields, their schemas checked. */
 export type CodeSide = { events: ReadonlyMap<string, CodeEvent>; fields: Fields };
-type CodeEvent = { input: Fields; schema?: OutputSchema<JsonValue> };
+type CodeEvent = { input: Fields; output?: OutputSchema<JsonValue> };
 
 /** Checks the code's own side, whose mistakes are the code's and throw as they are. */
 export function codeSide(options: {
-  events: Readonly<Record<string, { input?: unknown; schema?: OutputSchema<JsonValue> }>>;
+  events: Readonly<Record<string, { input?: unknown; output?: OutputSchema<JsonValue> }>>;
   fields?: unknown;
 }): CodeSide {
   const fields = closedThrough(objectSchema(options.fields, "fields"));
   const events = new Map<string, CodeEvent>();
-  for (const [event, { input: given, schema }] of Object.entries(options.events)) {
-    if (schema !== undefined) parseJsonSchema(schema);
+  for (const [event, spec] of Object.entries(options.events)) {
+    // `awf run` doesn't run tsc: a misspelt `output` would quietly mean an answer in text.
+    const unknown = Object.keys(spec).find((key) => key !== "input" && key !== "output");
+    if (unknown !== undefined)
+      throw new Error(`readAgent: "${event}" has "${unknown}"; an event has input and output`);
+    const { input: given, output } = spec;
+    if (output !== undefined) parseJsonSchema(output);
     const input = objectSchema(given, `the input of "${event}"`);
     const both = Object.keys(input.properties).find((name) =>
       Object.hasOwn(fields.properties, name),
     );
     if (both !== undefined)
       throw new Error(`readAgent: "${both}" is in fields and in the input of "${event}"`);
-    events.set(event, { input, schema });
+    events.set(event, { input, output });
   }
   return { events, fields };
 }

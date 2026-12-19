@@ -168,6 +168,8 @@ waits until a time and goes on. A parked run's timer fires at the next `awf tick
 - [Events](/reference/workflow-api#events) and
   [Waiting on time](/reference/workflow-api#waiting-on-time) in the workflow API.
 - [Timers](/guide/timers): races and sleeps on time, moving a timer, and when one fires.
+- [Definitions](/guide/definitions): which events each agent acts on, and its prompt for each, in a
+  `.md` file.
 - [A workflow with events](/reference/testing-api#a-workflow-with-events): testing one, with
   events sent mid-turn and a virtual clock.
 - [People](/guide/people): a person or app answering a run, and an agent kept warm between events.

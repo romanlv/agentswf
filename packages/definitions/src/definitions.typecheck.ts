@@ -19,8 +19,8 @@ const file = new URL("./tester.md", import.meta.url);
 const tester = readAgent(file, {
   fields: typed(Type.Object({ account: Type.String(), tries: Type.Optional(Type.Integer()) })),
   events: {
-    "case.ready": { input: Case, schema: Result },
-    "case.retry": { input: Case, schema: Result },
+    "case.ready": { input: Case, output: Result },
+    "case.retry": { input: Case, output: Result },
     "chat.question": { input: typed(Type.Object({ text: Type.String() })) },
     "run.over": {},
   },

@@ -28,16 +28,16 @@ export type EventSpec = {
   /** What comes with it, an object the prompt may use: `{url}`, `{case.title}`. Absent, nothing does. */
   input?: OutputSchema<JsonValue>;
   /** The form of the answer, as `agent.run` takes it. Absent, the agent answers in text. */
-  schema?: OutputSchema<JsonValue>;
+  output?: OutputSchema<JsonValue>;
 };
 
 type InputOf<Spec> = Spec extends { input: infer Input } ? [input: OutputOf<Input>] : [];
 
 /** What `agent.run` and `agent.start` take. */
 export type EventTurn<Spec> = { prompt: string; timeout?: Duration } & (Spec extends {
-  schema: infer Schema;
+  output: infer Output;
 }
-  ? { schema: OutputSchema<OutputOf<Schema>> }
+  ? { schema: OutputSchema<OutputOf<Output>> }
   : { schema?: undefined });
 
 export type AgentDefinition<Events, Own> = {
@@ -109,7 +109,7 @@ function defineAgent<Events, Own>(agent: AgentFile, code: CodeSide): AgentDefini
       return {
         // The file's own fields last: an input may have more in it than its schema says.
         prompt: fill(textOf(entry, sections)!.text, { ...input, ...fields }),
-        ...(event.schema ? { schema: event.schema } : {}),
+        ...(event.output ? { schema: event.output } : {}),
         ...(entry.timeout ? { timeout: entry.timeout.value as Duration } : {}),
       } as EventTurn<Events[typeof name]>;
     },

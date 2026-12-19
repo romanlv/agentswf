@@ -34,16 +34,16 @@ export const planner = readAgent(new URL("./planner.md", import.meta.url), {
       input: typed(
         Type.Object({ pr: Type.Integer(), ticket: Type.String(), most: Type.Integer() }),
       ),
-      schema: PLAN,
+      output: PLAN,
     },
     "plan.rejected": {
       input: typed(Type.Object({ problems: Type.Array(Type.String()) })),
-      schema: PLAN,
+      output: PLAN,
     },
   },
 });
 
-const ToTest = { input: typed(Type.Object({ url: Type.String(), case: Case })), schema: RESULT };
+const ToTest = { input: typed(Type.Object({ url: Type.String(), case: Case })), output: RESULT };
 // #region tester
 export const tester = readAgent(new URL("./tester.md", import.meta.url), {
   fields: typed(Type.Object({ account: Type.String(), concurrency: Type.Integer({ minimum: 1 }) })),

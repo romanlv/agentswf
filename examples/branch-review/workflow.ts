@@ -24,7 +24,7 @@ export const REVIEW = typed(
 /** What it is told, and at which event, is in `reviewer.md`. */
 export const reviewer = readAgent(new URL("./reviewer.md", import.meta.url), {
   events: {
-    "branch.pushed": { input: Push, schema: REVIEW },
+    "branch.pushed": { input: Push, output: REVIEW },
     "author.commented": {
       input: typed(Type.Object({ author: Type.String(), text: Type.String() })),
     },

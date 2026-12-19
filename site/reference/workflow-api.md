@@ -15,6 +15,7 @@ The types, with every field documented, are in
 [`packages/contract/src/workflow`](https://github.com/romanlv/agentswf/tree/main/packages/contract/src/workflow),
 and [`examples/`](https://github.com/romanlv/agentswf/tree/main/examples) has complete workflows.
 A workflow's tests use [`agentswf/testing`](/reference/testing-api).
+Agents defined in `.md` files are read by [`agentswf/definitions`](/reference/definitions).
 
 ## At a glance
 

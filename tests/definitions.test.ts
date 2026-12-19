@@ -71,7 +71,7 @@ import Type from "typebox";
 
 const ANSWER = typed(Type.Object({ answer: Type.Integer() }));
 const solver = readAgent(new URL("./solver.md", import.meta.url), {
-  events: { "sum.asked": { input: typed(Type.Object({ sum: Type.String() })), schema: ANSWER } },
+  events: { "sum.asked": { input: typed(Type.Object({ sum: Type.String() })), output: ANSWER } },
 });
 
 export default defineWorkflow({
