@@ -4,12 +4,16 @@
  */
 export function inTurn() {
   const { promise: failure, reject } = Promise.withResolvers<never>();
-  let last: Promise<void> = Promise.resolve();
+  // Whoever awaits the work itself hears of its error there.
+  failure.catch(() => {});
+  let last: Promise<unknown> = Promise.resolve();
   return {
     failure,
-    add(work: () => Promise<void>) {
-      last = last.then(work);
-      last.catch(reject);
+    add<Done>(work: () => Promise<Done>): Promise<Done> {
+      const done = last.then(work);
+      last = done;
+      done.catch(reject);
+      return done;
     },
   };
 }

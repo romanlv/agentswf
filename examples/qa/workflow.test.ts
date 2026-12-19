@@ -103,6 +103,18 @@ describe("talking with the team", () => {
   const askedOf = (run: TestRun<unknown>) =>
     run.turnsOf("reporter").filter(({ prompt }) => prompt.startsWith("sam asks:"));
 
+  test("a reporter whose turn fails is replaced, and both rounds and questions go on", async () => {
+    const run = await testing(
+      { reporter: noAnswer.failed("it crashed"), "reporter-2": answer("All well.") },
+      { decisions: { message: question }, events: [says("reporter#1", "all well?")] },
+    );
+    const [first, second] = run.postsOf("team");
+    // Without the reporter's words, the results as they are.
+    expect(first).toBe("- passed: Sign in\n- passed: Export a report");
+    expect(second).toBe("All well.");
+    expect(run.ending.kind).toBe("parked");
+  });
+
   test("a question is answered while the cases are tested, with how far it is", async () => {
     const answered = Promise.withResolvers<void>();
     const order: string[] = [];
@@ -188,7 +200,10 @@ describe("talking with the team", () => {
       decisions: { message: request },
       events: [says("reporter#1", "fixed, try again")],
     });
-    expect(run.postsOf("team")).toEqual(["The report.", "I'll test it again.", "The report."]);
+    // The word that it will can be out before the first report or after it, never after the second.
+    const posts = run.postsOf("team");
+    expect(posts.toSorted()).toEqual(["I'll test it again.", "The report.", "The report."]);
+    expect(posts.at(-1)).toBe("The report.");
     expect(order.filter((each) => each.startsWith("tested"))).toHaveLength(4);
     expect(run.agents.filter(({ key }) => key.startsWith("tester"))).toHaveLength(4);
     expect(run.turnsOf("planner")).toHaveLength(1);

@@ -1,10 +1,10 @@
 import { typed } from "agentswf/typebox";
 import { defineWorkflow, ParticipantReply } from "agentswf/workflow";
 import Type from "typebox";
-import { PLAN, reporter, TESTED } from "./agents";
+import { PLAN, TESTED } from "./agents";
 import { inTurn } from "./in-turn";
 import { plan } from "./plan";
-import { answer, meaningOf, report } from "./team";
+import { answer, meaningOf, report, reporterOf } from "./team";
 import { testCases } from "./testing";
 
 const Ready = typed(Type.Object({ pr: Type.Integer(), ticket: Type.String(), url: Type.String() }));
@@ -25,7 +25,7 @@ export default defineWorkflow({
     if (ready?.name !== "pr.ready") return wf.stop("started by hand: send pr.ready");
     const { pr, ticket, url } = ready.data;
     const team = await wf.participants.connect({ key: "team" });
-    const reporterAgent = await wf.agents.open({ key: "reporter", ...reporter.open });
+    const askReporter = reporterOf(wf);
 
     const rounds = inTurn();
     let progress = "No test is running.";
@@ -43,7 +43,7 @@ export default defineWorkflow({
       );
       progressed("No test is running.");
       await wf.stage(`report-${round}`, async () => {
-        await team.post(await report(reporterAgent, results));
+        await team.post(await report(askReporter, results));
       });
     }
 
@@ -58,7 +58,7 @@ export default defineWorkflow({
 
         const meaning = await meaningOf(wf, said.text, ticket);
         if (meaning.includes("team.question"))
-          await team.post(await answer(reporterAgent, said, progress));
+          await team.post(await answer(askReporter, said, progress));
         if (meaning.includes("team.retest")) {
           await team.post("I'll test it again.");
           // Lost if the process dies before the round is done, as the message is taken: they ask again.
