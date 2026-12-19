@@ -62,8 +62,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `awf-lab run {dataset}` is still refused, and now says the form it meant: `awf-lab run --dataset
   {dataset}`.
 - A workflow with events that works in stages while another part of its code waits, such as one that
-  listens to a chat while it tests, no longer parks between two stages and leaves the rest undone until
-  the next event.
+  listens to a chat while it tests, no longer parks between two stages, or while it posts to a
+  participant, and leaves the rest undone until the next event. Work of your own between two stages,
+  outside any awf call, is still cut off, as before.
 
 ## 0.4.2 — 2026-12-04
 

@@ -1630,7 +1630,8 @@ class WorkflowOwner {
       post: async (text: string) => {
         if (typeof text !== "string" || text.trim() === "")
           throw new Error("post takes the text to write");
-        await this.#messaging.post(key, text);
+        // Counted as work: the run must not park while its code is still writing to the team.
+        await this.track(this.#messaging.post(key, text));
       },
       release: async (reason) => {
         if (reason !== undefined && typeof reason !== "string")
