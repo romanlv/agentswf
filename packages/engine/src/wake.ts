@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import type { WakeDid, WakeWhy } from "@agentswf/contract/records";
 import { WIRE_VERSION } from "@agentswf/contract/wire";
@@ -48,6 +48,8 @@ export type WakeContext = {
   /** The file a sender named; absent, the run's last attempt's. */
   file?: string;
   launch?: Launch;
+  /** Before a launch: throws, and nothing is launched or written, when the run can't start here. */
+  ready?: (run: Run) => Promise<void>;
   /** Asks a live run's wait to read its events again; false when it couldn't be reached. */
   nudge?: (run: Run) => Promise<boolean>;
   now?: () => number;
@@ -71,6 +73,7 @@ export async function wake(run: Run, context: WakeContext): Promise<Woken> {
     // Held by `awf open --no-fork`: nothing starts; the event waits in `in.jsonl` for its exit.
     if (await liveHolder(runOpenFile(run.root, run.record.workflow, run.record.id)))
       return { did: "none", why: "opened" };
+    await context.ready?.(run);
     const file = context.file ?? claimed.at(-1)?.file ?? run.record.file;
     const started = now();
     const id = generateId(started, randomBytes(3).toString("hex"));
@@ -142,15 +145,63 @@ export async function wake(run: Run, context: WakeContext): Promise<Woken> {
  */
 export function attemptEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
-  run: Run,
+  recordedPath: string | undefined,
 ): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(environment)) {
     if (value !== undefined && (KEPT.has(name) || KEPT_PREFIXES.some((p) => name.startsWith(p))))
       kept[name] = value;
   }
-  return { ...kept, PATH: run.record.env?.PATH ?? environment.PATH ?? "" };
+  return { ...kept, PATH: recordedPath ?? environment.PATH ?? "" };
 }
+
+/**
+ * What a run woken in `cwd` starts with, before anything of its own: `attemptEnvironment`'s with
+ * the project's env files over it, read by Bun itself as at the attempt's start, so `.env.local`,
+ * comments and expansion are Bun's. With the project's `.env`, if there is one. Throws why it could
+ * not be read.
+ */
+export async function wokenEnvironment(
+  environment: Readonly<Record<string, string | undefined>>,
+  cwd: string,
+  recordedPath: string | undefined,
+): Promise<{ environment: Record<string, string>; envFile: string | undefined }> {
+  const file = join(cwd, ".env");
+  const envFile = existsSync(file) ? file : undefined;
+  let child: ReturnType<typeof Bun.spawn>;
+  try {
+    child = Bun.spawn({
+      cmd: [process.execPath, "-e", "process.stdout.write(JSON.stringify(process.env))"],
+      cwd,
+      env: attemptEnvironment(environment, recordedPath),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: ENVIRONMENT_READ_MS,
+      killSignal: "SIGKILL",
+    });
+  } catch (error) {
+    throw new Error(
+      `could not read the environment a woken run in ${cwd} gets: ${messageOf(error)}`,
+    );
+  }
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout as ReadableStream).text(),
+    new Response(child.stderr as ReadableStream).text(),
+    child.exited,
+  ]);
+  if (code !== 0 || child.signalCode !== null) {
+    const why =
+      child.signalCode !== null
+        ? `bun did not print it within ${ENVIRONMENT_READ_MS / 1000} s`
+        : stderr.trim() || `bun exited ${code}`;
+    throw new Error(`could not read the environment a woken run in ${cwd} gets: ${why}`);
+  }
+  return { environment: JSON.parse(stdout) as Record<string, string>, envFile };
+}
+
+/** How long Bun has to print a woken run's environment. */
+const ENVIRONMENT_READ_MS = 10_000;
 
 /**
  * The login variables set in the waker's environment, by name: its attempt says which it did not
@@ -227,7 +278,7 @@ function detachedLaunch(context: WakeContext): Launch {
     mkdirSync(join(run.dir, "launches"), { recursive: true, mode: 0o700 });
     const log = openSync(path, "a", 0o600);
     const env = {
-      ...attemptEnvironment(context.environment, run),
+      ...attemptEnvironment(context.environment, run.record.env?.PATH),
       AWF_LAUNCH: launch,
       AWF_WAKER_LOGINS: wakerLogins(context.environment),
     };
