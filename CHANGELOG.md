@@ -9,6 +9,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-22
+
 ### Added
 
 - awf-lab's box reads more than your code: `sandbox: { read: [...] }` in `target.ts` names
@@ -54,6 +56,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Changed
 
+- The `codex` alias runs `gpt-6.2-sol`: Codex retires `gpt-5.6-sol` on December 23, 2026. A runtime
+  that spells out `gpt-5.6-sol` or `gpt-5.6-terra` should name `gpt-6.2-sol` or `gpt-6.1-terra`.
+- Claude Opus 5.6 and Sonnet 5.6, GPT-6.2 Sol and GPT-6.1 Terra are priced, and GPT-5.6 Sol is at
+  its current list price, $5 and $30 per million tokens.
+- The docker sandbox's default image has codex 0.179.0: the one before can't run `gpt-6.2-sol`. The
+  image has a new tag, so build it again with the command awf prints when it is missing.
 - The `AGENTS.md` that `awf init` writes has your agent offer to draft an issue when awf gets in
   its way, and may mention that a star helps others discover the project. It files and stars
   nothing itself.
@@ -67,6 +75,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
+- A claude agent in a pane that is given skills gets its prompt again: claude 2.1.354 began asking
+  whether to trust the skills folder awf adds, and the prompt was lost to the question.
+- A codex agent in a pane keeps the model it was given: when Codex offers to replace a retiring
+  model, awf answers to use the existing one, where the prompt used to accept the switch.
 - awf-lab's refusal of a key's marker says a marker's words are lowercase letters only, with no
   digits; it used to call `verify-amber-f14` no lowercase words.
 - An agent in a box (`awf run --in`, and every awf-lab trial) whose login check fails says why the
@@ -84,11 +96,6 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   listens to a chat while it tests, no longer parks between two stages, or while it posts to a
   participant, and leaves the rest undone until the next event. Work of your own between two stages,
   outside any awf call, is still cut off, as before.
-
-## 0.4.2 — 2026-12-04
-
-### Fixed
-
 - awf-lab's box no longer lets a trial read your repository's git history when your code is a
   worktree or a package of a larger repository: the git directories a worktree's `.git` names,
   and the repository's own `.git` above a package, are hidden as the code folder's `.git` was. A
@@ -114,8 +121,6 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   `reason`, not twice.
 - A turn of the calling session under `awf run --here` that ends at a dialog gives the dialog's
   question as its reason, as a terminal-pane agent's does, instead of the word `blocked`.
-- `awf-lab` refusing a workflow with `events` says the way round: evaluate a phase of it from a
-  workflow without events whose stages call the same functions.
 - `awf-lab case new` that makes `evals/` in another folder than the one it ran in says where, and
   that making `evals/` here first keeps the cases beside the workflow.
 
