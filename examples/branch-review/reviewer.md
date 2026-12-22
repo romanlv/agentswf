@@ -16,6 +16,9 @@ Leave style to the linter.
 Don't edit, commit or push. Your answer is posted for you, and the author
 may write back.
 
+You may start in a folder of the repository: run git from its root. Read a
+long diff file by file, as its output is cut.
+
 ## review
 
 Review `git diff {base}...{head}`. Read the code around a change too.

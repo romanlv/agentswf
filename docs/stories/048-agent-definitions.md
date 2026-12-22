@@ -489,7 +489,8 @@ What shows that a workflow with definitions runs, all with scripted agents throu
 - `branch-review` sent a real `awf emit`: its detached run loaded the file, and stopped where it needs a login to
   codex, which there is none of here.
 
-Not run, as nothing here can: a live agent, a live decision model, `bun run test:harness`. That is task 6.
+A live agent and a live decision model ran on 2026-12-21, and `bun run test:harness` passes: Implementation
+notes. Left of task 6: the operator reads a review against their own.
 
 ## Review record
 
@@ -541,6 +542,14 @@ Not run, as nothing here can: a live agent, a live decision model, `bun run test
   the file shows all that the model sees. Neither form was measured on the real model.
 - 2026-12-19: a key an event doesn't have is refused. `awf run` doesn't run `tsc`, and `tsc` takes it too, so a
   misspelt `output` meant an answer in text without a word.
+- 2026-12-21, task 6's live run, codex 0.179.0. `branch-review` took two pushes, a reply and the merge as one run
+  of four attempts, in one session, for $0.01: each event told its own section, and each answer fitted its
+  `output`. On a push with a planted bug, which fails nine tests, `gpt-6-luna` found nothing in five reviews of
+  five, and `gpt-5.6-sol` named it a blocker in two of two, with the old prompt and the new. So what is missed is
+  the model's, not the format's. One change came of it: the agent starts in the workflow's folder, where
+  `git diff -- {path}` from the root's names is empty, so `reviewer.md` now says to run git from the root.
+- 2026-12-21: `examples/qa`'s router on the live jev: four messages, a question, a retest, both and neither, each
+  routed right.
 - 2026-12-18: `examples/qa` answered the team only between rounds of testing. It now tests and talks side by side,
   and 9 of its tests are of that: a question while planning and while testing, a message that wakes it once
   parked, a request to test again during a round, one message that is both, one that is neither, a decision
