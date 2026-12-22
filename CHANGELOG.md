@@ -11,6 +11,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Added
 
+- awf-lab's box reads more than your code: `sandbox: { read: [...] }` in `target.ts` names
+  folders beside it, relative to `target.ts`, such as a sibling checkout. Each is read-only and
+  hidden in as your code is: its repository's `.git` and a worktree's git directories, what git
+  ignores, and every case's key and eval folder's grading files in it and in each repository
+  inside it. Only with `by: "lab"`; a
+  folder outside git, one git ignores, or one in a case or grading folder is refused. Part of what
+  a kept trial must match.
 - agy, Google's Antigravity CLI, is a harness: `harness: "agy"`, on any model `agy models`
   lists. It runs headless and in its TUI, resumes, forks, compacts with a focus, switches model
   and effort with `set`, runs `awf run --here`, and its usage is read from its transcripts and
@@ -26,12 +33,25 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   case names. The trial is still a plain run, so it covers a phase that `stopAfterStage` ends
   before the first wait: a wait on a later event, or an agent with `keepAlive`, errors the trial
   at once, as the dataset's.
+- `awf doctor [harness...] [--cwd {directory}] [--json]` checks what a run woken in the project
+  would need of this machine, in the environment it would get, read by Bun in the project as at an
+  attempt's start: no metered key set, each harness's subscription login, and the Herdr session
+  `AWF_HERDR_SESSION` names when awf does not start it. A line for each check, with what to do
+  about one that fails; exit 1 while anything is not ready. With no harness named, it checks those
+  on the `PATH`.
 
 ### Changed
 
 - The `AGENTS.md` that `awf init` writes has your agent offer to draft an issue when awf gets in
   its way, and may mention that a star helps others discover the project. It files and stars
   nothing itself.
+- `awf tick` checks, before it wakes a run, what the run's agents have opened before: their
+  harnesses' logins and the Herdr session, as `awf doctor` does. A run that fails the check isn't
+  woken and gets no attempt, so it doesn't reach `stuck` while that login is missing; the tick
+  exits 1 naming the fix, and `--json` lists such runs under `notReady`. A run whose first agent
+  never opened records no harness and is woken unchecked, and `awf emit` and `awf run --id` check
+  nothing: a run started on a missing login still fails, and reaches `stuck` after three. Put
+  `awf doctor {harness} &&` before a scheduled command that starts runs.
 
 ### Fixed
 

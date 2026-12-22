@@ -15,9 +15,16 @@ settings come from the project's .env, which the attempt reads at its start, nev
 shell, scheduler or reply that woke it. When an agent's login check then fails, its error names
 that .env, or says there was none, and the login variables the waker had that the attempt didn't.
 
+Before it starts or continues a run, it checks in that environment what the run's agents have
+opened before, as awf doctor does: their harnesses' logins, no metered key, and the Herdr session
+for TUI agents. A run that fails it is not woken and no attempt is written, so it never counts
+towards stuck and the next tick checks again. A run whose first agent never opened has recorded
+nothing to check and is woken as before; gate what starts runs with awf doctor.
+
 Prints a line for each run it woke, and nothing when it woke none; on stderr, a line for each
-run stuck after three failures in a row and one counting runs with events it can't read, neither
-of which it wakes. --json prints one document, those runs under stuck and unreadable, on exit 1
-too, or a refusal whose code says why it failed: usage or internal-error. Exits 0; 1 when a run
-is stuck or can't be read, a project is gone, declares agentswf without installing it, or its
-own agentswf failed, or a run could not be woken, the others still woken; 2 on a usage error.
+run stuck after three failures in a row, one for each check a run failed, with what to do about
+it, and one counting runs with events it can't read, none of which it wakes. --json prints one
+document, those runs under stuck, notReady and unreadable, on exit 1 too, or a refusal whose code
+says why it failed: usage or internal-error. Exits 0; 1 when a run is stuck, failed its check or
+can't be read, a project is gone, declares agentswf without installing it, or its own agentswf
+failed, or a run could not be woken, the others still woken; 2 on a usage error.
