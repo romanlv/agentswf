@@ -9,8 +9,11 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TickResultJson } from "@agentswf/contract/records";
+import type { RunProcess } from "@agentswf/harness";
 import { runOperatorCli } from "./operator-cli";
 import { projectRunRoot } from "./projects";
 import { dueTime } from "./run-policy/schedule-times";
@@ -279,6 +282,62 @@ describe("launches, records and links", () => {
     });
     p.at(5 * 60);
     expect((await p.fire()).started).toEqual([]);
+  }, 30_000);
+
+  test("a failed run whose agent's login is gone waits, holding its schedule, until it is back", async () => {
+    const p = await project('throw new Error("broken");', { events: true });
+    await p.add();
+    p.at(60);
+    await p.fire();
+    const [run] = await p.runs();
+    await ended(run!);
+    const opened = {
+      version: 1,
+      attempt: 1,
+      at: new Date().toISOString(),
+      kind: "agent-opened",
+      agent: "a",
+      callPath: [],
+      harness: "codex",
+      cwd: p.dir,
+    };
+    await appendFile(join(run!.dir, "log.jsonl"), `${JSON.stringify(opened)}\n`);
+    let login = "Not logged in";
+    const codex: RunProcess = async () => ({
+      stdout: login,
+      stderr: "",
+      exitCode: 0,
+      timedOut: false,
+    });
+    const launched: string[] = [];
+    const tick = async () => {
+      const out: string[] = [];
+      const code = await tickCommand(
+        ["--json"],
+        p.dir,
+        { stdout: (text) => out.push(text), stderr: () => undefined },
+        {
+          ...p.context,
+          run: codex,
+          launch: async (each) => void launched.push(each.record.id),
+          fire: (file) => fireRecord(file, p.context),
+        },
+      );
+      return { code, result: JSON.parse(out.join("")) as TickResultJson };
+    };
+    p.at(5 * 60);
+    const ref = `nightly/${run!.record.id}`;
+    for (let tries = 0; tries < 4; tries += 1) {
+      const { code, result } = await tick();
+      expect(code).toBe(1);
+      expect(result).toMatchObject({ woke: [], notReady: [{ ref }] });
+      expect(result.stuck).toBeUndefined();
+    }
+    expect(await readAttempts(run!)).toHaveLength(1);
+    expect(launched).toEqual([]);
+    login = "Logged in using ChatGPT";
+    expect((await tick()).result.woke).toEqual([{ ref, did: "continued", why: "failed" }]);
+    expect(launched).toEqual([run!.record.id]);
   }, 30_000);
 
   test("a run made and never launched is launched by the next tick", async () => {

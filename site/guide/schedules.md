@@ -111,8 +111,9 @@ How often it runs is how late a run can be, and however many times were missed, 
 ```
 
 A run keeps the `PATH` of the shell that turned its workflow on, so cron's short one doesn't matter.
-Whether a harness finds its login from cron or launchd depends on your machine: check with one run
-before you rely on it. [Hosting events](/guide/hosting-events) says more about what a woken run
+Whether a harness finds its login from cron or launchd depends on your machine: run
+[`awf doctor`](/reference/awf#doctor) in the project before `awf schedule add`, then check with one
+run before you rely on it. [Hosting events](/guide/hosting-events) says more about what a woken run
 gets.
 
 ## When it can't be on time
@@ -124,8 +125,11 @@ gets.
 - **A failed scheduled run** of a workflow with `events` is retried by `awf tick` until it has failed three times in a row. One
   without `events` is not: `awf tick` reports it, and the next time is its retry.
 - **After the third failure the run is stuck**, and holds its schedule. There is no wait between
-  tries, so with a tick every minute a few minutes without a network or a login are enough. Neither
-  a tick nor an event wakes it then: once the cause is gone, `awf runs {run}` says what to run.
+  tries, so with a tick every minute a few minutes without a network are enough. Neither a tick nor
+  an event wakes it then: once the cause is gone, `awf runs {run}` says what to run.
+- **A lost login doesn't use up those tries** once the run's agent has opened: `awf tick` says what
+  is not ready, and continues the run when it is. A run whose first agent never opened isn't
+  checked, so there a missing login does.
 
 ## Change a timetable
 
