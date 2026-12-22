@@ -25,7 +25,7 @@ test("a group whose leader has exited is still killed", async () => {
   await leader.exited;
   expect(alive(member)).toBe(true);
   await groups.kill(pidFile);
-  await Bun.sleep(50);
+  for (const until = Date.now() + 4_000; alive(member) && Date.now() < until; ) await Bun.sleep(10);
   expect(alive(member)).toBe(false);
 });
 

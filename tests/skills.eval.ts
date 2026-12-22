@@ -192,9 +192,18 @@ if (import.meta.main) {
     timeout: "10m",
     cwd: repo,
   });
-  // A sandboxed agent's home, and its skills with it, is under ~/.awf/sandboxes, not the run root.
+  // Agents' copies are outside the run root: a sandboxed one's in its home under ~/.awf/sandboxes,
+  // a host one's under ~/.awf/skills.
   const roots = [
     { root: runs, label: "runs" },
+    ...(record
+      ? [
+          {
+            root: join(homedir(), ".awf/skills", record.workflow.name, record.runId),
+            label: "host-skills",
+          },
+        ]
+      : []),
     ...(record?.sandboxes ?? []).map((sandbox) => ({
       root: sandbox.directory,
       label: `sandboxes/${sandbox.key}`,
