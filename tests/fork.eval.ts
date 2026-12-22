@@ -7,7 +7,7 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * Forks on every harness and placement, with and without compaction, live (story 016): a worker
  * notes a codename, may compact, is forked, then notes a release. Each fork must answer the codename
  * through its own channel and not know the release, and the worker both. Each fork's first operation
- * must read most of its prompt from its parent's cache, but where cursor runs in a pane. One run of 32 agents, about two minutes and ~$2 at list prices, its headless claude
+ * must read most of its prompt from its parent's cache, but where cursor runs in a pane, and agy's. One run of 44 agents, about two minutes and ~$2.80 at list prices, its headless claude
  * metered, the rest on subscriptions.
  */
 const FORK = join(import.meta.dir, "../examples/fork/workflow.ts");
@@ -29,10 +29,21 @@ export const CASES = [
   "cursor:compact",
   "cursor-headless",
   "cursor-headless>tui",
+  "agy",
+  "agy:compact",
+  "agy>headless",
+  "agy-headless",
+  "agy-headless:compact",
+  "agy-headless>tui",
 ];
 
-/** A TUI cursor prints no usage, so its fork's cache cannot be read (story 019). */
+/**
+ * A TUI cursor prints no usage, so its fork's cache cannot be read (story 019). An agy fork's first
+ * request reads none of its parent's cache, which its later ones within the turn do read: agy's
+ * prompt names its conversation, which a fork changes (findings/antigravity-harness.md).
+ */
 function unread(name: string): boolean {
+  if (name.startsWith("agy")) return true;
   const into = /[>](tui|headless)/.exec(name)?.[1];
   return (
     name.startsWith("cursor") &&

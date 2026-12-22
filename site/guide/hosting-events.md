@@ -108,6 +108,7 @@ claude login    not ready: Claude subscription authentication is required (claud
 codex login     ready
 pi login        skipped: pi is not on the PATH a woken run gets
 cursor login    skipped: cursor-agent is not on the PATH a woken run gets
+agy login       skipped: agy is not on the PATH a woken run gets
 herdr session   skipped: awf starts Herdr session awf itself when a run needs it
 ```
 

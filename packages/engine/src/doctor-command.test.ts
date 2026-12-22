@@ -74,6 +74,7 @@ test("checks the installed harnesses in the environment a woken run gets, naming
     "codex login     ready",
     "pi login        skipped: pi is not on the PATH a woken run gets",
     "cursor login    skipped: cursor-agent is not on the PATH a woken run gets",
+    "agy login       skipped: agy is not on the PATH a woken run gets",
     "herdr session   skipped: awf starts Herdr session awf itself when a run needs it",
   ]);
   // Exactly the woken environment, in the project: the shell's token and the rest are not in it.
@@ -99,6 +100,7 @@ test("checks the installed harnesses in the environment a woken run gets, naming
     ["codex", "ready"],
     ["pi", "skipped"],
     ["cursor", "skipped"],
+    ["agy", "skipped"],
     ["session", "skipped"],
   ]);
   expect(json.checks.at(-1)?.reason).toBe(

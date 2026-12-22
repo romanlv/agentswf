@@ -20,7 +20,7 @@ fixes what fails:
 
 <<< @/../examples/site/guide/calling-session.ts#caller
 
-In a claude, codex, pi or cursor session running in a [Herdr](/guide/install) pane, the agent
+In a claude, codex, pi, cursor or agy session running in a [Herdr](/guide/install) pane, the agent
 runs:
 
 ```sh

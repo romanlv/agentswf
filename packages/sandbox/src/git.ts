@@ -23,7 +23,8 @@ const WORKTREE_STATE = ["index", "HEAD"] as const;
 
 /**
  * What the operator's tools run from a directory they work in, unasked: srt's own list, which it
- * denies anywhere, and claude's project settings, whose hooks run on the host's next claude there.
+ * denies anywhere; claude's project settings, whose hooks run on the host's next claude there; and
+ * agy's hooks and plugins, a plugin's hooks and MCP servers among them, in each root it reads.
  */
 const HOST_RUN = [
   ".gitconfig",
@@ -41,6 +42,10 @@ const HOST_RUN = [
   ".claude/agents",
   ".claude/settings.json",
   ".claude/settings.local.json",
+  ...[".agents", ".agent", "_agents", "_agent"].flatMap((root) => [
+    `${root}/hooks.json`,
+    `${root}/plugins`,
+  ]),
 ] as const;
 
 /**

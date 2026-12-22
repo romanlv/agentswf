@@ -53,6 +53,19 @@ export const RUNTIMES = {
     },
     switched: { effort: "high", model: "openrouter/deepseek/deepseek-v4.1-flash" },
   },
+  agy: {
+    execution: { harness: "agy", model: "gemini-4-neon", effort: "low" },
+    switched: { effort: "high", model: "gemini-4-carbon" },
+  },
+  "agy-headless": {
+    execution: {
+      harness: "agy",
+      model: "gemini-4-neon",
+      effort: "low",
+      placement: "headless",
+    },
+    switched: { effort: "high", model: "gemini-4-carbon" },
+  },
 } as const satisfies Record<
   string,
   { execution: ExecutionConfig; switched: { effort: Effort; model: string } }

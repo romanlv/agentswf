@@ -8,13 +8,13 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * agent notes a colour, is compacted with a focus naming a codename it was never told, and is then
  * asked both. An answer means the harness compacted; the codename back means the focus reached it;
  * the colour back means the session went on. A headless cursor has no compaction and must say so,
- * then go on. One run of eight agents, a pane claude, codex, pi and cursor among them, about two minutes and $0.20
- * at list prices, a headless claude included.
+ * then go on. One run of ten agents, a pane claude, codex, pi, cursor and agy among them, about two minutes and
+ * $0.45 at list prices, a headless claude included.
  */
 const COMPACTION = join(import.meta.dir, "../examples/compaction/workflow.ts");
 
 /** Where the harness shows its summary, it must carry the focus too. */
-const SHOWS_SUMMARY = new Set(["claude", "claude-headless", "pi", "pi-tui"]);
+const SHOWS_SUMMARY = new Set(["claude", "claude-headless", "pi", "pi-tui", "agy"]);
 
 export function problems(exitCode: number, record: OutputRecord | undefined): string[] {
   if (exitCode !== 0 || record?.outcome !== "completed") {

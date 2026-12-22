@@ -109,3 +109,18 @@ async function readText(path: string): Promise<string> {
     return "";
   }
 }
+
+/**
+ * `agy login --status` exits 0 signed in, printing `Signed in as {account} (Google OAuth).`, and 1
+ * with none (agy 1.5.32). A Google login draws on its plan's quota; agy also takes a Gemini API key
+ * or Agent Platform credentials, which were not seen here and are not read as either.
+ */
+export function antigravityBilling(exitCode: number, output: string): Billing {
+  if (exitCode !== 0) return "unknown";
+  return /^Signed in as .+\(Google OAuth\)\.?\s*$/m.test(output) ? "subscription" : "unknown";
+}
+
+export async function readAntigravityBilling(run: RunProcess): Promise<Billing> {
+  const result = await run({ argv: ["agy", "login", "--status"], timeoutMs: STATUS_TIMEOUT_MS });
+  return antigravityBilling(result.exitCode, `${result.stdout}\n${result.stderr}`);
+}

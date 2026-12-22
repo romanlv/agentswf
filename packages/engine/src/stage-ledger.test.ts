@@ -132,6 +132,16 @@ test("a sealed ledger fails the open stage with its reason when closed, and ente
   ]);
 });
 
+test("a deadline that overtakes a stop on its way out of its stage ends the attempt in that stage", async () => {
+  const ledger = ledgerOf(new Lines(), 1);
+  const qa = await run(ledger, "qa");
+  const stop = ledger.stop("no plan: timed-out", "qa") as WorkflowStopped;
+  await qa.stop(stop.reason);
+  ledger.seal("Deadline exceeded");
+  await ledger.close();
+  expect(ledger.endedIn(new Error("Deadline exceeded"))).toBe("qa");
+});
+
 test("a misuse leaves no stage entered or open", async () => {
   const ledger = ledgerOf(new Lines(), 1);
   await expect(run(ledger, "Bad")).rejects.toThrow("is not a stage's name");

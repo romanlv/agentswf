@@ -52,6 +52,7 @@ export type { RunSession } from "./herdr-run-session";
 
 import type { Attach } from "./open-command";
 import { OPERATOR_ALIASES } from "./operator-aliases";
+import { boxOf } from "./run-in";
 
 export type OperatorRuntimeInstallation = {
   config: AgentRuntimeConfig;
@@ -125,6 +126,7 @@ export async function installOperatorRuntime(
   const host = loginChecked(
     unmetered,
     launched && { launched, environment },
+    boxOf(environment),
     createPlacementHostFactory({
       // The session is made ready when the first TUI agent opens, so an all-headless run never
       // calls Herdr.
@@ -480,6 +482,7 @@ function loginChecked(
   woken:
     | { launched: Launched; environment: Readonly<Record<string, string | undefined>> }
     | undefined,
+  boxed: ReturnType<typeof boxOf>,
   factory: AgentRunHostFactory,
 ): AgentRunHostFactory {
   const checks = new Map<string, Promise<void>>();
@@ -487,6 +490,12 @@ function loginChecked(
     let checking = checks.get(harness);
     if (!checking) {
       checking = checkLogin(harness, run).catch((error: unknown) => {
+        const unlogged = boxed?.unlogged[harness];
+        if (unlogged) {
+          throw new Error(
+            `${messageOf(error)}. This run is in a box, which carried in no ${harness} login: ${unlogged}`,
+          );
+        }
         if (!woken) throw error;
         const note = launchedLoginNote(harness as Harness, woken.launched, woken.environment);
         throw new Error(`${messageOf(error)}. ${note}`);

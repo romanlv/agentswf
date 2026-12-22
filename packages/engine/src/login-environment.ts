@@ -6,6 +6,7 @@ export const LOGIN_ENVIRONMENT: Readonly<Record<Harness, readonly string[]>> = {
   codex: ["CODEX_HOME"],
   cursor: ["CURSOR_API_KEY"],
   pi: [],
+  agy: [],
 };
 
 /** A woken attempt's, from `AWF_WAKER_LOGINS`: what its waker had, by name. */

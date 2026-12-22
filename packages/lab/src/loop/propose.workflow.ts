@@ -33,6 +33,7 @@ Answer with the change, the hypothesis, the predicted effect and its cost, and w
 
 /** Every harness's effort levels: the lab may not import the harness package, so it repeats them. */
 export const LEVELS: readonly string[] = [
+  "none",
   "off",
   "minimal",
   "low",

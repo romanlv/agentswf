@@ -384,7 +384,13 @@ describe("boxNeeds: a harness in a whole run's box", () => {
       secrets: { CLAUDE_CODE_OAUTH_TOKEN: "setup-token" },
     });
     expect(await boxNeeds("cursor", boxHome, environment)).toEqual({
-      absent: "CURSOR_API_KEY is not set",
+      absent:
+        "CURSOR_API_KEY (a Cursor API key, from its dashboard) is not set where awf run started: set it there, or in the project's .env",
+    });
+    const { CLAUDE_CODE_OAUTH_TOKEN: _, ...tokenless } = environment;
+    expect(await boxNeeds("claude", boxHome, tokenless)).toEqual({
+      absent:
+        "CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) is not set where awf run started: set it there, or in the project's .env",
     });
     // cursor moves HOME for a sandboxed agent; in a box, HOME is the box's already.
     expect(

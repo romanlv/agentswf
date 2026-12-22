@@ -90,27 +90,27 @@ What they cover between them:
   [[021-implementation-proof]].
   Inspect native receipt evidence and persisted waiting events, not merely agent prose or exit code.
 
-- `harnesses` — quick-check across every harness headless and claude, pi and cursor in a
+- `harnesses` — quick-check across every harness headless and claude, pi, cursor and agy in a
   Herdr pane, through `awf run`. Every answer must be right, each including a follow-up in the same
   session, and every agent's spend known and billed to its subscription, but cursor's: its billing
-  is unknown, and a pane's cursor prints no usage. 7 agents, ~40 s, ~$0.14.
+  is unknown, and a pane's cursor prints no usage. 9 agents, ~40 s, ~$0.26.
 - `messaging` — story 029's delivery, with `--await-reply` turned on for what it tests: an asker
   asks a keeper that has never run for a codeword only it knows, the question wakes the keeper,
-  and its answer resumes the asker's same call. Headless on claude, codex, pi and cursor, and in their
-  TUI: a claude TUI asker waiting for a claude TUI keeper, and a codex, pi or cursor TUI
+  and its answer resumes the asker's same call. Headless on claude, codex, pi, cursor and agy, and in their
+  TUI: a claude TUI asker waiting for a claude TUI keeper, and a codex, pi, cursor or agy TUI
   keeper asked from headless. Every asker must return the codeword, every keeper be woken by the
   question, the asker run one operation, and each delivery be `observed` where evidence exists (a
   headless session's record, a claude TUI agent's receipt), `unconfirmed` where it cannot (cursor's
-  store, a codex, pi or cursor TUI agent). `bun tests/messaging.eval.ts codex-tui` runs one; with no
-  names, the four headless ones. 8 agents each way, ~25 s, ~$0.25.
+  store, a codex, pi, cursor or agy TUI agent). `bun tests/messaging.eval.ts codex-tui` runs one;
+  with no names, the five headless ones. 10 agents each way, ~25 s, ~$0.35.
 - `tools` — story 035's tools, from the lesson alone, on every harness headless and in its
   TUI: each agent lists the open items, a tool with no input, labels one, a
   tool taught as JSON, and closes both with flags, one reason holding `'` and `$HOME`, which must
   arrive word for word; then answers with flags. It prints each agent's refused and failed calls
   and rejected results. `bun tests/tools.eval.ts slow` makes the no-input tool take 15 s on codex
-  and 40 s on cursor, past the time each lets a shell command run, and its handler must run once,
-  with no refusal. 7 agents, ~1 min; all but pi came to ~$0.11 at list prices; `slow` 2 more,
-  ~2 min.
+  40 s on cursor and 15 s on agy, past the time each lets a shell command run, and its handler must
+  run once, with no refusal. 9 agents, ~1 min; all but pi came to ~$0.28 at list prices; `slow` 3
+  more, ~3 min.
 - `client` — story 040's `agentswf/client`, from a program in a project that pins its own
   `agentswf`, a copy at another version than the global `awf`: an event starts a run, which parks,
   and a second wakes it to completion with its `source`; a plain run started with args completes,
@@ -125,30 +125,30 @@ What they cover between them:
 - `compaction` — native compaction (stories 015, 019) on every harness in their TUI and headless: each
   compacts with a focus naming a codename it was never told, then must recall it and what it noted
   before. A headless cursor, which has none, must refuse, saying why. `bun
-  tests/compaction.eval.ts pi pi-tui` runs only those. 8 agents, ~60 s, ~$0.63 at list prices.
+  tests/compaction.eval.ts pi pi-tui` runs only those. 10 agents, ~60 s, ~$0.85 at list prices.
 - `fork` — forks (story 016) on every harness, in their TUI and headless, across a placement change
   and after a compaction: each worker notes a codename, is forked, then notes a release. Each fork
   must answer the codename through its own channel and not know the release, and its first turn
   must read at least half its prompt from the cache, except a TUI cursor, which prints no
-  usage. `bun tests/fork.eval.ts codex claude>headless` runs only those cases. 32 agents, ~2 min,
-  ~$1.40 at list prices.
+  usage, and agy, whose fork misses its parent's cache. `bun tests/fork.eval.ts codex
+  'claude>headless'` runs only those cases. 44 agents, ~2 min, ~$2.25 at list prices.
 - `fan-out` — many TUI agents at once (story concurrent-agents): twelve codex, six claude and
   four cursor panes prompted together, twice each, the second turn needing the first's context.
   Every answer must be right and the run end with nothing left unresolved, claude's and codex's
   turns read from their own session files. `bun tests/fan-out.eval.ts codex=4` runs fewer. 22
   agents, ~1 min, ~$0.65 at list prices.
-- `effort` — effort and `set` (story 020) on claude, codex and pi, in their TUI and headless: each
-  agent opens at `low`, is set to `high`, then to another model, a turn between each. Its record
-  must say so, and so must what the harness itself logged it ran at: claude's transcript, codex's
-  rollout, pi's shell; its last turn must still know the word its first was told. 6 agents, ~1 min,
-  ~$0.50 at list prices.
-- `calling-session` — `awf run --here` (story 014) from a claude, codex, pi and cursor session,
+- `effort` — effort and `set` (story 020) on claude, codex, pi and agy, in their TUI and headless:
+  each agent opens at `low`, is set to `high`, then to another model, a turn between each. Its
+  record must say so, and so must what the harness itself logged it ran at: claude's transcript,
+  codex's rollout, agy's transcript, pi's shell; its last turn must still know the word its first
+  was told. 8 agents, ~1 min, ~$0.95 at list prices.
+- `calling-session` — `awf run --here` (story 014) from a claude, codex, pi, cursor and agy session,
   each started in a Herdr tab and told to run the command; codex under its workspace-write sandbox
   with local sockets allowed. Each run, in a tab of its own, drives its session through three steps;
   the eval presses Esc a few seconds into the second, a long essay. The first number must come back
   at the third, the interrupted step must be `cancelled` (`unanswered` for cursor, whose interrupt
   cannot be read), and each session's spend known, cursor's apart. Must run inside Herdr; outside it
-  skips. 4 sessions, ~40 s, ~$0.05.
+  skips. 5 sessions, ~40 s, ~$0.09.
 - `minimum-review` — two reviewers in parallel in one Herdr workspace, claude and codex both in
   panes, on a disposable copy of a fixture. Both must complete natively and in lens order, and the
   repository must be untouched. 2 agents, ~20 s, ~$0.04. `bun tests/minimum-review.eval.ts

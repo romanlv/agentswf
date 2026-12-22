@@ -339,3 +339,62 @@ function lastLine(screen: string): string {
       .findLast((line) => line !== "") ?? "an empty screen"
   );
 }
+
+/**
+ * `agy usage --json`: agy reads its account's quota itself, with no model turn. Each group of
+ * models shares a weekly and a 5-hour limit, reported as the fraction that remains (agy 1.5.32).
+ */
+export async function readAntigravityAllowance(run: RunProcess): Promise<AllowanceRead> {
+  const result = await run({ argv: ["agy", "usage", "--json"], timeoutMs: READ_TIMEOUT_MS });
+  if (result.exitCode !== 0) {
+    return none(
+      result.timedOut
+        ? "`agy usage` did not answer in time"
+        : `\`agy usage\` exited ${result.exitCode}: ${lastLine(`${result.stdout}\n${result.stderr}`)}`,
+    );
+  }
+  return antigravityAllowance(result.stdout);
+}
+
+export function antigravityAllowance(stdout: string): AllowanceRead {
+  const answer = parseRow(stdout);
+  const refused = text(answer?.error);
+  if (refused) return none(`agy: ${refused}`);
+  const groups = record(record(answer?.command)?.data)?.groups;
+  const windows = (Array.isArray(groups) ? groups : []).flatMap((value): AllowanceWindow[] => {
+    const group = record(value);
+    const name = text(group?.name);
+    const buckets = group?.buckets;
+    if (!name || !Array.isArray(buckets)) return [];
+    const models = antigravityGroupModels(text(group?.description));
+    return buckets.flatMap((each): AllowanceWindow[] => {
+      const bucket = record(each);
+      const remaining = reported(bucket?.remaining_fraction);
+      const window = text(bucket?.window) ?? text(bucket?.id);
+      // A bucket with no fraction is one agy has no figure for, not one with all of it left.
+      if (!bucket || remaining === undefined || !window) return [];
+      const reset = Date.parse(text(bucket.reset_time) ?? "");
+      return [
+        {
+          id: `${slug(name)}-${slug(window)}`,
+          label: `${name} ${window}`,
+          usedPercent: Math.round((1 - remaining) * 1000) / 10,
+          ...(Number.isNaN(reset) ? {} : { resetsAt: new Date(reset).toISOString() }),
+          ...(models ? { models } : {}),
+        },
+      ];
+    });
+  });
+  if (windows.length === 0) return none("agy reported no plan limits");
+  return { read: "plan", source: "agy usage", windows };
+}
+
+/** `Models within this group: Gemini 4 Neon, Gemini 4 Carbon`: the names agy shows, not ids. */
+function antigravityGroupModels(description: string | undefined): string[] | undefined {
+  const listed = description?.match(/^Models within this group:\s*(.+)$/)?.[1];
+  const models = listed
+    ?.split(",")
+    .map((model) => model.trim())
+    .filter(Boolean);
+  return models && models.length > 0 ? models : undefined;
+}
