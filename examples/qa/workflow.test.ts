@@ -83,22 +83,29 @@ describe("talking with the team", () => {
     name: "team:reply" as const,
     data: { author: "sam", text },
   });
-  /** Answers as the reporter and as the testers do, and keeps the order of it all. */
-  function workers(whileTesting: (turn: Turn) => Promise<void> | void = () => {}) {
+  /**
+   * Answers as the reporter and as the testers do, and keeps the order of it all. `asked` settles
+   * once the reporter is asked something.
+   */
+  function workers(
+    whileTesting: (turn: Turn, asked: Promise<void>) => Promise<void> | void = () => {},
+  ) {
     const order: string[] = [];
+    const { promise: asked, resolve } = Promise.withResolvers<void>();
     const agents = {
       reporter: answer((turn) => {
-        const asked = /asks:\n\n(.*)/.exec(turn.prompt)?.[1];
-        order.push(asked ? `asked: ${asked}` : "report");
-        return asked ? `About "${asked}".` : "The report.";
+        const question = /asks:\n\n(.*)/.exec(turn.prompt)?.[1];
+        order.push(question ? `asked: ${question}` : "report");
+        if (question) resolve();
+        return question ? `About "${question}".` : "The report.";
       }),
       "tester-*": answer(RESULT, async (turn) => {
-        await whileTesting(turn);
+        await whileTesting(turn, asked);
         order.push(`tested: ${turn.agent}`);
         return { passed: true, notes: "" };
       }),
     };
-    return { order, agents };
+    return { order, agents, asked };
   }
   const askedOf = (run: TestRun<unknown>) =>
     run.turnsOf("reporter").filter(({ prompt }) => prompt.startsWith("sam asks:"));
@@ -153,11 +160,19 @@ describe("talking with the team", () => {
   });
 
   test("a question is answered while the cases are planned", async () => {
-    const { order, agents } = workers();
-    const run = await testing(agents, {
-      decisions: { message: question },
-      events: [says("planner#1", "have you started?")],
+    const { order, agents, asked } = workers();
+    // Planned only once the question is out: a run that waited for the plan first would never end.
+    const planning = answer(PLAN, async () => {
+      await asked;
+      return { cases: [SIGN_IN, EXPORT] };
     });
+    const run = await testing(
+      { ...agents, planner: planning },
+      {
+        decisions: { message: question },
+        events: [says("planner#1", "have you started?")],
+      },
+    );
     expect(order[0]).toBe("asked: have you started?");
     expect(askedOf(run)[0]!.prompt).toContain("The test cases are being planned.");
   });
@@ -210,7 +225,7 @@ describe("talking with the team", () => {
   });
 
   test("a request during a round waits for it, and the run still answers", async () => {
-    const { order, agents } = workers(() => Bun.sleep(100));
+    const { order, agents } = workers((_, asked) => asked);
     const run = await testing(agents, {
       decisions: {
         message: ({ state }: { state: unknown }) =>

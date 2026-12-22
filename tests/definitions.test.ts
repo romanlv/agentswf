@@ -186,10 +186,8 @@ test.each(["branch-review", "qa"])(
     expect(left).toEqual([]);
     expect(readdirSync(dir)).toEqual(readdirSync(join(ROOT, "examples", name)));
     const tested = await awf(dir, "test");
-    expect({ code: tested.code, failed: / [1-9]\d* fail/.test(tested.stderr) }).toEqual({
-      code: 0,
-      failed: false,
-    });
+    const failed = / [1-9]\d* fail/.test(tested.stderr) ? tested.stderr : "";
+    expect({ code: tested.code, failed }).toEqual({ code: 0, failed: "" });
     expect(tested.stderr).toContain(" pass");
   },
 );
