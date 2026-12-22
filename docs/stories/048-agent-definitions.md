@@ -560,7 +560,8 @@ Not run, as nothing here can: a live agent, a live decision model, `bun run test
   know of it.
 - TypeBox's limit of 8 errors is a setting of the whole process. The reader lifts it for its one call, and puts
   it back.
-- Found on the way, and not touched: `awf run` on a wrong `.ts` file gives no line for a syntax error.
+- Found on the way: `awf run` on a wrong `.ts` file gave no line for a syntax error. Fixed with
+  [[049-schedules]], 2026-12-21.
 
 ## Human review
 

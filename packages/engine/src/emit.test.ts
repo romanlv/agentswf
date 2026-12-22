@@ -938,6 +938,17 @@ describe("awf tick", () => {
     });
   });
 
+  test("does not lock a run that returned: finished runs build up", async () => {
+    const p = project();
+    const run = await keyedRun(p, "returned", [ended("completed")]);
+    const launch = fakeLaunch();
+    const lock = runLockFile(run.root, run.record.workflow, run.record.id);
+    // A tick that took this lock would wait on this test, which waits on the tick.
+    const ticked = await withRunLock(lock, () => tick(p, launch));
+    expect(ticked).toMatchObject({ code: 0, woke: [], err: [] });
+    expect(launch.launched).toEqual([]);
+  });
+
   test("wakes its own project's runs, and --all every project's", async () => {
     const p = project();
     const other = { ...project(), home: p.home };

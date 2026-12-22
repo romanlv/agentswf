@@ -5,10 +5,12 @@ import {
   type DeclaredEvents,
   type EventSchemas,
   type NoEvents,
+  nameProblem,
   type OwnNames,
   PARTICIPANT_REPLY_ID,
 } from "./events";
 import type { JsonValue } from "./json";
+import { type Schedules, scheduleProblem } from "./schedules";
 import type { StageOutcome, WorkflowContext, WorkflowMeta } from "./workflow";
 
 export const WORKFLOW_KIND = "awf.workflow/v1" as const;
@@ -78,6 +80,11 @@ export type Ending<Result> =
 
 type WorkflowParts<Args extends JsonValue, Result extends JsonValue> = {
   readonly meta: WorkflowMeta;
+  /**
+   * When awf starts a new run of it, by a name for each: turned on with `awf schedule add`, and
+   * started by `awf tick` with no arguments. The run reads which as `wf.scheduled`.
+   */
+  readonly schedules?: Schedules;
   /**
    * Adapts operator input to the run's args. A run an event starts has no argv: it gets what
    * `prepare` makes of none, which the sender checks before it sends.
@@ -212,6 +219,24 @@ export function isEventWorkflow(
     (workflow as { kind?: unknown }).kind === WORKFLOW_KIND &&
     (workflow as { events?: unknown }).events !== undefined
   );
+}
+
+/**
+ * Why a workflow's `schedules` are not as `tsc` would have them for a file it never saw; undefined
+ * when they are. A schedule's name is part of its runs' ids.
+ */
+export function schedulesProblem(schedules: unknown): string | undefined {
+  if (schedules === undefined) return undefined;
+  if (typeof schedules !== "object" || schedules === null || Array.isArray(schedules))
+    return 'schedules names each schedule: { nightly: { cron: "0 2 * * *" } }';
+  for (const [name, schedule] of Object.entries(schedules)) {
+    const named = nameProblem(name);
+    if (named) return `schedules: the name ${JSON.stringify(name)}: ${named}`;
+    if (name.length > 100) return `schedules: the name ${name} is at most 100 characters`;
+    const problem = scheduleProblem(schedule);
+    if (problem) return `schedules: ${name}: ${problem}`;
+  }
+  return undefined;
 }
 
 /**

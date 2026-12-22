@@ -32,12 +32,18 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   `AWF_HERDR_SESSION` names when awf does not start it. A line for each check, with what to do
   about one that fails; exit 1 while anything is not ready. With no harness named, it checks those
   on the `PATH`.
+- Schedules. A workflow's `schedules` starts a new run every so often or by cron, once
+  `awf schedule add` turns it on, whenever something of yours runs `awf tick`; awf installs nothing
+  that does. `wf.every`, or `repeat` in an agent's `.md`, does a task again and again inside a run,
+  which parks in between. `awf schedule` lists, tries and turns off
+  ([Schedules](https://agents.wf/guide/schedules)).
 - Agents defined in files: `readAgent` from `agentswf/definitions` reads an agent's `.md`, which has
   the events it acts on, the prompt for each, and its runtime and skills. The events, what comes with
   each and the form of the answer stay in your TypeScript, and a name in one that the other doesn't
   have is refused at its line. `readRouter` reads a decision model's questions the same way
   ([Definitions](https://agents.wf/guide/definitions)).
 - `awf check {workflow.ts}` says what is wrong with a workflow and the files it reads, without a run.
+- `testWorkflow` takes `now`, a `Date` the test's clock starts at.
 
 ### Changed
 
@@ -61,6 +67,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   started, and that it may be set there or in the project's `.env`.
 - `awf-lab run {dataset}` is still refused, and now says the form it meant: `awf-lab run --dataset
   {dataset}`.
+- A workflow file that doesn't parse is told with its file, line and column, not only
+  `Unexpected ;`.
+- `awf tick` no longer gets slower with each run that has returned: over 5,000 of them it takes
+  about a second, not most of a minute.
 - A workflow with events that works in stages while another part of its code waits, such as one that
   listens to a chat while it tests, no longer parks between two stages, or while it posts to a
   participant, and leaves the rest undone until the next event. Work of your own between two stages,

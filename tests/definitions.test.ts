@@ -216,6 +216,18 @@ test("a test of a workflow with a wrong file fails, saying what is wrong", async
   );
 });
 
+test("a syntax error is told with its file, line and column, an imported file's too", async () => {
+  const dir = join(folder, "syntax");
+  mkdirSync(dir);
+  writeFileSync(join(dir, "x.ts"), 'import "./y";\n');
+  writeFileSync(join(dir, "y.ts"), "const a = 1;\nconst b = ;\n");
+  expect((await awf(dir, "check", "x.ts")).stderr).toContain("y.ts:2:11: Unexpected ;");
+  writeFileSync(join(dir, "y.ts"), "const a = 1;\nconst a = 2;\nconst b = 1;\nconst b = 2;\n");
+  const { stderr } = await awf(dir, "check", "x.ts");
+  expect(stderr).toContain('y.ts:2:7: "a" has already been declared');
+  expect(stderr).toContain('y.ts:4:7: "b" has already been declared');
+});
+
 test("awf check finds what loading refuses in a workflow with no files, and says how it is used", async () => {
   const dir = join(folder, "no-files");
   mkdirSync(dir);

@@ -2,7 +2,7 @@
 // engine loads a workflow its problems are collected instead, so every file's are told at once. Loads no
 // YAML parser: the engine imports this for every workflow.
 import { isAbsolute, relative } from "node:path";
-import type { RuntimeSelection, SkillSource } from "@agentswf/contract/workflow";
+import type { RuntimeSelection, Schedule, SkillSource } from "@agentswf/contract/workflow";
 
 export type DefinitionProblem = {
   /** The file's absolute path. */
@@ -37,6 +37,8 @@ export type OperatorName = { file: string; line: number } & (
   | { skill: SkillSource }
   /** A router's decision model. */
   | { model: string }
+  /** A timetable, for its cron and zone. */
+  | { timetable: Schedule }
 );
 
 export type Collected = { problems: DefinitionProblem[]; names: OperatorName[] };

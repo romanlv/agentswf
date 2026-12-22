@@ -209,6 +209,9 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `in-progress` — an agent's `.md` says which events it acts on and what it is told at each;
   `agentswf/definitions` reads it, `awf check` finds every wrong name in it without a run, and the
   workflow stays TypeScript.
+- [[049-schedules|049 — A workflow says when it starts and what it repeats]] —
+  `done` — one timetable, every so often or by cron: `schedules` start a new run,
+  and `wf.every`, or `repeat` in an agent's `.md`, repeats a task inside one.
 
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted

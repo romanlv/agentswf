@@ -56,6 +56,10 @@ installed. CI runs it on the versions `.github/workflows/test.yml` pins; bump th
 upgraded. Cursor has no setting for another endpoint, and a TUI agent needs Herdr, so neither is
 covered.
 
+`tests/schedules.harness.ts` runs schedules the same way, on pi alone: `awf schedule add`, then
+`awf tick` from a bare environment until a scheduled start and a `wf.every` have come. It takes
+about 70 s, as the shortest timetable is a minute.
+
 The fakes encode what the real CLIs do today. They go stale silently; the harness CLI test catches
 what the CLIs change in how they run, and the live levels what the models do.
 

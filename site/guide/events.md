@@ -83,7 +83,7 @@ awf emit --target {file} --id {id} {event} [{json}] [--event-id {id}] [--json]
   returned, or has no run yet and `starts` doesn't list the event.
 
 A workflow can send one too, with `wf.emit(target, id, name, data, { eventId })`. It imports the
-target workflow, so a wrong event name or data shape fails `tsc`. A scheduled workflow that polls
+target workflow, so a wrong event name or data shape fails `tsc`. A workflow on a timetable that polls
 GitLab and tells each merge request's run what changed is built this way.
 
 `awf run {file} --id {id}` starts a run by hand, with no event: it runs to its first wait and

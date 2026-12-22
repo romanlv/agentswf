@@ -106,6 +106,16 @@ export interface TimeRead extends Source<TimeDue> {
 
 declare const TIME_READ: unique symbol;
 
+/**
+ * A select's branch that comes due again and again, on a timetable: `wf.every(…)`. Like a time read
+ * from state, it is a select's, and lives in its branch's name.
+ */
+export interface Repeating extends Source<Taken<{ since: string }>> {
+  readonly [REPEATING]: true;
+}
+
+declare const REPEATING: unique symbol;
+
 /** What `is(e)` reads of an event. */
 export type EventLike = { readonly name: string; readonly from: string; readonly data?: unknown };
 
@@ -138,9 +148,9 @@ export type Branches = Readonly<Record<string, Source<unknown>>>;
 /** A race's branches: a source, or a duration, which is a timer of the race's own. */
 export type RaceBranches = Readonly<Record<string, Source<unknown> | Duration>>;
 
-/** Race branches as a race takes them: as `Checked`, and none a time read from state, a select's. */
+/** Race branches as a race takes them: as `Checked`, and none of the sources that are a select's. */
 export type RaceChecked<B> = Checked<B> & {
-  readonly [K in keyof B]: B[K] extends TimeRead ? never : B[K];
+  readonly [K in keyof B]: B[K] extends TimeRead | Repeating ? never : B[K];
 };
 
 type ValueOf<B> = B extends Source<infer T> ? T : B extends Duration ? Taken<TimerDue> : never;

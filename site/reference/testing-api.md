@@ -83,6 +83,8 @@ args or events: a helper spreads it into each test's own.
 | --- | --- | --- |
 | [`args`](#testworkflow) | what `prepare` makes of no argv; required where the workflow takes args | the args `run` is given |
 | [`id`](#testworkflow) | `"test"` | the run's id |
+| [`now`](#time) | the real time | a `Date` the run's clock starts at |
+| [`scheduled`](#time) | none | `{ name, at?, since? }`, the schedule that started the run |
 | [`agents`](#scripts) | none | each agent's script, by key or pattern |
 | [`compactions`](#compactions) | each compaction answers `""` | each agent's compactions |
 | [`messages`](#messages) | none | each agent's script for a message that wakes it |
@@ -319,6 +321,14 @@ Without it, both answer `null`.
   instead, and `run.value` says so; `maxTimers: 0` parks at the first, to test the parking.
   [`run.timers`](#what-the-run-did) lists each. A turn's `timeout` and `keepAlive` windows stay
   on real time.
+- **`now`**, a `Date`, is where that clock starts, so a cron timetable or a working-hours rule
+  is tested on any day: `now: new Date("2027-01-08T10:00:00Z")` starts on a Friday. A run's and an
+  operation's deadline and a question's `timeout` still pass in real time.
+- **[`wf.every`](/reference/workflow-api#every) runs on that clock** too, each firing counted in
+  `maxTimers`.
+- **`scheduled: { name, at?, since? }`** starts the run as a schedule would, for
+  [`wf.scheduled`](/reference/workflow-api#scheduled): `at` is the test's start and `since` is `at`
+  unless given.
 
 ## Files
 

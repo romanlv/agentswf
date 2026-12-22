@@ -1,0 +1,28 @@
+usage: awf schedule [--all] [--cwd <directory>] [--json]
+       awf schedule add <workflow.ts> [--json]
+       awf schedule run <workflow.ts> <name> [--json]
+       awf schedule remove <workflow> [--cwd <directory>] [--json]
+
+Turns on the `schedules` a workflow declares, so that awf tick starts a run at each of their times.
+
+add turns a workflow on, or reads it again where it is on already, as after moving its file. Its
+runs start in its project with the PATH of the shell that ran add, and read the project's .env as
+every run does. Edit the timetables in the workflow's files whenever you like: the next tick reads
+them, so add isn't needed again.
+
+Without a command, lists what is on in this directory's project, or with --all in every project:
+each schedule's next time, its last run and how that ended, and why the next is held. run starts
+one run now, by hand, turned on or not; it leaves the timetable as it was. remove turns a workflow
+off, and leaves its runs; --cwd names the project when two have a workflow of the name.
+
+A scheduled run takes no arguments. A time missed, while the machine slept or the run before was
+still going, starts one run, the latest. A run is held back while one its schedule started is
+running, waiting to be retried or stuck; a parked one doesn't hold it. A run of a workflow with
+events is retried by awf tick as any of its runs is; one without events is not, and the next time
+is its retry.
+
+awf doesn't run awf tick itself: whatever you trigger it with starts the runs, as late as the time
+between two ticks at most. add prints a cron line for every minute. --json prints one
+document, or a refusal whose code says why it failed: usage, file, project, prepare, not-started,
+ambiguous, other-engine, no-engine or internal-error. Exits 0; 1 when it could not do what was
+asked; 2 on a usage error.

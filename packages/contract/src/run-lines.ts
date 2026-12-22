@@ -133,7 +133,7 @@ function checked(value: unknown, n: number): RunLine {
 /** A string `id`; a timer's names its `timer`, a time read from state's its `branch` and `due`. */
 function isTaken(item: unknown): boolean {
   if (!isRecord(item) || typeof item.id !== "string") return false;
-  const optional = ["timer", "branch", "due"].every(
+  const optional = ["timer", "branch", "due", "since"].every(
     (field) => item[field] === undefined || typeof item[field] === "string",
   );
   if (!optional) return false;

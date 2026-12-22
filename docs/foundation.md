@@ -479,9 +479,11 @@ wait is unbounded.
 
 `awf run {file}` is explicit loading of trusted code, not discovery. The named module runs with the
 operator's filesystem and process authority before its export can be validated. There is no
-registry, installed workflow catalogue, package-specifier loading, or `workflows/` deployment
-surface. Add one only when multiple distributed workflows create evidence for its ownership and
-lifecycle.
+installed workflow catalogue, package-specifier loading, or `workflows/` deployment surface. Add one
+only when multiple distributed workflows create evidence for its ownership and lifecycle. The one
+list awf keeps is of workflows the operator turned on with `awf schedule add`, which `awf tick`
+starts runs of: a run that doesn't exist yet has nothing else to remember its file by (ADR 0018).
+Nothing is found or named through it.
 
 ## 10. Deliberately not built yet
 

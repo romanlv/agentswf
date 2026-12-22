@@ -1,11 +1,10 @@
-import { realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { HostCheckJson, TickResultJson } from "@agentswf/contract/records";
 import type { Harness, RunProcess } from "@agentswf/harness";
 import { type Out, parsePlace } from "./command-line";
 import { messageOf } from "./errors";
-import { exists } from "./files";
-import { ENGINE_VARIABLE, type InstalledEngine, type ProjectEngine } from "./hand-over";
+import { exists, realPath } from "./files";
+import { ENGINE_VARIABLE, type InstalledEngine } from "./hand-over";
 import help from "./help/tick.txt" with { type: "text" };
 import {
   checkHarness,
@@ -16,16 +15,33 @@ import {
 } from "./host-readiness";
 import { wokenLoginNote } from "./login-environment";
 import { inEnvironment } from "./operator-runtime";
-import { ENGINE_VERSION, EngineRefused, engineOf } from "./project-engine";
-import { listProjects, projectRunRoot } from "./projects";
+import {
+  chooseEngine,
+  ENGINE_VERSION,
+  type EngineChoice,
+  EngineRefused,
+  engineOf,
+} from "./project-engine";
+import { listProjects, projectOfRunRoot, projectRunRoot } from "./projects";
 import { asksJson, printRefusal } from "./refusals";
 import { runLockFile, withRunLock } from "./run-lock";
-import { listRunEntries, listRuns, STUCK_AFTER } from "./run-state";
-import { type Run, RunUnreadable, readAttempts, readEvents } from "./runs";
+import { listRunEntries, STUCK_AFTER } from "./run-state";
+import {
+  claimedOf,
+  type Run,
+  RunUnreadable,
+  readAttemptFiles,
+  readAttempts,
+  readEvents,
+} from "./runs";
+import { fireOnItsEngine } from "./schedule-fire";
+import { type Fired, type Listed, listRecords, type ScheduleRecord } from "./schedules";
 import { type Launch, wake, wakerLogins, wokenEnvironment } from "./wake";
 
 /** `awf tick --json`'s `"v"`, which its refusals carry too. */
 export const TICK_V = 1 satisfies TickResultJson["v"];
+
+const FIRES_AT_ONCE = 4;
 
 export const tickUsage = help.trimEnd();
 
@@ -40,6 +56,8 @@ export async function tickCommand(
     now?: () => number;
     /** What the check of a woken run's harnesses and session runs; absent, the commands themselves. */
     run?: RunProcess;
+    /** One tick of one workflow turned on; absent, in a process of its own in its project. */
+    fire?: (file: string, record: ScheduleRecord) => Promise<Fired>;
   },
 ): Promise<number> {
   let parsed: ReturnType<typeof parsePlace>;
@@ -59,47 +77,53 @@ export async function tickCommand(
   const stuck: string[] = [];
   const notReady: NonNullable<TickResultJson["notReady"]> = [];
   const ready = readiness(context.environment, context.run);
+  const failedRuns: string[] = [];
   let failed = false;
   const roots: string[] = [];
+  const tickedElsewhere = new Set<string>();
+  /** Each run root's runs with `events` that a tick may yet wake, and those it can't read, once. */
+  const read = new Map<string, ReturnType<typeof wakeable>>();
+  const wakeableUnder = (root: string) => {
+    const known = read.get(root) ?? wakeable(root);
+    read.set(root, known);
+    return known;
+  };
   /** Each project's runs on its own engine (ADR 0015): this one, or its own in a child. */
   const onItsEngine = async (project: string, root: string) => {
-    let engine: ProjectEngine;
+    let choice: EngineChoice;
     try {
-      engine = engineOf(project, await runFiles(root));
+      choice = chooseEngine(project, await runFiles((await wakeableUnder(root)).runs));
     } catch (error) {
       if (!(error instanceof EngineRefused)) throw error;
       failed = true;
       out.stderr(`awf: ${error.message}; its runs are not woken`);
       return;
     }
-    if (engine.kind === "declared") {
+    if (choice.use === "this") roots.push(root);
+    else if (choice.use === "none") {
       failed = true;
       out.stderr(
-        `awf: ${project} declares agentswf in ${engine.manifest} and has none installed, so its runs are not woken: run bun install there`,
+        "declared" in choice
+          ? `awf: ${project} declares agentswf in ${choice.declared} and has none installed, so its runs are not woken: run bun install there`
+          : `awf: ${project}'s agentswf is ${choice.mismatched} and its engine ${ENGINE_VERSION}, so its runs are not woken: run bun install there`,
       );
-    } else if (engine.kind === "installed" && engine.version !== ENGINE_VERSION) {
-      // This is the engine the project's agentswf runs, and they disagree: another child would find
-      // the same, without end.
-      if (isOwnEngine(engine)) {
-        failed = true;
-        out.stderr(
-          `awf: ${project}'s agentswf is ${engine.version} and its engine ${ENGINE_VERSION}, so its runs are not woken: run bun install there`,
-        );
-        return;
-      }
-      const ticked = await tickElsewhere(project, root, engine, context.environment, out);
+    } else {
+      const ticked = await tickElsewhere(project, root, choice.engine, context.environment, out);
+      tickedElsewhere.add(realPath(project));
       woke.push(...ticked.woke);
+      failedRuns.push(...ticked.failed);
       stuck.push(...ticked.stuck);
       unreadable.push(...ticked.unreadable);
       notReady.push(...ticked.notReady);
       if (!ticked.ok) failed = true;
-    } else roots.push(root);
+    }
   };
-  if (!parsed.rest.includes("--all")) {
+  const all = parsed.rest.includes("--all");
+  if (!all) {
     // A project's own run root is its engine's to tick; any other, the operator's, this one's.
     const root = resolve(place.runRoot);
-    if (basename(root) === "runs" && basename(dirname(root)) === ".awf")
-      await onItsEngine(dirname(dirname(root)), root);
+    const project = projectOfRunRoot(root);
+    if (project !== undefined) await onItsEngine(project, root);
     else roots.push(root);
   } else
     for (const project of await listProjects(context.home)) {
@@ -111,18 +135,14 @@ export async function tickCommand(
       // A project a plain run registered (ADR 0016) has nothing for a tick to wake; one on another
       // engine is that engine's to judge, whose records this one may not read.
       const root = projectRunRoot(project);
-      if (!(await listRuns(root)).some((run) => run.record.events) && onThisEngine(project))
-        continue;
+      const { runs, unreadable } = await wakeableUnder(root);
+      if (runs.length === 0 && unreadable.length === 0 && onThisEngine(project)) continue;
       await onItsEngine(project, root);
     }
   for (const root of roots) {
-    for (const run of await listRunEntries(root)) {
-      if (run instanceof RunUnreadable) {
-        // One with events is one a tick would have woken: it is named, not an error.
-        if (run.events) unreadable.push(run.ref);
-        continue;
-      }
-      if (!run.record.events) continue;
+    const { runs, unreadable: unread } = await wakeableUnder(root);
+    unreadable.push(...unread);
+    for (const run of runs) {
       const ref = `${run.record.workflow}/${run.record.id}`;
       try {
         const { workflow, id } = run.record;
@@ -142,8 +162,44 @@ export async function tickCommand(
       }
     }
   }
+  // After the wakes, so a run started now is not also woken by this tick. `--run-root` of the
+  // operator's own holds no schedules: a record's runs are in its project.
+  const fire =
+    context.fire ??
+    ((file: string, record: ScheduleRecord) => fireOnItsEngine(file, record, context));
+  // A record's project is its real path, which `--cwd` may reach by a link.
+  const placed = projectOfRunRoot(place.runRoot);
+  const here = placed === undefined ? undefined : realPath(placed);
+  const due: Extract<Listed, { record: ScheduleRecord }>[] = [];
+  for (const each of await listRecords(context.home)) {
+    if (!("record" in each)) {
+      failed = true;
+      out.stderr(`awf: ${each.file}: ${each.error}`);
+      continue;
+    }
+    if (!all && each.record.project !== here) continue;
+    // A project another engine ticked above had its schedules started there.
+    if (!tickedElsewhere.has(each.record.project)) due.push(each);
+  }
+  // A few at a time: each is a process of its own, and one stuck holds up only its own batch.
+  for (let from = 0; from < due.length; from += FIRES_AT_ONCE) {
+    const batch = due.slice(from, from + FIRES_AT_ONCE);
+    for (const fired of await Promise.all(batch.map((each) => fire(each.file, each.record)))) {
+      woke.push(
+        ...fired.started.map((ref) => ({ ref, did: "started" as const, why: "schedule" as const })),
+      );
+      failedRuns.push(...fired.failed);
+      for (const error of fired.errors) out.stderr(`awf: ${error}`);
+      if (fired.errors.length > 0) failed = true;
+    }
+  }
   // Neither wakes again until someone acts, so a scheduled tick fails for them.
-  if (unreadable.length > 0 || stuck.length > 0) failed = true;
+  if (unreadable.length > 0 || stuck.length > 0 || failedRuns.length > 0) failed = true;
+  if (!json)
+    for (const ref of failedRuns)
+      out.stderr(
+        `awf: ${ref}, the last its schedule started, did not complete and is not retried; awf runs ${ref} says why`,
+      );
   if (!json)
     for (const ref of stuck)
       out.stderr(
@@ -163,6 +219,7 @@ export async function tickCommand(
     const result: TickResultJson = {
       v: TICK_V,
       woke,
+      ...(failedRuns.length ? { failed: failedRuns } : {}),
       ...(stuck.length ? { stuck } : {}),
       ...(unreadable.length ? { unreadable } : {}),
       ...(notReady.length ? { notReady } : {}),
@@ -225,11 +282,42 @@ function readiness(
   };
 }
 
-/** The files the event runs under `root` last ran, by which a project with no engine finds one. */
-async function runFiles(root: string): Promise<string[]> {
+/** How many runs' attempts are read at once. */
+const READS_AT_ONCE = 64;
+
+/**
+ * The runs with `events` under `root` that haven't returned, and the refs of those that can't be
+ * read. A returned run stays so, but for an operator's `--continue`, so a tick neither locks nor
+ * wakes it: finished runs build up, and a lock is written to disk.
+ */
+async function wakeable(root: string): Promise<{ runs: Run[]; unreadable: string[] }> {
+  const unreadable: string[] = [];
+  const events: Run[] = [];
+  for (const run of await listRunEntries(root)) {
+    // One with events is one a tick would have woken: it is named, not an error.
+    if (run instanceof RunUnreadable) {
+      if (run.events) unreadable.push(run.ref);
+    } else if (run.record.events) events.push(run);
+  }
+  const runs: Run[] = [];
+  for (let from = 0; from < events.length; from += READS_AT_ONCE) {
+    const batch = events.slice(from, from + READS_AT_ONCE);
+    const done = await Promise.all(batch.map(returned));
+    runs.push(...batch.filter((_, each) => !done[each]));
+  }
+  return { runs, unreadable };
+}
+
+/** Whether the run's last attempt returned; one whose attempts can't be read is left to `wake`. */
+async function returned(run: Run): Promise<boolean> {
+  const files = await readAttemptFiles(run).catch(() => []);
+  return claimedOf(files).at(-1)?.outcome === "completed";
+}
+
+/** The files those runs last ran, by which a project with no engine finds one. */
+async function runFiles(runs: readonly Run[]): Promise<string[]> {
   const files: string[] = [];
-  for (const run of await listRuns(root)) {
-    if (!run.record.events) continue;
+  for (const run of runs) {
     const file = (await readAttempts(run).catch(() => [])).at(-1)?.file ?? run.record.file;
     if (file !== undefined) files.push(file);
   }
@@ -249,6 +337,7 @@ async function tickElsewhere(
 ): Promise<{
   ok: boolean;
   woke: TickResultJson["woke"];
+  failed: string[];
   stuck: string[];
   unreadable: string[];
   notReady: NonNullable<TickResultJson["notReady"]>;
@@ -271,6 +360,7 @@ async function tickElsewhere(
     return {
       ok: code === 0,
       woke: result.woke,
+      failed: result.failed ?? [],
       stuck: result.stuck ?? [],
       unreadable: result.unreadable ?? [],
       notReady: result.notReady ?? [],
@@ -279,17 +369,7 @@ async function tickElsewhere(
     out.stderr(
       `awf: ${project}'s agentswf ${engine.version} did not say what it woke (exit ${code})`,
     );
-    return { ok: false, woke: [], stuck: [], unreadable: [], notReady: [] };
-  }
-}
-
-/** Whether `engine`'s agentswf runs on this very engine package. */
-function isOwnEngine(engine: InstalledEngine): boolean {
-  try {
-    const theirs = Bun.resolveSync("@agentswf/engine/package.json", engine.dir);
-    return realpathSync(theirs) === realpathSync(join(import.meta.dir, "..", "package.json"));
-  } catch {
-    return false;
+    return { ok: false, woke: [], failed: [], stuck: [], unreadable: [], notReady: [] };
   }
 }
 

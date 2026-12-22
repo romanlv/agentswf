@@ -11,6 +11,7 @@ import { openUsage } from "./open-command";
 import { parkUsage } from "./park-command";
 import { usage as runUsage } from "./run-command";
 import { runsUsage } from "./runs-command";
+import { scheduleUsage } from "./schedule-command";
 import { testUsage } from "./test-command";
 import { tickUsage } from "./tick-command";
 import { wakeUsage } from "./wake-command";
@@ -43,8 +44,13 @@ export const COMMANDS = [
   },
   {
     group: "Run a workflow",
-    commands: { tick: "Wake the runs of workflows with events that are due" },
+    commands: { tick: "Start what is due, and wake the runs that are" },
     help: tickUsage,
+  },
+  {
+    group: "Run a workflow",
+    commands: { schedule: "Turn on the runs a workflow starts on a schedule, and list them" },
+    help: scheduleUsage,
   },
   {
     group: "Run a workflow",

@@ -8,6 +8,7 @@ import {
   eventWorkflowProblem,
   isJsonValue,
   type JsonValue,
+  schedulesProblem,
   WORKFLOW_KIND,
   type Workflow,
 } from "@agentswf/contract/workflow";
@@ -20,6 +21,7 @@ import {
 import * as typebox from "typebox";
 import * as typeboxValue from "typebox/value";
 import * as typeboxSurface from "./author-typebox";
+import { timetableProblem } from "./cron";
 import { messageOf } from "./errors";
 import { realPath } from "./files";
 import { DECISION_ALIASES, OPERATOR_ALIASES } from "./operator-aliases";
@@ -86,8 +88,16 @@ export async function loadWorkflowFile(
     return await load(file, cwd, home);
   } catch (error) {
     if (error instanceof EngineRefused || error instanceof WorkflowFileError) throw error;
-    throw new WorkflowFileError(messageOf(error), { cause: error });
+    throw new WorkflowFileError(loadProblem(error), { cause: error });
   }
+}
+
+/** A file that doesn't parse says where; Bun gives each error's position apart from its message. */
+function loadProblem(error: unknown): string {
+  if (error instanceof AggregateError) return error.errors.map(loadProblem).join("\n");
+  const at = (error as { position?: { file: string; line: number; column: number } | null } | null)
+    ?.position;
+  return at ? `${at.file}:${at.line}:${at.column}: ${messageOf(error)}` : messageOf(error);
 }
 
 /** A workflow file that isn't there, doesn't load, or isn't the workflow it should be. */
@@ -139,6 +149,9 @@ async function load(file: string, cwd: string, home: string): Promise<LoadedWork
       `meta.version: ${JSON.stringify(version)} is not a semver version such as 1.2.0`,
     );
   }
+  // As `tsc` would have checked them, and what only the machine can: a cron or a zone it knows.
+  const badSchedules = schedulesProblem(given.schedules) ?? scheduleTimesProblem(given.schedules);
+  if (badSchedules) throw new Error(badSchedules);
   if (given.events === undefined && given.file !== undefined) {
     // A plain workflow's `file` says where a program finds it and its runs: it must be this one.
     if (typeof given.file !== "string" || realPath(given.file) !== realPath(absolute))
@@ -170,6 +183,7 @@ async function checkDefinitions({ problems, names }: Collected): Promise<void> {
     const problemOf = (name: OperatorName) => {
       if ("runtime" in name) return runtimeProblem(name.runtime, OPERATOR_ALIASES);
       if ("skill" in name) return skillProblem(name.skill);
+      if ("timetable" in name) return timetableProblem(name.timetable);
       return Object.hasOwn(DECISION_ALIASES, name.model)
         ? undefined
         : `unknown decision model "${name.model}"; there is ${Object.keys(DECISION_ALIASES).join(", ")}`;
@@ -185,6 +199,14 @@ async function checkDefinitions({ problems, names }: Collected): Promise<void> {
   throw new DefinitionError(
     [...once.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line),
   );
+}
+
+function scheduleTimesProblem(schedules: AnyWorkflow["schedules"]): string | undefined {
+  for (const [name, schedule] of Object.entries(schedules ?? {})) {
+    const problem = timetableProblem(schedule);
+    if (problem) return `schedules: ${name}: ${problem}`;
+  }
+  return undefined;
 }
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;

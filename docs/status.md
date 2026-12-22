@@ -117,6 +117,10 @@ exists, the code is right, then this page.
   live on 2026-10-10, all five stages on a small ticket in a scratch repo, and a continue from
   `additional-review` reused the four before it. Its reviewers now own the revisions, asking the
   author by message; that loop ran live on 2026-10-12.
+- A workflow starts runs on a schedule and repeats tasks inside one (story 049): `schedules`,
+  turned on by `awf schedule add` and started by `awf tick`; `wf.every`,
+  or `repeat` in an agent's `.md`. Run without a live agent, with real ticks from an empty
+  environment; whether cron or launchd finds a harness's login isn't checked.
 - `bun run eval` checks every supported feature against the live harnesses, on their cheapest
   models; [`testing.md`](testing.md) says what each eval takes and when to run it.
 

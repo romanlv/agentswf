@@ -64,24 +64,44 @@ export type RunStatus = {
 /** How long a run folder with no attempt yet may be an `awf run` still starting. */
 const STARTING_MS = 60_000;
 
+/** A run's state alone, without what `runStatus` reads of its wait beside it. */
+export async function runStanding(
+  run: Run,
+  probe: ProcessStatus = probeProcess,
+  at = Date.now(),
+): Promise<RunStatus> {
+  return withStuck(await launchedStatus(run, probe, at));
+}
+
+/** `statusOf`, with a run no attempt of which has claimed asked whether one is being launched. */
+async function launchedStatus(run: Run, probe: ProcessStatus, at: number): Promise<RunStatus> {
+  const status = statusOf(run, await readAttemptFiles(run), probe, at);
+  if (status.attempts.length > 0 || (status.files.length === 0 && status.state !== "interrupted"))
+    return status;
+  // Its launch failed, or is past the minute an attempt has to claim it: unless a live sender
+  // holds its lock, launching it, nothing runs it.
+  const { workflow, id } = run.record;
+  const launching = await lockHeld(runLockFile(run.root, workflow, id));
+  return { ...status, state: launching ? "running" : "interrupted", checked: true };
+}
+
+function withStuck(status: RunStatus): RunStatus {
+  if (status.state === "running") return status;
+  // A plain run's failed attempt is final; only one whose launches failed sticks.
+  const stuck = status.run.record.events
+    ? stuckOf(status.files)
+    : launchesFailed(status.files) >= STUCK_AFTER;
+  return stuck ? { ...status, state: "stuck" } : status;
+}
+
 export async function runStatus(
   run: Run,
   probe: ProcessStatus = probeProcess,
   at = Date.now(),
 ): Promise<RunStatus> {
-  let status = statusOf(run, await readAttemptFiles(run), probe, at);
-  if (status.attempts.length === 0 && (status.files.length > 0 || status.state === "interrupted")) {
-    // Its launch failed, or is past the minute an attempt has to claim it: unless a live sender
-    // holds its lock, launching it, nothing runs it.
-    const { workflow, id } = run.record;
-    const launching = await lockHeld(runLockFile(run.root, workflow, id));
-    status = { ...status, state: launching ? "running" : "interrupted", checked: true };
-  }
-  if (!run.record.events) {
-    // A plain run's failed attempt is final; only a program's start, whose launches failed, sticks.
-    const stuck = status.state !== "running" && launchesFailed(status.files) >= STUCK_AFTER;
-    return stuck ? { ...status, state: "stuck" } : status;
-  }
+  // The wait is read by the state before `stuck` is said of it.
+  const status = await launchedStatus(run, probe, at);
+  if (!run.record.events) return withStuck(status);
   // A `run.jsonl` that can't be read shows no wait; `awf runs` says why it can't be read.
   const waiting =
     status.state === "running" || status.state === "parked"
@@ -95,7 +115,6 @@ export async function runStatus(
     returned === undefined
       ? undefined
       : await readWaits(run.dir, Date.parse(returned)).then(untakenAtReturn, () => undefined);
-  const stuck = status.state !== "running" && stuckOf(status.files);
   const warm =
     waiting && status.state === "running" && status.checked
       ? await readEvents(run.dir).then(
@@ -104,11 +123,10 @@ export async function runStatus(
         )
       : undefined;
   return {
-    ...status,
+    ...withStuck(status),
     ...(waiting ? { waiting } : {}),
     ...(warm ? { warm } : {}),
     ...(unacknowledged === undefined ? {} : { unacknowledged }),
-    ...(stuck ? { state: "stuck" } : {}),
   };
 }
 

@@ -79,8 +79,8 @@ Self-documenting and self-cleaning; maybe some kind of skills for now.
 - **A workflow router.** One interface that routes signals and events to the right workflow, like
   OpenClaw.
 - **A scheduler.** A system service that watches running workflows, wakes those due, and shares
-  out tokens and budget. `awf tick` wakes what is due today; [[workflow-schedules]] is the next
-  step.
+  out tokens and budget. `awf tick` starts what is scheduled and wakes what is due today
+  ([[049-schedules]]).
 - **Ready for loops.** First-class support for loop graphs.
 
 ## Markdown linting and schema

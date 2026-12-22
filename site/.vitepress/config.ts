@@ -57,6 +57,7 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
     items: [
       ["/guide/events", "Events"],
       ["/guide/timers", "Timers"],
+      ["/guide/schedules", "Schedules"],
       ["/guide/people", "People"],
       ["/guide/hosting-events", "Hosting events"],
       ["/guide/definitions", "Definitions"],

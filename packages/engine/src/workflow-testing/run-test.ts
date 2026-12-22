@@ -134,9 +134,21 @@ export type EarlierAttempt = {
   run?: readonly RunLine[];
 };
 
+type ScheduledOption = { name: string; at?: string; since?: string };
+
 type CommonTestOptions = {
   /** The run's id, as `awf run --id` or a sender names it; `"test"`. */
   id?: string;
+  /**
+   * Where the run's clock starts, which `wf.now()` and its timers read; the real time unless given.
+   * An operation's deadline and a question's `timeout` still pass in real time.
+   */
+  now?: Date;
+  /**
+   * The schedule that started the run, which `wf.scheduled` reads; `at` is the test's start and
+   * `since` is `at` unless given.
+   */
+  scheduled?: ScheduledOption;
   /** Laid out before the run, by path under its directory, which the test removes. */
   files?: Readonly<Record<string, FileTree>>;
   /** Each agent's script, by its key or a pattern such as `"review:*"`. */
@@ -223,6 +235,8 @@ type AnyTestOptions = CommonTestOptions & {
 const OPTION_KEYS: readonly (keyof AnyTestOptions)[] = [
   "args",
   "id",
+  "now",
+  "scheduled",
   "files",
   "agents",
   "compactions",
@@ -313,6 +327,9 @@ function optionsProblem(
     if (!withEvents && (key === "event" || key === "events"))
       return `${key} is an option for a workflow with events, and ${name} declares none`;
   }
+  const { now } = options;
+  if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime())))
+    return "now is a Date the run's clock starts at";
   const panes = panesProblem(options.panes);
   if (panes) return panes;
   const { earlier } = options;
@@ -324,6 +341,11 @@ function optionsProblem(
   return unknown === undefined
     ? undefined
     : `earlier has no ${JSON.stringify(unknown)}: it gives ${EARLIER_KEYS.join(", ")}`;
+}
+
+/** `wf.scheduled` as a schedule would have it. */
+function scheduledOf({ name, at, since }: ScheduledOption, start: string) {
+  return { name, at: at ?? start, since: since ?? at ?? start };
 }
 
 /** Why `panes` isn't what `awf run --workspace` and `--keep-panes` could give; undefined when it is. */
@@ -471,7 +493,11 @@ export async function runTest<Result extends JsonValue>(
     throw new Error(
       "a run of a workflow with events takes fromStage only with earlier, as awf run takes --from-stage only with --continue",
     );
-  const started = startOf(withEvents, options);
+  /** How far the virtual clock is ahead of the real one; behind it, negative. */
+  let ahead = options.now ? options.now.getTime() - Date.now() : 0;
+  const now = () => Date.now() + ahead;
+  const startedAt = new Date(now()).toISOString();
+  const started = startOf(withEvents, options, startedAt);
   const definition = workflow as RunnableWorkflow<JsonValue, Result>;
   const scripts = new Scripts(options.agents);
   const compactionScripts = new Scripts(options.compactions, {
@@ -516,9 +542,6 @@ export async function runTest<Result extends JsonValue>(
       }`,
     );
   };
-  /** How far the virtual clock is ahead of the real one. */
-  let ahead = 0;
-  const now = () => Date.now() + ahead;
   const maxTimers = options.maxTimers ?? 20;
   if (!Number.isInteger(maxTimers) || maxTimers < 0)
     throw new Error(`maxTimers is a whole number of timers, 0 or more, not ${options.maxTimers}`);
@@ -632,7 +655,7 @@ export async function runTest<Result extends JsonValue>(
   let lines: RunLines;
   let ops: EarlierOps;
   try {
-    if (earlier.stages) await recordEarlierAttempt(run.dir, earlier.stages);
+    if (earlier.stages) await recordEarlierAttempt(run.dir, earlier.stages, now());
     if (earlier.run) await writeEarlierLines(run.dir, earlier.run);
     for (const line of earlier.events ?? []) await appendIn(run.dir, line);
     if (started.record) await appendIn(run.dir, started.record);
@@ -674,6 +697,9 @@ export async function runTest<Result extends JsonValue>(
         ops,
         ...(options.fromStage === undefined ? {} : { fromStage: options.fromStage }),
         ...(options.panes === undefined ? {} : { panes: options.panes }),
+        ...(options.scheduled === undefined
+          ? {}
+          : { scheduled: scheduledOf(options.scheduled, startedAt) }),
         ...(options.values === undefined
           ? {}
           : { values: new Map(Object.entries(options.values)) }),
@@ -919,8 +945,9 @@ async function messagesIn(dir: string): Promise<(MessageRecord & { to: string })
 async function recordEarlierAttempt(
   dir: string,
   recorded: Readonly<Record<string, JsonValue | undefined>>,
+  before: number,
 ): Promise<void> {
-  let at = Date.now() - Object.keys(recorded).length * 1_000;
+  let at = before - Object.keys(recorded).length * 1_000;
   const lines = await claimRunLines(dir, 1, new Date(at - 1_000).toISOString());
   for (const [name, value] of Object.entries(recorded)) {
     const time = new Date(at).toISOString();
@@ -998,7 +1025,7 @@ class ScriptedEvents {
         );
       const id = idOf(event.eventId, `${AWF_ID_PREFIX}test.${index + 1}`);
       // A participant's reply is recorded as `awf emit` records one, whatever name it is sent by.
-      const stamped = new Date().toISOString();
+      const stamped = new Date(this.now()).toISOString();
       let sent = {
         id,
         name: event.name,
@@ -1081,6 +1108,7 @@ async function layOut(
 function startOf(
   workflow: EventWorkflow | undefined,
   options: AnyTestOptions,
+  at: string,
 ): { id: string; record?: EventLine } {
   const { event, id = "test" } = options;
   if (typeof id !== "string") throw new Error(`a run's id is a string, not ${JSON.stringify(id)}`);
@@ -1094,7 +1122,7 @@ function startOf(
       `${event.name} doesn't start a run of ${workflow.meta.name}: its starts are ${starts.join(", ")}`,
     );
   const record: EventLine = {
-    at: new Date().toISOString(),
+    at,
     id: event.eventId ?? `${AWF_ID_PREFIX}start`,
     name: event.name,
     data: event.data,

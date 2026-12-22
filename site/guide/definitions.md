@@ -188,6 +188,10 @@ What the team writes reaches it as `awf emit qa/212 team:reply '{"author":"sam",
 from a terminal or a [chat app](/guide/people#connecting-a-chat-app), and `awf inbox qa/212` shows what it
 says.
 
+## Timetables
+
+An entry may say how often a run repeats it, `repeat: { every: 30m }`: [Schedules](/guide/schedules).
+
 ## Catches
 
 - **An edit reaches the next attempt, not the session.** A run that is live keeps the file it read. A

@@ -1,4 +1,5 @@
-import { dirname } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import manifest from "../package.json" with { type: "json" };
 import {
   type InstalledEngine,
@@ -76,4 +77,36 @@ export function checkProjectEngine(
       "no-engine",
       `${project} has no agentswf installed, so it runs on whichever global awf is installed: bun add -d agentswf there`,
     );
+}
+
+/** Whether `engine`'s agentswf runs on this very engine package. */
+export function isOwnEngine(engine: InstalledEngine): boolean {
+  try {
+    const theirs = Bun.resolveSync("@agentswf/engine/package.json", engine.dir);
+    return realpathSync(theirs) === realpathSync(join(import.meta.dir, "..", "package.json"));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which awf sees to a project's runs for a command in this one: this engine, another by a child, or
+ * none, as it declares `agentswf` and has none installed, or the one installed disagrees with its
+ * own engine, which a child would find again without end.
+ */
+export type EngineChoice =
+  | { use: "this"; dir?: string }
+  | { use: "other"; engine: InstalledEngine }
+  | { use: "none"; declared: string }
+  | { use: "none"; mismatched: string };
+
+/** Throws `EngineRefused` where `engineOf` does. */
+export function chooseEngine(project: string, files: readonly string[]): EngineChoice {
+  const engine = engineOf(project, files);
+  if (engine.kind === "declared") return { use: "none", declared: engine.manifest };
+  if (engine.kind !== "installed") return { use: "this" };
+  if (engine.version === ENGINE_VERSION) return { use: "this", dir: engine.dir };
+  return isOwnEngine(engine)
+    ? { use: "none", mismatched: engine.version }
+    : { use: "other", engine };
 }

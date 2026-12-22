@@ -25,6 +25,7 @@ Agents defined in `.md` files are read by [`agentswf/definitions`](/reference/de
 | --- | --- |
 | [`defineWorkflow({ meta, run, prepare?, id?, present?, report? })`](#defineworkflow) | the workflow, as the file's default export |
 | [`defineWorkflow({ …, file, events, starts? })`](#events) | a workflow whose runs take events |
+| [`defineWorkflow({ …, schedules })`](#schedules) | a workflow awf starts on a timetable |
 
 **Agents**
 
@@ -72,6 +73,8 @@ Agents defined in `.md` files are read by [`agentswf/definitions`](/reference/de
 | [`wf.signal(name)`](#signal) | one declared event, as a source |
 | [`wf.at(() => date or null)`](#at) | a select's branch, due at a time the state holds |
 | [`wf.after("3h")`](#after) | `now()` plus a duration, as a `Date` |
+| [`wf.every({ every: "30m" })`](#every) | a select's branch, due again and again; needs `events` |
+| [`wf.scheduled`](#scheduled) | the schedule that started the run |
 | [`wf.started`](#started) | the event that started the run |
 | [`agent.is(e)`, `timer.is(e)`, `signal.is(e)`](#is) | narrows an event |
 
@@ -151,6 +154,7 @@ The guide: [Workflows](/guide/workflows).
 | `present(value, ending)` | Optional. What a completed attempt prints. Without it, or when it returns `undefined` or throws, `awf run` prints the whole record, `out.json`; `--json` always prints the record. |
 | `report(value, ending)` | Optional. Markdown saved as `report.md` beside the run. Called however the attempt ended, so a stopped run can still hand off what its stages found: `value` is `undefined` unless it completed. `undefined` writes no report. |
 | `file`, `events`, `starts` | A workflow whose runs take events: see [Events](#events). |
+| `schedules` | Optional. When awf starts a new run of it: see [`schedules`](#schedules). |
 
 <a id="ending"></a>`ending` says how the attempt ended. Every kind has `stages`, one per stage the
 attempt entered: `stage`, `source` (`"ran"` or `"reused"`), `outcome` (`succeeded`, `stopped` or
@@ -165,6 +169,20 @@ attempt entered: `stage`, `source` (`"ran"` or `"reused"`), `outcome` (`succeede
 The result, every agent's usage and how the attempt ended are kept in `out.json`, in
 `.awf/runs/{workflow}/{id}` under the working directory, for failed and cancelled runs too.
 [The record](/guide/how-it-works#the-record) says what else a run keeps.
+
+### schedules {#schedules}
+
+`schedules` names each time awf starts a new run: `{ nightly: { cron: "0 2 * * *" } }`. A name is
+lowercase letters, digits, `.`, `_`, `@` and `-`, and is part of the run's id. A timetable is one of:
+
+| | |
+| --- | --- |
+| `{ every: "30m" }` | `m`, `h` or `d`, at least `1m` |
+| `{ cron, timezone? }` | five cron fields or `@hourly`, `@daily`, `@weekly`, `@monthly`, read in `timezone`, else the machine's zone |
+
+Nothing starts until [`awf schedule add`](/reference/awf#schedule) turns the workflow on. A
+scheduled run has no arguments, so `prepare` must accept none. [Schedules](/guide/schedules) covers
+late, held and failed runs.
 
 ## Agents
 
@@ -915,6 +933,27 @@ the time. It answers `{ at }`, the time it came for.
   `wf.after()` throw inside it, as does returning anything but a valid `Date` or `null`.
 - A race refuses it.
 
+### wf.every {#every}
+
+`wf.every(schedule)` is a select's branch that comes due on a timetable, as
+[`schedules`](#schedules) takes one, again and again. It answers `{ id, at, since }`: `at`, the time
+it came for, and `since`, the `at` of the one before in this run, or when the run first waited on it.
+
+<<< @/../examples/site/guide/schedules.ts#repeat
+
+- **Counted per run,** from the first wait that names it. A changed timetable counts from the wait
+  that first reads it, so it never fires a time already past. `undefined`, as an agent's file with
+  no `repeat` gives, never comes due.
+- **Late, once,** for the latest time missed. Events ready at the wait come before it.
+- **The branch's name identifies it,** and has one timetable: two under one name throw.
+- **It needs `events`,** so the run can park between times; it throws in a workflow without them.
+- A race refuses it.
+
+### wf.scheduled {#scheduled}
+
+`wf.scheduled` is `{ name, at, since }` in a run a schedule started: which of `schedules`, the time
+it was for, and that of the one before, or when the workflow was turned on. Absent in any other run.
+
 ### wf.after {#after}
 
 `wf.after(duration)` is `now()` plus a [duration](#waiting-on-time): a time for the state to keep,
@@ -1014,6 +1053,10 @@ What `agentswf/workflow` exports for a workflow's own signatures, beside the cal
 | `JsonValue`, `JsonObject` | What args, results, stage values, `meta` and tool results are. |
 | `Workflow<Args, Result, Events>` | What `defineWorkflow` returns. |
 | `DeadlineExceededError`, `DecisionError` | Errors, with `code` `"deadline-exceeded"` and `"decision-failed"`. `DeadlineExceededError`'s `deadline` is the `Date` that passed. |
+| `Schedule`, `Schedules` | A [timetable](#schedules), and what `schedules` is: one by name. |
+| `Tick` | What a schedule or `wf.every` hands the code, `at` and `since`: the type, and a value, the schema to declare that event's input with. |
+| `Scheduled` | What [`wf.scheduled`](#scheduled) is: `name`, `at` and `since`. |
+| `Repeating` | What [`wf.every`](#every) returns: a select's source. |
 | `Duration`, `Timeout`, `When` | A [duration](#waiting-on-time); a call's [bound](#deadlines), `Duration \| Date \| false`; and when a timer is due, `Duration \| Date`. |
 | `WorkflowMeta`, `WorkflowInvocation` | What `meta` is; and what `prepare` is given, `argv` and `cwd`. |
 | `StageSummary` | One stage an attempt entered, as `report` is given it: `stage`, `source` (`ran` or `reused`) and its outcome. |

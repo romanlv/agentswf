@@ -7,12 +7,14 @@ import type {
   OutputSchema,
   RuntimeSelection,
 } from "@agentswf/contract/workflow";
+import { TICK_ID } from "@agentswf/contract/workflow";
 import Type, { type Static } from "typebox";
 import type { DefinitionFile, Section } from "./file";
 import type { At, Text } from "./front";
 import { nearest } from "./names";
 import type { Tell } from "./problems";
 import { closed, closedThrough, type Fields, fits, NonEmpty, objectSchema } from "./schema";
+import { Timetable } from "./timetable";
 
 const Target = {
   effort: Type.Optional(NonEmpty),
@@ -50,6 +52,7 @@ const AGENT = Type.Object(
           do: Type.Optional(NonEmpty),
           prompt: Type.Optional(NonEmpty),
           timeout: Type.Optional(NonEmpty),
+          repeat: Type.Optional(Timetable),
         },
         closed,
       ),
@@ -76,7 +79,7 @@ function misplaced(fields: Fields): Record<string, string> {
       ["alias", "harness", "model", "effort", "placement"],
       "goes in runtime: { harness: claude, model: sonnet }",
     ),
-    ...each(["event", "do", "prompt", "timeout"], "goes with an event, under on"),
+    ...each(["event", "do", "prompt", "timeout", "repeat"], "goes with an event, under on"),
     ...each(["instructions"], "is the text before the first ## section"),
     ...each(
       ["key", "cwd", "sandbox", "pane", "tools", "keepAlive"],
@@ -97,6 +100,7 @@ export type Entry = {
   section?: At<string>;
   prompt?: Text;
   timeout?: At<string>;
+  repeat?: At<unknown>;
 };
 
 /** An agent's file as plain data, each part with its line. */
@@ -114,7 +118,7 @@ export type AgentFile = {
 
 /** What the code says of its events, by name, and of its own fields, their schemas checked. */
 export type CodeSide = { events: ReadonlyMap<string, CodeEvent>; fields: Fields };
-type CodeEvent = { input: Fields; output?: OutputSchema<JsonValue> };
+type CodeEvent = { input: Fields; output?: OutputSchema<JsonValue>; tick: boolean };
 
 /** Checks the code's own side, whose mistakes are the code's and throw as they are. */
 export function codeSide(options: {
@@ -136,7 +140,8 @@ export function codeSide(options: {
     );
     if (both !== undefined)
       throw new Error(`readAgent: "${both}" is in fields and in the input of "${event}"`);
-    events.set(event, { input, output });
+    const tick = (given as { $id?: unknown } | undefined)?.$id === TICK_ID;
+    events.set(event, { input, output, tick });
   }
   return { events, fields };
 }
@@ -164,6 +169,7 @@ export function parseAgent(
       section: maybeAt(entry.do, "on", nth, "do"),
       prompt: entry.prompt === undefined ? undefined : front.textAt("prompt", "on", nth, "prompt"),
       timeout: maybeAt(entry.timeout, "on", nth, "timeout"),
+      repeat: maybeAt(entry.repeat, "on", nth, "repeat"),
     })),
     fields: given.fields ?? {},
     introduction,

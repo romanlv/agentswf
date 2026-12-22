@@ -7,6 +7,7 @@ import type {
   JsonValue,
   OutputOf,
   OutputSchema,
+  Schedule,
 } from "@agentswf/contract/workflow";
 import { checkAgent } from "./agent-checks";
 import {
@@ -45,6 +46,8 @@ export type AgentDefinition<Events, Own> = {
   readonly open: Pick<AgentOpenSpec, "runtime" | "instructions" | "skills">;
   /** The workflow's own settings, as the file has them under `fields`. */
   readonly fields: Own;
+  /** The event's `repeat`, which `wf.every` takes; undefined without one, and then it never comes. */
+  repeat(event: keyof Events & string): Schedule | undefined;
   /** The turn an event asks for, its prompt filled with what came with it. */
   turn<Name extends keyof Events & string>(
     event: Name,
@@ -80,8 +83,10 @@ export function readAgent<
   return defineAgent<Events, Own>(read.value, code);
 }
 
-function noteForEngine({ path: file, runtime, skills = [] }: AgentFile): void {
+function noteForEngine({ path: file, runtime, skills = [], entries }: AgentFile): void {
   noteName({ file, line: runtime.line, runtime: runtime.value });
+  for (const { repeat } of entries)
+    if (repeat) noteName({ file, line: repeat.line, timetable: repeat.value as Schedule });
   for (const { value: skill, line } of skills) if ("repo" in skill) noteName({ file, line, skill });
 }
 
@@ -100,6 +105,13 @@ function defineAgent<Events, Own>(agent: AgentFile, code: CodeSide): AgentDefini
         : {}),
     },
     fields: fields as Own,
+    repeat(name) {
+      if (!code.events.has(name))
+        throw new Error(`${path}: ${unknownName("event", name, [...code.events.keys()])}`);
+      return entries.find((each) => each.event.value === name)?.repeat?.value as
+        | Schedule
+        | undefined;
+    },
     turn(name, ...given: [input?: unknown]) {
       const event = code.events.get(name);
       const entry = entries.find((each) => each.event.value === name);
@@ -125,6 +137,7 @@ function unusable(fail: () => never): AgentDefinition<never, never> {
     get fields() {
       return fail();
     },
+    repeat: fail,
     turn: fail,
   };
 }

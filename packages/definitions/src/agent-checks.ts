@@ -6,12 +6,14 @@ import { type AgentFile, type CodeSide, folderOf, textOf } from "./agent-file";
 import { meantAs, nearest, sameEvents, unknownName } from "./names";
 import type { Tell } from "./problems";
 import { checkText } from "./text-checks";
+import { checkTimetable } from "./timetable";
 
 export function checkAgent(agent: AgentFile, code: CodeSide, tell: Tell): void {
   checkEvents(agent, code, tell);
   checkSections(agent, tell);
   checkPlaceholders(agent, code, tell);
   checkTimeouts(agent, tell);
+  checkRepeats(agent, code, tell);
   checkSkills(agent, tell);
 }
 
@@ -65,6 +67,18 @@ function checkTimeouts({ entries }: AgentFile, tell: Tell): void {
     } catch (error) {
       tell(timeout.line, (error as Error).message);
     }
+  }
+}
+
+/** A repeat is a timetable, on an event the code takes a `Tick` with. */
+function checkRepeats({ entries }: AgentFile, { events }: CodeSide, tell: Tell): void {
+  for (const { event, repeat } of entries) {
+    if (!repeat || !checkTimetable(repeat.value, repeat.line, tell)) continue;
+    if (events.get(event.value)?.tick === false)
+      tell(
+        repeat.line,
+        `"${event.value}" has repeat, so the code declares it with input: Tick, which the prompt gets`,
+      );
   }
 }
 

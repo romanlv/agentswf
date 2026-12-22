@@ -35,6 +35,8 @@ It returns:
 - **`turn(event, input)`**: `prompt`, `schema` and `timeout`, for `agent.run` or `agent.start`. It
   throws for an event it doesn't have, or an `input` that doesn't fit the event's schema.
 - **`fields`**: your own settings, as the file has them.
+- **`repeat(event)`**: the event's `repeat`, which [`wf.every`](/reference/workflow-api#every) takes;
+  `undefined` without one, and then it never comes.
 
 It throws a `DefinitionError` when the file is wrong or doesn't fit the code. `error.problems` lists
 each `{ file, line, problem }`.
@@ -50,6 +52,7 @@ each `{ file, line, problem }`.
 | `on[].do` | the `##` section it is told, by its exact title |
 | `on[].prompt` | or the prompt itself |
 | `on[].timeout` | the turn's, such as `20m` |
+| `on[].repeat` | a [timetable](/reference/workflow-api#schedules): how often a run repeats it. The code declares the event with `input: Tick` |
 | `fields` | your own settings, as the code's `fields` declares them. May be left out when all are optional |
 
 After the frontmatter, the text before the first `##` is the agent's instructions. Each `##` is a section.
@@ -109,6 +112,8 @@ told before the file is compared with the code.
 - a `runtime`, `effort`, harness, skill repository or decision model awf doesn't take, when `awf` loads the
   workflow
 - a skill's folder with no `SKILL.md`
+- a `repeat` that isn't a timetable, a cron that never comes or a time zone there isn't
+- `repeat` on an event whose `input` isn't `Tick`
 - a code block that is never closed, which would hide the sections after it
 
 ## Types {#types}
