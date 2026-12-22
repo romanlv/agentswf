@@ -123,6 +123,9 @@ gets.
 - **A repeat** comes at the run's next `select`.
 - **A failed scheduled run** of a workflow with `events` is retried by `awf tick` until it has failed three times in a row. One
   without `events` is not: `awf tick` reports it, and the next time is its retry.
+- **After the third failure the run is stuck**, and holds its schedule. There is no wait between
+  tries, so with a tick every minute a few minutes without a network or a login are enough. Neither
+  a tick nor an event wakes it then: once the cause is gone, `awf runs {run}` says what to run.
 
 ## Change a timetable
 

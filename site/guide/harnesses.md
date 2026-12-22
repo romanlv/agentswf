@@ -24,7 +24,7 @@ logged in is on [Install](/guide/install#each-harness).
 
 - **The aliases** are `claude`, which is claude's `sonnet`, and `codex`, which is codex's
   `gpt-5.6-sol`. Neither names an effort, so the harness uses its default.
-- **`{ alias, … }`** adds a `placement`, `metered` or `effort` to an alias. A `harness` or `model`
+- **`{ alias, … }`** adds a `placement` or `effort` to an alias. A `harness` or `model`
   you add must match the alias's, or the open rejects.
 - **Spelled out**, `model` goes to the harness as it is, in its own words: claude's `sonnet` or
   `claude-opus-5-5`, codex's `gpt-6-luna`, pi's `{provider}/{model}`, a cursor model id. awf

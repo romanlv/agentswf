@@ -75,7 +75,7 @@ the command that started it:
   one, in the session's directory, with awf's launch flags and your skills, not your harness
   settings or MCP servers.
 - **It takes the options a [fork](/guide/agents#compact-switch-fork) takes,** `runtime`
-  (`placement`, `metered`, `effort`), `instructions` and `pane`, but no `tools`.
+  (`placement`, `effort`), `instructions` and `pane`, but no `tools`.
 - **`null`** means there is no session to fork, and the run's output says why: `awf run` wasn't
   started from an agent's shell, the session's files weren't written in the last 10 minutes, or
   the session is in its first turn and has nothing to copy.
