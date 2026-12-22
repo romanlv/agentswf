@@ -23,11 +23,11 @@ logged in is on [Install](/guide/install#each-harness).
 <<< @/../examples/site/guide/harnesses.ts#runtimes
 
 - **The aliases** are `claude`, which is claude's `sonnet`, and `codex`, which is codex's
-  `gpt-5.6-sol`. Neither names an effort, so the harness uses its default.
+  `gpt-6.2-sol`. Neither names an effort, so the harness uses its default.
 - **`{ alias, … }`** adds a `placement` or `effort` to an alias. A `harness` or `model`
   you add must match the alias's, or the open rejects.
 - **Spelled out**, `model` goes to the harness as it is, in its own words: claude's `sonnet` or
-  `claude-opus-5-5`, codex's `gpt-6-luna`, pi's `{provider}/{model}`, a cursor model id. awf
+  `claude-opus-5-6`, codex's `gpt-6-luna`, pi's `{provider}/{model}`, a cursor model id. awf
   doesn't check the name; the harness does.
 - **An agent keeps its runtime.** Opening the same `key` again with a different harness, model,
   effort or placement rejects.
@@ -35,7 +35,7 @@ logged in is on [Install](/guide/install#each-harness).
 **Which model to start with.** Start with an alias: `"claude"` and `"codex"` are capable
 general-purpose models, and the workflow reads the same whoever runs it. Spell a model out where a
 step needs something else: a small, fast one such as codex's `gpt-6-luna` for a narrow question, as
-the [quick start](/guide/quick-start) does, or a stronger one such as `claude-opus-5-5` for the
+the [quick start](/guide/quick-start) does, or a stronger one such as `claude-opus-5-6` for the
 hardest step. Model names are the harness's own, so its CLI, not awf, says which your login can use.
 
 ## Effort
@@ -47,7 +47,7 @@ hardest step. Model names are the harness's own, so its CLI, not awf, says which
 | claude | `low`, `medium`, `high`, `xhigh`, `max` |
 | codex | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | pi | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
-| cursor | none: name the variant as the model, `gpt-5.6-luna-high` |
+| cursor | none: name the variant as the model, `gpt-6-luna-high` |
 | agy | `none`, `low`, `medium`, `high`, `xhigh`, `max`, each model some; agy refuses one a model lacks |
 
 A level the harness doesn't list rejects the open before anything runs:

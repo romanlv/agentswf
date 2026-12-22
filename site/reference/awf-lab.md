@@ -379,7 +379,7 @@ export default defineGrading<typeof target>({
   graders: [
     amountNamed,
     workflowGrader(() => import("./graders/tone"), { name: "tone", version: "2.0.0", reads: "trial" }),
-    sentences({ agent: "claude/claude-sonnet-5-5", voters: 3, version: "1.0.0" }),
+    sentences({ agent: "claude/claude-sonnet-5-6", voters: 3, version: "1.0.0" }),
   ],
   pass: "2/3",
   compare: better.paired({ primary: "passed", guards: [{ metric: "cost", margin: 0.01 }] }),

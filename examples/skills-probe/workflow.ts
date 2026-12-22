@@ -18,8 +18,8 @@ const PI = {
   placement: "headless",
 } as const;
 // No OpenRouter domain or key reaches a sandbox yet, so a sandboxed pi stays on its codex login.
-const BOX_PI = { ...PI, model: "openai-codex/gpt-5.6-terra" } as const;
-const CLAUDE = { harness: "claude", model: "claude-sonnet-5-5" } as const;
+const BOX_PI = { ...PI, model: "openai-codex/gpt-6.1-terra" } as const;
+const CLAUDE = { harness: "claude", model: "claude-sonnet-5-6" } as const;
 const CURSOR = { harness: "cursor", model: "composer-2.5", placement: "headless" } as const;
 
 /** Which probe makes which value. */

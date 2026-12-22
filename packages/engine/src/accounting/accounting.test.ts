@@ -96,12 +96,13 @@ describe("published prices", () => {
   test("prices every model an agent here is configured to run", () => {
     for (const model of [
       "claude-opus-5",
-      "claude-sonnet-5-5",
+      "claude-sonnet-5-6",
       "claude-sonnet-5",
       "claude-haiku-4-5",
-      "gpt-5.6-sol",
-      "gpt-5.6-terra",
-      "gpt-5.6-luna",
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6-luna",
+      "gpt-6-luna-high",
     ]) {
       expect(PUBLISHED_PRICES.rate(model)).toBeDefined();
     }
@@ -131,6 +132,18 @@ describe("published prices", () => {
       output: 50,
     });
     expect(PUBLISHED_PRICES.rate("gpt-6-sol-2026-09-01")).toMatchObject({ input: 2 });
+    expect(PUBLISHED_PRICES.rate("claude-opus-5-6")).toMatchObject({ input: 4, output: 20 });
+    expect(PUBLISHED_PRICES.rate("claude-sonnet-5-6")).toMatchObject({ input: 2, output: 10 });
+    expect(PUBLISHED_PRICES.rate("gpt-6.2-sol")).toMatchObject({
+      input: 2,
+      cacheRead: 0.1,
+      output: 10,
+    });
+    expect(PUBLISHED_PRICES.rate("gpt-6.1-terra")).toMatchObject({
+      input: 1,
+      cacheRead: 0.05,
+      output: 5,
+    });
   });
 
   test("Haiku 5.5 uses its committed base rate, including dated and context-tagged IDs", () => {
@@ -146,7 +159,7 @@ describe("published prices", () => {
       "gpt-4",
       "codex-auto-review",
       "claude-opus-50",
-      "claude-opus-5-6",
+      "claude-opus-5-7",
       "claude-sonnet-5-1",
       "gpt-5.5-pro",
       "gpt-6-sol-mini",
@@ -194,7 +207,7 @@ describe("published prices", () => {
   });
 
   test("names the table every figure came from", () => {
-    expect(PUBLISHED_PRICES.basis).toBe("list prices 2026-11-25");
+    expect(PUBLISHED_PRICES.basis).toBe("list prices 2026-12-22");
   });
 });
 

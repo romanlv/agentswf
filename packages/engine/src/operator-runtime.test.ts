@@ -38,7 +38,7 @@ describe("operator runtime", () => {
       });
       expect(installed.config.aliases.codex).toEqual({
         harness: "codex",
-        model: "gpt-5.6-sol",
+        model: "gpt-6.2-sol",
       });
       const deadline = { unixMilliseconds: Date.now() + 60_000 };
       const host = await installed.config.host.openRun({

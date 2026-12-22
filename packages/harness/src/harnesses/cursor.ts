@@ -181,7 +181,7 @@ export const cursor = defineHarness(CURSOR, {
   readCompactSummary: "cursor draws its summary on the screen only; its transcript keeps none (C7)",
   promptLead: "cursor acts on a prompt Herdr pastes, with no words of the operator's beside it",
   effort:
-    "cursor names a model's effort in its id, as `gpt-5.6-luna-high`, or as a parameter whose key differs per model; a variant is chosen as the model (M3)",
+    "cursor names a model's effort in its id, as `gpt-6-luna-high`, or as a parameter whose key differs per model; a variant is chosen as the model (M3)",
   readAllowance:
     "only its TUI shows the plan: headless, `-p /usage` and `cursor-agent usage` go to the model as a prompt (2026.10.01)",
   setPane:

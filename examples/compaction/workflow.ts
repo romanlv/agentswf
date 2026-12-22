@@ -9,11 +9,11 @@ import Type from "typebox";
  * for a split one when an extension logged an entry there, and summarizes that without the focus.
  */
 export const RUNTIMES = {
-  claude: { execution: { harness: "claude", model: "claude-sonnet-5-5" } },
+  claude: { execution: { harness: "claude", model: "claude-sonnet-5-6" } },
   "claude-headless": {
     execution: {
       harness: "claude",
-      model: "claude-sonnet-5-5",
+      model: "claude-sonnet-5-6",
       placement: "headless",
     },
   },

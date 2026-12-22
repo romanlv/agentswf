@@ -230,7 +230,7 @@ Run the same cases on two versions side by side. Each version is a **column** of
 ```sh
 git worktree add ../desk-new-prompt                             # bun install there, change the prompt, bump the target's version
 bun awf-lab run --dataset tricky --against ../desk-new-prompt  # your checkout, and that one
-bun awf-lab run --dataset tricky --vary model=claude-haiku-5-5,claude-sonnet-5-5   # a column per value
+bun awf-lab run --dataset tricky --vary model=claude-haiku-5-5,claude-sonnet-5-6   # a column per value
 ```
 
 `--against` runs another checkout of the project, whose `target.ts` must carry a different
@@ -387,7 +387,7 @@ after it, not the repository's history.
   before it, but for a trial whose workflow threw, which always runs again. When in doubt,
   `--fresh`.
 - **The model behind a name changes.** A provider can update the model a name such as
-  `claude-sonnet-5-5` points to, so a kept trial is reused for 14 days only. `reuse.days` in
+  `claude-sonnet-5-6` points to, so a kept trial is reused for 14 days only. `reuse.days` in
   `evals/awf-lab.config.ts` changes that.
 - **Records hold real inputs and results.** Keep a dataset of private data in a private
   repository, and name it in `evals/awf-lab.local.json`, which git ignores.

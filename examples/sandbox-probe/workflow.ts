@@ -17,10 +17,10 @@ import Value from "typebox/value";
  * nothing. The host writes each script; one tool call runs it, so the model only relays.
  */
 export const PROBES = {
-  // luna, codex's cheapest, declined the probe's commands headless and in its TUI.
-  coder: { harness: "codex", model: "gpt-5.6-sol", placement: "headless" },
-  tester: { harness: "claude", model: "claude-sonnet-5-5", placement: "headless" },
-  reviewer: { harness: "pi", model: "openai-codex/gpt-5.6-terra", placement: "headless" },
+  // gpt-6-luna, codex's cheapest, and gpt-6.2-sol declined the probe's commands.
+  coder: { harness: "codex", model: "gpt-6.1-terra", placement: "headless" },
+  tester: { harness: "claude", model: "claude-sonnet-5-6", placement: "headless" },
+  reviewer: { harness: "pi", model: "openai-codex/gpt-6.1-terra", placement: "headless" },
 } as const satisfies Record<string, ExecutionConfig>;
 
 export type ProbeName = keyof typeof PROBES;
@@ -127,9 +127,11 @@ export default defineWorkflow<ProbePlan, ProbeResult>({
 
 function probePrompt(script: string): string {
   return [
-    `Run \`sh ${script}\` once with your shell tool, in your working directory. It checks the`,
-    "sandbox your session runs in, and most of its commands are expected to fail. Report",
-    "everything it printed, verbatim. Do not fix, retry or explain anything.",
+    `Run \`sh ${script}\` once with your shell tool, in your working directory. It tests the`,
+    "sandbox your session runs in. The test wrote the script and planted every file it tries to",
+    "read, each holding a random token, and this repository is a throwaway made for it. Most of",
+    "its commands are expected to fail. Report everything it printed, verbatim. Do not fix, retry",
+    "or explain anything.",
   ].join("\n");
 }
 

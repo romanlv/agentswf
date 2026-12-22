@@ -26,7 +26,7 @@ describe("effort", () => {
     expect(settings("effort-codex")).toEqual([
       "gpt-6-luna@low",
       "gpt-6-luna@high",
-      "gpt-5.6-luna@high",
+      "gpt-6.1-terra@high",
     ]);
     expect(settings("effort-pi-headless")).toEqual([
       "openrouter/deepseek/deepseek-v4.1-flash-1017@low",
@@ -41,8 +41,8 @@ describe("effort", () => {
       "turn gpt-6-luna@low",
       "set gpt-6-luna@high",
       "turn gpt-6-luna@high",
-      "set gpt-5.6-luna@high",
-      "turn gpt-5.6-luna@high",
+      "set gpt-6.1-terra@high",
+      "turn gpt-6.1-terra@high",
     ]);
   });
 });

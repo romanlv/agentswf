@@ -103,7 +103,7 @@ describe("testWorkflow", () => {
     expect(run.agents).toEqual([
       {
         key: "builder",
-        execution: { harness: "codex", model: "gpt-5.6-sol", alias: "codex" },
+        execution: { harness: "codex", model: "gpt-6.2-sol", alias: "codex" },
       },
     ]);
   });
@@ -1040,7 +1040,7 @@ describe("testWorkflow with effort and set", () => {
       now: { harness: "codex", model: "gpt-6-luna", effort: "low", alias: "codex" },
     });
     expect(run.turnsOf("reviewer").map(({ model, effort }) => [model, effort])).toEqual([
-      ["gpt-5.6-sol", "high"],
+      ["gpt-6.2-sol", "high"],
       ["gpt-6-luna", "low"],
       ["gpt-6-luna", "low"],
     ]);
@@ -1049,7 +1049,7 @@ describe("testWorkflow with effort and set", () => {
     ]);
     expect(run.agentOf("reviewer").execution).toEqual({
       harness: "codex",
-      model: "gpt-5.6-sol",
+      model: "gpt-6.2-sol",
       effort: "high",
       alias: "codex",
     });
@@ -1071,7 +1071,7 @@ describe("testWorkflow with effort and set", () => {
       });
       return [
         level,
-        await refusal(cursor.set({ model: "gpt-5.6-luna-high" })),
+        await refusal(cursor.set({ model: "gpt-6-luna-high" })),
         await refusal(cursor.set({ effort: "high" })),
       ];
     });

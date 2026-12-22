@@ -32,7 +32,7 @@ function openai(input: number, cached: number, output: number, write = input * 1
 }
 
 /**
- * List prices, read on 2026-09-23 (Claude Sonnet 5.5 on 2026-09-29, Claude Fable 5.2 on 2026-11-25, GPT-6.1 Sol on 2026-10-01, Claude Haiku 5.5 on 2026-10-07) from https://platform.claude.com/docs/en/about-claude/pricing
+ * List prices, read on 2026-09-23 (Claude Sonnet 5.5 on 2026-09-29, Claude Fable 5.2 on 2026-11-25, GPT-6.1 Sol on 2026-10-01, Claude Haiku 5.5 on 2026-10-07; Claude Opus 5.6 and Sonnet 5.6, GPT-6.2 Sol, GPT-6.1 Terra and GPT-5.6 Sol on 2026-12-22) from https://platform.claude.com/docs/en/about-claude/pricing
  * and https://developers.openai.com/api/docs/pricing, Gemini 4 Neon on 2026-11-25 (Carbon and Hydrogen on 2026-12-16) from
  * https://aistudio.google.com/docs/pricing, and on 2026-09-26 from OpenRouter for Jev. A subscription is not charged per token,
  * but its allowance is drawn down roughly in proportion to these, so they price any run the same
@@ -46,12 +46,14 @@ const RATES: Record<string, ModelRate> = {
   "claude-fable-5-2": anthropic(8, 40, 0.025),
   "claude-fable-5-1": anthropic(10, 50, 0.025),
   "claude-fable-5": anthropic(10, 50),
+  "claude-opus-5-6": anthropic(4, 20, 0.05),
   "claude-opus-5-5": anthropic(4, 20, 0.05),
   "claude-opus-5": anthropic(5, 25),
   "claude-opus-4-8": anthropic(5, 25),
   "claude-opus-4-7": anthropic(5, 25),
   "claude-opus-4-6": anthropic(5, 25),
   "claude-opus-4-5": anthropic(5, 25),
+  "claude-sonnet-5-6": anthropic(2, 10, 0.05),
   "claude-sonnet-5-5": anthropic(2, 10, 0.05),
   "claude-sonnet-5": anthropic(2, 10),
   "claude-sonnet-4-6": anthropic(3, 15),
@@ -59,17 +61,20 @@ const RATES: Record<string, ModelRate> = {
   "claude-haiku-5-5": anthropic(0.1, 0.5),
   "claude-haiku-4-5": anthropic(1, 5),
   "gpt-6-astra": openai(10, 1, 50),
+  "gpt-6.2-sol": openai(2, 0.1, 10),
   "gpt-6.1-sol": openai(2, 0.1, 10),
+  "gpt-6.1-terra": openai(1, 0.05, 5),
   "gpt-6-sol": openai(2, 0.2, 10),
   "gpt-6-luna": openai(0.1, 0.01, 0.5),
-  "gpt-5.6-sol": openai(4, 0.4, 20),
+  "gpt-5.6-sol": openai(5, 0.5, 30),
   "gpt-5.6-terra": openai(2, 0.2, 12),
   "gpt-5.6-luna": openai(0.2, 0.02, 1.2),
   // cursor records these with their effort, at the same rate.
   ...Object.fromEntries(
-    ["-none", "-high", "-xhigh"].map((effort) => [`gpt-5.6-sol${effort}`, openai(4, 0.4, 20)]),
+    ["-none", "-high", "-xhigh"].map((effort) => [`gpt-5.6-sol${effort}`, openai(5, 0.5, 30)]),
   ),
   "gpt-5.6-luna-high": openai(0.2, 0.02, 1.2),
+  "gpt-6-luna-high": openai(0.1, 0.01, 0.5),
   // No cache-write charge is listed for these.
   "gpt-5.5": openai(5, 0.5, 30, 5),
   "gpt-5.4": openai(2.5, 0.25, 15, 2.5),
@@ -107,7 +112,7 @@ const RATES: Record<string, ModelRate> = {
 
 /**
  * A model is priced only as itself: its family id, the id with a release date after it, or either
- * with a context tag such as `[1m]`. Anything else, even a close sibling such as `claude-opus-5-6`
+ * with a context tag such as `[1m]`. Anything else, even a close sibling such as `claude-opus-5-7`
  * or `gpt-5.5-pro`, is unpriced rather than priced at a rate that is not its own.
  */
 function lookup(model: string): ModelRate | undefined {
@@ -117,7 +122,7 @@ function lookup(model: string): ModelRate | undefined {
   return own(bare) ?? (dated ? own(dated[1]!) : undefined);
 }
 
-export const PUBLISHED_PRICES: PriceTable = { basis: "list prices 2026-11-25", rate: lookup };
+export const PUBLISHED_PRICES: PriceTable = { basis: "list prices 2026-12-22", rate: lookup };
 
 /** `cacheWrite1h` is the part of `cacheWrite` with an hour's lifetime; the rest is five minutes. */
 export function costOf(tokens: TokenUsage, rate: ModelRate): number {

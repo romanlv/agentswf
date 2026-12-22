@@ -59,7 +59,7 @@ export type SingleReviewResult = {
 /** Claude, headless: a TUI agent needs the operator's Herdr. */
 const DEFAULT_RUNTIME: ExecutionConfig = {
   harness: "claude",
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   placement: "headless",
 };
 

@@ -252,7 +252,7 @@ describe("awf run", () => {
     );
 
     expect(exitCode).toBe(0);
-    // Sonnet 5 at $2/$0.20/$10 and gpt-5.6-sol at $4/$0.40/$20 per million: $0.0088 + $0.0176.
+    // Sonnet 5 at $2/$0.20/$10 and gpt-6.2-sol at $2/$0.10/$10 per million: $0.0088 + $0.0079.
     // Parallel turns may arrive in either order; the result below remains lens-ordered.
     // Not a terminal: it names the run first, for the agent that started it.
     expect(errors.shift()).toMatch(
@@ -273,18 +273,18 @@ describe("awf run", () => {
       "[0:00] ✓ Minimum review done 2/2 in 0s",
       "",
       expect.stringMatching(
-        /^✓ completed · review-loop \d{8}-\d{4}-[0-9a-f]{4} · 2 agents · \d+s · 21k tokens · ~\$0\.03 at list prices · subscription$/,
+        /^✓ completed · review-loop \d{8}-\d{4}-[0-9a-f]{4} · 2 agents · \d+s · 21k tokens · ~\$0\.02 at list prices · subscription$/,
       ),
       // No stages, and each key a group of its own: it has no colon.
       expect.stringMatching(/^ {2}reviewer-correctness {6}1 agent · \d+s · ~\$0\.01$/),
-      expect.stringMatching(/^ {2}reviewer-maintainability {2}1 agent · \d+s · ~\$0\.02$/),
+      expect.stringMatching(/^ {2}reviewer-maintainability {2}1 agent · \d+s · ~\$0\.01$/),
       expect.stringMatching(/^ {2}records {2}.+\/review-loop\/\d{8}-\d{4}-[0-9a-f]{4}$/),
     ]);
     expect(cleaned).toBe(1);
     expect(adapter.turns).toHaveLength(2);
     expect(adapter.turns.every((turn) => turn.prompt.includes("packages/engine/src"))).toBe(true);
     expect(adapter.activations.map((activation) => activation.execution.model).sort()).toEqual([
-      "gpt-5.6-sol",
+      "gpt-6.2-sol",
       "sonnet",
     ]);
     expect(
@@ -314,12 +314,12 @@ describe("awf run", () => {
     const saved = JSON.parse(readFileSync(join(result.artifacts, "out.json"), "utf8"));
     expect(saved.ref).toBe(`review-loop/${saved.runId}`);
     expect(saved.accounting).toMatchObject({
-      basis: "list prices 2026-11-25",
+      basis: "list prices 2026-12-22",
       billing: "subscription",
       totals: { agents: 2, known: 2, priced: 2 },
-      byModel: [{ model: "claude-sonnet-5" }, { model: "gpt-5.6-sol" }],
+      byModel: [{ model: "claude-sonnet-5" }, { model: "gpt-6.2-sol" }],
     });
-    expect(saved.accounting.totals.estimate).toBeCloseTo(0.0264, 10);
+    expect(saved.accounting.totals.estimate).toBeCloseTo(0.0167, 10);
     expect(saved.usage.map((usage: { spend: unknown[] }) => usage.spend.length)).toEqual([1, 1]);
   });
 
@@ -2937,7 +2937,7 @@ function runtime(adapter: AgentSessionAdapter, accounting?: SessionAccounting): 
   return {
     aliases: {
       claude: { harness: "claude", model: "sonnet" },
-      codex: { harness: "codex", model: "gpt-5.6-sol" },
+      codex: { harness: "codex", model: "gpt-6.2-sol" },
     },
     host: createSingleSessionHostFactory(adapter, accounting),
   };

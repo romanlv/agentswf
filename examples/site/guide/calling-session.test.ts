@@ -38,7 +38,7 @@ describe("test-my-change", () => {
 describe("describe-change", () => {
   test("a fork of the session waiting on the run writes the description", async () => {
     const run = await testWorkflow(describeChange, {
-      caller: { harness: "claude", model: "claude-opus-5-5", here: false },
+      caller: { harness: "claude", model: "claude-opus-5-6", here: false },
       agents: { writer: answer("Expire cache entries after their ttl.") },
     });
     expect(run.value).toBe("Expire cache entries after their ttl.");

@@ -212,11 +212,11 @@ The `runtime` fields:
 | --- | --- |
 | `harness` | `"claude"`, `"codex"`, `"pi"`, `"cursor"` or `"agy"` (Google Antigravity). |
 | `model` | The harness's own model name. |
-| `effort` | In the harness's own words: claude's `low` to `max`, codex's `low` to `ultra`, pi's `off` to `max`, agy's `none` to `max` (each model takes some: `gemini-4-neon` `low` to `xhigh`). cursor takes none: name the variant as the model (`gpt-5.6-luna-high`). Left out, the harness uses its default. |
+| `effort` | In the harness's own words: claude's `low` to `max`, codex's `low` to `ultra`, pi's `off` to `max`, agy's `none` to `max` (each model takes some: `gemini-4-neon` `low` to `xhigh`). cursor takes none: name the variant as the model (`gpt-6-luna-high`). Left out, the harness uses its default. |
 | `placement` | `"tui"`, the default: the harness's own TUI, kept between turns, in a terminal pane in [Herdr](https://herdr.dev) you can watch and type into; or `"headless"`, a process per turn. |
 
 The aliases `awf run` installs are `claude` (claude, `sonnet`) and `codex` (codex,
-`gpt-5.6-sol`). Both open in their TUI unless `placement` says otherwise.
+`gpt-6.2-sol`). Both open in their TUI unless `placement` says otherwise.
 
 <a id="giving-it-work"></a>
 

@@ -4,7 +4,7 @@ import { gather, problems } from "./run-sandbox";
 /**
  * `awf run --sandbox`, live (story 010): a probe on a synthetic change, and quick-check,
  * a workflow opening its own sandbox and a spec that can't open, each under a run sandbox. srt must
- * be installed. 3 agents, ~1 min, ~$0.05–0.17 at list prices; the prober runs on codex gpt-5.6-sol.
+ * be installed. 3 agents, ~1 min, ~$0.05–0.17 at list prices; the prober runs on codex gpt-6.2-sol.
  */
 if (import.meta.main) {
   assertLiveOptIn();

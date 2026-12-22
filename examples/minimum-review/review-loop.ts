@@ -11,7 +11,7 @@ export const reviewLoop = defineReviewWorkflow({
     },
     maintainability: {
       alias: "codex",
-      model: "gpt-5.6-sol",
+      model: "gpt-6.2-sol",
     },
   },
 });

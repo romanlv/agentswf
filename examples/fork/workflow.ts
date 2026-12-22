@@ -15,11 +15,11 @@ import Type from "typebox";
  * compacting, as in `examples/compaction`. Cursor compacts in its TUI only.
  */
 export const RUNTIMES = {
-  claude: { execution: { harness: "claude", model: "claude-sonnet-5-5" } },
+  claude: { execution: { harness: "claude", model: "claude-sonnet-5-6" } },
   "claude-headless": {
     execution: {
       harness: "claude",
-      model: "claude-sonnet-5-5",
+      model: "claude-sonnet-5-6",
       placement: "headless",
     },
   },

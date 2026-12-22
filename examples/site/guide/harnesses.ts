@@ -19,9 +19,9 @@ export const RUNTIMES = {
     effort: "low",
   },
   // cursor takes no effort: the variant is the model
-  cursor: { harness: "cursor", model: "gpt-5.6-luna-high" },
+  cursor: { harness: "cursor", model: "gpt-6-luna-high" },
   // headless: a process per turn, nothing to watch
-  quiet: { harness: "codex", model: "gpt-5.6-sol", placement: "headless" },
+  quiet: { harness: "codex", model: "gpt-6.2-sol", placement: "headless" },
   // headless claude runs on your Claude plan, as its TUI does
   "headless-claude": {
     harness: "claude",
@@ -69,7 +69,7 @@ export default defineWorkflow({
       key: "lister",
       runtime: {
         harness: "codex",
-        model: "gpt-5.6-sol",
+        model: "gpt-6.2-sol",
         effort: "low",
         placement: "headless",
       },

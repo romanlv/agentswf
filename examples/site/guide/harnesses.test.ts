@@ -26,7 +26,7 @@ test("each agent runs on the harness, model, effort and placement it was opened 
   });
   expect(run.agentOf("lister").execution).toEqual({
     harness: "codex",
-    model: "gpt-5.6-sol",
+    model: "gpt-6.2-sol",
     effort: "low",
     placement: "headless",
   });
@@ -56,7 +56,7 @@ test("each runtime shape resolves to a harness, model, effort and placement", as
     alias: { harness: "claude", model: "sonnet", alias: "claude" },
     thorough: {
       harness: "codex",
-      model: "gpt-5.6-sol",
+      model: "gpt-6.2-sol",
       effort: "high",
       alias: "codex",
     },
@@ -65,8 +65,8 @@ test("each runtime shape resolves to a harness, model, effort and placement", as
       model: "openrouter/deepseek/deepseek-v4.1-flash",
       effort: "low",
     },
-    cursor: { harness: "cursor", model: "gpt-5.6-luna-high" },
-    quiet: { harness: "codex", model: "gpt-5.6-sol", placement: "headless" },
+    cursor: { harness: "cursor", model: "gpt-6-luna-high" },
+    quiet: { harness: "codex", model: "gpt-6.2-sol", placement: "headless" },
     "headless-claude": {
       harness: "claude",
       model: "sonnet",

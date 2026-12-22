@@ -6,7 +6,7 @@ import type { RuntimeAliases } from "@agentswf/contract/workflow";
  */
 export const OPERATOR_ALIASES: RuntimeAliases = Object.freeze({
   claude: { harness: "claude", model: "sonnet" },
-  codex: { harness: "codex", model: "gpt-5.6-sol" },
+  codex: { harness: "codex", model: "gpt-6.2-sol" },
 });
 
 /** The decision model aliases `awf run` installs, once it has the provider's key. */

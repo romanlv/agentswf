@@ -11,10 +11,10 @@ import Type from "typebox";
  */
 export const TEAM = ["ada", "grace", "linus"] as const;
 // luna declines commands that look like they probe a sandbox.
-export const TEAM_RUNTIME = { harness: "codex", model: "gpt-5.6-sol" } as const;
+export const TEAM_RUNTIME = { harness: "codex", model: "gpt-6.2-sol" } as const;
 export const AUDITOR_RUNTIME = {
   harness: "pi",
-  model: "openai-codex/gpt-5.6-terra",
+  model: "openai-codex/gpt-6.1-terra",
   placement: "headless",
 } as const satisfies ExecutionConfig;
 

@@ -47,7 +47,7 @@ export default defineWorkflow({
   async run(wf, args: { request: string; commands: string[] }): Promise<ProbeResult> {
     const prober = await wf.agents.open({
       key: "prober",
-      runtime: { harness: "codex", model: "gpt-5.6-sol", placement: "headless" },
+      runtime: { harness: "codex", model: "gpt-6.2-sol", placement: "headless" },
     });
     const reader = await wf.agents.open({
       key: "reader",

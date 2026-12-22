@@ -1,5 +1,5 @@
 ---
-runtime: { harness: codex, model: gpt-5.6-sol, placement: headless }
+runtime: { harness: codex, model: gpt-6.2-sol, placement: headless }
 
 on:
   - event: branch.pushed

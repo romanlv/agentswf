@@ -8,10 +8,10 @@ const RECALLED = Type.Object({ working_on: Type.String() }, { additionalProperti
 describe("fork-caller", () => {
   test("forks the session waiting on the run, on its model, and asks it what it knows", async () => {
     const run = await testWorkflow(forkCaller, {
-      caller: { harness: "claude", model: "claude-opus-5-5", here: false },
+      caller: { harness: "claude", model: "claude-opus-5-6", here: false },
       agents: { fork: answer(RECALLED, { working_on: "story 027" }) },
     });
-    expect(run.value).toEqual({ model: "claude-opus-5-5", workingOn: "story 027" });
+    expect(run.value).toEqual({ model: "claude-opus-5-6", workingOn: "story 027" });
     expect(run.agentOf("fork").forkedFrom).toEqual({ caller: true, turns: 0 });
   });
 

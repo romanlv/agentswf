@@ -12,7 +12,7 @@ import {
  * cannot wait and ask from headless.
  */
 const HEADLESS = {
-  claude: { harness: "claude", model: "claude-sonnet-5-5", placement: "headless" },
+  claude: { harness: "claude", model: "claude-sonnet-5-6", placement: "headless" },
   codex: { harness: "codex", model: "gpt-6-luna", placement: "headless" },
   pi: {
     harness: "pi",

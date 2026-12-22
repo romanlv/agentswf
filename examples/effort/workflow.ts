@@ -16,25 +16,25 @@ import Type from "typebox";
  */
 export const RUNTIMES = {
   claude: {
-    execution: { harness: "claude", model: "claude-sonnet-5-5", effort: "low" },
-    switched: { effort: "high", model: "claude-opus-5-5" },
+    execution: { harness: "claude", model: "claude-sonnet-5-6", effort: "low" },
+    switched: { effort: "high", model: "claude-opus-5-6" },
   },
   "claude-headless": {
     execution: {
       harness: "claude",
-      model: "claude-sonnet-5-5",
+      model: "claude-sonnet-5-6",
       effort: "low",
       placement: "headless",
     },
-    switched: { effort: "high", model: "claude-opus-5-5" },
+    switched: { effort: "high", model: "claude-opus-5-6" },
   },
   codex: {
     execution: { harness: "codex", model: "gpt-6-luna", effort: "low" },
-    switched: { effort: "high", model: "gpt-5.6-luna" },
+    switched: { effort: "high", model: "gpt-6.1-terra" },
   },
   "codex-headless": {
     execution: { harness: "codex", model: "gpt-6-luna", effort: "low", placement: "headless" },
-    switched: { effort: "high", model: "gpt-5.6-luna" },
+    switched: { effort: "high", model: "gpt-6.1-terra" },
   },
   pi: {
     execution: {

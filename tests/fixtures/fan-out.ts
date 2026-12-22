@@ -12,7 +12,7 @@ import {
  */
 const RUNTIMES = {
   codex: { harness: "codex", model: "gpt-6-luna" },
-  claude: { harness: "claude", model: "claude-sonnet-5-5" },
+  claude: { harness: "claude", model: "claude-sonnet-5-6" },
   cursor: { harness: "cursor", model: "composer-2.5" },
 } satisfies Record<string, ExecutionConfig>;
 type Runtime = keyof typeof RUNTIMES;

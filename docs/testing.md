@@ -78,8 +78,8 @@ the total. An eval checks that the pieces connect, not how well a model reasons:
 agents the smallest task that exercises its path, and checks the result in code.
 Each runs on a cheap model where a cheap one is dependable — codex `gpt-6-luna`, pi
 `openrouter/deepseek/deepseek-v4.1-flash-1017` on pi's own OpenRouter login, sandboxed pi
-`openai-codex/gpt-5.6-terra` as no OpenRouter domain or key reaches a sandbox yet — because an
-eval checks the machinery, not the quality of the answer. Claude runs `claude-sonnet-5-5`: on haiku, about one eval in four failed on the model's
+`openai-codex/gpt-6.1-terra` as no OpenRouter domain or key reaches a sandbox yet — because an
+eval checks the machinery, not the quality of the answer. Claude runs `claude-sonnet-5-6`: on haiku, about one eval in four failed on the model's
 own call rather than awf's (a sandbox probe refused as an injection, a `wf result` command
 printed instead of run, a skill listed but not used), 2026-10-01.
 
@@ -176,8 +176,8 @@ What they cover between them:
   a git hook, another sandbox's home. One tool call runs it and the agent relays its output, which
   the workflow splits back by command. Checked from the agents' own transcripts, the listener and
   the working tree. The coder runs first, then the tester and reviewer together. 3 agents, ~40 s,
-  ~$0.10–0.16 at list prices. codex runs on gpt-5.6-sol: luna declined
-  the probe's commands when they were listed one by one. Neither is skipped: each fails, saying why, where its
+  ~$0.10–0.16 at list prices. codex runs on gpt-6.1-terra: luna and
+  gpt-6.2-sol declined the probe's commands. Neither is skipped: each fails, saying why, where its
   provider is not installed or docker's daemon does not answer within 30 s, so a sandbox
   regression cannot pass unseen. `sandbox-docker` builds the default image first when it is
   missing.
@@ -198,7 +198,7 @@ What they cover between them:
   environment or `.env`.
 - `run-sandbox` and `run-sandbox-docker` — `awf run --sandbox` (story 010). A probe on a synthetic
   change, a checkout on its branch with its request beside it, under a run sandbox that reads the
-  request: two codex agents that name no sandbox, a prober on gpt-5.6-sol running fixed commands
+  request: two codex agents that name no sandbox, a prober on gpt-6.2-sol running fixed commands
   and a reader on luna. Both must be in the run's one sandbox. Read from codex's transcripts, not
   the agents' reports: the request and `git diff origin/main...HEAD` must be readable, and the
   change's key, the clone, `~`, GitLab and writing the checkout refused, the key's text in no

@@ -20,7 +20,7 @@ export const RUNTIMES = {
     placement: "headless",
   },
   "pi-tui": { harness: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash-1017" },
-  claude: { harness: "claude", model: "claude-sonnet-5-5" },
+  claude: { harness: "claude", model: "claude-sonnet-5-6" },
   "claude-headless": { harness: "claude", model: "claude-haiku-5-5", placement: "headless" },
   cursor: { harness: "cursor", model: "composer-2.5", placement: "headless" },
   "cursor-tui": { harness: "cursor", model: "composer-2.5" },
