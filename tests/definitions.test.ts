@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { OPERATOR_ALIASES } from "../packages/engine/src/operator-aliases";
 import { runOperatorCli } from "../packages/engine/src/operator-cli";
 import { submit } from "../packages/engine/src/testing";
@@ -178,8 +178,12 @@ test.each(["branch-review", "qa"])(
       stderr: "",
       code: 0,
     });
-    // It started nothing, and left nothing behind, there or at home.
-    expect(readdirSync(homeOf(dir)).filter((name) => name !== ".bun")).toEqual([]);
+    // It started nothing, and left nothing behind, there or at home, where Bun keeps its cache.
+    const left = readdirSync(homeOf(dir), { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => relative(homeOf(dir), join(entry.parentPath, entry.name)))
+      .filter((path) => !/^(\.bun|Library\/Caches\/bun)\//.test(path));
+    expect(left).toEqual([]);
     expect(readdirSync(dir)).toEqual(readdirSync(join(ROOT, "examples", name)));
     const tested = await awf(dir, "test");
     expect({ code: tested.code, failed: / [1-9]\d* fail/.test(tested.stderr) }).toEqual({

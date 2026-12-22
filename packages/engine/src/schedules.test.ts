@@ -38,7 +38,7 @@ afterAll(() => {
 
 /** A home and a project with one workflow, whose `run` is `body`, on `schedules`. */
 async function project(body: string, options: { events?: boolean; schedules?: string } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "awf-schedules-"));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "awf-schedules-")));
   temporary.push(root);
   const home = join(root, "home");
   const dir = join(root, "shop");

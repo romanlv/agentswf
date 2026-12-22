@@ -45,7 +45,7 @@ export default defineWorkflow<{ runtimes: string[]; timeoutMs: number }, Coordin
     });
     return wf.parallel(runtimes, async (runtime) => {
       const investigator = await wf.agents.open({
-        key: `investigator:${runtime}`,
+        key: `investigator-${runtime}`,
         runtime: HEADLESS[runtime as keyof typeof HEADLESS],
       });
       await wf.messages.allow({
