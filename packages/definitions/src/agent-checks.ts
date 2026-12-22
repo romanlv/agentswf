@@ -48,7 +48,8 @@ function checkSections({ entries, sections }: AgentFile, tell: Tell): void {
 /** The introduction may use the file's own fields; what is told at an event, its input too. */
 function checkPlaceholders(agent: AgentFile, { events, fields }: CodeSide, tell: Tell): void {
   const settings = { schema: fields, values: agent.fields };
-  checkText(agent.introduction, { settings }, tell);
+  const later = [...events.values()].map(({ input }) => input);
+  checkText(agent.introduction, { settings, later }, tell);
   const names = agent.entries.map(({ event }) => event.value);
   for (const entry of agent.entries) {
     // A misspelt event is checked as the one it was meant as, so that its text's own mistakes are told now,

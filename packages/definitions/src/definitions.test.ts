@@ -308,7 +308,10 @@ describe("an agent's file", () => {
 
   test("the introduction uses the file's own fields only: it is told before any event", () => {
     expect(wrong("Sign in as", "At {url}, sign in as")).toEqual([
-      '16: unknown placeholder "url"; there is "account", "tries"; for the text itself write \\{url}',
+      '16: "url" comes with an event, and this text is told before any; use it in a ## section',
+    ]);
+    expect(wrong("Sign in as", "At {nowhere}, sign in as")).toEqual([
+      '16: unknown placeholder "nowhere"; there is "account", "tries"; for the text itself write \\{nowhere}',
     ]);
   });
 

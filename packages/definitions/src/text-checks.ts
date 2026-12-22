@@ -7,7 +7,12 @@ import type { Tell } from "./problems";
 import type { Fields } from "./schema";
 
 /** What may fill a text: what comes with an event, and the file's own settings. */
-type Fillers = { input?: Fields; settings?: { schema: Fields; values: JsonObject } };
+type Fillers = {
+  input?: Fields;
+  settings?: { schema: Fields; values: JsonObject };
+  /** What comes with the events told after this text, which can't fill it. */
+  later?: readonly Fields[];
+};
 
 export function checkText({ text, lineOf }: Text, fillers: Fillers, tell: Tell): void {
   for (const placeholder of placeholdersIn(text)) {
@@ -18,7 +23,7 @@ export function checkText({ text, lineOf }: Text, fillers: Fillers, tell: Tell):
 
 function problemOf(
   { name, written, doubled }: Placeholder,
-  { input, settings }: Fillers,
+  { input, settings, later = [] }: Fillers,
 ): string | undefined {
   if (doubled)
     return `{${written}} has two braces; write ${written}, or {\\${written}} for the text itself`;
@@ -34,6 +39,8 @@ function problemOf(
     case "maybe":
       return `"${name}" may be absent or null; have the code always give one, even if it says "none"`;
     case "never": {
+      if (later.some((each) => presenceOf(each, path) !== "never"))
+        return `"${name}" comes with an event, and this text is told before any; use it in a ## section`;
       const known = [input, settings?.schema].flatMap((each) => (each ? namesIn(each) : []));
       return `${unknownName("placeholder", name, known)}; for the text itself write \\${written}`;
     }
