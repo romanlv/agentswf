@@ -1,10 +1,23 @@
 import { createHash } from "node:crypto";
 
+/**
+ * The lab's environment without `GIT_*`, which git runs in: a `GIT_DIR` or `GIT_WORK_TREE` the lab
+ * was started with would point git at another repository's files, or at none.
+ */
+export function gitEnv(): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => !entry[0].startsWith("GIT_") && entry[1] !== undefined,
+    ),
+  );
+}
+
 function tryGit(dir: string, args: readonly string[]): { ok: boolean; out: string } {
   const run = Bun.spawnSync(["git", "-C", dir, ...args], {
     stdout: "pipe",
     stderr: "ignore",
     stdin: "ignore",
+    env: gitEnv(),
   });
   return { ok: run.exitCode === 0, out: run.stdout.toString() };
 }
@@ -20,6 +33,7 @@ export function git(dir: string, args: readonly string[], stdin?: string): strin
       stdout: "pipe",
       stderr: "pipe",
       stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
+      env: gitEnv(),
     },
   );
   if (run.exitCode !== 0) {

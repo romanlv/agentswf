@@ -1,5 +1,6 @@
 import type { AgentPlacement } from "@agentswf/contract/workflow";
 import { STARTUP_BLOCKS } from "./adapters/herdr-startup";
+import { antigravity } from "./harnesses/antigravity";
 import { claude } from "./harnesses/claude";
 import { codex } from "./harnesses/codex";
 import { cursor } from "./harnesses/cursor";
@@ -26,7 +27,13 @@ export { defineHarness } from "./harnesses/define";
  * cannot see, is in `docs/adding-a-harness.md`. The flags are the ones E1 drove and E2 re-drove
  * live.
  */
-export const HARNESSES: Record<Harness, DefinedHarness> = { claude, codex, pi, cursor };
+export const HARNESSES: Record<Harness, DefinedHarness> = {
+  claude,
+  codex,
+  pi,
+  cursor,
+  agy: antigravity,
+};
 
 export function harnessSpec(harness: Harness): HarnessSpec {
   return HARNESSES[harness];

@@ -308,6 +308,73 @@ The report marks the `sentences` grader "not checked against a person" until you
   every case's known good record with no agent and no `setup`, in milliseconds. If one fails, the
   key or a grader is wrong, not the workflow. [How](/reference/awf-lab#known-good).
 
+## Cases about one subject
+
+Several cases often share their input: one merge request reviewed at each of its rounds, one
+customer's history. Put what they share in the dataset's `shared/`, a folder per subject, keep the
+case names flat, and have each case's key name its subject's folder:
+
+```text
+evals/review/
+  shared/
+    2803/                 everything the cases of merge request 2803 read
+    2817/
+  cases/
+    2803-p9/
+      input/input.json    what this case alone is given
+      key.md              shared: [2803/]
+    2817-p2/
+```
+
+```yaml
+---
+marker: lantern-copper-walrus
+shared: [2803/]
+---
+```
+
+The trial's case folder, `trial.dir`, then holds `2803/` with the case's own `input/` over it,
+and the box shows the trial nothing else of `shared/`. A change to a file under `shared/2803/`
+makes the kept trials of that subject's cases stale, as a change to their own input does. A key without `shared` gets
+all of `shared/`, and `[]` none of it. [`shared`](/reference/awf-lab#key-md) takes a file or a
+folder.
+
+### A repository as input
+
+A workflow that works in a git repository can't clone your checkout in the box, which hides its
+`.git`. Give the subject a thin [bundle](https://git-scm.com/docs/git-bundle) instead: the
+commits from where its branches meet, up to the base and each round's head. A bundle that starts
+part-way has prerequisites, and `git clone` refuses it, so you make it from a copy marked shallow
+at that commit, and the workflow fetches it into a repository marked the same way.
+
+Make it once per subject, in your repository:
+
+```sh
+cut=$(git merge-base --octopus "$base" "$round1" "$round2")
+tmp=$(mktemp -d)
+git clone -q --bare --shared . "$tmp/repo.git"
+git -C "$tmp/repo.git" update-ref refs/heads/base "$base"
+git -C "$tmp/repo.git" update-ref refs/heads/round-1 "$round1"
+git -C "$tmp/repo.git" update-ref refs/heads/round-2 "$round2"
+echo "$cut" > "$tmp/repo.git/shallow"
+git -C "$tmp/repo.git" bundle create "$PWD/evals/review/shared/2803/repo.bundle" base round-1 round-2
+echo "$cut" > evals/review/shared/2803/shallow
+rm -rf "$tmp"
+```
+
+The workflow, or `setup`, clones it under `trial.scratch`:
+
+```sh
+git init -q repo
+cp {case folder}/2803/shallow repo/.git/shallow
+git -C repo fetch -q {case folder}/2803/repo.bundle 'refs/heads/*:refs/heads/*'
+git -C repo checkout -q round-2
+```
+
+`git diff base...HEAD` finds its merge-base there, and `git show base:{path}` reads the base's
+files, with no other repository. The bundle holds the tree at that merge-base and the commits
+after it, not the repository's history.
+
 ## The catches
 
 - **`target.ts` loads the workflow only through `workflow: () => import(…)`.** A module imported

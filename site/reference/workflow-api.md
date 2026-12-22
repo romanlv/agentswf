@@ -191,9 +191,9 @@ The `runtime` fields:
 
 | Field | |
 | --- | --- |
-| `harness` | `"claude"`, `"codex"`, `"pi"` or `"cursor"`. |
+| `harness` | `"claude"`, `"codex"`, `"pi"`, `"cursor"` or `"agy"` (Google Antigravity). |
 | `model` | The harness's own model name. |
-| `effort` | In the harness's own words: claude's `low` to `max`, codex's `low` to `ultra`, pi's `off` to `max`. cursor takes none: name the variant as the model (`gpt-5.6-luna-high`). Left out, the harness uses its default. |
+| `effort` | In the harness's own words: claude's `low` to `max`, codex's `low` to `ultra`, pi's `off` to `max`, agy's `none` to `max` (each model takes some: `gemini-4-neon` `low` to `xhigh`). cursor takes none: name the variant as the model (`gpt-5.6-luna-high`). Left out, the harness uses its default. |
 | `placement` | `"tui"`, the default: the harness's own TUI, kept between turns, in a terminal pane in [Herdr](https://herdr.dev) you can watch and type into; or `"headless"`, a process per turn. |
 
 The aliases `awf run` installs are `claude` (claude, `sonnet`) and `codex` (codex,
@@ -266,9 +266,10 @@ what to drop; the next `run` goes on in the compacted session.
 
 - **Fields:** `prompt`, required; `timeout`, as for `run`.
 - **`answered`** means it compacted. `value` is the summary from claude and pi, `""` from codex,
-  which keeps it encrypted, and `""` from cursor.
+  which keeps it encrypted, and `""` from cursor; from agy its summary in a TUI and `""` headless.
 - **Any other outcome** leaves the context as it was, so going on is usually right.
-- **Where:** claude, codex and pi, in their TUI or headless; cursor in its TUI only. pi only
+- **Where:** claude, codex, pi and agy, in their TUI or headless; cursor in its TUI only. agy's
+  summary quotes every prompt of the session, so what a prompt said survives whatever the focus drops. pi only
   summarizes what is older than its last 20k tokens, so a short pi session fails "nothing to
   compact". The calling session's ref, a [`CallerRef`](#agents-caller), has none.
 - It runs after the agent's earlier turns.
@@ -367,7 +368,7 @@ the end of the run.
 
 ### wf.agents.caller {#agents-caller}
 
-`awf run --here`, typed in a claude, codex, pi or cursor session in a Herdr pane, starts the run in
+`awf run --here`, typed in a claude, codex, pi, cursor or agy session in a Herdr pane, starts the run in
 a tab of its own, and the run can drive that session as an agent
 ([the design record](https://github.com/romanlv/agentswf/blob/main/docs/adr/0010-the-calling-session-is-an-agent.md)).
 The guide: [Calling session](/guide/calling-session).
@@ -510,7 +511,8 @@ An inline spec on `open` takes the same fields but `key` and `cwd`, and is alway
   Under docker they share one container; under srt each agent is wrapped on its own, and they meet
   only in the writable paths.
 - **Logins:** claude needs `CLAUDE_CODE_OAUTH_TOKEN` and cursor `CURSOR_API_KEY` in your
-  environment, as their logins live in the keychain; codex and pi copy theirs in.
+  environment, as their logins live in the keychain; codex and pi copy theirs in. agy has no
+  token to stand in for its keychain login, so a sandboxed agy is refused.
 - **git works.** A writable worktree can commit, but its hooks and config can't be changed from
   inside.
 - **`awf run --sandbox box.json`** puts every agent of the run in one sandbox instead; a workflow
@@ -579,7 +581,7 @@ code grants the route and reads typed results; what the agents say is between th
 - **A message arrives between turns**, never into a running one. An idle agent gets a turn of its
   own for it; a busy one gets it with its next turn. An agent that is asked a question can't give
   its result until it replies.
-- **`--await-reply`** works on headless claude, codex and pi, and on a claude TUI agent that
+- **`--await-reply`** works on headless claude, codex, pi and agy, and on a claude TUI agent that
   confirms what it is sent. Elsewhere it is refused `unsupported`, a codex TUI agent included, and the agent
   sends without waiting.
 - **Recorded:** `wf.usage()` marks each operation a message started, and `awf run`, `awf logs`

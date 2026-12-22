@@ -11,6 +11,14 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Added
 
+- agy, Google's Antigravity CLI, is a harness: `harness: "agy"`, on any model `agy models`
+  lists. It runs headless and in its TUI, resumes, forks, compacts with a focus, switches model
+  and effort with `set`, runs `awf run --here`, and its usage is read from its transcripts and
+  priced; `awf allowance` reads its quota. It needs a Google login (`agy login`). It is refused
+  skills and sandboxes: its login is in the keychain, and it reads your skills under `~/.gemini`.
+  A headless agy agent may `wfa send --await-reply`.
+- A sandboxed agent can no longer write agy's project hooks and plugins (`.agents/hooks.json`,
+  `.agents/plugins` and their `.agent`, `_agents`, `_agent` twins), which your next agy would run.
 - An `awf-lab` case can run a workflow an event starts, which the lab used to refuse: `setup`
   returns `event: { runId, name, data, eventId? }` in place of `argv`, as `awf emit` sends it.
   The lab checks the event against the workflow's `events`, its `starts` and the event's schema,
@@ -19,8 +27,34 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   before the first wait: a wait on a later event, or an agent with `keepAlive`, errors the trial
   at once, as the dataset's.
 
+### Changed
+
+- The `AGENTS.md` that `awf init` writes has your agent offer to draft an issue when awf gets in
+  its way, and may mention that a star helps others discover the project. It files and stars
+  nothing itself.
+
 ### Fixed
 
+- awf-lab's refusal of a key's marker says a marker's words are lowercase letters only, with no
+  digits; it used to call `verify-amber-f14` no lowercase words.
+- An agent in a box (`awf run --in`, and every awf-lab trial) whose login check fails says why the
+  box carried in no login for it, such as `CLAUDE_CODE_OAUTH_TOKEN` not set where `awf run`
+  started, and that it may be set there or in the project's `.env`.
+- `awf-lab run {dataset}` is still refused, and now says the form it meant: `awf-lab run --dataset
+  {dataset}`.
+
+## 0.4.2 — 2026-12-04
+
+### Fixed
+
+- awf-lab's box no longer lets a trial read your repository's git history when your code is a
+  worktree or a package of a larger repository: the git directories a worktree's `.git` names,
+  and the repository's own `.git` above a package, are hidden as the code folder's `.git` was. A
+  repository inside your code is hidden as your code is, its `.git` and what its git ignores, and
+  a bare one whole. `GIT_DIR` or `GIT_WORK_TREE` in the lab's environment no longer changes what
+  is hidden, and a trial whose code git can't list is refused instead of hiding nothing.
+- A run that timed out just after a stage stopped on its agent's timed-out turn names that stage
+  as where it ended, as it does when the deadline comes first; it used to name none.
 - A woken run whose agent's login check fails says why it may lack a login its waker had: the
   attempt gets its tokens and settings from the project's `.env`, never from the shell, scheduler
   or reply that woke it. The error names that `.env`, or says there was none, and the login
@@ -38,6 +72,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   `reason`, not twice.
 - A turn of the calling session under `awf run --here` that ends at a dialog gives the dialog's
   question as its reason, as a terminal-pane agent's does, instead of the word `blocked`.
+- `awf-lab` refusing a workflow with `events` says the way round: evaluate a phase of it from a
+  workflow without events whose stages call the same functions.
 - `awf-lab case new` that makes `evals/` in another folder than the one it ran in says where, and
   that making `evals/` here first keeps the cases beside the workflow.
 

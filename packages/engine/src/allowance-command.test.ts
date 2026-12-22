@@ -57,7 +57,7 @@ describe("awf allowance", () => {
       json: true,
     });
     expect(parseAllowanceCommand([])).toEqual({
-      harnesses: ["claude", "codex", "pi", "cursor"],
+      harnesses: ["claude", "codex", "pi", "cursor", "agy"],
       json: false,
     });
     expect(() => parseAllowanceCommand(["gemini"])).toThrow("unknown harness or option: gemini");

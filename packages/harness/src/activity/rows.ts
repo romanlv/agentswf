@@ -183,3 +183,54 @@ function unescaped(literal: string): string {
     return { n: "\n", t: "\t", r: "\r" }[code] ?? code;
   });
 }
+
+/** The fields of an agy tool call worth showing, in order: a command, a path, a search. */
+const AGY_ARGUMENTS = [
+  "CommandLine",
+  "Path",
+  "AbsolutePath",
+  "TargetFile",
+  "Query",
+  "Url",
+  "Prompt",
+];
+
+/** The prompt itself, out of the request and metadata agy wraps every one in. */
+function antigravityRequest(content: string): string {
+  return /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/.exec(content)?.[1] ?? content;
+}
+
+/**
+ * A row of agy's `transcript_full.jsonl`, one per step: a prompt, a model response with its tool
+ * calls, a tool's output, a compaction's checkpoint. Its calls carry no id to pair a result with.
+ */
+export function antigravityActivity(row: Row): ActivityLine {
+  const at = text(row.created_at);
+  const content = text(row.content) ?? "";
+  const items: ActivityItem[] = [];
+  switch (row.type) {
+    case "USER_INPUT": {
+      const said = antigravityRequest(content);
+      if (said.trim()) items.push(message("user", said));
+      break;
+    }
+    case "PLANNER_RESPONSE": {
+      if (content.trim()) items.push(message("agent", content));
+      for (const call of Array.isArray(row.tool_calls) ? row.tool_calls.map(record) : []) {
+        const args = record(call?.args);
+        const shown = AGY_ARGUMENTS.map((key) => args?.[key]).find((v) => typeof v === "string");
+        items.push(tool(text(call?.name) ?? "tool", shown ?? args));
+      }
+      break;
+    }
+    case "GENERIC": {
+      const exit = typeof row.exit_code === "number" ? row.exit_code : undefined;
+      items.push(result(undefined, content, row.status === "ERROR", exit));
+      break;
+    }
+    case "CHECKPOINT":
+      items.push(COMPACTION);
+      break;
+  }
+  return { ...(at ? { at } : {}), items };
+}

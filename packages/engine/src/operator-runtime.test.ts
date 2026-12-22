@@ -509,6 +509,34 @@ describe("operator runtime", () => {
     );
   });
 
+  test("in a box, a failed login check says why the box carried no login", async () => {
+    const run: RunProcess = async () => success(JSON.stringify({ loggedIn: false }));
+    const installed = await installOperatorRuntime(60_000, {
+      home: HOME,
+      run,
+      environment: {
+        AWF_BOX: JSON.stringify({ unlogged: { claude: "CLAUDE_CODE_OAUTH_TOKEN is not set" } }),
+      },
+    });
+    const deadline = { unixMilliseconds: Date.now() + 60_000 };
+    const host = await installed.config.host.openRun({ runId: "run-1", cwd: "/repo", deadline });
+    const message = await host
+      .openAgent({
+        key: "claude",
+        cwd: "/repo",
+        deadline,
+        execution: { harness: "claude", model: "m", placement: "headless" },
+      })
+      .then(
+        () => undefined,
+        (error: Error) => error.message,
+      );
+    await host.close().catch(() => undefined);
+    expect(message).toBe(
+      "Claude subscription authentication is required (claude.ai login or `claude setup-token`); `claude auth status` reads as unknown. This run is in a box, which carried in no claude login: CLAUDE_CODE_OAUTH_TOKEN is not set",
+    );
+  });
+
   test("the run session is made ready once for concurrent TUI agents, and again after a failure", async () => {
     const calls: ProcessInput[] = [];
     const authenticated = subscriptionRunner([]);

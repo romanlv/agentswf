@@ -328,7 +328,7 @@ describe("masking", () => {
       ['{"api_key": "abc"}', '{"api_key": "***"}'],
       ["use sk-ant-abcdefghijklmnopqrstu now", "use *** now"],
       ["ghp_abcdefghijklmnopqrstuvwxyz0123", "***"],
-      ["AKIAABCDEFGHIJKLMNOP", "***"],
+      ["AKIA" + "ABCDEFGHIJKLMNOP", "***"],
       [
         "curl -H 'x-api-key: abc123' https://u:p4ss@host/x",
         "curl -H 'x-api-key: ***' https://***@host/x",

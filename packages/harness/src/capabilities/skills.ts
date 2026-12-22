@@ -97,6 +97,12 @@ const SKILLS: Readonly<Record<Harness, SkillsSupport | Absent>> = {
     inSandbox: (home) => join(home, ".cursor", "skills"),
     launch: () => ({ args: [], env: {} }),
   },
+  // It reads its working directory's `.agents/skills` up to the repository's root, and
+  // `HOME/.gemini/config`'s, which nothing but `HOME` turns off (agy 1.5.32).
+  agy: {
+    absent:
+      "agy reads the operator's skills under HOME/.gemini/config, which only a home of its own shuts out, and that home loses its keychain login",
+  },
 };
 
 function support(harness: string): SkillsSupport {

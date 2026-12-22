@@ -14,7 +14,7 @@ engine copies them to it ([[007-agent-skills|story 007]]).
 This is the standing statement of the design. [[004-sandboxed-agents|Story 004]] built the first
 level and records how it got there, and [[status]] says what is verified today.
 
-Terms. A **harness** is the coding agent program: claude, codex, cursor, pi. An **adapter** is the
+Terms. A **harness** is the coding agent program: claude, codex, cursor, pi, agy. An **adapter** is the
 engine's driver for a harness under one session adapter, such as Herdr or a direct process. The
 **operator** configures the engine on a machine. The **workflow** is the TypeScript that opens
 agents. A **sandbox** is a boundary the workflow opens and puts agents in. A **provider** is one
@@ -36,8 +36,9 @@ harness home of its own.
 An agent opened without `sandbox` inherits all the engine's environment variables but two `WF_*`
 ones (`childEnvironment` in `packages/harness/src/command.ts`): every API key, cloud credential and
 SSH socket the developer holds. The working directory is where it starts, not where it stops.
-Codex runs with `sandbox_mode="danger-full-access"` and cursor with `--force`, because E1 and E2
-granted everything so they could measure result delivery instead of permission prompts.
+Codex runs with `sandbox_mode="danger-full-access"`, cursor with `--force` and agy with
+`--dangerously-skip-permissions`, because E1 and E2 granted everything so they could
+measure result delivery instead of permission prompts.
 
 ## The model
 
@@ -306,13 +307,13 @@ Skills are not in `use`: `AgentOpenSpec.skills` names them, with or without a gr
 workflow's own tools, `AgentOpenSpec.tools` ([[035-workflow-tools|story 035]]): each is code the
 workflow runs, and holding it is the permission to call it.
 
-| | claude | codex | cursor | pi |
-| --- | --- | --- | --- | --- |
-| read / write | OS sandbox on shell children, `--add-dir` | `sandbox_mode`, `writable_roots` | `--sandbox`, `--add-dir` | none |
-| network | domain rules | a boolean | tri-state and allowlist | none |
-| environment variables | none | none | none | none |
-| use | `--allowed-tools`, argument-scoped | mostly ambient | file rules, no flag | tool names only |
-| a denied call | blocked | blocked | blocked | never denied |
+| | claude | codex | cursor | pi | agy |
+| --- | --- | --- | --- | --- | --- |
+| read / write | OS sandbox on shell children, `--add-dir` | `sandbox_mode`, `writable_roots` | `--sandbox`, `--add-dir` | none | `--sandbox`, `--add-dir`; not measured |
+| network | domain rules | a boolean | tri-state and allowlist | none | not measured |
+| environment variables | none | none | none | none | none |
+| use | `--allowed-tools`, argument-scoped | mostly ambient | file rules, no flag | tool names only | `permissions` rules in its settings |
+| a denied call | blocked | blocked | blocked | never denied | not measured |
 
 The level is uneven. Codex holds a boolean, so a domain list widens to "any". No harness holds
 environment variables; the engine's child process does. Pi holds nothing, so it would be refused.

@@ -173,6 +173,16 @@ describe("published prices", () => {
     expect(PUBLISHED_PRICES.rate("gemini-4-neon-fast")).toBeUndefined();
   });
 
+  test("agy's models are priced under the effort it records them by", () => {
+    const million = tokens({ input: 1_000_000, output: 1_000_000 });
+    expect(costOf(million, PUBLISHED_PRICES.rate("gemini-4-carbon-high")!)).toBe(24);
+    expect(costOf(million, PUBLISHED_PRICES.rate("gemini-4-hydrogen-xhigh")!)).toBe(9);
+    expect(PUBLISHED_PRICES.rate("claude-sonnet-5-5-low")).toEqual(
+      PUBLISHED_PRICES.rate("claude-sonnet-5-5"),
+    );
+    expect(PUBLISHED_PRICES.rate("gemini-pro-orchestrator")).toBeUndefined();
+  });
+
   test("GPT-5.6 Sol and Luna are priced under the effort names cursor records them by", () => {
     for (const model of ["gpt-5.6-sol-none", "gpt-5.6-sol-high", "gpt-5.6-sol-xhigh"]) {
       expect(PUBLISHED_PRICES.rate(model)).toEqual(PUBLISHED_PRICES.rate("gpt-5.6-sol")!);

@@ -9,11 +9,11 @@ import { assertLiveOptIn, interruption } from "./live";
  * `awf open` on every headless harness, live (story 042): a quick-check run asks each agent 17 × 23
  * and then 9 more; a copy of each agent's session, and then the session itself, are each asked
  * which two numbers it gave. Both must name 391 and 400. claude is left out: headless it is billed
- * per token, and its TUI is checked by hand. Cents on codex and pi, cursor on its plan.
+ * per token, and its TUI is checked by hand. Cents on codex and pi, cursor and agy on their plans.
  */
 const QUICK_CHECK = join(import.meta.dir, "../examples/quick-check/workflow.ts");
 
-export const RUNTIMES = ["codex", "pi", "cursor"];
+export const RUNTIMES = ["codex", "pi", "cursor", "agy"];
 
 const QUESTION =
   "Which two numbers did you give as answers earlier? Reply with just the two numbers.";
