@@ -11,6 +11,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Added
 
+- awf-lab's box reads more than your code: `sandbox: { read: [...] }` in `target.ts` names
+  folders beside it, relative to `target.ts`, such as a sibling checkout. Each is read-only and
+  hidden in as your code is: its repository's `.git` and a worktree's git directories, what git
+  ignores, and every case's key and eval folder's grading files in it and in each repository
+  inside it. Only with `by: "lab"`; a
+  folder outside git, one git ignores, or one in a case or grading folder is refused. Part of what
+  a kept trial must match.
 - agy, Google's Antigravity CLI, is a harness: `harness: "agy"`, on any model `agy models`
   lists. It runs headless and in its TUI, resumes, forks, compacts with a focus, switches model
   and effort with `set`, runs `awf run --here`, and its usage is read from its transcripts and

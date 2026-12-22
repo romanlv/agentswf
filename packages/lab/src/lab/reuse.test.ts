@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CaseInfo } from "./dataset";
+import { checkTargetFile } from "./eval-files";
 import { buildCases, reuseKey } from "./reuse";
 import { readLimits, resolveSettings } from "./trial-settings";
 
@@ -39,6 +40,16 @@ describe("the reuse key: what a kept trial must match", () => {
     const boxed = resolveSettings({} as never);
     expect(reuseKey({ ...base, settings: boxed })).not.toBe(key);
     expect(reuseKey({ ...base, input: "1".repeat(64) })).not.toBe(key);
+  });
+
+  test("sandbox.read changes it, as written; an empty one keeps a target's kept trials", () => {
+    const boxed = reuseKey({ ...base, settings: resolveSettings({} as never) });
+    const read = (paths: string[]) =>
+      reuseKey({ ...base, settings: resolveSettings({ sandbox: { read: paths } } as never) });
+    expect(read([])).toBe(boxed);
+    expect(read(["../../../notes"])).not.toBe(boxed);
+    expect(read(["../../../notes", "../../../notes"])).toBe(read(["../../../notes"]));
+    expect(read(["../../../other"])).not.toBe(read(["../../../notes"]));
   });
 
   test("a loop's id stands in for the version, matched whole", () => {
@@ -83,6 +94,26 @@ describe("a trial's sandbox and limits, resolved", () => {
     expect(() => readLimits(["workflow=soon"])).toThrow("a number and a unit");
     expect(() => readLimits(["workflow=5m", "workflow=6m"])).toThrow("workflow is given twice");
     expect(readLimits(["setup=90s", "after=2m"])).toEqual({ setup: "90s", after: "2m" });
+  });
+
+  test("sandbox.read is the box's: refused under by workflow, and as an absolute path", () => {
+    const target = (sandbox: object) => ({
+      version: "1.0.0",
+      workflow: { $function: true },
+      setup: { $function: true },
+      sandbox,
+    });
+    expect(() => checkTargetFile("t.ts", target({ by: "workflow", read: ["../x"] }))).toThrow(
+      'sandbox.read is what the lab\'s box reads, and needs by: "lab"',
+    );
+    expect(() => checkTargetFile("t.ts", target({ read: ["/x"] }))).toThrow(
+      "sandbox.read /x: give a path relative to target.ts",
+    );
+    expect(() => checkTargetFile("t.ts", target({ read: ["~/x"] }))).toThrow("relative to");
+    const taken = checkTargetFile("t.ts", target({ read: ["../x", "../x"] }));
+    expect(resolveSettings(taken).sandbox).toMatchObject({ by: "lab", read: ["../x"] });
+    const workflow = checkTargetFile("t.ts", target({ by: "workflow", read: [] }));
+    expect(resolveSettings(workflow).sandbox).not.toHaveProperty("read");
   });
 });
 

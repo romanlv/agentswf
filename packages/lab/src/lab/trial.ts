@@ -12,7 +12,15 @@ import {
 import { TRIAL_ENV } from "../format/trial-env";
 import { type AwfBin, loginRefused, type Runner, withoutCallingSession } from "../shared/runner";
 import { blame, harnessStop, readTrialLines } from "./blame";
-import { type BoxSpec, boxNetwork, boxReach, boxSpec, hiddenOf, writeBoxSpec } from "./box";
+import {
+  type BoxSpec,
+  boxNetwork,
+  boxPaths,
+  boxReach,
+  boxSpec,
+  readPlaceOf,
+  writeBoxSpec,
+} from "./box";
 import type { CaseInfo, DatasetInfo } from "./dataset";
 import { type FactsReader, recordOf } from "./facts";
 import { keepFiles, makeTrialFolders, type Needle, searchFolder, searchText } from "./folders";
@@ -149,13 +157,20 @@ export async function runTrial(
     const path = [folder.bin, lab.env.PATH].filter(Boolean).join(":");
     // The box's run records are its own, copied into the store after: the box never reads it.
     const runRoot = boxed ? join(folders.parent, "runs") : storeRuns;
-    const box: BoxSpec | undefined = boxed
+    const paths = boxed
+      ? boxPaths(
+          sandbox.read ?? [],
+          readPlaceOf(workspace, dataset, targetScript),
+          folder.root,
+          workspace,
+          { data: dataset.dataDir, dir: info.dir },
+        )
+      : undefined;
+    const box: BoxSpec | undefined = paths
       ? boxSpec({
-          read: [folder.root, folders.dir],
+          read: [folder.root, folders.dir, ...paths.read],
           write: [".", dirname(trialFile)],
-          hide: hiddenOf(folder.root, workspace, {
-            trial: { data: dataset.dataDir, dir: info.dir },
-          }),
+          hide: paths.hide,
           network: boxNetwork(sandbox.network, settings.codeHosts),
           webSearch: sandbox.network.webSearch,
           sockets: sandbox.network.sockets,

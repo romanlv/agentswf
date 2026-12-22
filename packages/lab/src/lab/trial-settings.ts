@@ -70,11 +70,19 @@ export function resolveSettings(target: TargetFile, limits: Limits = {}): Resolv
     webSearch: given.network?.webSearch === true,
     sockets: [...(given.network?.sockets ?? [])],
   };
+  // As written, the same in every checkout; absent when empty, so a target without it keeps the
+  // trials it had.
+  const read = [...new Set(given.read ?? [])];
   // A provider names the lab's sandbox, so with `by: "workflow"` it shapes nothing.
   const sandbox: ResolvedSandbox =
     given.by === "workflow"
       ? { by: "workflow", network }
-      : { by: "lab", provider: given.provider ?? "srt", network };
+      : {
+          by: "lab",
+          provider: given.provider ?? "srt",
+          ...(read.length > 0 ? { read } : {}),
+          network,
+        };
   return { sandbox, limits: { ...LIMIT_DEFAULTS, ...target.limits, ...limits } };
 }
 

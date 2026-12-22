@@ -9,7 +9,9 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { ResolvedNetwork } from "../format/settings";
-import { gitEnv } from "./git";
+import { KEY_FILE } from "./dataset";
+import { CONFIG_FILE, TARGET_FILE } from "./eval-files";
+import { gitEnv, gitTop } from "./git";
 import { Refusal } from "./refusal";
 import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
@@ -81,16 +83,22 @@ const GRADING_FILES = ["grading.ts", "graders", "capture.ts", "brief.md"];
  * folder is denied whole by the box. A trial's box, given its `trial`, hides every case and data
  * folder but its own case's `input/`, every eval folder's grading files, the loops' briefs, the
  * config and the local file too. Its dataset's `shared/` is hidden as well: the trial reads what
- * its case names of it in the built case folder.
+ * its case names of it in the built case folder. Each of `reads` is hidden in as a root of its own.
  */
 export function hiddenOf(
   root: string,
   workspace: CaseWorkspace,
-  options: { keep?: readonly string[]; trial?: BoxedCase } = {},
+  options: {
+    keep?: readonly string[];
+    trial?: BoxedCase;
+    /** `sandbox.read`'s folders, real: each hidden in as a root of its own. */
+    reads?: readonly string[];
+  } = {},
 ): string[] {
-  const { keep = [root], trial } = options;
+  const { keep = [root], trial, reads = [] } = options;
   // By real paths, as srt denies them: a store, or the lab's home, may be a link to another disk.
-  const kept = keep.map(realOf);
+  // A read inside a loop's copy is kept as the copy is.
+  const kept = [...keep, ...reads].map(realOf);
   const hidden = [
     ...hiddenAround(realOf(workspace.labHome), kept),
     ...hiddenAround(realOf(workspace.store), kept),
@@ -100,6 +108,11 @@ export function hiddenOf(
   // The code folder's, and the workspace's checkout's wherever it is: another folder of code, such
   // as a loop's copy, may reach the checkout through a read the box was given.
   const roots = [...new Set([root, workspace.root])];
+  // What git ignores in one read path may hold another, or the code: hidden around them.
+  const reached = [...roots, ...reads].map(realOf);
+  for (const path of reads) {
+    for (const each of hiddenInRead(path)) hidden.push(...hiddenAround(each, reached));
+  }
   // A folder inside your checkout as each root holds it: an `--against` worktree has its own.
   const inEach = (path: string) =>
     inside(workspace.root, path)
@@ -207,6 +220,126 @@ function ignoredFiles(root: string, globs: readonly string[]): string[] {
     // A folder hidden whole hides its files: listing each could pass the spawn's limit.
     .filter((path) => !folders.some((folder) => path.startsWith(`${folder}/`)));
   return [...new Set([...folders, ...files])];
+}
+
+/** A column's `target.ts`, and yours, which `sandbox.read`'s paths are relative to. */
+export type ReadPlace = { yours: string; column: string; top: string };
+
+export function readPlaceOf(
+  workspace: CaseWorkspace,
+  dataset: { evalDir: string },
+  column: string,
+): ReadPlace {
+  return {
+    yours: join(dataset.evalDir, TARGET_FILE),
+    column,
+    top: workspace.repository ?? workspace.root,
+  };
+}
+
+/**
+ * `sandbox.read`'s folders for a trial, real, and everything the box hides with them in. A path
+ * is relative to your checkout's `target.ts`: one inside your repository is read as the column's
+ * code holds it, such as an `--against` worktree or a loop's copy; one outside it is the same
+ * folder for every column. Refused where the box would hide it, or couldn't tell what to hide.
+ */
+export function boxPaths(
+  read: readonly string[],
+  place: ReadPlace,
+  root: string,
+  workspace: CaseWorkspace,
+  trial: BoxedCase,
+): { read: string[]; hide: string[] } {
+  const columnTop = resolve(dirname(place.column), relative(dirname(place.yours), place.top));
+  const given = read.map((path) => {
+    const at = resolve(dirname(place.yours), path);
+    const real = inside(place.top, at) ? join(columnTop, relative(place.top, at)) : at;
+    return { path, at: readable(path, real) };
+  });
+  const reads = given.map((g) => g.at);
+  const hide = hiddenOf(root, workspace, { trial, reads });
+  for (const { path, at } of given) {
+    const over = hide.find((hidden) => inside(hidden, at));
+    if (over) throw new Refusal(`sandbox.read ${path}: the box hides ${over}, which holds it`);
+    const grading = gradingAbove(at);
+    if (grading) throw new Refusal(`sandbox.read ${path}: it lies in ${grading}, ${GRADED}`);
+  }
+  return { read: reads, hide };
+}
+
+const GRADED = "which grades trials and no trial reads";
+
+/** The folder at `path`, real, refused where git can't say what to hide in it. */
+function readable(given: string, path: string): string {
+  if (!existsSync(path) || !statSync(path).isDirectory()) {
+    throw new Refusal(`sandbox.read ${given}: no folder at ${path}`);
+  }
+  const real = realpathSync(path);
+  // Outside a repository nothing says which files are secrets, as git's ignore rules do for `.env`.
+  if (!gitTop(real)) {
+    throw new Refusal(
+      `sandbox.read ${given}: ${real} is in no git repository, so the box can't tell which of its files to hide, as it hides what git ignores`,
+    );
+  }
+  const ignoredHere = Bun.spawnSync(["git", "-C", real, "check-ignore", "-q", real], {
+    stdout: "ignore",
+    stderr: "ignore",
+    stdin: "ignore",
+    env: gitEnv(),
+  });
+  if (ignoredHere.exitCode === 0) {
+    throw new Refusal(
+      `sandbox.read ${given}: git ignores ${real}, and the box hides what git ignores`,
+    );
+  }
+  return real;
+}
+
+/** A case folder, or an eval folder's grading file, that holds `path`. */
+function gradingAbove(path: string): string | undefined {
+  for (let at = path; dirname(at) !== at; at = dirname(at)) {
+    const up = dirname(at);
+    if (basename(up).toLowerCase() === "cases" && existsSync(join(at, KEY_FILE))) return at;
+    if (GRADING_FILES.includes(basename(at).toLowerCase()) && isEvalFolder(up)) return at;
+  }
+  return undefined;
+}
+
+/** A folder holding `grading.ts`, or `target.ts` in an `evals/`. */
+function isEvalFolder(dir: string): boolean {
+  return (
+    existsSync(join(dir, "grading.ts")) ||
+    (existsSync(join(dir, TARGET_FILE)) && basename(dirname(dir)).toLowerCase() === "evals")
+  );
+}
+
+const KEY_PATH = /^(.*\/cases\/[^/]+\/key)(\.md$|\/)/;
+
+/**
+ * What the box hides in a folder `sandbox.read` adds, as in a root of its own: what git keeps
+ * there, as in the code folder, and every case's key and every eval folder's grading files and
+ * config, in it and in each repository inside it. Names are matched in any case, as a Mac's disk
+ * finds `KEY.md` for `key.md`, and on the whole path, so a read that is a `cases` folder hides its
+ * keys.
+ */
+function hiddenInRead(path: string): string[] {
+  const evalDirs = new Set<string>();
+  const hidden = gitHidden(path, (file) => {
+    const lower = file.toLowerCase();
+    const name = basename(lower);
+    if ((name === "grading.ts" || name === TARGET_FILE) && isEvalFolder(dirname(file))) {
+      evalDirs.add(dirname(file));
+    }
+    const key = KEY_PATH.exec(lower);
+    return [
+      ...(key ? [file.slice(0, key[1]!.length + (key[2] === ".md" ? 3 : 0))] : []),
+      ...(name === CONFIG_FILE.toLowerCase() ? [file] : []),
+    ];
+  });
+  for (const dir of evalDirs) {
+    hidden.push(...GRADING_FILES.map((name) => join(dir, name)).filter((p) => existsSync(p)));
+  }
+  return [...new Set(hidden)];
 }
 
 /**
