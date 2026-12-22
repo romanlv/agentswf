@@ -35,8 +35,13 @@ export {
 } from "./sandbox-needs";
 export { createSingleSessionHostFactory } from "./single-session-host";
 export * from "./spec";
-export { HOME_ENV, harnessState } from "./state";
+export { HOME_ENV, harnessState, homeEnv } from "./state";
 export * from "./types";
 export { createSessionAccounting, type SessionAccounting } from "./usage/accounting";
-export { readClaudeBilling, readCodexBilling, readCursorLogin } from "./usage/billing";
+export {
+  readAntigravityBilling,
+  readClaudeBilling,
+  readCodexBilling,
+  readCursorLogin,
+} from "./usage/billing";
 export type { SessionRead, UsageRecord } from "./usage/records";

@@ -42,7 +42,7 @@ const readCodexUsage = (...args: Parameters<typeof readCodex>) => recordsOf(read
 const readPiUsage = (...args: Parameters<typeof readPi>) => recordsOf(readPi(...args));
 
 const FIXTURES = join(import.meta.dir, "fixtures");
-const CLAUDE = "11111111-1111-4111-8111-111111111111";
+const CLAUDE = "5f0c2a9e-3b7d-4e1a-9c6b-2d8e4f7a1b3c";
 const CODEX = "22222222-2222-7222-8222-222222222222";
 const PI = "44444444-4444-7444-8444-444444444444";
 const PI_FILE = `--repo--/2026-09-23T17-31-15-224Z_${PI}.jsonl`;

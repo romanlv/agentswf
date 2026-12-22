@@ -1,4 +1,4 @@
-# Messaging live, R1–R7
+# Messaging live, R1–R8
 
 Whether agents use `wf send --await-reply` as [story 029](../stories/029-agent-messaging.md)'s M2
 gate needs, on the built engine, measured 2026-10-12. Each trial is a real `awf run`: a planner
@@ -15,6 +15,7 @@ task says how to wait. Both agents of a pair run one runtime. The scripts and ra
 | R5 | where do agents type `--await-reply`? | **after the peer, 60/60,** while the prompt said "add `--await-reply`"; **0/80** once it showed `wf send --await-reply <peer>` |
 | R6 | do ten claude panes start at once? | **not reliably**: of three runs of 5 pairs beside the headless rounds, one failed when a message operation's first prompt went unconfirmed in 30 s, one lost all five planners' first prompts, and one lost one; 2 pairs at a time, alone, ran clean |
 | R7 | does cursor pass? | **no, 11/20** on `composer-2.5-fast`: 9 planners ran past their 6-minute deadline, 4 before asking; every one that asked waited, and every answer it got it used. `composer-2.5` would not answer at all that day |
+| R8 | does agy pass, headless? | **yes, 20/20** on `gemini-4-neon-medium`, 2026-12-17: every planner asked with `--await-reply`, 18 ended their turn before the answer came, none polled or slept, every architect answered by `reply`, and all 40 deliveries were `observed`; ~$3.18 |
 
 Models: claude `claude-sonnet-5-5`, codex `gpt-6-luna`, pi `openai-codex/gpt-5.6-terra`, cursor
 `composer-2.5-fast`. About

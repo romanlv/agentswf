@@ -201,6 +201,10 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `draft` — each awf process that starts things keeps an owner record under `~/.awf/owners`,
   held by a lock while it lives; one sweep ends what a dead owner recorded, and `awf tick` also
   ends an attempt that outlived its ending or its deadline.
+- [[048-antigravity-harness|048 — agy, Google's Antigravity CLI, as a harness]] —
+  `awaiting-human-review` — agy runs headless and in its TUI, resumes, forks, compacts with a
+  focus, switches model and effort, and its usage and plan are read; skills and sandboxes are
+  refused, its login being in the keychain.
 
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted

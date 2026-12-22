@@ -1,0 +1,5 @@
+{"event":"init","conversation_id":"673cb63c-3a5d-4e68-8a5d-a053e1ec76f5","init":{"cwd":"/tmp/awf-agy/agy1","permission_mode":"always-proceed"}}
+{"event":"step_update","step_update":{"conversation_id":"673cb63c-3a5d-4e68-8a5d-a053e1ec76f5","step_index":5,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"673cb63c-3a5d-4e68-8a5d-a053e1ec76f5","step_index":6,"state":"DONE","step_type":"system_message","duration_seconds":0.000477}}
+{"event":"step_update","step_update":{"conversation_id":"673cb63c-3a5d-4e68-8a5d-a053e1ec76f5","step_index":7,"state":"DONE","step_type":"checkpoint","duration_seconds":3.863887,"usage":{"input_tokens":11115,"output_tokens":308,"thinking_tokens":86,"cache_read_tokens":0,"total_tokens":11423}}}
+{"event":"result","result":{"conversation_id":"673cb63c-3a5d-4e68-8a5d-a053e1ec76f5","status":"SUCCESS","response":"Compacted. I've kept the color (`teal`) and dropped the codeword. What would you like to do next?\n","duration_seconds":15.84077,"num_turns":3,"usage":{"input_tokens":40672,"output_tokens":459,"thinking_tokens":203,"cache_read_tokens":0,"total_tokens":41131}}}

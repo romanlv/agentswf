@@ -13,9 +13,6 @@ hero:
     - theme: alt
       text: Why agents.wf
       link: /guide/
-    - theme: alt
-      text: GitHub
-      link: https://github.com/romanlv/agentswf
 # The cards come after the install line, in the body, rather than before it as `features` would.
 cards:
   - title: Deterministic where it counts
@@ -31,8 +28,8 @@ cards:
     details: It runs on your machine, on your own logins and plan limits, and keeps its records as plain files in your project. MIT. No hosted service sits between you and your agents.
     link: /guide/harnesses#subscription-and-metered
   - title: Measurable
-    details: Every run records each agent's turns, time and tokens. Swap a model, a prompt or a skill, and compare the runs.
-    link: /guide/cost
+    details: Every run records each agent's turns, time and tokens. Evals run the workflow on cases whose answer you know, so you can tell whether a new prompt or model made it better.
+    link: /guide/evals
   - title: Written by your agent
     details: A frontier model writes the workflow, cheaper ones can run it. The typechecker and awf test, which runs it on scripted answers for free, catch its mistakes before any agent starts.
     link: /guide/quick-start#have-your-agent-write-the-next-one
@@ -98,9 +95,8 @@ model is one line, and [Cost](/guide/cost) shows what the change did to a run.
 - **In its evaluation phase.** The design is still moving, and what people build with it decides
   where it goes. Hit a bug, missing a use case, or have a better idea for the design?
   [Open an issue](https://github.com/romanlv/agentswf/issues).
-- **What runs today and what is next:** [status](https://github.com/romanlv/agentswf/blob/main/docs/status.md).
-- **How it is tested:** [the test levels](https://github.com/romanlv/agentswf/blob/main/docs/testing.md),
-  from free to live agents. **What was measured:** [findings](https://github.com/romanlv/agentswf/tree/main/docs/findings).
+- **Star it on GitHub.** If you use it, a [star](https://github.com/romanlv/agentswf) helps
+  others discover it.
 
 ## Your first workflow
 

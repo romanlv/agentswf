@@ -11,13 +11,13 @@ import type { CallerSteps } from "./fixtures/caller-steps";
 import { assertLiveOptIn, interruption } from "./live";
 
 /**
- * `awf run --here` from claude, codex, pi and cursor sessions, live, on their cheapest models
+ * `awf run --here` from claude, codex, pi, cursor and agy sessions, live, on their cheapest models
  * (story 014). Each session is started in a Herdr tab and told to run the command, as an operator
  * would; the run it starts in a tab of its own drives it through three steps. The eval presses Esc
  * a few seconds into the second, a long essay, as an operator stopping it, and the third must
  * still recall the first's number.
  * Codex runs under its workspace-write sandbox with local sockets allowed, as an operator's would.
- * Must run inside Herdr. Four sessions at once, about three minutes and $0.10 at list prices.
+ * Must run inside Herdr. Five sessions at once, about three minutes and $0.20 at list prices.
  */
 const STEPS = join(import.meta.dir, "fixtures/caller-steps.ts");
 const CLI = join(import.meta.dir, "../packages/engine/src/operator-cli.ts");
@@ -41,6 +41,7 @@ const SESSIONS = {
     ...harnessSpec("cursor").interactive({ model: "composer-2.5" }).argv.slice(1),
     "--trust",
   ],
+  agy: harnessSpec("agy").interactive({ model: "gemini-4-neon-low" }).argv.slice(1),
 } as const;
 type Harness = keyof typeof SESSIONS;
 
@@ -50,6 +51,7 @@ const INTERRUPTED: Record<Harness, string> = {
   codex: "cancelled",
   pi: "cancelled",
   cursor: "unanswered",
+  agy: "cancelled",
 };
 
 export function problems(harness: Harness, record: OutputRecord | undefined): string[] {

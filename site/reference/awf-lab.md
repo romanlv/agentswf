@@ -776,6 +776,12 @@ macOS.
   `node_modules` (such as `.env` and the local file), the same in each repository inside your code
   (a bare one whole), the records folders, `ignore`'s files, the lab's store or your home folder.
   `target.ts` and what it imports, such as a helper beside the eval folders, stay readable.
+- **Your code isn't copied.** The trial runs it where it is, read-only, and `trial.scratch` starts
+  empty. A workflow that reads a file beside its own, from `import.meta.dir`, reads your
+  checkout's, or the `--against` folder's: an untracked file is there, one git ignores is hidden
+  as above. A loop's tries run on a copy holding what git would, tracked and untracked files but
+  none it ignores, with your `node_modules` linked in. Data a case needs goes in its
+  [case folder](#case-folder) instead.
 - **It writes** only the trial's own folders.
 - **It reaches** `network.agents`, `network.code` and each logged-in harness's model domains, and
   the sockets `network.sockets` lists. `network.webSearch` keeps the agents' web search.

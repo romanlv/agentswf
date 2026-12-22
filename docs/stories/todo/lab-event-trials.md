@@ -46,6 +46,9 @@ Evaluating one phase needs no more surface than this: `stubStages` before it, `s
 after it, `trial.mockFetch` and `trial.mock` for what it reads outside a stage. A case does not
 reuse a workflow test's scripts, which fake the agent, the one thing a case never fakes.
 
+A second project met this 2026-12-17: evals for a review workflow on 0.4.2 run a wrapper with no
+events and cast `wf` to the shipped workflow's type.
+
 ## Built, in review
 
 The small size is [pull request 7](https://github.com/romanlv/agentswf/pull/7), 2026-12-04. What

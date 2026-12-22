@@ -10,8 +10,8 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * Effort and `set` on every harness and placement that switches, live, on cheap models (story
  * 020): each agent opens at `low`, is set to `high`, then to another model, with a turn between
  * each. Its record must say so, and so must what the harness itself logged it ran at: claude's
- * transcript, codex's rollout, pi's shell. Its last turn must still know the word its first was
- * told. One run of six agents, a headless claude among them, about a minute and $0.50 at
+ * transcript, codex's rollout, agy's transcript, pi's shell. Its last turn must still know the word
+ * its first was told. One run of eight agents, a headless claude among them, about a minute and $0.95 at
  * list prices.
  */
 const EFFORT = join(import.meta.dir, "../examples/effort/workflow.ts");
@@ -90,6 +90,7 @@ export async function problems(
 export async function harnessLog(check: EffortCheck): Promise<Ran[] | undefined> {
   const sessions = [...new Set(check.steps.flatMap((step) => step.sessions))];
   const harness = RUNTIMES[check.runtime].execution.harness;
+  if (harness === "agy") return antigravityLog(sessions);
   const files =
     harness === "claude"
       ? sessions.flatMap((id) => [
@@ -125,6 +126,27 @@ export async function harnessLog(check: EffortCheck): Promise<Ran[] | undefined>
       if (harness === "codex" && row.type === "turn_context") {
         ran.push({ model: row.payload?.model ?? "", effort: row.payload?.effort ?? null });
       }
+    }
+  }
+  return ran;
+}
+
+/** agy logs the model it ran with its effort in the id, as `gemini-4-neon-low`. */
+async function antigravityLog(sessions: readonly string[]): Promise<Ran[] | undefined> {
+  const ran: Ran[] = [];
+  for (const id of sessions) {
+    const file = join(
+      homedir(),
+      ".gemini/antigravity-cli/brain",
+      id,
+      ".system_generated/logs/transcript_full.jsonl",
+    );
+    const text = await readFile(file, "utf8").catch(() => undefined);
+    if (text === undefined) return undefined;
+    for (const line of text.split("\n")) {
+      const model = line.trim() ? (JSON.parse(line) as { model?: string }).model : undefined;
+      const split = model && /^(.+)-(none|low|medium|high|xhigh|max)$/.exec(model);
+      if (split) ran.push({ model: split[1]!, effort: split[2]! });
     }
   }
   return ran;

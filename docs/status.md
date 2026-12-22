@@ -9,7 +9,7 @@ exists, the code is right, then this page.
 - `awf run {workflow.ts}` loads a trusted local workflow and runs it. Each agent's placement is set
   in the workflow, `tui` by default or `headless` (`pane` until 0.1.0-beta.5): a TUI agent gets a tab in the run's Herdr workspace by default, and a headless agent
   runs as a subprocess per turn that resumes one native session. claude, codex and pi run in
-  their TUI (pi since story 017); claude, codex and pi run headless, claude on its
+  their TUI (pi since story 017), and cursor and agy; every harness runs headless, claude on its
   login's plan as in its TUI (2026-11-24; `metered: true` is gone). A TUI agent keeps its pane for all its turns (ADR 0008). TUI agents open in a headless Herdr session of
   their own, `awf` (`AWF_HERDR_SESSION` names another), which awf starts when down from a minimal
   environment and a quiet config, not in the operator's (story 024); `--cwd` sets the directory the workflow works in. A workflow
@@ -71,7 +71,7 @@ exists, the code is right, then this page.
   015, ADR 0007), within the workflow's deadline unless `timeout` bounds it: every harness in its
   TUI, and headless all but cursor, which refuses.
   `examples/compaction` checks each live.
-- `awf run --here`, typed in a claude, codex, pi or cursor session in a Herdr pane, starts the run
+- `awf run --here`, typed in a claude, codex, pi, cursor or agy session in a Herdr pane, starts the run
   in a tab of its own, which drives that session as an agent through `agents.caller` and hands it
   back with a last message (story 014, ADR 0010). The `awf-run` skill wraps it.
 - `examples/quick-check` asks each named harness a known-answer question, with a follow-up in the
@@ -210,8 +210,8 @@ The gates are defined in [`foundation.md`](foundation.md) §12.
   dataset.
 - [014 — a workflow in the current session](stories/014-workflow-in-current-session.md): done,
   approved 2026-10-01. `awf run --here` takes the session it was typed in over as `agents.caller`
-  ([ADR 0010](adr/0010-the-calling-session-is-an-agent.md)); its eval passes on claude, codex, pi
-  and cursor.
+  ([ADR 0010](adr/0010-the-calling-session-is-an-agent.md)); its eval passes on claude, codex, pi,
+  cursor and agy.
 - [015 — native compaction](stories/015-native-compaction.md): done, approved 2026-10-01.
   `agent.compact` runs each harness's own compaction with the workflow's focus, and a TUI agent
   takes more than one operation, so one agent can carry a long task as an operator does with
@@ -237,6 +237,11 @@ The gates are defined in [`foundation.md`](foundation.md) §12.
   either placement, records its tokens headless, and runs in srt and docker sandboxes with
   `CURSOR_API_KEY` and skills, live on 2026-10-04. srt reads macOS's `xcrun` cache, so git in a
   sandbox takes 0.1 s rather than 1.2 s, and a sandboxed pane waits until its harness has drawn.
+- [048 — agy as a harness](stories/048-antigravity-harness.md): awaiting human review. agy 1.5.32 runs
+  headless and in its TUI, forks by ACP, compacts with a focus in both, switches model and effort,
+  answers messages and tools, and is reopened by `awf open`; its usage is read from its transcript
+  and its quota by `agy usage`. Skills and sandboxes are refused: its login is in the keychain.
+  Every live eval that lists harnesses passed for it on 2026-12-16 ([findings](findings/antigravity-harness.md)).
 - [020 — effort and `set`](stories/020-agent-effort.md): done, approved 2026-10-04. An agent opens
   at a reasoning effort, from its alias or its own, and `agent.set({ model?, effort? })` switches
   either for every later operation in the same session: headless by the next resume's flags, in a
