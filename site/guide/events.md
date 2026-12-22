@@ -83,7 +83,7 @@ awf emit --target {file} --id {id} {event} [{json}] [--event-id {id}] [--json]
   returned, or has no run yet and `starts` doesn't list the event.
 
 A workflow can send one too, with `wf.emit(target, id, name, data, { eventId })`. It imports the
-target workflow, so a wrong event name or data shape fails `tsc`. A scheduled workflow that polls
+target workflow, so a wrong event name or data shape fails `tsc`. A workflow on a timetable that polls
 GitLab and tells each merge request's run what changed is built this way.
 
 `awf run {file} --id {id}` starts a run by hand, with no event: it runs to its first wait and
@@ -168,6 +168,8 @@ waits until a time and goes on. A parked run's timer fires at the next `awf tick
 - [Events](/reference/workflow-api#events) and
   [Waiting on time](/reference/workflow-api#waiting-on-time) in the workflow API.
 - [Timers](/guide/timers): races and sleeps on time, moving a timer, and when one fires.
+- [Definitions](/guide/definitions): which events each agent acts on, and its prompt for each, in a
+  `.md` file.
 - [A workflow with events](/reference/testing-api#a-workflow-with-events): testing one, with
   events sent mid-turn and a virtual clock.
 - [People](/guide/people): a person or app answering a run, and an agent kept warm between events.

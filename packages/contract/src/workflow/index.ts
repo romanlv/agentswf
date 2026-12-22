@@ -7,6 +7,7 @@ export * from "./json";
 export * from "./messaging";
 export * from "./participants";
 export * from "./sandboxes";
+export * from "./schedules";
 export * from "./timing";
 export * from "./waits";
 export * from "./workflow";

@@ -37,6 +37,7 @@ import type {
   SandboxKey,
   SandboxSpec,
 } from "./workflow/sandboxes";
+import type { Schedule } from "./workflow/schedules";
 import type { StageOutcome } from "./workflow/workflow";
 
 /**
@@ -441,8 +442,11 @@ export type RunRecord = {
   created: string;
   /** A run of a workflow with `events`: its `cwd` is its project, and its `argv` empty. */
   events?: true;
+  /** The schedule that started it, and whether `awf tick` did or `awf schedule run`, by hand. */
+  scheduled?: { name: string; at: string; since: string; by: "tick" | "hand" };
   /**
-   * With `events`, or `args`: the `PATH` it was first started with, which every attempt runs with.
+   * With `events`, `args` or `scheduled`: the `PATH` it was first started with, which every attempt
+   * runs with.
    */
   env?: { PATH: string };
   /**
@@ -471,7 +475,14 @@ export type RunPanes = { workspace?: PaneWorkspace; keep?: KeepPane };
  * from state's is `awf.at.{hash}` of its branch and time, which `branch` and `due` say.
  * Tier: public, stable.
  */
-export type Taken = { id: EventId; timer?: string; branch?: string; due?: string };
+export type Taken = {
+  id: EventId;
+  timer?: string;
+  branch?: string;
+  due?: string;
+  /** A repeat's: the time of the one before, or when the run first waited on it. */
+  since?: string;
+};
 
 /**
  * State saved at a line: each name given takes its value; a name not given keeps its own.
@@ -1039,7 +1050,17 @@ export type RunStateJson = "running" | "interrupted" | "stuck" | AttemptOutcome;
  * With no event ready, the wait takes it at once, under id `awf.at.{hash}` of the branch and the
  * time, which its `took` line names with `branch` and `due`. Tier: public, stable.
  */
-export type WaitTake = { name: string; from?: string; turn?: string; due?: string };
+export type WaitTake = {
+  name: string;
+  from?: string;
+  turn?: string;
+  due?: string;
+  /** A repeat's timetable as this wait read it; `null` when it has none, and takes nothing. */
+  schedule?: Schedule | null;
+  /** Since when this timetable is counted: the wait that first read it. */
+  counted?: string;
+  since?: string;
+};
 
 /**
  * A run of a workflow with `events` at its wait, live or parked: the wait's label, and `until`, an
@@ -1361,8 +1382,11 @@ export type TickResultJson = {
     ref: string;
     /** `started` for a run whose first attempt never started, as its launch failed. */
     did: "started" | "continued";
-    why: "event" | "timer" | "crashed" | "failed";
+    /** `schedule`: a workflow turned on with `awf schedule add` was due, and the run is new. */
+    why: "event" | "timer" | "crashed" | "failed" | "schedule";
   }[];
+  /** Scheduled runs of workflows without `events`, each its schedule's latest, that didn't complete. */
+  failed?: string[];
   /** Runs that failed three times in a row, so not woken; `awf runs {run}` says what to run next. */
   stuck?: string[];
   /** Runs with events whose record can't be read, so not woken; `awf runs` says why. */
@@ -1406,6 +1430,39 @@ export type ParkResultJson = {
   attempt?: number;
   warm?: boolean;
 };
+
+/** One schedule of a workflow turned on, as `awf schedule` lists it. */
+export type ScheduleJson = {
+  workflow: string;
+  project: string;
+  name: string;
+  timetable: Schedule;
+  /** The next time a run is due, an ISO time; in the past while one is due and not yet started. */
+  next: string;
+  /** The latest run a tick started for it, and its state. */
+  last?: { ref: string; state: RunStateJson };
+  /** Why the next isn't started yet. */
+  held?: "running" | "retrying" | "stuck";
+  /** How many of its runs are parked, waiting on something; they don't hold the next. */
+  parked?: number;
+};
+
+/** `awf schedule --json`; `unreadable`, records that can't be read. */
+export type ScheduleListJson = { v: 1; schedules: ScheduleJson[]; unreadable?: string[] };
+
+/** `awf schedule add --json`: what is on, and when each is next due. */
+export type ScheduleAddJson = {
+  v: 1;
+  workflow: string;
+  project: string;
+  schedules: ScheduleJson[];
+};
+
+/** `awf schedule run --json`: the run it started. */
+export type ScheduleRunJson = { v: 1; ref: string };
+
+/** `awf schedule remove --json`. */
+export type ScheduleRemoveJson = { v: 1; workflow: string; project: string };
 
 /** `awf wake --json`: the timer the wake fired, and what was done to the run. */
 export type WakeResultJson = {

@@ -32,7 +32,7 @@ Notes:
   harness. Deadlines are still on the real clock (`deadlines.ts`).
 - Author code already reads the test's clock: `wf.now()` is the virtual clock in a test. So only
   the engine's own deadlines are left to move onto it.
-- A test's start time and a clock a script can read are [[test-clock-start]], a separate change.
+- A test's start time is `testWorkflow`'s `now`; a clock a fake can read is [[test-clock-start]].
 - Once this ships, `reply.hang()` and the stall limit change meaning (instant; virtual), and a
   scripted answer can say how long its turn took. Story 012 sketches it as
   `answer(WORK, value).took("12m")`, beside `.spent(…)` for a turn's cost once a workflow can

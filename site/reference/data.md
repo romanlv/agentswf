@@ -26,7 +26,7 @@ You rarely need to open the files: `awf runs` and `awf logs` read them for you, 
   ([Runs](/guide/runs#id-attempts-and-status)).
 - A run of a workflow with `events` lives in its workflow file's project: the nearest folder at or
   above the file that holds `.awf/`, else the file's own folder, whoever sends the event
-  ([Events](/guide/events)).
+  ([Events](/guide/events)). So does a run a schedule started.
 
 awf writes a `.gitignore` holding `*` into the runs folder the first time it makes a run there, so
 no run is committed by accident. Only you can open the runs folder and the folders under it,
@@ -173,12 +173,15 @@ What the run is, fixed for its life. A continue, and a wake, take its arguments,
 | `cwd` | where every attempt works |
 | `sandbox` | `--sandbox`'s spec as its file gave it, or `null` |
 | `created` | when the run was made |
-| `events`, `env.PATH`, `file` | a run of a workflow with `events` only: the `PATH` every attempt runs with, and the file it was first started from |
+| `events` | a run of a workflow with `events` |
+| `env.PATH`, `file` | a run with `events`, one a schedule started, or one a program did: the `PATH` every attempt runs with, and the file it was first started from |
+| `scheduled` | `{ name, at, since, by }`, the schedule that started it: `by` is `tick`, or `hand` for `awf schedule run` |
 | `panes` | `{ workspace?, keep? }`, `--workspace` and `--keep-panes` as given: `"run"`, `"origin"` or `{ "name": … }`, and `never`, `on-failure` or `always`. Absent when neither was, and for a run an event started |
 
 ### attempts/{n}.json
 
-One per time the run is run, by `awf run` or by a background launch of `awf emit` or `awf tick`,
+One per time the run is run, by `awf run` or by a background launch of `awf emit`, `awf tick` or
+`awf schedule run`,
 numbered from 1. Written when the attempt starts, and again, whole,
 when it ends.
 
@@ -239,13 +242,13 @@ an earlier attempt adds after it is ignored.
 | Kind | Fields |
 | --- | --- |
 | `timer` | a timer as first set: `name`, `due`, and `when` as the code gave it; when cancelled, the same line again with `cancelled` |
-| `wait` | a wait as it starts: its `label`, what it `takes`, its `race`, and outside a race the event ids it `acks`, or `returns` when an attempt's first `select` doesn't take what an earlier attempt took, which stays unacknowledged. Older runs may carry a `stage`, a wait inside one |
+| `wait` | a wait as it starts: its `label`, what it `takes` (a [`wf.every`](/reference/workflow-api#every) branch's with its `schedule`, `counted`, since when that timetable is counted, `due` and `since`), its `race`, and outside a race the event ids it `acks`, or `returns` when an attempt's first `select` doesn't take what an earlier attempt took, which stays unacknowledged. Older runs may carry a `stage`, a wait inside one |
 | `took` | what a wait returned, by id; held until a later wait acknowledges it. Older runs may carry a `stage`, a wait inside one |
 | `race` | a race's winning `branch`, and what it `took` |
 
 A timer that comes due is never written as an event: the wait or race that takes it names it by
-an id awf derives from the timer's name, with `timer` beside it, and a time `wf.at()` read by its
-`branch` and `due`.
+an id awf derives from the timer's name, with `timer` beside it, and a time `wf.at()` read, or a
+firing of `wf.every`, by its `branch` and `due`, a firing's with `since`.
 
 **What a continue reuses.** A stage's record is its latest `stage` line; when that line
 `succeeded`, a continue hands its value back instead of running the stage. Each attempt has a
@@ -368,7 +371,7 @@ the earlier attempt's.
 
 ### launches/{launch}.log
 
-With `events` only: the output of each attempt that `awf emit` or `awf tick` started in the
+With `events`, or started by a schedule: the output of each attempt started in the
 background, where there is no terminal to print to. The attempt's file names its `launch`.
 
 ### work/
@@ -416,7 +419,8 @@ What awf keeps for every run on the machine, whatever their run root.
 
 | Path | What it holds |
 | --- | --- |
-| `~/.awf/projects` | each project awf has started a run with events in, one absolute path a line: where a run named to `awf runs`, `awf logs`, `awf reply` or `awf send` is looked for after the current folder, and what `awf tick --all` wakes |
+| `~/.awf/projects` | each project awf has started a run with events in, or turned a schedule on in, one absolute path a line: where a run named to `awf runs`, `awf logs`, `awf reply` or `awf send` is looked for after the current folder, and what `awf tick --all` wakes |
+| `~/.awf/schedules/{workflow}.{hash}.json` | a workflow `awf schedule add` turned on: its project, file and `PATH`, and for each schedule the time last started and the runs not finished. `awf schedule remove` deletes it |
 | `~/.awf/sandboxes/{workflow}/{id}/{uuid}/` | each sandbox a run opened: `homes/`, the harness home of each agent in it, holding a copy of its login and its native session files; under docker, `quarantine/`, where a protected file an agent changed is moved |
 | `~/.awf/skills/{workflow}/{id}/{uuid}/` | the skills placed for an agent a run opened on the host, and a host codex agent's own home, holding a copy of its login and its native session files |
 | `~/.awf/coordinator/` | a socket per live run that has an outside participant or events, which `awf reply`, `awf send` and an event's nudge reach it through, removed when the run ends; `AWF_COORDINATOR_DIR` moves it ([Configuration](/reference/configuration)) |

@@ -154,6 +154,12 @@ export const STARTUP_BLOCKS: Readonly<Record<Harness, readonly StartupBlockSpec[
       ],
       keys: ["down", "enter"],
     },
+    {
+      // claude 2.1.354 reworded its trust block: the cursor still starts on the option above.
+      id: "claude-trust-folder",
+      phrases: ["Trust this folder?", "❯ No, exit", "Yes, I trust this folder"],
+      keys: ["down", "enter"],
+    },
   ],
   codex: [
     {

@@ -48,7 +48,8 @@ to the repository's root. A name your shell already exports wins. Its keys and t
 run as if you had exported them, so a `CLAUDE_CODE_OAUTH_TOKEN` there is how every claude agent of
 the project logs in, and a sandboxed claude or cursor finds its token there.
 
-One exception: a run with events that `awf emit` or `awf tick` starts in the background gets the
+One exception: a run with events that `awf emit` or `awf tick` starts in the background, and a run
+a [schedule](/guide/schedules) or `awf schedule run` starts, gets the
 `PATH` it was made with, a few plain variables such as `HOME` and `SSH_AUTH_SOCK`, and the
 project's `.env`, not your shell's environment. Every name in that `.env`, keys and tokens
 included, reaches that run and its agents as if you had exported it, so a variable such a run

@@ -28,7 +28,7 @@ export function problems(
   const found: string[] = [];
   const results = record.value as CoordinatorSmokeResult;
   for (const name of names) {
-    const agent = `investigator:${name}`;
+    const agent = `investigator-${name}`;
     const result = results.find((each) => each.runtime === name);
     if (result?.codeword !== CODEWORD)
       found.push(`${name}: ${result?.outcome ?? "no result"}, codeword ${result?.codeword}`);

@@ -205,6 +205,13 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `awaiting-human-review` — agy runs headless and in its TUI, resumes, forks, compacts with a
   focus, switches model and effort, and its usage and plan are read; skills and sandboxes are
   refused, its login being in the keychain.
+- [[048-agent-definitions|048 — An agent is defined in a file a person can read]] —
+  `in-progress` — an agent's `.md` says which events it acts on and what it is told at each;
+  `agentswf/definitions` reads it, `awf check` finds every wrong name in it without a run, and the
+  workflow stays TypeScript.
+- [[049-schedules|049 — A workflow says when it starts and what it repeats]] —
+  `done` — one timetable, every so often or by cron: `schedules` start a new run,
+  and `wf.every`, or `repeat` in an agent's `.md`, repeats a task inside one.
 
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted

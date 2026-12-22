@@ -158,6 +158,7 @@ awf/
   packages/
     agentswf/               # the package users install: the `awf` bin and `agentswf/workflow`
     contract/               # pure: types, schema, record formats, the author surface. no I/O
+    definitions/            # the .md files agents and routers are defined in: read, and checked
     harness/                # drive a coding agent. adapters, liveness, usage extraction
     engine/                 # the workflow runtime, run-directory I/O, and local control plane;
                             # src/agent-cli is the in-session `wfa`, contract plus wire client only
@@ -178,7 +179,7 @@ neither harness nor engine holds a provider's code.
 ### The packages
 
 **`agentswf`** — thin: `awf` calls the engine's entry, `agentswf/workflow` re-exports the author
-surface and `agentswf/testing` the testing one. It is what a user installs, so its names are the
+surface, `agentswf/definitions` the reader of agents' files, and `agentswf/testing` the testing one. It is what a user installs, so its names are the
 public ones.
 
 **`contract`** — **pure: types and pure functions, no I/O, no runtime-specific APIs.** That is a
@@ -265,6 +266,10 @@ events and timers, messaging, usage collection, **all run-directory I/O, and the
 control-plane server**. Spend admission lands here too, and is not built ([[live-spend-limits]]).
 It carries the operator CLI, which `agentswf`'s `awf` calls.
 
+**`definitions`** — `agentswf/definitions` (ADR 0017): an agent's `.md` file and the code's side of it,
+made into what `agents.open` and `agent.run` already take. The engine serves it to workflows and checks the
+runtimes its files name as it loads one; it never reads a definition, and nothing of one is recorded.
+
 **`sandbox`** — the sandboxes a workflow opens ([[004-sandboxed-agents|story 004]],
 [[permissions]]). `@agentswf/sandbox` is the seam and path resolution; `@agentswf/sandbox/srt` and
 `@agentswf/sandbox/docker` are the providers; `@agentswf/sandbox/testing` is the conformance suite
@@ -276,13 +281,14 @@ uses the fake alone (ADR 0006).
 
 ```
 sandbox       → contract
+definitions   → contract
 harness       → contract, sandbox
-engine        → contract, sandbox, harness    (a provider: operator-runtime.ts only;
+engine        → contract, sandbox, harness, definitions    (a provider: operator-runtime.ts only;
                                                the fakes: workflow-testing/ and tests)
 agent-cli     → contract            (engine/src/agent-cli, bundled as `wfa`)
-agentswf      → contract, engine
+agentswf      → contract, engine, definitions
 lab           → contract            (runs `awf run`)
-examples/     → agentswf/workflow   (their tests: agentswf/testing too)
+examples/     → agentswf/workflow, agentswf/definitions   (their tests: agentswf/testing too)
 scripts/*     → any
 ```
 
@@ -457,7 +463,9 @@ one as the other, as story 008's trial did.
 The scenarios in `examples/` compile against the author surface, may use a pure JSON Schema
 authoring library, and never import the engine or a harness. TypeBox is the first such library: its
 inferred types and schema objects stay in the workflow while contract owns the supported subset,
-prompting and validation. A workflow default-exports its `defineWorkflow`, which `awf run` loads.
+prompting and validation. An agent's prompts, and the events it acts on, may be in a `.md` beside the
+workflow, read with `agentswf/definitions` (ADR 0017); it is explicit too, named by the code that uses
+it. A workflow default-exports its `defineWorkflow`, which `awf run` loads.
 The workflow may constrain an operator alias to an exact model when that choice is part of its
 behavior; alias definitions, adapters, authentication, run-directory I/O, loading and cleanup stay
 in the operator and engine.
@@ -471,9 +479,11 @@ wait is unbounded.
 
 `awf run {file}` is explicit loading of trusted code, not discovery. The named module runs with the
 operator's filesystem and process authority before its export can be validated. There is no
-registry, installed workflow catalogue, package-specifier loading, or `workflows/` deployment
-surface. Add one only when multiple distributed workflows create evidence for its ownership and
-lifecycle.
+installed workflow catalogue, package-specifier loading, or `workflows/` deployment surface. Add one
+only when multiple distributed workflows create evidence for its ownership and lifecycle. The one
+list awf keeps is of workflows the operator turned on with `awf schedule add`, which `awf tick`
+starts runs of: a run that doesn't exist yet has nothing else to remember its file by (ADR 0018).
+Nothing is found or named through it.
 
 ## 10. Deliberately not built yet
 

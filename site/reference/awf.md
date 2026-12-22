@@ -54,18 +54,18 @@ failure, is the word [`ClientError`](/reference/client-api#clienterror) throws f
 | --- | --- | --- |
 | `usage` | its arguments can't be parsed, or two of them clash | every command |
 | `no-run` | there is no such run | `run`, `emit`, `runs`, `logs`, `inbox`, `reply`, `send` |
-| `ambiguous` | a name fits more than one: a run's id, runs of two workflows or projects; or `--as`, an agent or `--to`, those with `choices` | `emit`, `runs`, `logs`, `inbox`, `reply`, `send` |
+| `ambiguous` | a name fits more than one: a run's id, runs of two workflows or projects; or `--as`, an agent or `--to`, those with `choices` | `emit`, `runs`, `logs`, `inbox`, `reply`, `send`, `schedule` |
 | `id` | a run or event id the grammar refuses, one the workflow's `id(args)` returns, or one another run has | `run`, `emit`, `runs`, `logs`, `inbox`, `reply`, `send` |
-| `file` | the workflow file is missing, doesn't load, or doesn't export the workflow | `run`, `emit` |
+| `file` | the workflow file is missing, doesn't load, or doesn't export the workflow | `run`, `emit`, `schedule` |
 | `event` | the workflow doesn't take the event's name, data or source, or takes no events | `emit` |
-| `prepare` | the workflow refuses its arguments or options, or its `id(args)` throws | `run`, `emit` |
+| `prepare` | the workflow refuses its arguments or options, or its `id(args)` throws | `run`, `emit`, `schedule` |
 | `no-id` | a workflow that starts on events, with no `--id` and no `id(args)` | `run` |
 | `other-args` | a run there, started with other arguments or options | `run` |
-| `not-started` | no attempt started: Ctrl-C, a session not taken, a claim given up, or a run that is running or completed, or whose working folder is gone | `run` |
+| `not-started` | no attempt started: Ctrl-C, a session not taken, a claim given up, or a run that is running or completed, or whose working folder is gone | `run`, `schedule` |
 | `unreachable` | the run's files, a new run's folder included, can't be read or written, or it doesn't answer | `run`, `emit`, `runs`, `logs`, `inbox`, `reply`, `send` |
 | `cursor` | a cursor or handle doesn't fit: made for another run or filter, past the run's end, or naming no event | `logs`, `inbox` |
-| `no-engine`, `other-engine` | the project's `agentswf` is missing, or another version than this awf | `run`, `emit`, `runs`, `logs`, `inbox`, `reply`, `send` |
-| `project` | the workflow isn't in a project | `run`, `emit` |
+| `no-engine`, `other-engine` | the project's `agentswf` is missing, or another version than this awf | `run`, `emit`, `runs`, `logs`, `inbox`, `reply`, `send`, `schedule` |
+| `project` | the workflow isn't in a project | `run`, `emit`, `schedule` |
 | `internal-error` | something failed that is neither the caller's nor the run's, such as awf's own record of projects; `error` says what | every command |
 
 `awf reply` and `awf send` also refuse for the [participant's reasons](#reply), and `awf inbox`
@@ -96,6 +96,15 @@ attempt. `--timeout` is on [Timeouts](/guide/timeouts), `--sandbox` and `--in` o
 
 ```text
 <!--@include: @/../packages/engine/src/help/run.txt-->
+```
+
+### awf check {#check}
+
+Says what is wrong with a workflow before any run: in its file, and in the `.md` files its agents are
+defined in. [Definitions](/guide/definitions) covers those.
+
+```text
+<!--@include: @/../packages/engine/src/help/check.txt-->
 ```
 
 ### awf test {#test}
@@ -130,11 +139,21 @@ calls `awf emit` from a webhook or a CI job.
 
 ### awf tick {#tick}
 
-Wakes the waiting runs of workflows with events whose timers are due, and continues the ones that
-crashed. Run it on a schedule: [Hosting events](/guide/hosting-events) covers that.
+Starts the runs due of the workflows turned on with [`awf schedule`](#schedule), wakes the waiting
+runs of workflows with events whose timers are due, and continues the ones that crashed. Run it
+on a schedule of your own: [Hosting events](/guide/hosting-events) covers that.
 
 ```text
 <!--@include: @/../packages/engine/src/help/tick.txt-->
+```
+
+### awf schedule {#schedule}
+
+Turns on the runs a workflow starts on a timetable, and lists them.
+[Schedules](/guide/schedules) covers what starts when.
+
+```text
+<!--@include: @/../packages/engine/src/help/schedule.txt-->
 ```
 
 ### awf wake {#wake}

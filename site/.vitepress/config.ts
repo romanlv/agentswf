@@ -57,8 +57,10 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
     items: [
       ["/guide/events", "Events"],
       ["/guide/timers", "Timers"],
+      ["/guide/schedules", "Schedules"],
       ["/guide/people", "People"],
       ["/guide/hosting-events", "Hosting events"],
+      ["/guide/definitions", "Definitions"],
       ["/guide/programs", "Programs"],
       ["/guide/calling-session", "Calling session"],
     ],
@@ -91,6 +93,7 @@ const SITE_MAP: { text: string; items: [link: string, text: string][] }[] = [
     text: "Reference",
     items: [
       ["/reference/workflow-api", "Workflow API"],
+      ["/reference/definitions", "Definitions"],
       ["/reference/testing-api", "Testing API"],
       ["/reference/client-api", "Client API"],
       ["/reference/awf", "awf"],

@@ -1,10 +1,21 @@
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SkillSource } from "@agentswf/contract/workflow";
+import { messageOf } from "../errors";
 
 /** The name becomes a directory; claude's rule, which every harness accepts. */
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GITHUB_SHORTHAND = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/** Why an agent with this skill would be refused as it opens; undefined when it wouldn't be. */
+export function skillProblem(skill: SkillSource): string | undefined {
+  try {
+    readSkillSources([skill]);
+    return undefined;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
 
 /** A workflow is untyped JavaScript at run time: each source is checked, and a relative path refused. */
 export function readSkillSources(skills: unknown): SkillSource[] {

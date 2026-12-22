@@ -269,6 +269,35 @@ test("while a turn runs, the wait doesn't park, and parks once it has ended", as
   expect(Date.now() - started).toBeGreaterThanOrEqual(40);
 });
 
+test("work begun after the run was found idle, before it parks, keeps it running", async () => {
+  const runDir = runDirs.tempRunDir();
+  let busy = false;
+  let locks = 0;
+  const parkedBusy: boolean[] = [];
+  const box = new RunWaits({
+    runDir,
+    lines: await claimRunLines(runDir, 1, at),
+    locked: (work) => {
+      if (++locks === 1) {
+        busy = true;
+        setTimeout(() => {
+          busy = false;
+        }, 50);
+      }
+      return work();
+    },
+    parking: {
+      ...NO_WINDOW,
+      idle: () => !busy,
+      park: async () => {
+        parkedBusy.push(busy);
+      },
+    },
+  });
+  await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
+  expect(parkedBusy).toEqual([false]);
+});
+
 test("in an agent's window the wait sleeps to its end, looking once, then parks", async () => {
   const runDir = runDirs.tempRunDir();
   const end = Date.now() + 1_200;
@@ -294,8 +323,8 @@ test("in an agent's window the wait sleeps to its end, looking once, then parks"
   await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
   expect(Date.now()).toBeGreaterThanOrEqual(end);
   expect(live).toEqual([end]);
-  // Once in the window and once past it: no look each second.
-  expect(looks).toBe(2);
+  // Once in the window, once past it and once as it parks: no look each second.
+  expect(looks).toBe(3);
 });
 
 test("a due onTimeout runs before the wait parks, after an event already there is taken", async () => {

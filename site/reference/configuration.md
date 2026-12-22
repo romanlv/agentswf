@@ -94,7 +94,8 @@ Outside a sandbox an agent gets your environment, less a few names:
 | `~/.awf/herdr/config.toml` | the config of the Herdr sessions awf starts; awf writes it once and never overwrites it, so your edits stay | toasts and sound off |
 
 A token in `.env` changes how every agent logs in ([Security](/guide/security#your-environment-and-env)).
-A run with `events` that `awf emit` or `awf tick` starts in the background gets the `PATH` it was
+A run with `events` that `awf emit` or `awf tick` starts in the background, and a run a
+[schedule](/guide/schedules) or `awf schedule run` starts, gets the `PATH` it was
 made with, a few plain variables, and the project's `.env`, not your shell's environment
 ([Hosting events](/guide/hosting-events#catches)). `AWF_COORDINATOR_DIR` and `AWF_HERDR_SESSION`
 are among the variables it keeps, so set them where the sender runs.

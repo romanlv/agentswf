@@ -61,8 +61,13 @@ export async function recordProject(home: string, project: string): Promise<void
  * `--run-root` of the operator's, the directory the run works in.
  */
 export function rootProject(runRoot: string, cwd: string): string {
+  return projectOfRunRoot(runRoot) ?? cwd;
+}
+
+/** The project whose `.awf/runs` `runRoot` is; undefined for a run root of the operator's own. */
+export function projectOfRunRoot(runRoot: string): string | undefined {
   const root = resolve(runRoot);
   return basename(root) === "runs" && basename(dirname(root)) === ".awf"
     ? dirname(dirname(root))
-    : cwd;
+    : undefined;
 }

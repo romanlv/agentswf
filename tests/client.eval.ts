@@ -182,12 +182,13 @@ if (import.meta.main) {
   const project = realpathSync(mkdtempSync(join(tmpdir(), "awf-client-live-")));
   const modules = join(project, "node_modules");
   copyPackage("agentswf", join(modules, "agentswf"));
-  for (const name of ["engine", "contract", "harness", "sandbox"])
+  for (const name of ["engine", "contract", "harness", "sandbox", "definitions"])
     copyPackage(name, join(modules, "@agentswf", name));
   symlinkSync(
     realpathSync(join(PACKAGES, "engine/node_modules/typebox")),
     join(modules, "typebox"),
   );
+  symlinkSync(realpathSync(join(PACKAGES, "definitions/node_modules/yaml")), join(modules, "yaml"));
   mkdirSync(join(project, ".awf"));
   writeFileSync(
     join(project, "package.json"),
