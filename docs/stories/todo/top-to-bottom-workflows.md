@@ -4,7 +4,7 @@ type: story
 status: todo
 priority: P2
 epic: authoring
-discovered_in: "the experiment behind story 048, 2026-12-15"
+discovered_in: "the experiment behind story 050, 2026-12-15"
 depends_on: []
 ---
 
@@ -16,7 +16,7 @@ again from the top after each event.
 Why it matters: as a loop over events, the order of the work is spread over flags that have to be kept in
 step. The operator found the loop hard to read, and took the other over it (2026-12-15).
 
-How it went, in the experiment behind [[048-agent-definitions]], since removed: a stage done with the same inputs
+How it went, in the experiment behind [[050-agent-definitions]], since removed: a stage done with the same inputs
 gives the value it had, and the first that isn't done ends the call until the next event. A push changes an
 input, so what depends on it is done again, and an agent's turn the call no longer reaches is cancelled.
 `planned`, `reported`, `broken` and the other flags went. The runtime was 240 lines.

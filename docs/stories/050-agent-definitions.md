@@ -1,9 +1,9 @@
 ---
-id: "048"
+id: "050"
 title: "An agent is defined in a file a person can read"
 summary: "An agent's .md says which events it acts on and what it is told at each, and a router's says what a decision model makes of an event; agentswf/definitions reads both, awf check finds every wrong name in them without starting a run, and the workflow stays TypeScript."
 type: story
-status: in-progress
+status: awaiting-human-review
 priority: P1
 epic: authoring
 discovered_in: "a request from the operator, 2026-12-14, and the experiment that followed, since removed"
@@ -12,8 +12,9 @@ depends_on: ["006", "035"]
 
 # An agent is defined in a file a person can read
 
-**Where it stands, 2026-12-19.** Built, and it runs on scripted agents. No live agent has worked from a file:
-that is task 6, and yours. Start with the next section.
+**Where it stands, 2026-12-22.** Built, run on live agents and a live router (Implementation notes), and its names
+approved for release by the operator. Numbered 048 until then. Left of task 6: reading a live review against
+your own.
 
 ## For your review
 
@@ -33,7 +34,7 @@ About 20 minutes. Nothing here starts an agent, but for step 6.
    [`tester.md`](../../examples/qa/tester.md) has settings of its own under `fields`, and
    [`message-router.md`](../../examples/qa/message-router.md) asks jev.
 5. **Run both on scripted agents,** 2 seconds: `bun test examples/branch-review examples/qa`
-6. **Run one live,** on codex's cheap model: task 6 has the commands. It must come before a release.
+6. **Run one live,** on codex: task 6 has the commands. It must come before a release.
 7. **If you read the reader itself,** start at [`agent.ts`](../../packages/definitions/src/agent.ts): it reads the
    file, checks it, then defines the agent. [`agent-checks.ts`](../../packages/definitions/src/agent-checks.ts)
    has a function for each rule.
@@ -43,15 +44,17 @@ About 20 minutes. Nothing here starts an agent, but for step 6.
 
 - [x] **Q1. Do a workflow's own settings go under a key?** Yes: `fields: { account: … }`, changed 2026-12-17 when
   you said to go on with it. awf can add a setting later without breaking a file of yours.
-- [ ] **Q2. Does a router's file keep `on`?** It says which event the file is for, and is only compared with the
+- [x] **Q2. Does a router's file keep `on`?** It says which event the file is for, and is only compared with the
   code. A reviewer would drop it, as it does nothing. **I'd keep it**, so that the file reads on its own.
 - [x] **Q3. What is the form of an answer called?** `output`, beside `input`: changed 2026-12-19, as `schema`
   didn't say which way it went. `agent.run` still calls it `schema`.
-- [ ] **Q4. Your spec asked for one example, and there are two.** `branch-review` is the smallest that shows the
+- [x] **Q4. Your spec asked for one example, and there are two.** `branch-review` is the smallest that shows the
   idea, `qa` is close to your own. **I'd keep both.**
-- [ ] **Q5. Should `readAgent` take a TypeBox schema without `typed(...)`?** It is the noisiest thing left on the code's
+- [x] **Q5. Should `readAgent` take a TypeBox schema without `typed(...)`?** It is the noisiest thing left on the code's
   side: `examples/qa/agents.ts` has ten. `agentswf/testing` already takes both. But the rest of awf needs `typed`,
   and the site teaches one way. **I'd leave it**: it can be added any time without breaking anything.
+
+Q2, Q4 and Q5 settled as recommended, 2026-12-22.
 
 ### What I removed
 
@@ -546,7 +549,7 @@ notes. Left of task 6: the operator reads a review against their own.
   of four attempts, in one session, for $0.01: each event told its own section, and each answer fitted its
   `output`. On a push with a planted bug, which fails nine tests, `gpt-6-luna` found nothing in five reviews of
   five, and `gpt-5.6-sol` named it a blocker in two of two, with the old prompt and the new. So what is missed is
-  the model's, not the format's. One change came of it: the agent starts in the workflow's folder, where
+  the model's, not the format's, and the example now runs `gpt-5.6-sol`. One change came of it: the agent starts in the workflow's folder, where
   `git diff -- {path}` from the root's names is empty, so `reviewer.md` now says to run git from the root.
 - 2026-12-21: `examples/qa`'s router on the live jev: four messages, a question, a retest, both and neither, each
   routed right.

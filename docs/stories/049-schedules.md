@@ -7,7 +7,7 @@ status: done
 priority: P1
 epic: long-runs
 discovered_in: "a request from the operator, 2026-12-18; datadog-watcher's hourly tick, 2026-10-26; deferred by story 034"
-depends_on: ["034", "037", "048"]
+depends_on: ["034", "037", "050"]
 ---
 
 # A workflow says when it starts and what it repeats
@@ -222,20 +222,22 @@ state holds.
   `workflow.md`, with `readWorkflow`, and removed at review: it added a file format and a check that
   it matched the code, for what `schedules` says as plainly. It can be added later without breaking
   a workflow.
-- [ ] **Q2. Should a new repeated task need no code at all?** A new `repeat` needs its name in
+- [x] **Q2. Should a new repeated task need no code at all?** A new `repeat` needs its name in
   `readAgent` and a branch in a `select`. The file could carry the name alone; awf would then need a way to route what
   `tsc` can't see. **I'd keep the two lines for now.** It can be loosened later without breaking a
   workflow.
-- [ ] **Q3. Does a parked run hold the next start?** **I'd not**: a night's approval shouldn't stop
+- [x] **Q3. Does a parked run hold the next start?** **I'd not**: a night's approval shouldn't stop
   the next night. The catch is that unanswered runs add up, which `awf schedule` would count.
-- [ ] **Q4. Must a workflow declare `events` to park and be retried?** That is today's rule, and a
+- [x] **Q4. Must a workflow declare `events` to park and be retried?** That is today's rule, and a
   workflow with nothing to receive declares one it may never use, such as a stop. The other way is
   that a scheduled run, and one with `wf.every`, park and are retried without `events`. **I'd keep
   today's rule**: the other is a new kind of run, through the tick, crash cleanup and the client.
   The cost is that a reboot during a morning report loses that morning, unless the workflow declares
   `events`.
-- [ ] **Q5. Should awf notice a `repeat` put back on a parked run?** It would have to watch the
+- [x] **Q5. Should awf notice a `repeat` put back on a parked run?** It would have to watch the
   files of parked runs. **I'd not**: `--continue` does it, and it is rare.
+
+Q2 to Q5 settled as recommended, 2026-12-22.
 
 Settled: edits apply by themselves (your comment, 2026-12-19); starts are turned on with
 `awf schedule add` (2026-12-19).

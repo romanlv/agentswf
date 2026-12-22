@@ -18,7 +18,7 @@ long-running that is doing the job, but I want to be able to talk to this workfl
 It's either a side agent or something else, not sure. It does not matter what it is, it can be a module
 that is built once and reused."
 
-It ran in the experiment behind [[048-agent-definitions]], since removed. The host is told all the run knows, has awf
+It ran in the experiment behind [[050-agent-definitions]], since removed. The host is told all the run knows, has awf
 tools for the changes, and answers where it was asked: the run's chat, or a Jira, GitHub or Slack message
 that names `@agent-qa`.
 

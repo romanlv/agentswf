@@ -1,6 +1,6 @@
 # 0017 — Agents are defined in files, read by a package of its own
 
-**Decided:** 2026-12-16, in [[048-agent-definitions|story 048]]; in force once the operator approves it.
+**Decided:** 2026-12-16, in [[050-agent-definitions|story 050]]; approved by the operator 2026-12-22.
 **Amends:** [`foundation.md`](../foundation.md) §6's package list, and the author surface of §9, which was
 `agentswf/workflow` and a pure schema library.
 

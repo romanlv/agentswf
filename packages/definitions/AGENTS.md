@@ -1,7 +1,7 @@
 # @agentswf/definitions
 
 Turns an agent's or a router's `.md` file, and the code's side of it, into what awf already takes
-(story 048, ADR 0017). It runs nothing: the engine doesn't know an agent came from a file.
+(story 050, ADR 0017). It runs nothing: the engine doesn't know an agent came from a file.
 
 | Entry | Owns |
 | --- | --- |

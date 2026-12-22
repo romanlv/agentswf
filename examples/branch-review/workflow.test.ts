@@ -52,7 +52,7 @@ test("a push is reviewed, a comment answered, and the next push reviewed in the 
 test("the reviewer opens as its file says", () => {
   expect(reviewer.open.runtime).toEqual({
     harness: "codex",
-    model: "gpt-6-luna",
+    model: "gpt-5.6-sol",
     placement: "headless",
   });
   expect(reviewer.open.instructions).toStartWith("You review one branch");
