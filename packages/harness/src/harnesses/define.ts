@@ -226,11 +226,12 @@ export type HarnessSpec = {
    */
   paneReady?: string;
   /**
-   * Whether `screen` shows the prompt carrying `marker` still unsent in its input, for a harness
-   * that can drop the Enter after a paste: pressed once more while its record shows the prompt
-   * untaken, and looked for before another prompt is typed after it.
+   * Whether `screen` shows a prompt still unsent in its input, for a harness that can drop the
+   * Enter after a paste: pressed again while its record shows the prompt untaken, or, with no
+   * record, once Herdr calls the prompt stalled. `typed` is the marker the prompt starts with, or
+   * the whole prompt where its harness has no record to mark it for.
    */
-  heldPrompt?(screen: string, marker: string): boolean;
+  heldPrompt?(screen: string, typed: string): boolean;
   /** Its own compaction in a pane: what is typed, in order, and the screen that shows it ran. */
   compactPane?: {
     prompts(focus: string): string[];

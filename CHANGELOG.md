@@ -77,6 +77,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 - A claude agent in a pane that is given skills gets its prompt again: claude 2.1.354 began asking
   whether to trust the skills folder awf adds, and the prompt was lost to the question.
+- A cursor agent in a pane no longer sits on its first prompt until its deadline: with many agents
+  starting at once, cursor could drop the Enter that submits it. awf now sees the prompt unsent in
+  cursor's input and presses Enter again.
 - A codex agent in a pane keeps the model it was given: when Codex offers to replace a retiring
   model, awf answers to use the existing one, where the prompt used to accept the switch.
 - awf-lab's refusal of a key's marker says a marker's words are lowercase letters only, with no

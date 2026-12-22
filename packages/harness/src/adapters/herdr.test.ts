@@ -1953,7 +1953,7 @@ describe("createHerdrRunHostFactory", () => {
   async function stalledReviewer(
     run: RunProcess,
     operationMs: number,
-    harness: "claude" | "pi" = "claude",
+    harness: "claude" | "pi" | "cursor" = "claude",
   ) {
     const host = await createHerdrRunHostFactory(CONFIG, run).openRun({
       runId: "run-1",
@@ -2568,6 +2568,53 @@ describe("createHerdrRunHostFactory", () => {
     // The agent may still be working, so its pane and authority outlive the outcome; only the
     // engine's release or the run's cleanup takes them away.
     expect(base.calls.filter((call) => verb(call) === "pane close")).toHaveLength(0);
+    await host.close();
+  });
+
+  /** A cursor whose first prompt stalls, its input then showing `input` until Enter is pressed. */
+  function stalledCursor(input: string) {
+    const base = hostStub();
+    let submitted = false;
+    const run: RunProcess = async (call) => {
+      const command = verb(call);
+      if (command === "agent read" && !submitted) {
+        base.calls.push(call);
+        const stdout = `  Cursor Agent\n\n  → ${input}\n\n  Composer 2.5     Run Everything\n  /repo`;
+        return { stdout, stderr: "", exitCode: 0, timedOut: false };
+      }
+      if (command === "agent prompt") {
+        base.calls.push(call);
+        return errorResult("agent_prompt_stalled");
+      }
+      if (command === "agent send-keys") submitted = true;
+      if (command === "agent wait") {
+        base.calls.push(call);
+        const agent_status = call.argv.includes("working") ? "working" : "idle";
+        return commandResult({ agent: { agent_status } });
+      }
+      return base.run(call);
+    };
+    const keys = () =>
+      base.calls.filter((call) => verb(call) === "agent send-keys").map((call) => call.argv.at(-1));
+    return { run, keys };
+  }
+
+  test("a cursor that dropped the Enter after the paste is sent it, and the turn goes on", async () => {
+    const { run, keys } = stalledCursor("review");
+    const { host, turn } = await stalledReviewer(run, 30_000, "cursor");
+    await expect(turn.settled).resolves.toMatchObject({ state: "completed" });
+    expect(keys()).toEqual(["enter"]);
+    await host.close();
+  });
+
+  test("a stalled cursor whose input holds no prompt of awf's is pressed no key", async () => {
+    const { run, keys } = stalledCursor("Plan, search, build anything");
+    const { host, turn } = await stalledReviewer(run, 900, "cursor");
+    await expect(turn.settled).resolves.toMatchObject({
+      state: "timed-out",
+      detail: "operation deadline exceeded after a stalled prompt observation",
+    });
+    expect(keys()).toEqual([]);
     await host.close();
   });
 

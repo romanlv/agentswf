@@ -571,6 +571,9 @@ async function untilDrawn(
   }
 }
 
+/** How long an Enter pressed on a held prompt has to start its turn, as Herdr gives a prompt. */
+const TURN_START_MS = 5_000;
+
 /** How long reading a pane's screen as evidence may take: it holds up a failed start's close. */
 const SCREEN_READ_MS = 5_000;
 
@@ -852,27 +855,69 @@ export function createHerdrRunHostFactory(
           };
 
           /**
-           * Whether its harness holds `untaken`'s prompt, which it never took in, unsent in its
-           * input, on two looks running, as a loaded screen lags its record; never where it cannot.
+           * Whether its harness holds what was `typed` unsent in its input, on two looks running, as
+           * a loaded screen lags; never once `taken`, nor where its harness cannot hold one.
            */
-          const stillHeld = async (
+          const heldUnsent = async (
             agentName: string,
-            untaken: RecordedTurn | undefined,
+            typed: string,
             signal?: AbortSignal,
+            taken: () => boolean = () => false,
           ): Promise<boolean> => {
             const held = spec.heldPrompt;
-            if (!held || !untaken || untaken.accepted) return false;
+            if (!held) return false;
             const look = async () => {
               const read = await herdr(
                 ["agent", "read", agentName, "--source", "detection"],
                 config.commandTimeoutMs,
                 signal,
               );
-              return (
-                (read.ok && !untaken.accepted && held(read.stdout, untaken.marker)) || undefined
-              );
+              return (read.ok && !taken() && held(read.stdout, typed)) || undefined;
             };
             return (await lookTwice(look, RECORD_CATCH_UP_MS, signal)) ?? false;
+          };
+
+          /** Whether its harness still holds `untaken`'s prompt, which it never took in. */
+          const stillHeld = async (
+            agentName: string,
+            untaken: RecordedTurn | undefined,
+            signal?: AbortSignal,
+          ): Promise<boolean> =>
+            untaken !== undefined &&
+            !untaken.accepted &&
+            heldUnsent(agentName, untaken.marker, signal, () => untaken.accepted);
+
+          /**
+           * Presses Enter on a stalled `prompt` for as long as its harness holds it unsent, then
+           * waits for its turn: Herdr's answer to that wait, or undefined where no turn was seen
+           * to start, so nothing says whether one runs.
+           */
+          const submitHeld = async (
+            agentName: string,
+            prompt: string,
+            deadline: number,
+            signal: AbortSignal,
+          ): Promise<HerdrResult | undefined> => {
+            const waitFor = (waitMs: number, until: string[]) =>
+              herdr(
+                ["agent", "wait", agentName, ...until, "--timeout", String(waitMs)],
+                waitMs + HERDR_REPORT_GRACE_MS,
+                signal,
+              );
+            while (Date.now() < deadline && (await heldUnsent(agentName, prompt, signal))) {
+              await herdr(
+                ["agent", "send-keys", agentName, "enter"],
+                config.commandTimeoutMs,
+                signal,
+              );
+              const started = await waitFor(
+                Math.max(1, Math.min(deadline - Date.now(), TURN_START_MS)),
+                ["--until", "working", "--until", "blocked"],
+              );
+              const remaining = deadline - Date.now();
+              if (started.ok && remaining > 0) return waitFor(remaining, []);
+            }
+            return undefined;
           };
 
           /** Interrupts its harness if it is working, as an answered turn left too long is. */
@@ -1322,6 +1367,9 @@ export function createHerdrRunHostFactory(
                   if (!hasHerdrErrorCode(sent.error, "agent_prompt_stalled")) {
                     return herdrFailure(sent, remaining());
                   }
+                  const deadline = operation.deadline.unixMilliseconds;
+                  const turned = await submitHeld(agentName, text, deadline, signal);
+                  if (turned?.ok) agent = reportedAgent(turned.result);
                   const idle = await settle(agentName, operation.deadline, signal);
                   if (idle) return idle;
                 } else {
@@ -1851,7 +1899,7 @@ export function createHerdrRunHostFactory(
                   if (busy) return busy;
                 }
                 operation.onDispatched?.();
-                const sent = await submitPrompt(
+                let sent = await submitPrompt(
                   herdr,
                   live.agentName,
                   live.paneId,
@@ -1879,15 +1927,23 @@ export function createHerdrRunHostFactory(
                     return paneCancelled();
                   }
                   if (login) return login;
+                  if (!recorded && hasHerdrErrorCode(sent.error, "agent_prompt_stalled")) {
+                    const { unixMilliseconds } = operation.deadline;
+                    const turned = await submitHeld(
+                      live.agentName,
+                      prompt,
+                      unixMilliseconds,
+                      signal,
+                    );
+                    if (!turned) return waitOutStalledPrompt(unixMilliseconds, signal);
+                    sent = turned;
+                  }
                 }
                 let settled: Pick<NativeTurnOutcome, "state" | "detail">;
                 let session: string | undefined;
                 if (!recorded) {
                   if (!sent.ok) {
-                    if (!hasHerdrErrorCode(sent.error, "agent_prompt_stalled")) {
-                      return herdrFailure(sent, remainingMs);
-                    }
-                    return waitOutStalledPrompt(operation.deadline.unixMilliseconds, signal);
+                    return herdrFailure(sent, operation.deadline.unixMilliseconds - Date.now());
                   }
                   ({ settled, session } = herdrSettled(harness, sent));
                 } else {

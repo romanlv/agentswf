@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import { text } from "../json";
+import { readable } from "../screen";
 import { cursorAllowance } from "../usage/allowance";
 import {
   cursorChatDirectory,
@@ -80,6 +81,24 @@ function cursorHeadless(
   };
 }
 
+/** What the status line below cursor's input shows under `--force`. */
+const FORCE_STATUS = "Run Everything";
+
+/**
+ * Whether cursor holds `prompt` unsent in its input, which runs from the last `→` on its screen to
+ * its status line: a part of it, as a long one is scrolled, or a pasted-text placeholder.
+ */
+function heldInInput(screen: string, prompt: string): boolean {
+  const lines = readable(screen).split("\n");
+  const start = lines.findLastIndex((line) => /^\s*→/.test(line));
+  if (start < 0) return false;
+  const end = lines.findIndex((line, index) => index > start && line.includes(FORCE_STATUS));
+  if (end < 0) return false;
+  const squeeze = (value: string) => value.replace(/\s+/g, "");
+  const input = squeeze(lines.slice(start, end).join("")).replace(/^→/, "");
+  return input !== "" && (input.startsWith("[Pastedtext") || squeeze(prompt).includes(input));
+}
+
 const CURSOR = {
   sessionEnv: "CURSOR_CONVERSATION_ID",
   callingSessionEnv: ["CURSOR_AGENT", "CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID"],
@@ -93,7 +112,8 @@ const CURSOR = {
   login: cursorLogin,
   // Herdr reports it idle about 3.5 s after it starts, drawn or not; under srt it drew 2.5 s later.
   // Its status line names the mode `--force` sets.
-  paneReady: "Run Everything",
+  paneReady: FORCE_STATUS,
+  heldPrompt: heldInInput,
   interactiveResume: (sessionId, settings, launchArgs) =>
     resuming(cursorInteractive(settings, launchArgs), "--resume", sessionId),
   operatorResume: cursorOperatorResume,
@@ -164,7 +184,6 @@ function cursorCompactionFocus(focus: string): string {
 }
 
 export const cursor = defineHarness(CURSOR, {
-  heldPrompt: "cursor has no turn record to tell a held prompt from a taken one",
   turnRecord:
     "cursor keeps a chat in a SQLite store.db, not read as it runs; its hooks load only from the operator's or the project's files",
   activityRow:
