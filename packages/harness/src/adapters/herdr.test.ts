@@ -2134,6 +2134,45 @@ describe("createHerdrRunHostFactory", () => {
     }
   });
 
+  test("a startup question on a pane Herdr calls ready is answered before the prompt", async () => {
+    for (const [harness, screen, keys] of [
+      [
+        "claude",
+        " Adding a new directory:\n\n /Users/x/.awf/skills/run\n\n This session hasn't worked here" +
+          " before. Is this a directory you created or one you trust?\n\n ❯ No, start without it\n" +
+          "   Yes, add it\n\n To add it, press ↓ to Yes, then Enter (your text is kept)",
+        ["down", "enter"],
+      ],
+      [
+        "codex",
+        "  GPT-5.6 Sol retires on December 23, 2026.\n\n  Switch to GPT-6.2 Sol to continue working" +
+          " in Codex.\n\n› 1. Try new model\n  2. Use existing model\n\n  enter/esc confirm",
+        ["2"],
+      ],
+    ] as const) {
+      const { run: baseRun, calls } = hostStub();
+      let answered = false;
+      const run: RunProcess = async (input) => {
+        if (verb(input) === "agent read" && !answered) {
+          calls.push(input);
+          return screenResult(screen);
+        }
+        if (verb(input) === "agent send-keys") answered = true;
+        return baseRun(input);
+      };
+      const { host, turn } = await paneTurn(run, {
+        config: { acceptWorkspaceTrust: true },
+        execution: { harness, model: "any" },
+      });
+
+      await expect(turn.settled).resolves.toMatchObject({ state: "completed" });
+      expect(argv(calls, "agent send-keys").slice(6)).toEqual([...keys]);
+      const order = calls.map(verb);
+      expect(order.indexOf("agent send-keys")).toBeLessThan(order.indexOf("agent prompt"));
+      await host.close();
+    }
+  });
+
   test("a settle it cannot afford is skipped, not spent turning the agent into a timeout", async () => {
     const { run: baseRun } = hostStub();
     let trustAccepted = false;

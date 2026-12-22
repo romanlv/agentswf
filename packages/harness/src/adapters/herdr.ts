@@ -72,7 +72,7 @@ import {
   waitForTurnEnd,
   waitOutStalledPrompt,
 } from "./herdr-protocol";
-import { answerStartupBlocks } from "./herdr-startup";
+import { answerStartupBlocks, hasStartupBlocks } from "./herdr-startup";
 
 export type HerdrConfig = {
   /** The Herdr session agents open in; `awf run` picks the one it runs in. */
@@ -289,6 +289,24 @@ export function createHerdrCommands(
     const answer = line === undefined ? undefined : parseRow(line);
     return { ok: true, result: record(answer?.result) ?? {}, stdout: result.stdout };
   };
+  /** Answers what an agent Herdr calls ready still asks, before a prompt is typed into it. */
+  const clearShownBlocks = async (
+    name: string,
+    kind: string,
+    deadlineUnixMs: number,
+    signal?: AbortSignal,
+  ): Promise<HerdrResult> =>
+    config.acceptWorkspaceTrust && hasStartupBlocks(kind)
+      ? answerStartupBlocks(
+          herdr,
+          name,
+          kind,
+          config.trustSettleMs,
+          deadlineUnixMs,
+          signal,
+          "ready",
+        )
+      : { ok: true, result: {}, stdout: "" };
   const startAgent = async (
     name: string,
     kind: string,
@@ -323,7 +341,9 @@ export function createHerdrCommands(
       );
       if (started.ok) {
         const drawn = await untilDrawn(herdr, kind, paneId, deadlineUnixMs, signal);
-        return drawn ? stopped(attempt, drawn.error, drawn) : startedAfter(attempt);
+        if (drawn) return stopped(attempt, drawn.error, drawn);
+        const cleared = await clearShownBlocks(name, kind, deadlineUnixMs, signal);
+        return cleared.ok ? startedAfter(attempt) : stopped(attempt, cleared.error, cleared);
       }
       error = started.error;
       timedOut = started.timedOut;
@@ -487,7 +507,9 @@ export function createHerdrCommands(
       return failed(`the agent never became idle: ${waited.error}`, waited);
     }
     const drawn = await untilDrawn(herdr, kind, paneId, step(), signal);
-    return drawn ? failed(drawn.error, drawn) : startedAfter(1);
+    if (drawn) return failed(drawn.error, drawn);
+    const cleared = await clearShownBlocks(name, kind, deadlineUnixMs, signal);
+    return cleared.ok ? startedAfter(1) : failed(cleared.error, cleared);
   };
   /** `herdr --version`'s answer, which names no session. */
   const version = async () => {

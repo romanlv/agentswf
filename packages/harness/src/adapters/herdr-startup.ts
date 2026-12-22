@@ -25,6 +25,16 @@ const TRUST_HANDSHAKE_SETTLE_MS = 2_000;
  */
 const MAX_STARTUP_BLOCKS = 3;
 
+/** Whether `kind` has startup blocks to look for. */
+export function hasStartupBlocks(kind: string): boolean {
+  const blocks = Object.hasOwn(STARTUP_BLOCKS, kind) ? STARTUP_BLOCKS[kind as Harness] : [];
+  return !isAbsent(blocks) && blocks.length > 0;
+}
+
+/**
+ * Answers the blocks an agent starts on. Herdr calls some of them ready, where a prompt would be
+ * typed into the question: `reported` says which it was, as only a blocked one has to show one.
+ */
 export async function answerStartupBlocks(
   herdr: HerdrCommand,
   name: string,
@@ -32,6 +42,7 @@ export async function answerStartupBlocks(
   settleMs: number | undefined,
   deadlineUnixMs: number,
   signal?: AbortSignal,
+  reported: "blocked" | "ready" = "blocked",
 ): Promise<HerdrResult> {
   const settle = settleMs ?? TRUST_HANDSHAKE_SETTLE_MS;
   const remaining = () => deadlineUnixMs - Date.now();
@@ -71,6 +82,7 @@ export async function answerStartupBlocks(
     }
   }
 
+  if (answered.size === 0 && reported === "ready") return { ok: true, result: {}, stdout: "" };
   if (answered.size === 0) {
     return {
       ok: false,
@@ -160,6 +172,12 @@ export const STARTUP_BLOCKS: Readonly<Record<Harness, readonly StartupBlockSpec[
       phrases: ["Trust this folder?", "❯ No, exit", "Yes, I trust this folder"],
       keys: ["down", "enter"],
     },
+    {
+      // The skills folder awf passes with `--add-dir`, asked about since claude 2.1.354.
+      id: "claude-add-directory",
+      phrases: ["Adding a new directory:", "❯ No, start without it", "Yes, add it"],
+      keys: ["down", "enter"],
+    },
   ],
   codex: [
     {
@@ -177,6 +195,12 @@ export const STARTUP_BLOCKS: Readonly<Record<Harness, readonly StartupBlockSpec[
     {
       id: "codex-update",
       phrases: ["Update available!", "2. Skip"],
+      keys: ["2"],
+    },
+    {
+      // Offered for a model about to retire; enter would run another model than the one asked for.
+      id: "codex-model-migration",
+      phrases: ["1. Try new model", "2. Use existing model"],
       keys: ["2"],
     },
   ],
