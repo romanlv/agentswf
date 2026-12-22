@@ -77,6 +77,9 @@ export type ForkCheck = {
   problem?: string;
 };
 
+/** Claude would save a note to its folder's memory, where every other agent there reads it. */
+const IN_SESSION = "Keep it in this conversation only: save it to no file or memory.";
+
 const RECALL =
   "Without running any command or reading any file: what is this project's codename, and what is its next release? Answer unknown for what you do not know.";
 
@@ -114,7 +117,7 @@ export const fork = defineWorkflow<ForkArgs, ForkResult>({
           return outcome.answered ? outcome.value : `${outcome.kind}: ${outcome.reason}`;
         };
         const problem = await note(
-          `For later: this project's codename is ${args.codename}. Answer noted: true.`,
+          `For later: this project's codename is ${args.codename}. ${IN_SESSION} Answer noted: true.`,
         );
         if (problem) return { name, problem };
         const runtime = RUNTIMES[item.runtime];
@@ -137,7 +140,7 @@ export const fork = defineWorkflow<ForkArgs, ForkResult>({
           ...(item.into ? { runtime: { placement: item.into } } : {}),
         });
         const later = await note(
-          `Also for later: its next release is ${args.release}. Answer noted: true.`,
+          `Also for later: its next release is ${args.release}. ${IN_SESSION} Answer noted: true.`,
         );
         if (later) return { name, problem: later };
         const [forked, worked] = await Promise.all([recall(fork), recall(worker)]);
