@@ -67,6 +67,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   started, and that it may be set there or in the project's `.env`.
 - `awf-lab run {dataset}` is still refused, and now says the form it meant: `awf-lab run --dataset
   {dataset}`.
+- A claude agent in a pane starts again in a folder claude doesn't trust yet: awf knows the trust
+  prompt as claude 2.1.354 words it.
 - A workflow file that doesn't parse is told with its file, line and column, not only
   `Unexpected ;`.
 - `awf tick` no longer gets slower with each run that has returned: over 5,000 of them it takes
