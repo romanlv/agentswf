@@ -26,6 +26,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   A headless agy agent may `wfa send --await-reply`.
 - A sandboxed agent can no longer write agy's project hooks and plugins (`.agents/hooks.json`,
   `.agents/plugins` and their `.agent`, `_agents`, `_agent` twins), which your next agy would run.
+- An `awf-lab` case can run a workflow an event starts, which the lab used to refuse: `setup`
+  returns `event: { runId, name, data, eventId? }` in place of `argv`, as `awf emit` sends it.
+  The lab checks the event against the workflow's `events`, its `starts` and the event's schema,
+  and the workflow gets it as `wf.started` and from its first wait, with `wf.runId` the id the
+  case names. The trial is still a plain run, so it covers a phase that `stopAfterStage` ends
+  before the first wait: a wait on a later event, or an agent with `keepAlive`, errors the trial
+  at once, as the dataset's.
 - `awf doctor [harness...] [--cwd {directory}] [--json]` checks what a run woken in the project
   would need of this machine, in the environment it would get, read by Bun in the project as at an
   attempt's start: no metered key set, each harness's subscription login, and the Herdr session

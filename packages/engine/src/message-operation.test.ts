@@ -89,11 +89,15 @@ describe("a message operation awaiting an outside participant", () => {
 test("a message operation that times out keeps its screen; one that answers doesn't", async () => {
   const kept: string[] = [];
   const late = asking();
-  const lateEnd = Date.now() + 20;
+  let lateEnd = Number.POSITIVE_INFINITY;
   const timedOut = await superviseMessageOperation({
     deadline: () => lateEnd,
-    ceiling: lateEnd + 20,
-    start: late.start,
+    ceiling: Date.now() + 40,
+    start: async () => {
+      const started = await late.start();
+      lateEnd = Date.now() + 20;
+      return started;
+    },
     messages: late.messages,
     onStop: () => () => {},
     keepScreen: async () => {
