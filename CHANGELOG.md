@@ -80,6 +80,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - A cursor agent in a pane no longer sits on its first prompt until its deadline: with many agents
   starting at once, cursor could drop the Enter that submits it. awf now sees the prompt unsent in
   cursor's input and presses Enter again.
+- A run that ends with many panes open is no longer failed with `agent cleanup exceeded 5000ms
+  shutdown grace` though its work was done: the time to close its agents grows by a second for each
+  pane still open.
 - A codex agent in a pane keeps the model it was given: when Codex offers to replace a retiring
   model, awf answers to use the existing one, where the prompt used to accept the switch.
 - awf-lab's refusal of a key's marker says a marker's words are lowercase letters only, with no

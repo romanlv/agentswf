@@ -722,20 +722,53 @@ describe("runWorkflow", () => {
     });
     const error = await Promise.race([
       causeOf(result),
-      Bun.sleep(6_000).then(() => new Error("cleanup did not respect its shutdown grace")),
+      Bun.sleep(8_000).then(() => new Error("cleanup did not respect its shutdown grace")),
     ]).finally(() => setSystemTime());
 
     expect(error).toBeInstanceOf(AggregateError);
     expect((error as AggregateError).errors[0]).toBeInstanceOf(DeadlineExceededError);
     expect(
       (error as AggregateError).errors.some(
-        (item) => item instanceof Error && item.message.includes("agent cleanup exceeded 5000ms"),
+        (item) => item instanceof Error && item.message.includes("agent cleanup exceeded 7000ms"),
       ),
     ).toBe(true);
-    expect(Date.now() - startedAt).toBeLessThan(6_000);
+    expect(Date.now() - startedAt).toBeLessThan(8_000);
     // The turn, held to the run's deadline, may time out and close its session before cleanup does.
     expect(closeStarted).toBeGreaterThan(0);
-  }, 6_500);
+  }, 8_500);
+
+  test("a finished run whose many panes close one at a time still succeeds", async () => {
+    const base = createFakeAdapter({ script: () => ({}) });
+    let closing = Promise.resolve();
+    const closed = new Set<string>();
+    const adapter: AgentSessionAdapter = {
+      ...base,
+      activate: async (request) => {
+        const session = await base.activate(request);
+        session.close = () => {
+          closing = closing.then(async () => {
+            if (closed.has(request.key)) return;
+            await Bun.sleep(700);
+            closed.add(request.key);
+          });
+          return closing;
+        };
+        return session;
+      },
+    };
+    const keys = Array.from({ length: 8 }, (_, index) => `agent-${index}`);
+    const workflow = workflowOf("many-panes", async (context) => {
+      await Promise.all(keys.map((key) => openReviewer(context, key)));
+      return "done";
+    });
+
+    await runNew(workflow, null, {
+      runRoot: tempRunDir(),
+      runtime: runtime(adapter),
+      deadline: future(),
+    });
+    expect([...closed].sort()).toEqual(keys);
+  }, 12_000);
 
   test("a schema that isn't simple is taught by the heredoc and the schema", async () => {
     const LIST: OutputSchema<{ items: string[] }> = {

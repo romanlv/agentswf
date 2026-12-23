@@ -469,6 +469,8 @@ type AgentIdentity = {
 };
 
 const CLEANUP_GRACE_MILLISECONDS = 5_000;
+/** Added to the agents' cleanup for each pane still open: a host closes its panes one at a time. */
+const PANE_CLOSE_MILLISECONDS = 1_000;
 /** How long after a pane's turn ends its receipt may still be read from the session's file. */
 const RECEIPT_GRACE_MS = 10_000;
 /** What a fork of the session the run was started from names as its parent. */
@@ -804,11 +806,8 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
 
     if (!failed) await ledger.letFinish(options.deadline, signal);
     const cleanupErrors: unknown[] = [];
-    const ownerCleanupDeadline = {
-      unixMilliseconds: Date.now() + CLEANUP_GRACE_MILLISECONDS,
-    };
     try {
-      cleanupErrors.push(...(await owner.close(ownerCleanupDeadline)));
+      cleanupErrors.push(...(await owner.close()));
     } catch (error) {
       cleanupErrors.push(error);
     }
@@ -1824,8 +1823,20 @@ class WorkflowOwner {
     }
   }
 
-  async close(deadline: AbsoluteDeadline): Promise<unknown[]> {
+  /** Agents whose pane this run opened and has not finished closing. */
+  private openPanes(): number {
+    return [...this.#agents].filter(
+      ([key, entry]) =>
+        key !== this.#caller?.key &&
+        placementOf(entry.identity.execution) === "tui" &&
+        !this.#logical.get(key)?.sessionClosed,
+    ).length;
+  }
+
+  async close(): Promise<unknown[]> {
     this.#closing ??= (async (): Promise<unknown[]> => {
+      const grace = CLEANUP_GRACE_MILLISECONDS + PANE_CLOSE_MILLISECONDS * this.openPanes();
+      const deadline = { unixMilliseconds: Date.now() + grace };
       this.#closed = true;
       // Nothing more is delivered; what was held is recorded undelivered.
       this.#messaging.close();
@@ -1887,10 +1898,7 @@ class WorkflowOwner {
               .then(async (released) => [...released, ...(await sandboxes.close())]),
             { unixMilliseconds: Date.now() + CLEANUP_GRACE_MILLISECONDS },
           ).catch((late: unknown) => [late]);
-          return [
-            new Error(`agent cleanup exceeded ${CLEANUP_GRACE_MILLISECONDS}ms shutdown grace`),
-            ...closed,
-          ];
+          return [new Error(`agent cleanup exceeded ${grace}ms shutdown grace`), ...closed];
         }
         throw error;
       }
@@ -2966,6 +2974,7 @@ class LogicalAgent implements AgentRef {
   #last: TurnOutcome<never>["kind"] | undefined;
   #closed = false;
   #closePromise: Promise<void> | undefined;
+  #sessionClosed = false;
   /** Why it closed, once it has. */
   #closedReason: string | undefined;
   /** The operation delivered last, which a fork taken now is copied after. */
@@ -3079,6 +3088,10 @@ class LogicalAgent implements AgentRef {
 
   get hasRun(): boolean {
     return this.#hasRun;
+  }
+
+  get sessionClosed(): boolean {
+    return this.#sessionClosed;
   }
 
   get closedReason(): string | undefined {
@@ -3729,7 +3742,10 @@ class LogicalAgent implements AgentRef {
       try {
         attempt = Promise.resolve(
           this.options.session.close(reason, keep ? { keep: true } : undefined),
-        ).then(() => (keep ? this.options.revoke() : undefined));
+        ).then(() => {
+          this.#sessionClosed = true;
+          return keep ? this.options.revoke() : undefined;
+        });
       } catch (error) {
         attempt = Promise.reject(error);
       }
