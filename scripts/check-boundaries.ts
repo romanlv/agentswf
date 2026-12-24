@@ -120,6 +120,9 @@ const AGENT_CLI = "packages/engine/src/agent-cli";
 
 const CLIENT = "packages/engine/src/client";
 
+/** The example modules that write a workflow's own state. */
+const OWN_STATE = "{nudges,case-chat}/{ledger,case-file}.ts";
+
 const RULES: Rule[] = [
   { dir: "packages/contract", allow: [], pure: true },
   // A program's client hosts no run: it reaches the run record and in.jsonl, never the
@@ -279,7 +282,7 @@ const RULES: Rule[] = [
   // `agentswf/typebox` for its schemas, and `agentswf/definitions` for its agents' files.
   {
     dir: "examples",
-    except: ["**/*.test.ts", "**/*.driver.ts", "**/evals/**", "nudges/ledger.ts"],
+    except: ["**/*.test.ts", "**/*.driver.ts", "**/evals/**", OWN_STATE],
     forbid: [
       {
         pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|definitions)$))/,
@@ -289,16 +292,17 @@ const RULES: Rule[] = [
     ],
     pure: true,
   },
-  // A time read from state needs state that outlives the process, which a workflow keeps in files
-  // (034's Q9): the nudges example's ledger is the one example module that writes one.
+  // State that outlives the process is kept in files: the time a wait reads (034's Q9), in the
+  // nudges example's ledger, and what people asked for (051), in case-chat's case file. These two
+  // are the only example modules that write one.
   {
     dir: "examples",
-    files: "nudges/ledger.ts",
+    files: OWN_STATE,
     allow: [],
     forbid: [
       {
         pattern: /^@agentswf\//,
-        reason: "the ledger is the workflow's own state, not a use of awf",
+        reason: "the file is the workflow's own state, not a use of awf",
       },
     ],
   },

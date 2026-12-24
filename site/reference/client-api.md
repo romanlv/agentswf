@@ -131,7 +131,8 @@ from just after it. A cursor made for another workflow throws `cursor`.
 
 | `kind` | What it is |
 | --- | --- |
-| `post` | `participant.post(text)`: `participant`, `text`, `labels` |
+| `post` | `participant.post(text)`, or an answer: `participant`, `text`, `labels`, and `answers`, the messages an answer settles |
+| `settled` | messages settled with nothing to say, by their event `ids` |
 | `message` | a message between an agent and a participant; `asks: true` for a question open until an `answered` or `expired` item |
 | `answered` | a question's answer, and what it came through |
 | `expired` | a question that closed unanswered |

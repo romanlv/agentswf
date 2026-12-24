@@ -51,7 +51,7 @@ Agents defined in `.md` files are read by [`agentswf/definitions`](/reference/de
 | [`wf.decisions.decide({ key, model, state, questions, timeout? })`](#decide) | `{ answers, record }` |
 | [`choice(…)`, `yesNo(…)`, `score(…)`](#decide) | a decision question |
 | [`wf.messages.allow({ from, to, purpose, maxMessages?, timeout? })`](#messages-allow) | routes granted; also `{ between: [a, b], … }` |
-| [`wf.participants.connect({ key, labels? })`](#participants-connect) | a participant outside the run; `.post(text)`, `.release(reason?)` |
+| [`wf.participants.connect({ key, labels?, answers? })`](#participants-connect) | a participant outside the run; `.post(text)`, `.release(reason?)`, and with `answers`, [`.answerWith`, `.answer`, `.retryAt`](#answer-with) |
 
 **Stages and time**
 
@@ -624,6 +624,7 @@ codex session, or an app. [Answering for a participant](/guide/people) is the ot
   agent or participant in the run.
 - **`labels`** is any JSON object for whatever answers; awf passes it along in `awf inbox` and
   never reads it.
+- **`answers: true`** has the run [answer its messages](#answer-with), from this connect on.
 - **Agents talk to it as to any peer:** `wfa send coordinator` reports, and
   `wfa send --await-reply coordinator` asks; the answer starts the agent's next turn, in the same
   session, hours later if need be. The guide: [People](/guide/people).
@@ -817,10 +818,23 @@ The run's terminal shows "live until {time}" on the row of each idle agent whose
 ### A participant's messages to the code {#participant-to-code}
 
 A workflow that declares `"{key}:reply": ParticipantReply` in `events` takes each message on
-participant `key` at a wait, as `{key}:reply` from its key, with `text` and `author?`, rather than
-having an agent take it. Connect the participant as any other, without `to`:
+participant `key` at a wait, as `{key}:reply` from its key, rather than having an agent take it.
+Connect the participant as any other, without `to`:
 
 <<< @/../examples/site/reference/workflow-api.ts#code-participant
+
+Its data is `text`, and what the sender knows of the rest, which [`answerWith`](#answer-with) shows its
+agent:
+
+| Field | |
+| --- | --- |
+| `author` | Who wrote it. |
+| `place` | Where, as the agent reads it: `"Slack"`. |
+| `thread` | The sender's id of its thread. Without one, all the participant's messages are one thread. |
+| `link` | The message's own link. |
+| `code` | `{ file, line? }`, for a comment on code. |
+| `earlier` | `{ author?, text }[]`, the comments before the first message. |
+| `files` | The names of what was attached. |
 
 `awf emit {ref} {key}:reply '{"text":"approved","author":"dana"}' --event-id {message id}`
 delivers one, and continues a parked run: the id is the message's own, so a resend is a
@@ -830,6 +844,41 @@ for the run's next wait. Only a run that is there takes one; `awf emit --target`
 A race or select takes them as `wf.signal("{key}:reply")`, the whole event. A participant whose
 reply isn't declared still answers the agents that ask it; its messages never reach the code. A
 parked run keeps it connected.
+
+### Answering a participant's messages {#answer-with}
+
+On a participant connected with `answers: true`, whose `{key}:reply` the workflow declares. The guide:
+[An agent that answers people](/guide/people#answering-people).
+
+**`participant.answerWith(agent, (messages) => spec)`** has the agent answer the messages the run's
+waits have taken and nothing has settled, a turn per thread, the one waiting longest first. `spec` is
+what [`run`](#agent-run) takes, without a `schema`. It resolves to:
+
+| Result | |
+| --- | --- |
+| `"none"` | Nothing was due. |
+| `"answered"` | Every thread due was settled. |
+| `"busy"` | The agent, or another `answerWith` on the participant, is in a turn. |
+| `"failed"` | A turn failed, or the agent is closed, whether or not anything was due: start no other turn on it. |
+
+- **A turn settles the messages it was given**, and no other: one that comes during it is the next
+  turn's.
+- **A long thread takes several turns**, each given the oldest messages that fit in 100,000
+  characters, at least one. Of the comments in `earlier`, the newest that fit are shown.
+- **A message longer than 20,000 characters** is cut, which its tag says, with the path of the whole
+  text when the agent is outside a sandbox.
+- **A failed turn** is tried again after 1 minute, 10 minutes, 1 hour and 4 hours. The fifth failure
+  posts that the message couldn't be answered, which settles it. Each message has its own tries, and a new
+  one makes its thread due at once. A closed agent or a cancelled turn uses up no try.
+- **A retry** wakes a parked run, and a `receive` takes it as `timer:due` from `{key}:retry`, to ignore.
+  `awf wake` fires it early.
+- **Messages acknowledged before the run first connected with `answers`** are not its to answer.
+
+**`participant.answer(message, text)`** posts `text` as the answer to one message, the event a wait
+took, and settles it. It resolves `false` when it was settled already, and throws for one no wait took.
+
+**`participant.retryAt()`** is the `Date` the next retry is due, or `null`: a select's branch,
+`wf.at(() => engineer.retryAt())`.
 
 ### Waiting on time {#waiting-on-time}
 
@@ -1047,7 +1096,7 @@ What `agentswf/workflow` exports for a workflow's own signatures, beside the cal
 | `CallerRef` | What [`caller`](#agents-caller) returns, and what every agent is: `key`, `execution`, `run`, `fork` (taking no `tools`), `start`, `turn`, `is` and `close`; a source, and a peer for [`allow`](#messages-allow). A helper for any agent, the calling session included, takes one. |
 | `EventSchemas` | What `events` is: each name's schema. |
 | `ParticipantReply`, `AgentEnded` | Each a value, the schema to declare `{key}:reply` and `{key}:ended` with, and the type of that event's data. |
-| `ParticipantRef` | What [`connect`](#participants-connect) returns: `key`, `post` and `release`; a peer for [`allow`](#messages-allow). |
+| `ParticipantRef` | What [`connect`](#participants-connect) returns: `key`, `post`, `release`, `answerWith`, `answer` and `retryAt`; a peer for [`allow`](#messages-allow). |
 | `TurnOutcome<T>` | An [outcome](#outcomes), `T` the answer's type. |
 | `OutputSchema<T>` | A JSON Schema carrying the type `T` of what it accepts: [`typed`](#typed) gives a TypeBox schema this type, and `run`, `stage` and `events` take it. A declaration that needs only the type writes it, `declare const X: OutputSchema<{ id: string }>`. |
 | `JsonValue`, `JsonObject` | What args, results, stage values, `meta` and tool results are. |

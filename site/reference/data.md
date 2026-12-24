@@ -237,6 +237,17 @@ an earlier attempt adds after it is ignored.
 | `turn-started` | a turn `start()` began: `agent`, `turn`, `meta` and `execution` |
 | `turn-ended` | its end, recorded in `in.jsonl` as `agent:ended` and taken by the workflow as `{key}:ended`: its `id`, `agent`, `turn`, `began`, the attempt that started it, and `end`, what the code was handed. The next attempt writes a failed end for a turn a crash left running |
 
+**People**
+
+What became of the messages people wrote to a participant connected with
+[`answers`](/reference/workflow-api#answer-with). `events` are the messages' ids in `in.jsonl`.
+
+| Kind | Fields |
+| --- | --- |
+| `answering` | the run answers a `participant`'s messages from here on |
+| `answered` | messages settled: `participant`, `events`, `by` (`agent`, `workflow`, or `awf` when it gave up) and the `text` posted, `null` when none was needed. `log.jsonl` has a copy, for `awf inbox`; the next attempt adds one a crash left out |
+| `answer-failed` | a turn failed: `participant`, `events`, the `reason`, and `retry`, when it is tried again; `untried` when no turn ran, so no try was used up |
+
 **Timers and waits**
 
 | Kind | Fields |
@@ -247,7 +258,7 @@ an earlier attempt adds after it is ignored.
 | `race` | a race's winning `branch`, and what it `took` |
 
 A timer that comes due is never written as an event: the wait or race that takes it names it by
-an id awf derives from the timer's name, with `timer` beside it, and a time `wf.at()` read, or a
+an id awf derives from the timer's name, with `timer` beside it, an answer's retry as `{key}:retry`, and a time `wf.at()` read, or a
 firing of `wf.every`, by its `branch` and `due`, a firing's with `since`.
 
 **What a continue reuses.** A stage's record is its latest `stage` line; when that line

@@ -72,6 +72,7 @@ write one.
 | Example | What it shows | Explained in |
 | --- | --- | --- |
 | `approval-reminders/` | a doc waits for approval, with a reminder an agent drafts on a timer, until it is approved or expires | [People](../site/guide/people.md), [Events](../site/guide/events.md) |
+| `case-chat/` | an agent looks into an outage and answers the engineers who write about it, a thread at a time; told that it is over, it asks for the case to be closed through a tool. `bun awf emit --target examples/case-chat/workflow.ts --id c1 case.opened '{"symptom":"…"}'`, then `bun awf emit case-chat/c1 engineer:reply '{"text":"Is it the pool?"}'` and `bun awf inbox case-chat/c1` | [People](../site/guide/people.md) |
 | `nudges/` | a question for a person, nudging on a schedule kept in a file, until it is answered | [Timers](../site/guide/timers.md) |
 | `keep-alive/` | a claude kept alive between events, compacted when its window passes, woken by the next | [People](../site/guide/people.md) |
 | `programs/` | a Bun program drives runs through `agentswf/client`: it sends each term to a glossary's run, relays what the run posts, closes it, then starts a plain run with the definitions as args and waits for it. `bun examples/programs/desk.driver.ts idempotent backpressure`; codex on a cheap model, a cent or two | [Programs](../site/guide/programs.md) |

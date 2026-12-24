@@ -9,6 +9,22 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Added
+
+- A workflow's agent answers the people who write to its run. Connect the participant with
+  `answers: true` and call `engineer.answerWith(agent, (messages) => ({ prompt }))` after each wait:
+  the agent gets the messages a thread at a time, and awf posts its answer, tries again after a
+  failure, and keeps what is unanswered in the run's record, so a crash loses none and answers none
+  twice. `engineer.answer(event, text)` settles one from code, and `engineer.retryAt()` is a select's
+  branch ([People](https://agents.wf/guide/people#answering-people)). An awf older than this refuses a
+  run that has used it.
+- `ParticipantReply` takes `place`, `thread`, `link`, `code`, `earlier` and `files` beside `text` and
+  `author`.
+- `awf inbox --json`: a `post` that answers messages has `answers`, their event ids, and a new item,
+  `settled`, names messages that needed no answer.
+- In `agentswf/testing`, `answer("text")` or `answer(null)` answers a turn of `answerWith`, and
+  `run.answersOf(key)` is what settled a participant's messages.
+
 ## 0.5.0 — 2026-12-22
 
 ### Added

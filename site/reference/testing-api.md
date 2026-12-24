@@ -139,7 +139,9 @@ const run = await testWorkflow(featureDelivery, {
 - **`answer(SCHEMA, (turn) => …)`** answers from [the turn](#the-turn). It may be `async`, and may
   return a `noAnswer.…()` instead of a value; then it is called again for the nudge, with
   `turn.nudge` true.
-- **`answer("text")`** and **`answer((turn) => "…")`** answer a turn that asks for text.
+- **`answer("text")`** and **`answer((turn) => "…")`** answer a turn that asks for text, or one
+  [`answerWith`](/reference/workflow-api#answer-with) runs, where `answer(null)` says no answer is
+  needed. `null` works only there: given to any other turn, it fails the test.
 
 The entry's schema must be the turn's, compared as JSON Schema, or the test fails.
 
@@ -250,7 +252,11 @@ expect(run.value).toBe("Keep two, and link them.");
   that throws.
 - **`run.messagesOf("coordinator")`** is what it was sent and how each ended; a message to it is
   `delivered` once recorded. **`run.postsOf("coordinator")`** is the text the code posted to it
-  with `post`, in order.
+  with `post`, and the run's answers, in order.
+- **`run.answersOf("engineer")`** is what settled the messages it wrote, in order:
+  `{ events, by, text }`, the messages' event ids, `agent`, `workflow` or `awf`, and the text, `null` when
+  none was needed. A retry comes at once, on the test's clock. `noAnswer.failed()` closes the agent,
+  as in a real run, so script `noAnswer.blocked()` for a turn that fails and is tried again.
 
 [People](/guide/people) covers participants in a real run.
 
@@ -377,7 +383,8 @@ the sandbox evals check what a real provider enforces.
   its pane was kept, and `forkedFrom` for a fork. It throws for a key never opened. **`run.agents`** lists them all.
 - **`run.messagesOf(key)`** is the messages an agent or participant was sent: `from`,
   `awaitReply`, and `end`, one of `replied`, `failed`, `delivered`, `undelivered` or `pending`,
-  with a `reason`. **`run.postsOf(key)`** is the text the code posted to a participant, in order.
+  with a `reason`. **`run.postsOf(key)`** is the text the run posted to a participant, in order, and
+  **`run.answersOf(key)`** what [settled its messages](#participants).
 - **`run.decisions`** and **`run.logs`** are the decision calls and log lines.
 - **`run.stages`** is each stage the attempt entered, in order: its `name`, `outcome`, `attempt`,
   `started`, `at` (when it ended), `summary`, `reason` and `value`, and `provided` for a value

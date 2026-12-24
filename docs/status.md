@@ -108,6 +108,9 @@ exists, the code is right, then this page.
   another session or an app reads `awf inbox` from a saved cursor and answers with `awf reply` or
   messages first with `awf send` ([`site/guide/people.md`](../site/guide/people.md), the `awf-coordinator` skill).
   The asker waits hours if need be, in the same session; a workflow's tests script the coordinator.
+- An agent answers the people who write to its run (story 051): `answerWith` gives it the messages a
+  thread at a time, and what is unanswered, each failed try and each answer are lines of `run.jsonl`
+  ([`site/guide/people.md`](../site/guide/people.md#answering-people), `examples/case-chat`).
 - An agent calls its workflow's code mid-turn through `tools` on `agents.open` and `fork` (story
   035): `wfa tool {name}`, with flags for a simple input and JSON for any other, and the handler's
   answer printed back. Each call's budget is 30 s by default, its own, or none; calls settle before
@@ -443,6 +446,8 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   awaiting human review, its names approved for release. `agentswf/definitions` reads an agent's or
   a router's `.md`, and `awf check` says what is wrong with a workflow without a run (ADR 0017).
   `examples/branch-review` ran live on codex and `examples/qa`'s router on jev, 2026-12-21.
+- [051 — a workflow's agent answers the people who write to its run](stories/051-answer-people.md):
+  built, awaiting review. No live agent has run it: a trial by a real workflow comes before release.
 
 The inbox of possible stories is [`stories/todo/`](stories/todo/).
 

@@ -1,6 +1,6 @@
 ---
 title: People
-description: "Letting agents report to and ask a person or an app outside the run, and answering them with awf inbox, awf reply and awf send."
+description: "Letting agents report to and ask a person or an app outside the run, answering them with awf inbox, awf reply and awf send, and having an agent answer the people who write to a run."
 ---
 
 # People
@@ -135,13 +135,15 @@ not an item: on `cursor`, read again without `--after`.
 | `message` | `participant`, `id`, `from`, `to`, `text`; a question has `asks`, and `until` when it closes unanswered at a limit; one the participant sent with `awf send` has `via` |
 | `answered` | `participant`, the question's `id`, the `answer`, and `via`: `terminal`, `command` or `test` |
 | `expired` | `participant`, the question's `id`, and `reason`: `timeout`, `released`, `cancelled` or `attempt-ended` |
-| `post` | `participant`, `id` (`{attempt}.p{n}`), `text`, `labels`: the run's code wrote to the participant, `participant.post(text)` |
+| `post` | `participant`, `id` (`{attempt}.p{n}`), `text`, `labels`: the run wrote to the participant. With `answers`, the event ids of the messages it answers: post it where they were written |
+| `settled` | `participant` and `ids`, the event ids of messages the run settled with nothing to say |
 | `ended` | an attempt ended: `attempt` and `outcome`, or `interrupted` when its process died; a `parked` one has `label`, its last wait's, when it gave one |
 
 A reader ignores kinds and fields it doesn't know. **The cursor** reads on from just after its item,
 across every run here, new and continued ones included: save it after handling a batch, and a holder
 that crashed or slept loses nothing. An item may come twice, never zero times, so handle each one
-idempotently; a `post` that a crashed attempt made may come again under a new id.
+idempotently; a `post` that a crashed attempt made may come again under a new id. One with
+`answers` is written once.
 
 <a id="a-participant-routed-to-the-code"></a>
 
@@ -162,6 +164,45 @@ awf emit approval/doc-42 approvals:reply '{"text":"approved","author":"dana"}' -
 It reaches the run whether it is running or parked. A participant the workflow doesn't declare is
 refused, with the names it does.
 
+### An agent that answers people {#answering-people}
+
+An agent can answer what people write to the run. Connect the participant with `answers: true`, and
+call `answerWith` after each wait:
+
+<<< @/../examples/case-chat/workflow.ts#loop
+
+`answerWith` gives the agent the messages your waits have taken, one thread and one turn at a time,
+the one waiting longest first. Your function makes the prompt; the result is awf's own, an answer or
+nothing to say. awf posts the answer, and what was answered is in the run's record, so a crash or a
+parked run neither loses a message nor answers it twice. The agent reads each message in a tag:
+
+```xml
+<message author="Dana" place="Slack" at="24 Dec 2026, 14:02 EST">
+is this the same as last week's outage?
+</message>
+```
+
+**When someone asks the run to do something**, the agent calls a [tool](/guide/tools) you gave it.
+The handler saves the request and says what the agent may promise, and the loop acts on it after
+`answerWith` returns, whatever it returned: a turn may call a tool and then fail. That turn is tried
+again, so a tool must be safe to call twice:
+
+<<< @/../examples/case-chat/workflow.ts#tool
+
+**When a turn fails**, awf tries again after 1 minute, 10 minutes, 1 hour and 4 hours, or as soon as
+someone writes in the thread again. A `receive` loop is woken for it; a `select` loop names it,
+`chat: wf.at(() => engineer.retryAt())`. After the fifth failure awf posts "This couldn't be answered.
+Please write it again to retry." If a login had expired or a limit was reached, fix it and run
+`awf wake {run}` to try now.
+
+**A failed turn may close the agent**, so start no other turn on it when `answerWith` returns
+`"failed"`. While it is closed, messages wait without using up a try, and the run's next attempt opens
+it again.
+
+Code can settle a message with no agent: `await engineer.answer(event, "Trying again now.")`.
+[`examples/case-chat`](https://github.com/romanlv/agentswf/tree/main/examples/case-chat) is the whole
+workflow, with its test, and [the reference](/reference/workflow-api#answer-with) has each result.
+
 ## Connecting a chat app
 
 A chat app such as a Slack bot is its own program, built on these three commands; awf has no chat
@@ -176,7 +217,8 @@ code of its own. A sketch of one, run in each folder where runs start:
    when it answers an open question, or to `awf send {ref} {agent} --json` otherwise, and post the
    refusal back when it prints one, a line with a `code`. For a participant whose messages go to
    the code, it is
-   `awf emit {ref} {key}:reply '{"text":…,"author":…}' --event-id {message id} --json`. Its result,
+   `awf emit {ref} {key}:reply '{"text":…,"author":…}' --event-id {message id} --json`, with the
+   `thread` and `place` it was written in when [an agent answers](#answering-people). Its result,
    without a `code`, may still say the run refused the reply (`outcome: "refused"`), or that it
    has it but wasn't woken (`ok: false`, `outcome: "accepted"`): post back that one's `why`, and
    don't send it again.

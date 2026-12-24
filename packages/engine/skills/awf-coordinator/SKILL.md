@@ -33,6 +33,9 @@ What to do with each item, by `kind`:
   is when it closes unanswered.
 - `message` without `asks`: a report. Act on it if it needs acting on; no answer is expected.
 - `answered`, `expired`: a question is settled, by someone else or by its limit. Nothing to do.
+- `post`: the run wrote to the participant. With `answers`, it answers the messages with those event
+  ids: pass it on where they were written.
+- `settled`: the messages in `ids` needed no answer. Nothing to do.
 - `ended`: that run's attempt ended. Stop watching the run once its last attempt has ended and
   none of its questions are open.
 
