@@ -246,7 +246,7 @@ What became of the messages people wrote to a participant connected with
 | --- | --- |
 | `answering` | the run answers a `participant`'s messages from here on |
 | `answered` | messages settled: `participant`, `events`, `by` (`agent`, `workflow`, or `awf` when it gave up) and the `text` posted, `null` when none was needed. `log.jsonl` has a copy, for `awf inbox`; the next attempt adds one a crash left out |
-| `answer-failed` | a turn failed: `participant`, `events`, the `reason`, and `retry`, when it is tried again; `untried` when no turn ran, so no try was used up |
+| `answer-failed` | a turn failed: `participant`, `events`, the `reason`, and `retry`, when it is tried again; `untried` when no turn ran, as the agent was closed or busy or a crash came first, so no try was used up |
 
 **Timers and waits**
 

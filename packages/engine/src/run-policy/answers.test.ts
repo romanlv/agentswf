@@ -5,7 +5,7 @@ import {
   type RunLine,
   type WaitTake,
 } from "@agentswf/contract/records";
-import { afterFailure, strandedMessages } from "./answers";
+import { afterFailure, dueThreads, retryAtOnce, strandedMessages } from "./answers";
 import {
   type DerivedIds,
   foldWaits,
@@ -184,6 +184,20 @@ describe("what a crash left stranded", () => {
     };
     expect(stranded([...waiting, time])).toEqual([["engineer", ["m1"]]]);
   });
+});
+
+test("a retry made due again at once is later than the one that woke the loop, or it would wake it no more", () => {
+  const lines = [
+    answering,
+    wait(),
+    took("m1", "m2"),
+    failed(["m1"], T),
+    failed(["m2"], T + MINUTE),
+  ];
+  const { unanswered } = fold(lines, [reply("m1"), reply("m2")]);
+  const due = dueThreads(unanswered, T).flat();
+  expect(retryAtOnce(due, T)).toBe(iso(T + 1));
+  expect(retryAtOnce(due, T + 5)).toBe(iso(T + 5));
 });
 
 test("with no turn run, the last wait is repeated, and a message is never given up", () => {

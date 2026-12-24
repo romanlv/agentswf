@@ -9,7 +9,7 @@ import type {
   TurnOutcome,
 } from "@agentswf/contract/workflow";
 import { messageOf } from "./errors";
-import { dueThread, type UnansweredMessage } from "./run-policy/answers";
+import { dueThreads, type UnansweredMessage } from "./run-policy/answers";
 import { isCut, messagesText } from "./run-policy/message-text";
 import type { AnsweredLine, RunWaits } from "./waits";
 
@@ -33,8 +33,12 @@ export type AnsweringAgent = {
   readonly key: string;
   /** Why it is closed, once it is. */
   closedReason(): string | undefined;
-  /** It has a turn, its own or started, that a new one would wait for. */
-  working(): boolean;
+  /** Something of its own runs or is queued, which a new turn would wait for. */
+  busy(): boolean;
+  /** It has a turn `start()` began whose end no wait has taken. */
+  hasStartedTurn(): boolean;
+  /** Resolves once nothing of its own runs or is queued. */
+  idle(): Promise<void>;
   /** It runs outside any sandbox, so it can read the run's folder. */
   readonly readsRunFolder: boolean;
   run(spec: AgentRunStructuredSpec<Answer>): Promise<TurnOutcome<Answer>>;
@@ -45,6 +49,7 @@ export class ParticipantAnswers {
   #running = false;
   /** Called again while running: a message may have been taken since it last looked. */
   #calledAgain = false;
+  #awaitingIdle = false;
 
   constructor(
     private readonly options: {
@@ -58,6 +63,8 @@ export class ParticipantAnswers {
       /** Shows an answer to the participant's host. It never throws: the answer is settled. */
       copy(line: AnsweredLine): Promise<void>;
       warn(message: string): void;
+      /** Does `work` beside the loop: the run doesn't park until it is done. */
+      beside(work: Promise<void>): void;
     },
   ) {}
 
@@ -87,7 +94,11 @@ export class ParticipantAnswers {
         }
         const { text, count } = await this.#textOf(thread, agent.readsRunFolder);
         if (agent.closedReason() !== undefined) continue;
-        if (agent.working()) return outcome === "failed" ? "failed" : "busy";
+        if (agent.busy() || agent.hasStartedTurn()) {
+          // A started turn's end is an event, which wakes the loop itself.
+          if (!agent.hasStartedTurn()) this.#retryOnceIdle(agent);
+          return outcome === "failed" ? "failed" : "busy";
+        }
         const answered = await this.#runTurn(
           agent,
           { shown: idsOf(thread.slice(0, count)), left: idsOf(thread.slice(count)) },
@@ -105,18 +116,40 @@ export class ParticipantAnswers {
   async answer(message: { id: string }, text: string): Promise<boolean> {
     const { participant, waits } = this.options;
     const id = (message as { id?: unknown } | null)?.id;
-    if (typeof id !== "string" || !(await waits.hasTaken(participant, id)))
+    const standing = typeof id === "string" ? await waits.standing(participant, id) : "unknown";
+    if (typeof id !== "string" || standing === "unknown")
       throw new Error(
         `answer takes a message a wait of this run took from ${participant}, as { id }; ${JSON.stringify(id)} is none`,
+      );
+    if (standing === "handled-before")
+      throw new Error(
+        `${JSON.stringify(id)} was taken and acknowledged before the run connected ${participant} with answers, so it is not one it answers; connect before the wait that takes it, or write with post`,
       );
     const settled = await waits.settleMessages(participant, [id], "workflow", text);
     if (settled) await this.options.copy(settled);
     return settled !== undefined;
   }
 
+  /** Work other than a started turn ends with no event, so a retry wakes the loop for what is due. */
+  #retryOnceIdle(agent: AnsweringAgent): void {
+    if (this.#awaitingIdle) return;
+    this.#awaitingIdle = true;
+    const { participant, waits, ending, warn, beside } = this.options;
+    const retry = async () => {
+      await agent.idle();
+      this.#awaitingIdle = false;
+      if (!ending()) await waits.retryAtOnce(participant, `agent ${agent.key} was busy`);
+    };
+    beside(
+      retry().catch((error: unknown) =>
+        warn(`awf: ${participant}'s messages were not made due again: ${messageOf(error)}`),
+      ),
+    );
+  }
+
   async #dueThread(): Promise<UnansweredMessage[] | undefined> {
     const { participant, waits, now } = this.options;
-    return dueThread(await waits.unanswered(participant), now());
+    return dueThreads(await waits.unanswered(participant), now())[0];
   }
 
   /** One turn for the messages `shown`, and what it came to, recorded; whether it settled them. */

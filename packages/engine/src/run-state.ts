@@ -59,6 +59,8 @@ export type RunStatus = {
    * from its lines. Its last batch taken was handled, as the code returned after it.
    */
   unacknowledged?: number;
+  /** Of a completed run that answers people: how many of the messages it took nothing settled. */
+  unanswered?: number;
 };
 
 /** How long a run folder with no attempt yet may be an `awf run` still starting. */
@@ -111,10 +113,16 @@ export async function runStatus(
         )
       : undefined;
   const returned = status.state === "completed" ? status.attempts.at(-1)?.ended : undefined;
-  const unacknowledged =
+  const leftAtReturn =
     returned === undefined
       ? undefined
-      : await readWaits(run.dir, Date.parse(returned)).then(untakenAtReturn, () => undefined);
+      : await readWaits(run.dir, Date.parse(returned)).then(
+          (state) => ({
+            unacknowledged: untakenAtReturn(state),
+            unanswered: state.unanswered.length,
+          }),
+          () => undefined,
+        );
   const warm =
     waiting && status.state === "running" && status.checked
       ? await readEvents(run.dir).then(
@@ -126,7 +134,7 @@ export async function runStatus(
     ...withStuck(status),
     ...(waiting ? { waiting } : {}),
     ...(warm ? { warm } : {}),
-    ...(unacknowledged === undefined ? {} : { unacknowledged }),
+    ...leftAtReturn,
   };
 }
 

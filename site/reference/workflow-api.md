@@ -858,7 +858,7 @@ what [`run`](#agent-run) takes, without a `schema`. It resolves to:
 | --- | --- |
 | `"none"` | Nothing was due. |
 | `"answered"` | Every thread due was settled. |
-| `"busy"` | The agent, or another `answerWith` on the participant, is in a turn. |
+| `"busy"` | The agent has other work, or another `answerWith` on the participant is running. What is due stays due, and wakes the loop when the agent is free. |
 | `"failed"` | A turn failed, or the agent is closed, whether or not anything was due: start no other turn on it. |
 
 - **A turn settles the messages it was given**, and no other: one that comes during it is the next
@@ -871,14 +871,17 @@ what [`run`](#agent-run) takes, without a `schema`. It resolves to:
   posts that the message couldn't be answered, which settles it. Each message has its own tries, and a new
   one makes its thread due at once. A closed agent or a cancelled turn uses up no try.
 - **A retry** wakes a parked run, and a `receive` takes it as `timer:due` from `{key}:retry`, to ignore.
-  `awf wake` fires it early.
+  `awf wake` fires it early for a `receive`, not for a `select` on `retryAt`.
+- **A run that returns** drops the messages nothing has settled, which `awf runs` counts:
+  `2 messages never answered`.
 - **Messages acknowledged before the run first connected with `answers`** are not its to answer.
 
 **`participant.answer(message, text)`** posts `text` as the answer to one message, the event a wait
-took, and settles it. It resolves `false` when it was settled already, and throws for one no wait took.
+took, and settles it. It resolves `false` when it was settled already, and throws for one no wait took,
+or one acknowledged before the run first connected with `answers`.
 
-**`participant.retryAt()`** is the `Date` the next retry is due, or `null`: a select's branch,
-`wf.at(() => engineer.retryAt())`.
+**`participant.retryAt()`** is the `Date` the next retry still to wake the loop is due, or `null`: a
+select's branch, `wf.at(() => engineer.retryAt())`.
 
 ### Waiting on time {#waiting-on-time}
 

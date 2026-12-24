@@ -12,7 +12,13 @@ import {
   type JsonValue,
   type Schedule,
 } from "@agentswf/contract/workflow";
-import { AnswerFold, pendingRetries, retryTimerName, type UnansweredMessage } from "./answers";
+import {
+  AnswerFold,
+  type MessageStanding,
+  pendingRetries,
+  retryTimerName,
+  type UnansweredMessage,
+} from "./answers";
 import { scheduleKey } from "./schedule-times";
 
 type LineOf<K extends RunLine["kind"]> = Extract<RunLine, { kind: K }>;
@@ -109,8 +115,8 @@ export type WaitState = {
   answering: ReadonlySet<string>;
   /** Those messages a wait took and nothing has settled, in the order taken. */
   unanswered: readonly UnansweredMessage[];
-  /** Whether a wait has taken a participant's message, settled since or not. */
-  hasTaken(participant: string, id: string): boolean;
+  /** What a participant's message is to the run that answers it. */
+  standing(participant: string, id: string): MessageStanding;
 };
 
 /**
@@ -341,7 +347,7 @@ export function foldWaits(given: {
     parks,
     answering: answers.answering,
     unanswered,
-    hasTaken: (participant, id) => answers.hasTaken(participant, id),
+    standing: (participant, id) => answers.standing(participant, id),
   };
 }
 

@@ -1743,6 +1743,7 @@ class WorkflowOwner {
         this.#closed || (deadline !== undefined && Date.now() >= deadline.unixMilliseconds),
       copy: (line) => this.#copyAnswer(line),
       warn: (message) => onLog?.(message),
+      beside: (work) => void this.track(work),
     });
   }
 
@@ -1774,7 +1775,9 @@ class WorkflowOwner {
       {
         key: agent.key,
         closedReason: () => agent.closedReason,
-        working: () => agent.busy || agent.hasStartedTurn,
+        busy: () => agent.busy,
+        hasStartedTurn: () => agent.hasStartedTurn,
+        idle: () => agent.idle(),
         readsRunFolder: !sandboxed,
         run: async (spec) => (await agent.run(spec)).outcome,
       },
@@ -3204,6 +3207,10 @@ class LogicalAgent implements AgentRef {
 
   get busy(): boolean {
     return this.#queued > 0;
+  }
+
+  async idle(): Promise<void> {
+    while (this.busy) await this.#tail;
   }
 
   get hasRun(): boolean {

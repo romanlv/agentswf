@@ -193,11 +193,16 @@ again, so a tool must be safe to call twice:
 someone writes in the thread again. A `receive` loop is woken for it; a `select` loop names it,
 `chat: wf.at(() => engineer.retryAt())`. After the fifth failure awf posts "This couldn't be answered.
 Please write it again to retry." If a login had expired or a limit was reached, fix it and run
-`awf wake {run}` to try now.
+`awf wake {run}` to try now, which works for a `receive` loop only.
 
 **A failed turn may close the agent**, so start no other turn on it when `answerWith` returns
 `"failed"`. While it is closed, messages wait without using up a try, and the run's next attempt opens
 it again.
+
+**Returning drops what is unanswered.** A run that returns answers nobody after, a message waiting
+for its retry included. `awf runs` then shows how many it left, `2 messages never answered`. The
+loop above returns once the case is closed, as an answer about it is no use any more; if yours owes
+people one, keep it waiting.
 
 Code can settle a message with no agent: `await engineer.answer(event, "Trying again now.")`.
 [`examples/case-chat`](https://github.com/romanlv/agentswf/tree/main/examples/case-chat) is the whole

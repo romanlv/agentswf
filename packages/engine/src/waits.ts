@@ -11,8 +11,11 @@ import { inSize, readIn } from "./in-lines";
 import { type RunLines, readRunLines, runLinesFile } from "./run-lines";
 import {
   afterFailure,
+  dueThreads,
   GIVE_UP_TEXT,
-  nextRetry,
+  type MessageStanding,
+  pendingRetries,
+  retryAtOnce,
   type UnansweredMessage,
 } from "./run-policy/answers";
 import {
@@ -45,6 +48,10 @@ export async function readWaits(runDir: string, now: number): Promise<WaitState>
   const [{ lines }, events] = await Promise.all([readRunLines(runDir), readIn(runDir)]);
   return foldWaits({ lines, events, now, ids: DERIVED_IDS });
 }
+
+/** Those of the messages whose id is one of `ids`. */
+const among = (ids: readonly string[]) => (messages: UnansweredMessage[]) =>
+  messages.filter(({ event }) => ids.includes(event.id));
 
 /** What a `took` or `race` line names of `event`: its id, and which timer or time it was. */
 function takenOf(event: WaitEvent): Taken {
@@ -254,7 +261,7 @@ export class RunWaits {
     this.#unanswered = state.unanswered;
   }
 
-  /** As the lines had it when this attempt last changed it: `retryAt` answers at once. */
+  /** As the lines had it when this attempt last changed it or took one: `retryAt` answers at once. */
   #unanswered: readonly UnansweredMessage[] = [];
 
   /** The run answers `participant`'s messages from here on; its lines say so once. */
@@ -275,12 +282,12 @@ export class RunWaits {
     return (await this.#state()).unanswered.filter((each) => each.participant === participant);
   }
 
-  async hasTaken(participant: string, id: string): Promise<boolean> {
-    return (await this.#state()).hasTaken(participant, id);
+  async standing(participant: string, id: string): Promise<MessageStanding> {
+    return (await this.#state()).standing(participant, id);
   }
 
   retryAt(participant: string): Date | null {
-    const due = nextRetry(this.#unanswered, participant);
+    const due = pendingRetries(this.#unanswered).get(participant)?.due;
     return due === undefined ? null : new Date(due);
   }
 
@@ -291,7 +298,7 @@ export class RunWaits {
     by: AnsweredLine["by"],
     text: string | null,
   ): Promise<AnsweredLine | undefined> {
-    return this.#changeAnswers(participant, ids, async (left) => {
+    return this.#changeAnswers(participant, among(ids), async (left) => {
       const line = this.#answered(participant, left, by, text);
       await this.#append(line);
       return line;
@@ -310,7 +317,7 @@ export class RunWaits {
     failure: { reason: string; untried: boolean; left?: readonly string[] },
   ): Promise<{ givenUp?: AnsweredLine; retry?: string } | undefined> {
     const { reason, untried, left = [] } = failure;
-    return this.#changeAnswers(participant, [...ids, ...left], async (unanswered) => {
+    return this.#changeAnswers(participant, among([...ids, ...left]), async (unanswered) => {
       const tried = unanswered.filter(({ event }) => ids.includes(event.id));
       const waiting = unanswered.flatMap(({ event }) =>
         left.includes(event.id) ? [event.id] : [],
@@ -325,22 +332,45 @@ export class RunWaits {
           ? this.#answered(participant, hopeless, "awf", GIVE_UP_TEXT)
           : undefined;
       if (line) await this.#append(line);
-      const failed = (events: string[], retry: string, untried: boolean) =>
-        this.#append({
-          kind: "answer-failed",
-          attempt: this.#attempt,
-          at: this.#at(),
-          participant,
-          events,
-          retry,
-          reason,
-          ...(untried ? { untried: true as const } : {}),
-        });
       if (again) {
-        await failed(again.events, again.retry, untried);
-        if (waiting.length > 0) await failed(waiting, again.retry, true);
+        const { events, retry } = again;
+        await this.#failed(participant, events, { reason, retry, untried });
+        if (waiting.length > 0)
+          await this.#failed(participant, waiting, { reason, retry, untried: true });
       }
       return { ...(line ? { givenUp: line } : {}), ...(again ? { retry: again.retry } : {}) };
+    });
+  }
+
+  /** Has the loop woken at once for what is still due, by a retry that uses up no try. */
+  async retryAtOnce(participant: string, reason: string): Promise<void> {
+    const now = this.#now();
+    await this.#changeAnswers(
+      participant,
+      (unanswered) => dueThreads(unanswered, now).flat(),
+      (due) =>
+        this.#failed(
+          participant,
+          due.map(({ event }) => event.id),
+          { reason, retry: retryAtOnce(due, now), untried: true },
+        ),
+    );
+  }
+
+  #failed(
+    participant: string,
+    events: string[],
+    { reason, retry, untried }: { reason: string; retry: string; untried: boolean },
+  ): Promise<void> {
+    return this.#append({
+      kind: "answer-failed",
+      attempt: this.#attempt,
+      at: this.#at(),
+      participant,
+      events,
+      retry,
+      reason,
+      ...(untried ? { untried: true as const } : {}),
     });
   }
 
@@ -362,16 +392,14 @@ export class RunWaits {
     };
   }
 
-  /** Runs `write` on those of `ids` still unanswered, alone: each message is settled once. */
+  /** Runs `write` on what `choose` picks of the unanswered, alone: each message is settled once. */
   async #changeAnswers<T>(
     participant: string,
-    ids: readonly string[],
+    choose: (unanswered: UnansweredMessage[]) => UnansweredMessage[],
     write: (left: UnansweredMessage[]) => Promise<T>,
   ): Promise<T | undefined> {
     const done = await this.#serial(async () => {
-      const left = (await this.unanswered(participant)).filter(({ event }) =>
-        ids.includes(event.id),
-      );
+      const left = choose(await this.unanswered(participant));
       if (left.length === 0) return undefined;
       const written = await write(left);
       this.#unanswered = (await this.#state()).unanswered;
@@ -709,6 +737,8 @@ export class RunWaits {
         at,
         took: entries,
       });
+      if (this.#unanswered.some(({ retry }) => retry && !retry.taken))
+        this.#unanswered = (await this.#state()).unanswered;
       return;
     }
     const branch = branchOf(race.branches, events[0] as WaitEvent) as string;

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { EventLine, RunLine } from "@agentswf/contract/records";
@@ -17,11 +17,12 @@ import { createFakeAdapter, type FakeAdapterTurnContext } from "@agentswf/harnes
 import { appendIn } from "./in-lines";
 import { inboxCommand } from "./inbox-command";
 import { OPERATOR_ALIASES } from "./operator-aliases";
-import { ANSWER_SCHEMA } from "./participant-answers";
+import { ANSWER_SCHEMA, type AnsweringAgent, ParticipantAnswers } from "./participant-answers";
 import { readRunLines } from "./run-lines";
-import { GIVE_UP_TEXT } from "./run-policy/answers";
+import { GIVE_UP_TEXT, type UnansweredMessage } from "./run-policy/answers";
 import { createRun, logFile, readEvents } from "./runs";
 import { claimLines, createTempRunDirs, future, submit } from "./testing";
+import { RunWaits } from "./waits";
 import { runWorkflow } from "./workflow-runner";
 import { answer, noAnswer, testWorkflow } from "./workflow-testing";
 
@@ -83,7 +84,7 @@ const failures = (lines: readonly RunLine[]) =>
       ? [
           {
             events: line.events,
-            minutes: Math.round((Date.parse(line.retry) - Date.parse(line.at)) / 60_000),
+            minutes: Math.round(Math.max(0, Date.parse(line.retry) - Date.parse(line.at)) / 60_000),
             untried: line.untried ?? false,
           },
         ]
@@ -316,6 +317,288 @@ test("busy: two calls at once, and an agent in a turn of the workflow's", async 
   );
   expect(run.value).toEqual(["answered", "busy", "busy"]);
   expect(failures(run.run)).toEqual([]);
+});
+
+const work = (ms: number) =>
+  answer(async () => {
+    await Bun.sleep(ms);
+    return "done";
+  });
+const answers = (text: string) => ({ by: "agent" as const, text });
+
+/** Takes `ms` to read what is unanswered, after `reads` at full speed: time in which a run could park. */
+function slowRead({ reads, ms }: { reads: number; ms: number }): Disposable {
+  const read = RunWaits.prototype.unanswered;
+  let left = reads;
+  const spy = spyOn(RunWaits.prototype, "unanswered").mockImplementation(async function (
+    this: RunWaits,
+    participant,
+  ) {
+    if (left-- === 0) await Bun.sleep(ms);
+    return read.call(this, participant);
+  });
+  return { [Symbol.dispose]: () => spy.mockRestore() };
+}
+
+test("a message that finds the agent in a message operation is answered once that ends", async () => {
+  // The read of what to make due again, longer than a wait goes without looking whether to park.
+  using _ = slowRead({ reads: 1, ms: 1_100 });
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const lead = await wf.participants.connect({ key: "lead" });
+      const agent = await openAgent(wf);
+      await wf.messages.allow({ between: [lead, agent], purpose: "steer" });
+      for (;;) {
+        await wf.receive();
+        await chat(engineer, agent);
+      }
+    }),
+    {
+      events: [
+        { during: "agent#1", name: "engineer:reply", eventId: "m1", data: { text: "hello?" } },
+      ],
+      participants: {
+        lead: (item) => (item.kind === "route" ? item.send("look at the pool") : undefined),
+      },
+      messages: { agent: () => Bun.sleep(400) },
+      agents: { agent: says("Hello.") },
+    },
+  );
+  expect(run.answersOf("engineer")).toEqual([{ events: ["m1"], ...answers("Hello.") }]);
+  expect(failures(run.run)).toEqual([{ events: ["m1"], minutes: 0, untried: true }]);
+});
+
+test("a message that finds the agent in another branch's run() is answered once that ends, each time", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      const answeredOnce = Promise.withResolvers<void>();
+      await Promise.all([
+        (async () => {
+          await agent.run({ prompt: "Work." });
+          await answeredOnce.promise;
+          await agent.run({ prompt: "Work on." });
+        })(),
+        (async () => {
+          for (;;) {
+            await wf.receive();
+            if ((await chat(engineer, agent)) === "answered") answeredOnce.resolve();
+          }
+        })(),
+      ]);
+      return null;
+    }),
+    {
+      earlier: { events: [message("m1", "hello?")] },
+      events: [
+        { during: "agent#3", name: "engineer:reply", eventId: "m2", data: { text: "and?" } },
+      ],
+      agents: { agent: [work(300), says("Hello."), work(300), says("Yes.")] },
+    },
+  );
+  expect(run.answersOf("engineer")).toEqual([
+    { events: ["m1"], ...answers("Hello.") },
+    { events: ["m2"], ...answers("Yes.") },
+  ]);
+});
+
+test("two participants' messages on one agent are both answered, in a select loop too", async () => {
+  const run = await testWorkflow(
+    defineWorkflow({
+      meta: { name: "chat", description: "Answers two people." },
+      file: import.meta.path,
+      events: { ...chatEvents, "lead:reply": ParticipantReply },
+      run: async (wf) => {
+        const agent = await wf.agents.open({ key: "agent", runtime: "codex" });
+        const people = [
+          await wf.participants.connect({ key: "engineer", answers: true }),
+          await wf.participants.connect({ key: "lead", answers: true }),
+        ] as const;
+        await wf.receive();
+        const chatAll = () => Promise.all(people.map((person) => chat(person, agent)));
+        await chatAll();
+        const [engineer, lead] = people;
+        const wakes = wf.select({
+          engineer: wf.at(() => engineer.retryAt()),
+          lead: wf.at(() => lead.retryAt()),
+        });
+        for await (const _ of wakes) await chatAll();
+        return null;
+      },
+    }),
+    {
+      earlier: { events: [message("m1", "hello?"), { ...message("n1", "and me?"), from: "lead" }] },
+      agents: { agent: [says("One."), says("Two.")] },
+    },
+  );
+  const texts = ["engineer", "lead"].flatMap((key) => run.answersOf(key).map(({ text }) => text));
+  expect(texts.sort()).toEqual(["One.", "Two."]);
+});
+
+/** Answers on a select, noting the next retry as each wake finds it. */
+const selecting = (retries: (number | undefined)[] = []) =>
+  chatRun(async (wf) => {
+    const engineer = await connect(wf);
+    const agent = await openAgent(wf);
+    const wakes = wf.select({
+      reply: wf.signal("engineer:reply"),
+      chat: wf.at(() => engineer.retryAt()),
+    });
+    for await (const _ of wakes) {
+      retries.push(engineer.retryAt()?.getTime());
+      await chat(engineer, agent);
+    }
+    return null;
+  });
+
+test("a select loop parked until a retry is woken for it in a later attempt", async () => {
+  const first = await testWorkflow(selecting(), {
+    earlier: { events: [message("m1", "hello?")] },
+    agents: { agent: noAnswer.blocked("a usage limit") },
+    maxTimers: 0,
+  });
+  expect(first.ending).toMatchObject({ kind: "parked", until: expect.any(String) });
+  const second = await testWorkflow(selecting(), {
+    earlier: { events: first.events, run: first.run },
+    agents: { agent: says("Hello.") },
+  });
+  expect(second.answersOf("engineer")).toEqual([{ events: ["m1"], ...answers("Hello.") }]);
+});
+
+test("retryAt is the next retry to come, not the one that has just woken the loop", async () => {
+  const retries: (number | undefined)[] = [];
+  const blocked = noAnswer.blocked("a usage limit");
+  const run = await testWorkflow(selecting(retries), {
+    earlier: { events: [message("m1", "a?", { thread: "a" })] },
+    events: [
+      {
+        during: "agent#1",
+        name: "engineer:reply",
+        eventId: "m2",
+        data: { text: "b?", thread: "b" },
+      },
+    ],
+    agents: { agent: [blocked, blocked, says("A."), says("B.")] },
+  });
+  const due = run.run.flatMap((line) =>
+    line.kind === "answer-failed" ? [Date.parse(line.retry)] : [],
+  );
+  expect(due[1]).toBeGreaterThan(due[0]!);
+  expect(retries).toEqual([undefined, due[0], due[1], undefined]);
+});
+
+test("a turn cut short by its agent's close uses up no try", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      await wf.receive();
+      const answering = chat(engineer, agent);
+      await wf.receive();
+      await agent.close();
+      return answering;
+    }),
+    {
+      earlier: { events: [message("m1", "hello?")] },
+      events: [{ during: "agent#1", name: "go", data: {} }],
+      agents: { agent: work(5_000) },
+    },
+  );
+  expect(run.value).toBe("failed");
+  expect(failures(run.run)).toEqual([{ events: ["m1"], minutes: 1, untried: true }]);
+});
+
+test("a run waiting beside answerWith doesn't park before its turn", async () => {
+  using _ = slowRead({ reads: 0, ms: 300 });
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      await wf.receive();
+      const answering = chat(engineer, agent);
+      await wf.receive();
+      return answering;
+    }),
+    {
+      earlier: { events: [message("m1", "hello?")] },
+      agents: { agent: says("Hello.") },
+    },
+  );
+  expect(run.answersOf("engineer")).toEqual([{ events: ["m1"], ...answers("Hello.") }]);
+});
+
+test("a message taken as answerWith looks for the last time is answered by that call", async () => {
+  const looking = Promise.withResolvers<void>();
+  const taken: UnansweredMessage[] = [];
+  let looks = 0;
+  const waits = {
+    unanswered: async () => {
+      looks += 1;
+      if (looks > 1) return [...taken];
+      await looking.promise;
+      return [];
+    },
+    settleMessages: async () => void taken.splice(0),
+  } as unknown as RunWaits;
+  const people = new ParticipantAnswers({
+    participant: "engineer",
+    waits,
+    textDir: dirs.tempRunDir(),
+    now: Date.now,
+    ending: () => false,
+    copy: async () => undefined,
+    warn: () => undefined,
+    beside: () => undefined,
+  });
+  let turns = 0;
+  const agent: AnsweringAgent = {
+    key: "agent",
+    closedReason: () => undefined,
+    busy: () => false,
+    hasStartedTurn: () => false,
+    idle: async () => undefined,
+    readsRunFolder: false,
+    run: async () => {
+      turns += 1;
+      return { answered: true, value: { answer: "Hello." } } as never;
+    },
+  };
+  const first = people.answerWith(agent, (prompt) => ({ prompt }));
+  taken.push({
+    participant: "engineer",
+    event: { ...message("m1", "hello?"), origin: "in" } as never,
+    tries: 0,
+  });
+  expect(await people.answerWith(agent, (prompt) => ({ prompt }))).toBe("busy");
+  looking.resolve();
+  expect(await first).toBe("answered");
+  expect(turns).toBe(1);
+});
+
+test("two answers to one message at once settle it once", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const [event] = await wf.receive();
+      return Promise.all(["One.", "Two."].map((text) => engineer.answer(event!, text)));
+    }),
+    { earlier: { events: [message("m1", "hello?")] } },
+  );
+  expect((run.value as boolean[]).filter(Boolean)).toHaveLength(1);
+  expect(run.postsOf("engineer")).toHaveLength(1);
+});
+
+test("a message acknowledged before the run began to answer is refused, saying why", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      await wf.race("first", { reply: wf.signal("engineer:reply") });
+      return (await connect(wf)).answer({ id: "m1" }, "Hello.").then(String, String);
+    }),
+    { earlier: { events: [message("m1", "hello?")] } },
+  );
+  expect(run.value).toContain('"m1" was taken and acknowledged before the run connected engineer');
 });
 
 test("a test sees what its own attempt answered, not what an earlier one did", async () => {

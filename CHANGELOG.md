@@ -18,6 +18,7 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   twice. `engineer.answer(event, text)` settles one from code, and `engineer.retryAt()` is a select's
   branch ([People](https://agents.wf/guide/people#answering-people)). An awf older than this refuses a
   run that has used it.
+- `awf runs` says of a run that returned how many messages it took and never answered.
 - `ParticipantReply` takes `place`, `thread`, `link`, `code`, `earlier` and `files` beside `text` and
   `author`.
 - `awf inbox --json`: a `post` that answers messages has `answers`, their event ids, and a new item,

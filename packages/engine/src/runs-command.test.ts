@@ -884,6 +884,38 @@ test("an event run that returned says how many events no wait took, from its lin
   expect((await awfRuns(cwd)).stdout).toContain("2 events never taken");
 });
 
+test("an event run that returned says how many messages it took and never answered", async () => {
+  const cwd = runDirs.tempRunDir();
+  const run = await makeRun(cwd, "dd-case", "done", [
+    { started: T(2), ended: T(3), outcome: "completed" },
+  ]);
+  await writeJson(join(run.dir, "run.json"), { ...run.record, events: true });
+  const ids = ["m1", "m2", "m3"];
+  const messages = ids.map((id) =>
+    JSON.stringify({
+      at: T(2),
+      id,
+      name: "participant:reply",
+      data: { text: id },
+      from: "engineer",
+    }),
+  );
+  writeFileSync(join(run.dir, "in.jsonl"), `${messages.join("\n")}\n`);
+  settle(run, { kind: "claimed" }, T(2));
+  settle(run, { kind: "answering", participant: "engineer" }, T(2));
+  settle(run, { kind: "took", took: ids.map((id) => ({ id })) }, T(2));
+  const failed = { kind: "answer-failed", participant: "engineer", reason: "a usage limit" };
+  settle(run, { ...failed, events: ["m1"], retry: T(3) }, T(2));
+  settle(
+    run,
+    { kind: "answered", participant: "engineer", events: ["m3"], by: "agent", text: null },
+    T(2),
+  );
+  const { stdout } = await awfRuns(cwd);
+  expect(stdout).toContain("2 messages never answered");
+  expect(stdout).not.toContain("never taken");
+});
+
 test("a run is found by its ref from anywhere: here first, then in each project awf knows", async () => {
   const project = runDirs.tempRunDir();
   const elsewhere = runDirs.tempRunDir();

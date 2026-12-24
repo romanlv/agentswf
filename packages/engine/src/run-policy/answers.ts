@@ -30,6 +30,8 @@ export function retryTimerName(participant: string): string {
   return `${participant}:retry`;
 }
 
+export type MessageStanding = "taken" | "handled-before" | "unknown";
+
 /** What the lines say of the messages a run answers, folded beside its waits. */
 export class AnswerFold {
   /** By participant answered, the messages its run had acknowledged before it began to. */
@@ -114,10 +116,15 @@ export class AnswerFold {
     return this.#retriesById.get(id)?.due;
   }
 
-  /** Whether a wait has taken `participant`'s message `id`, settled since or not. */
-  hasTaken(participant: string, id: string): boolean {
+  /**
+   * What `participant`'s message `id` is to the run that answers: `taken` by a wait, settled since
+   * or not; `handled-before` it began to answer; or `unknown`, none a wait took.
+   */
+  standing(participant: string, id: string): MessageStanding {
     const event = this.given.events.get(id);
-    return this.#taken.has(id) && event?.name === "participant:reply" && event.from === participant;
+    if (!this.#taken.has(id) || event?.name !== "participant:reply" || event.from !== participant)
+      return "unknown";
+    return this.#handledBefore.get(participant)?.has(id) ? "handled-before" : "taken";
   }
 
   unanswered(): UnansweredMessage[] {
@@ -198,32 +205,31 @@ export function afterFailure(
 }
 
 /**
- * Of the threads due at `now`, the one that has waited longest, all its messages in the order sent.
- * A thread is due with a message no turn has failed yet, or a retry that has come.
+ * The threads due at `now`, the one that has waited longest first, each with all its messages in the
+ * order sent. A thread is due with a message no turn has failed yet, or a retry that has come.
  */
-export function dueThread(
+export function dueThreads(
   unanswered: readonly UnansweredMessage[],
   now: number,
-): UnansweredMessage[] | undefined {
+): UnansweredMessage[][] {
   const sent = ({ event }: UnansweredMessage) => Date.parse(event.at);
   const threads = new Map<string, UnansweredMessage[]>();
   for (const message of [...unanswered].sort((a, b) => sent(a) - sent(b))) {
     const thread = (message.event.data as ParticipantReply).thread ?? "";
     threads.set(thread, [...(threads.get(thread) ?? []), message]);
   }
-  return [...threads.values()].find((messages) =>
+  return [...threads.values()].filter((messages) =>
     messages.some(({ retry }) => !retry || Date.parse(retry.due) <= now),
   );
 }
 
-/** When the earliest retry of `participant`'s messages is due, one already taken included. */
-export function nextRetry(
-  unanswered: readonly UnansweredMessage[],
-  participant: string,
-): string | undefined {
-  return unanswered
-    .flatMap((message) =>
-      message.participant === participant && message.retry ? [message.retry.due] : [],
-    )
-    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+/**
+ * When to retry messages due at `now` so that the loop is woken for them: at once, but later than
+ * any retry that has come, as it isn't woken twice for the same time.
+ */
+export function retryAtOnce(due: readonly UnansweredMessage[], now: number): string {
+  const past = due.flatMap(({ retry }) => (retry ? [Date.parse(retry.due)] : []));
+  return new Date(
+    Math.max(now, ...past.filter((at) => at <= now).map((at) => at + 1)),
+  ).toISOString();
 }

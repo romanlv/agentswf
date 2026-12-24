@@ -28,8 +28,9 @@ export interface ParticipantSpec {
 
 /**
  * What `answerWith` did: `none`, no message was due; `answered`, every thread due was settled;
- * `busy`, the agent, or another `answerWith` on the participant, is in a turn; `failed`, a turn
- * failed, or the agent is closed, whether or not a message was due: start no other turn on it.
+ * `busy`, the agent has other work, or another `answerWith` on the participant is running, and what
+ * is due wakes the loop once the agent is free; `failed`, a turn failed, or the agent is closed,
+ * whether or not a message was due: start no other turn on it.
  */
 export type AnswerOutcome = "none" | "answered" | "busy" | "failed";
 
@@ -53,9 +54,15 @@ export interface ParticipantRef extends PeerRef {
     agent: CallerRef,
     turn: (messages: string) => AgentRunTextSpec,
   ): Promise<AnswerOutcome>;
-  /** Posts `text` where the message was written and settles it; `false` when it was settled already. */
+  /**
+   * Posts `text` where the message was written and settles it; `false` when it was settled already.
+   * Throws for a message acknowledged before the run first connected with `answers`.
+   */
   answer(message: { id: EventId }, text: string): Promise<boolean>;
-  /** When the next retry is due, for a select: `chat: wf.at(() => engineer.retryAt())`. */
+  /**
+   * When the next retry still to wake the loop is due, for a select:
+   * `chat: wf.at(() => engineer.retryAt())`.
+   */
   retryAt(): Date | null;
 }
 

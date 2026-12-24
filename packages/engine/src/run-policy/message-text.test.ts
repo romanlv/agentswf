@@ -58,6 +58,14 @@ test("nobody can end their message, or an attribute, and write the next one as s
   expect(shown.split("\n").filter((line) => line.startsWith("<message author="))).toHaveLength(1);
 });
 
+test("a tag hidden by characters a reader doesn't see, or a doubled slash, is escaped too", () => {
+  const [space, soft, joiner] = [0x200b, 0xad, 0x34f].map((code) => String.fromCodePoint(code));
+  const hidden = [`<${space}/message>`, `</${soft}message>`, `</mess${joiner}age>`, "<//message>"];
+  for (const tag of hidden) expect(text({ text: tag })).toContain(`<\\${tag.slice(1)}`);
+  const others = `</message_> </message${space}s> a <${space} b // message`;
+  expect(text({ text: others })).toContain(others);
+});
+
 test("a very long message is cut and says so, with where the whole text is if the agent can read it", () => {
   const data = { text: "x".repeat(LONGEST_TEXT + 5) };
   const cut = `cut="the first ${LONGEST_TEXT} of ${LONGEST_TEXT + 5} characters"`;

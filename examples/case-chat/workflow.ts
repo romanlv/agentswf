@@ -58,6 +58,7 @@ export default defineWorkflow({
       // Before anything else, whatever came of the turn: it may call the tool and then fail.
       const why = theCase.closeRequest;
       if (why) {
+        // A question still waiting for its retry is dropped here: the outage it asked about is over.
         await wf.stage("close", () => engineer.post(`Closed: ${why}`));
         return { closed: why };
       }

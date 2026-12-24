@@ -102,8 +102,10 @@ function tag(attributes: Record<string, string | number | undefined>, text: stri
   return `<message${given.join("")}>\n${bodyText(text.slice(0, LONGEST_TEXT))}\n</message>`;
 }
 
-/** A tag of awf's own, opening or closing, however spaced or cased. */
-const OWN_TAG = /<(?=\s*\/?\s*(?:message|earlier)(?![\w-]))/gi;
+const UNSEEN = "\\p{Cf}\\p{Default_Ignorable_Code_Point}";
+const OWN_NAMES = ["message", "earlier"].map((name) => [...name].join(`[${UNSEEN}]*`)).join("|");
+/** What reads as a tag of awf's own: however spaced, slashed or cased, unseen characters and all. */
+const OWN_TAG = new RegExp(`<(?=[\\s/${UNSEEN}]*(?:${OWN_NAMES})(?![${UNSEEN}]*[\\w-]))`, "giu");
 
 function bodyText(text: string): string {
   return text.replace(OWN_TAG, "<\\");

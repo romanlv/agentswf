@@ -190,11 +190,19 @@ async function list(
   return 0;
 }
 
-/** A run at its wait: its label, and until when; a returned one, the events it never took. */
+/** A run at its wait: its label, and until when; a returned one, what it left. */
 function waitingText(status: RunStatus): string {
   const { waiting } = status;
-  const never = status.unacknowledged;
-  if (!waiting) return never ? `${never} event${never === 1 ? "" : "s"} never taken` : "";
+  if (!waiting) {
+    const left = (count: number | undefined, what: string, never: string) =>
+      count ? `${count} ${what}${count === 1 ? "" : "s"} never ${never}` : "";
+    return [
+      left(status.unacknowledged, "event", "taken"),
+      left(status.unanswered, "message", "answered"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const until = waiting.until ? `until ${dayTime(Date.parse(waiting.until))}` : "";
   const warm = (status.warm ?? []).map(
     (each) => `${each.agent} warm until ${clockTime(each.until).slice(0, 5)}`,

@@ -103,7 +103,7 @@ to repeat.
 | --- | --- |
 | `"none"` | Nothing was due |
 | `"answered"` | Every thread due was settled |
-| `"busy"` | The agent, or another `answerWith` on this participant, is in a turn; nothing was done |
+| `"busy"` | The agent has other work, or another `answerWith` on this participant is running; what is due wakes the loop once the agent is free |
 | `"failed"` | A turn failed, or the agent is closed, whether or not anything was due |
 
 **A failure** is tried again after 1 minute, 10 minutes, 1 hour, then 4 hours, or at once when someone
@@ -161,8 +161,8 @@ Two new kinds of line in `run.jsonl`, beside a line that says when answering beg
 {"kind":"answer-failed","participant":"engineer","events":["m3"],"reason":"…","retry":"2026-12-24T19:10:00Z"}
 ```
 
-`answer-failed` also carries `untried: true` when no turn ran: the agent was closed, or a crash came first.
-Such a line sets the retry and counts as no try.
+`answer-failed` also carries `untried: true` when no turn ran: the agent was closed or busy, or a crash
+came first. Such a line sets the retry and counts as no try.
 
 Unanswered is: replies a wait took, less those in an `answered` line, less those already acknowledged
 when `answering` was written. A batch is acknowledged when a later wait outside a race begins, so a
@@ -255,8 +255,9 @@ per thread. `answerWith` can later take a function that opens the agent, without
 - **A retry is a timer that has no `timer` line.** The failure's line implies it. Each one fires once,
   under an id of its own, since the name `{key}:retry` repeats. A select that read the same time from
   `retryAt` counts as having taken it.
-- **`awf wake` fires a retry early**, as it does any timer, so an operator who has renewed a login needn't
-  wait hours. A wake counts for the retry then pending, not for a later one.
+- **`awf wake` fires a retry early** in a `receive` loop, as it does any timer, so an operator who has
+  renewed a login needn't wait hours. A select's `retryAt` is a time read, which no wake fires. A wake
+  counts for the retry then pending, not for a later one.
 - **The claim's `untried` line** covers a message whose retry was already taken too: a crash in the turn
   that retry woke, once a later wait has acknowledged it, leaves nothing else to wake the loop.
 - A batch a first `select` hands back is unanswered again only when a wait takes it again.
@@ -327,7 +328,7 @@ per thread. `answerWith` can later take a function that opens the agent, without
   so its answers are copied again, and left out here.
 - `examples/case-chat` is the loop above with a `close_case` tool. Its request is a file, so
   `case-file.ts` joins `nudges/ledger.ts` as the examples' modules that may write one.
-- The guide says that `awf wake` fires a retry early.
+- The guide says that `awf wake` fires a retry early, in a `receive` loop.
 - Injected bugs, each caught: the request dropped when its turn failed (`examples/case-chat`); an earlier
   attempt's answers shown as this one's, and `null` taken for text (`participant-answers.test.ts`).
 
@@ -341,3 +342,31 @@ per thread. `answerWith` can later take a function that opens the agent, without
 - Injected bugs, each caught: `"none"` from a closed agent ("a loop that starts other turns…"); settling
   the messages left out, and leaving them due after a failure ("a thread too long for one turn…"); no
   total limit, and the oldest comments kept (`message-text.test.ts`).
+
+### After the second review
+
+1. **`"busy"` no longer strands a message.** The end of a message operation, of another branch's `run()` or of
+   another participant's turn is no event, so a loop that was told `"busy"` could park with nothing to wake
+   it. A watcher, one per participant, now waits beside the loop until the agent is idle, then writes an
+   `untried` line due at once. It is work in flight, so the run doesn't park before that line. A started
+   turn needs none, as its end is an event. The new retry is at least 1 ms later than one that has come: a
+   retry's id is its time, and an id is taken once.
+2. **A run that returns says what it left**: `awf runs` shows `2 messages never answered`, beside `events never
+   taken`. Nothing settles them. The example says why it drops them: the outage is over.
+3. **`awf wake` fires a retry only for a `receive` loop**, and the docs say so.
+4. **A tag with unseen characters in it, or a doubled slash, is escaped too**: those of `\p{Cf}` and of
+   `\p{Default_Ignorable_Code_Point}`, which has a few more.
+5. **`answer()` throws for a message acknowledged before the run began to answer**, saying so. It was
+   `false`, as if something had settled it.
+6. **`retryAt()` is the next retry still to wake the loop.** Confirmed: with two threads failed, the first's
+   time, already returned, hid the second's. What it reads is now refreshed when a wait takes a retry, too.
+
+- Injected bugs, each caught in `participant-answers.test.ts` unless named: no watcher (all three sequences);
+  one for a started turn ("busy…"); one the run doesn't wait for, and one that doesn't wait for the agent
+  ("…in a message operation…"); only ever one ("…another branch's run()…"); `retryAt` not read at an attempt's
+  start ("a select loop parked…"), not refreshed, or giving a taken retry ("retryAt is…"); `#calledAgain` gone
+  ("a message taken as answerWith looks…"); `answerWith` not counted as work ("a run waiting beside…");
+  changes to answers not one at a time ("two answers…"); a cancelled turn counted as a try ("a turn cut
+  short…"); `false` for an old message ("a message acknowledged…"); the same time given twice
+  (`answers.test.ts`); no count of the unanswered (`runs-command.test.ts`); each part of the tag's pattern
+  (`message-text.test.ts`).

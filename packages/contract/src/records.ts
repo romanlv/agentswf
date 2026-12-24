@@ -574,7 +574,7 @@ export type RunLine = {
     }
   /**
    * Messages whose turn failed, tried again at `retry`, an ISO time. `untried`: no turn ran, as the
-   * agent was closed or a crash came first, so it counts as no try.
+   * agent was closed or busy, or a crash came first, so it counts as no try.
    */
   | {
       kind: "answer-failed";
