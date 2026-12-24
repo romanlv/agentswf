@@ -9,6 +9,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-24
+
 ### Added
 
 - A workflow's agent answers the people who write to its run. Connect the participant with
