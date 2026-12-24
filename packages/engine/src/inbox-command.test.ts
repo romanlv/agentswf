@@ -229,6 +229,40 @@ describe("awf inbox", () => {
     expect(text.stdout).toMatch(/next: awf inbox investigate\/\S+ --run-root \S+ --after \S+$/);
   });
 
+  test("an answer names the messages it settles, with its participant's labels when copied before a connect", async () => {
+    const root = runDirs.tempRunDir();
+    const { run, claim, ref } = await newRun(root);
+    const labels = { channel: "ops" };
+    const connected = { kind: "participant-connected", participant: "engineer", labels } as const;
+    const first = await claim();
+    await log(
+      run,
+      1,
+      connected,
+      { kind: "participant-post", participant: "engineer", id: "p1", text: "Up.", answers: ["m1"] },
+      { kind: "participant-settled", participant: "engineer", answers: ["m2", "m3"] },
+    );
+    await endAttempt(first, { outcome: "failed" });
+    await claim();
+    await log(
+      run,
+      2,
+      { kind: "participant-post", participant: "engineer", id: "p1", text: "No.", answers: ["m4"] },
+      connected,
+    );
+    const { items } = await inbox(root, ref, "--as", "engineer", "--json");
+    const post = { v: 2, ref, kind: "post", participant: "engineer", labels };
+    expect(items.map(({ cursor: _cursor, at: _at, ...item }) => item)).toEqual([
+      { ...post, id: "1.p1", text: "Up.", answers: ["m1"] },
+      { v: 2, ref, kind: "settled", participant: "engineer", ids: ["m2", "m3"] },
+      { v: 2, ref, kind: "ended", attempt: 1, outcome: "failed" },
+      { ...post, id: "2.p1", text: "No.", answers: ["m4"] },
+    ]);
+    const text = (await inbox(root, ref)).stdout;
+    expect(text).toContain("1.p1  run → engineer, answering m1\n       Up.");
+    expect(text).toContain("engineer's m2, m3 settled, no answer needed");
+  });
+
   test("--open is a snapshot of the questions still waiting", async () => {
     const root = runDirs.tempRunDir();
     const { run, claim, ref } = await newRun(root);

@@ -364,6 +364,11 @@ export class ItemFold {
   readonly #connected = new Set<string>();
   /** By attempt: the participants connected and their labels. */
   readonly #outside = new Map<number, Map<string, JsonObject | undefined>>();
+  /**
+   * Each participant's labels when last connected: an attempt first copies the answers an earlier one
+   * settled, before the workflow connects anyone.
+   */
+  readonly #lastLabels = new Map<string, JsonObject | undefined>();
   readonly #open = new Map<string, { participant: string; attempt: number }>();
   /** Each route as opened, by its ends, for the item that says it closed. */
   readonly #purposes = new Map<
@@ -454,16 +459,29 @@ export class ItemFold {
     const items = this.#items;
     if (line.kind === "participant-connected") {
       here.set(line.participant, line.labels);
+      this.#lastLabels.set(line.participant, line.labels);
       this.#connected.add(line.participant);
       return;
     }
+    if (line.kind === "participant-settled") {
+      items.push({
+        kind: "settled",
+        participant: line.participant,
+        ids: line.answers,
+        at,
+        position,
+      });
+      return;
+    }
     if (line.kind === "participant-post") {
+      const labels = this.#lastLabels.get(line.participant);
       items.push({
         kind: "post",
         participant: line.participant,
         id: `${attempt}.${line.id}`,
         text: line.text,
-        ...(here.get(line.participant) === undefined ? {} : { labels: here.get(line.participant) }),
+        ...(line.answers === undefined ? {} : { answers: line.answers }),
+        ...(labels === undefined ? {} : { labels }),
         at,
         position,
       });
@@ -653,7 +671,9 @@ function textOf(item: InboxItemJson, all: boolean): string {
     case "answered":
       return `${head}${item.id}  answered (${item.via})\n${body(item.answer)}`;
     case "post":
-      return `${head}${item.id}  run → ${item.participant}\n${body(item.text)}`;
+      return `${head}${item.id}  run → ${item.participant}${item.answers ? `, answering ${item.answers.join(", ")}` : ""}\n${body(item.text)}`;
+    case "settled":
+      return `${head}${item.participant}'s ${item.ids.join(", ")} settled, no answer needed`;
     case "expired":
       return `${head}${item.id}  closed unanswered: ${item.reason}`;
     case "ended":

@@ -15,6 +15,7 @@ import {
 import { createSingleSessionHostFactory } from "@agentswf/harness";
 import { createFakeAdapter, type FakeAdapterTurnContext } from "@agentswf/harness/testing";
 import { appendIn } from "./in-lines";
+import { inboxCommand } from "./inbox-command";
 import { OPERATOR_ALIASES } from "./operator-aliases";
 import { ANSWER_SCHEMA } from "./participant-answers";
 import { readRunLines } from "./run-lines";
@@ -550,7 +551,7 @@ describe("an attempt killed", () => {
       (await Bun.file(join(runRoot, "turns")).text()).split("\n").length - 1;
     expect(await attempt(1, when)).not.toBe(0);
     expect(await posted()).toEqual([]);
-    return { attempt, posted, turns, lines };
+    return { runRoot, attempt, posted, turns, lines };
   }
   const once = [{ text: "Yes, the same.", answers: ["m1"] }];
 
@@ -563,11 +564,23 @@ describe("an attempt killed", () => {
   }, 30_000);
 
   test("between the line and its copy posts the answer once, on this attempt and the next", async () => {
-    const { attempt, posted, turns } = await crash("after");
+    const { runRoot, attempt, posted, turns } = await crash("after");
     for (const n of [2, 3]) {
       expect(await attempt(n, "never")).toBe(0);
       expect(await posted()).toEqual(once);
     }
     expect(await turns()).toBe(1);
+    const shown: string[] = [];
+    await inboxCommand(
+      ["chat/k", "--json", "--run-root", runRoot],
+      runRoot,
+      {
+        stdout: (line) => shown.push(line),
+        stderr: () => undefined,
+      },
+      { home: runRoot },
+    );
+    const posts = shown.map((line) => JSON.parse(line)).filter(({ kind }) => kind === "post");
+    expect(posts).toMatchObject(once);
   }, 30_000);
 });

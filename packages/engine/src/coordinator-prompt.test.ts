@@ -190,6 +190,23 @@ describe("awf run's prompt for a coordinator", () => {
     expect(term.prompt.shows({ from: "a", to: "b" })).toBe(false);
   });
 
+  test("the run's answers and the messages it settled are lines", () => {
+    const { prompt, log } = run([], ["engineer"]);
+    const participant = "engineer";
+    prompt.recorded({
+      kind: "participant-post",
+      participant,
+      id: "p1",
+      text: "Up.",
+      answers: ["m1"],
+    });
+    prompt.recorded({ kind: "participant-settled", participant, answers: ["m2"] });
+    expect(log).toEqual([
+      "● run → engineer:\n                Up.",
+      "● engineer's message settled, no answer needed",
+    ]);
+  });
+
   test("closing it stops the prompt open and asks nothing more", async () => {
     const term = run([undefined]);
     term.ask("a", "First?");

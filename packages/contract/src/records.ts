@@ -1327,9 +1327,19 @@ export type InboxItemJson = {
    * `participant.post(text)`, to any participant, under `participant`, its key,
    * with the labels the workflow connected it with. Its id, `{attempt}.p{n}`, is new at every
    * attempt: a post a crashed attempt made before its stage was recorded is made again, so a host
-   * may see it twice.
+   * may see it twice. With `answers`, the run's answer to those messages, by the ids they were sent
+   * with, which it settles: it is made once.
    */
-  | { kind: "post"; participant: string; id: string; text: string; labels?: JsonObject }
+  | {
+      kind: "post";
+      participant: string;
+      id: string;
+      text: string;
+      answers?: EventId[];
+      labels?: JsonObject;
+    }
+  /** Messages the run settled with nothing to say, by the ids they were sent with. */
+  | { kind: "settled"; participant: string; ids: EventId[] }
   | { kind: "expired"; participant: string; id: string; reason: InboxExpiry }
   /** `label`: a parked attempt's, as its last `receive` gave it, such as what the run waits for. */
   | { kind: "ended"; attempt: number; outcome: AttemptOutcome | "interrupted"; label?: string }

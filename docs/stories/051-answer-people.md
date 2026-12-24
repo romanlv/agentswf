@@ -213,7 +213,7 @@ per thread. `answerWith` can later take a function that opens the agent, without
 - [x] 1. The record: the three lines, their fold with the waits, the retry timer, the claim after a crash
 - [x] 2. The reply's new fields, and how messages are written for the agent
 - [x] 3. `answerWith`, `answer`, `retryAt`, and the copy to `log.jsonl`
-- [ ] 4. `awf inbox`, `awf logs` and the coordinators show answers and settled messages
+- [x] 4. `awf inbox`, `awf logs` and the coordinators show answers and settled messages
 - [ ] 5. The testing API, a tested example, the guide, the reference and the changelog;
       the example includes a tool that changes the run's state
 
@@ -303,3 +303,14 @@ per thread. `answerWith` can later take a function that opens the agent, without
   retry, the wrong retry chosen, and giving up in silence ("failures wait longer…"); an untried
   failure counted (`answers.test.ts`). Old replies of an upgraded run are task 1's, and again here with a real
   run of the older workflow.
+
+### Task 4, where answers show
+
+- `awf inbox` gives a `post` its `answers`, and a new `settled` item, which has `participant` beside
+  `ids` as every other item does, so `--as` keeps it.
+- An attempt copies an earlier one's answers before the workflow connects anyone, so a post takes the
+  labels its participant was last connected with.
+- The terminal prompt shows an answer and a settled message as a line each. It still leaves out a plain
+  `post`, as before, and `awf run` without a prompt still says only what is asked.
+- Injected bugs, each caught: a copied answer without its labels, `answers` left out
+  (`inbox-command.test.ts`); an answer the prompt doesn't show (`coordinator-prompt.test.ts`).

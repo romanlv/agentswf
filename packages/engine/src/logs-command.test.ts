@@ -218,6 +218,19 @@ describe("awf logs", () => {
     expect(fixer).toHaveLength(messaging.length + 1);
   });
 
+  test("an answer and a settled message name the messages they settle", async () => {
+    const f = await fixture();
+    const engineer = { callPath: [], participant: "engineer" };
+    addLines(
+      f,
+      { ...engineer, kind: "participant-post", at: T(1), id: "p1", text: "Up.", answers: ["m1"] },
+      { ...engineer, kind: "participant-settled", at: T(2), answers: ["m2"] },
+    );
+    const text = strip((await awfLogs(f, [])).stdout);
+    expect(text).toContain("run → engineer  answers m1  Up.");
+    expect(text).toContain("engineer  no answer needed to m2");
+  });
+
   test("a tool call is one line, its end's; a start with no end shows alone; --json keeps both", async () => {
     const f = await fixture();
     const keys = { callPath: [], stage: "fix", operationId: "op-1", agent: "fixer" };

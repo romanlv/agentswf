@@ -119,6 +119,14 @@ export function promptCoordinator(
           output.log(`● ${question.asker}'s question closed unanswered: ${event.end}`);
         return;
       }
+      if (event.kind === "participant-post" && event.answers) {
+        output.log([`● run → ${event.participant}:`, ...indented(event.text)].join("\n"));
+        return;
+      }
+      if (event.kind === "participant-settled") {
+        output.log(`● ${event.participant}'s message settled, no answer needed`);
+        return;
+      }
       if (event.kind !== "message-sent") return;
       // The coordinator's answers and sends that came another way: a holder's, or a script's.
       if (connected.has(event.from)) {
