@@ -210,7 +210,7 @@ per thread. `answerWith` can later take a function that opens the agent, without
 
 ## Tasks at a glance
 
-- [ ] 1. The record: the three lines, their fold with the waits, the retry timer, the claim after a crash
+- [x] 1. The record: the three lines, their fold with the waits, the retry timer, the claim after a crash
 - [ ] 2. The reply's new fields, and how messages are written for the agent
 - [ ] 3. `answerWith`, `answer`, `retryAt`, and the copy to `log.jsonl`
 - [ ] 4. `awf inbox`, `awf logs` and the coordinators show answers and settled messages
@@ -242,3 +242,23 @@ per thread. `answerWith` can later take a function that opens the agent, without
 - `bun test`, `bun run check`, `bun run test:harness`; then a trial by a real workflow before release.
 
 ## Implementation notes
+
+### Task 1, the record
+
+- The fold is `run-policy/answers.ts`, folded by `foldWaits`, whose state gains `answering` and
+  `unanswered`: each message's tries and its retry.
+- `by` is `agent`, `workflow` (`answer()`) or `awf`, which gave up. The design named only the first.
+- **A retry is a timer that has no `timer` line.** The failure's line implies it. Each one fires once,
+  under an id of its own, since the name `{key}:retry` repeats. A select that read the same time from
+  `retryAt` counts as having taken it.
+- **`awf wake` fires a retry early**, as it does any timer, so an operator who has renewed a login needn't
+  wait hours. A wake counts for the retry then pending, not for a later one.
+- **The claim's `untried` line** covers a message whose retry was already taken too: a crash in the turn
+  that retry woke, once a later wait has acknowledged it, leaves nothing else to wake the loop.
+- A batch a first `select` hands back is unanswered again only when a wait takes it again.
+- Injected bugs, each caught by a test in `answers.test.ts` unless named: answering an upgraded run's
+  old replies; a second `answering` line dropping messages (both "replies acknowledged before the run
+  began…"); a handed-back batch counted; a retry a select took thought still to come; the held batch
+  made due twice; a taken retry thought to wake the loop; an old wake firing the next retry; an
+  untried line counted as a try; a retry counted as an untaken event; the claim writing no line
+  (`run-lines.test.ts`).

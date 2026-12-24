@@ -256,6 +256,7 @@ export class RunWaits {
     const known = this.#timers.get(name);
     if (known) return known.when === when ? { timer: known } : { timer: known, asked: when };
     const timer: TimerState = {
+      id: DERIVED_IDS.timer(name),
       name,
       due: new Date(due).toISOString(),
       when,

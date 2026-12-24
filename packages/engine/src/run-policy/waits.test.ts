@@ -21,6 +21,7 @@ import {
 
 const ids: DerivedIds = {
   timer: (name) => `awf.timer.${name}`,
+  retry: (participant, attempt, due) => `awf.timer.${participant}.${attempt}.${due}`,
   at: (branch, due) => `awf.at.${branch}.${due}`,
 };
 const T = Date.parse("2026-11-05T12:00:00.000Z");

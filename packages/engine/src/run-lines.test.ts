@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RunLine } from "@agentswf/contract/records";
+import { appendIn } from "./in-lines";
 import { runOperatorCli, takeLaunch } from "./operator-cli";
 import type { RunCommand } from "./run-command";
 import { claimRunLines, readRunLines, runLinesFile } from "./run-lines";
@@ -17,6 +18,7 @@ import {
   recordFailedLaunch,
 } from "./runs";
 import { createTempRunDirs, writeAttempt } from "./testing";
+import { readWaits } from "./waits";
 import type { LoadedWorkflow } from "./workflow-loader";
 
 const dirs = createTempRunDirs();
@@ -102,6 +104,41 @@ describe("run.jsonl's writer", () => {
       "attempt 2 cannot append a line of attempt 1",
     );
     expect(text(dir)).toBe(claimed);
+  });
+
+  test("a claim makes due the messages a crash left with nothing to wake the loop for", async () => {
+    const dir = dirs.tempRunDir();
+    const first = await claimRunLines(dir, 1, AT);
+    await appendIn(dir, {
+      at: AT,
+      id: "m1",
+      name: "participant:reply",
+      data: { text: "?" },
+      from: "e",
+    });
+    await first.append({ kind: "answering", attempt: 1, at: AT, participant: "e" });
+    await first.append({ kind: "wait", attempt: 1, at: AT });
+    await first.append({ kind: "took", attempt: 1, at: AT, took: [{ id: "m1" }] });
+    // Taken and acknowledged, its turn cut off.
+    await first.append({ kind: "wait", attempt: 1, at: AT, acks: ["m1"] });
+    const later = "2026-11-05T11:00:00.000Z";
+    for (const attempt of [2, 3]) await claimRunLines(dir, attempt, later);
+    // The third claim finds the second's retry still to be taken.
+    expect((await readRunLines(dir)).lines.filter((line) => line.kind === "answer-failed")).toEqual(
+      [
+        {
+          kind: "answer-failed",
+          attempt: 2,
+          at: later,
+          participant: "e",
+          events: ["m1"],
+          reason: "an earlier attempt ended before they were answered",
+          retry: later,
+          untried: true,
+        },
+      ],
+    );
+    expect((await readWaits(dir, Date.parse(later))).unacknowledged).toHaveLength(1);
   });
 
   test("one run folder, however spelled, is one file and one queue", () => {

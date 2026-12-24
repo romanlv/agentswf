@@ -124,13 +124,21 @@ type RunLine = { attempt: number; at: string } & (
   // a turn that outlives the call that began it, start(); its end is an event a wait takes
   | { kind: "turn-started"; agent: AgentKey; turn: TurnId; meta: JsonValue; execution: AgentExecution }
   | { kind: "turn-ended"; id: EventId; agent: AgentKey; turn: TurnId; began: number; end: AgentEnded }
+  // the run answers a participant's messages from here on (story 051)
+  | { kind: "answering"; participant: PeerKey }
+  // messages settled: posted as `text`, or null when none needed an answer
+  | { kind: "answered"; participant: PeerKey; events: EventId[]; by: "agent" | "workflow" | "awf";
+      text: string | null }
+  // messages whose turn failed, tried again at `retry`; `untried` when no turn ran
+  | { kind: "answer-failed"; participant: PeerKey; events: EventId[]; reason: string;
+      retry: string; untried?: true }
   // an agent's native session, as soon as it is known
   | { kind: "session"; agent: AgentKey; harness: HarnessKind; session: string;
       operation?: string; home?: string }
 );
 ```
 
-Nine kinds, `claimed` among them. Each has one moment it is written and a reader that needs it; a
+Twelve kinds, `claimed` among them. Each has one moment it is written and a reader that needs it; a
 timer's cancelling is the timer's own line again, so every key is one kind. Names are run-wide: a
 child call's scope (`wf.call`, designed and unbuilt) is a field it adds with a new `format`.
 
@@ -166,6 +174,10 @@ what it spent; the log's `turn` line is how it settled, for reading; and, only f
   `awf.end.{hash}` of the three, so one end is ever kept. `turn-ended.end` is the `AgentEnded`
   the code was handed (`{ turn, meta, outcome }`), so a held end returned after a crash is the event
   the code saw; its usage is what the code saw, and `spend.json` stays the account.
+- **A message is unanswered** once a wait has taken it, until an `answered` line names it, unless it
+  was acknowledged before the participant's first `answering` line. Its retry is a timer the lines
+  imply, `{key}:retry`, taken once as `timer:due` under an id derived from the participant, the
+  attempt that set it and its time, so a wake, `awf tick` and a parked run's `until` need nothing more.
 - **An operation's sessions**, which accounting and `awf logs` read, are its agent's `session` line
   current at the operation's start, plus every line naming the operation: a fresh agent's session is
   known only after delivery, and a turn can move to another (a fork, a compaction). Resuming an agent
@@ -267,6 +279,9 @@ never parks short of the redo stage (`FromStageUnreached`).
   timed out or failed). Then the next attempt writes, right after its `claimed` and before any wait or
   `spend.json`, a `turn-ended` for every `turn-started` with none, matched on the turn's three parts.
   Only the live attempt and this recovery write ends.
+- **Messages a crash left with nothing to wake the loop** get an `untried` `answer-failed` line due at
+  once, from the same recovery: those unanswered, not in the held batch, which is handed over again,
+  and whose retry, if any, was taken.
 
 ### What is published
 

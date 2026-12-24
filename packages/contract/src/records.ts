@@ -30,6 +30,7 @@ import type {
   UnfinishedOutcome,
 } from "./workflow/executable";
 import type { JsonObject, JsonValue } from "./workflow/json";
+import type { PeerKey } from "./workflow/participants";
 import type {
   Domain,
   Gitdir,
@@ -557,6 +558,31 @@ export type RunLine = {
       turn: TurnId;
       began: number;
       end: AgentEnded;
+    }
+  /** The run answers `participant`'s messages from here on: those acknowledged before are not its. */
+  | { kind: "answering"; participant: PeerKey }
+  /**
+   * Messages settled, once each: `text` is posted in their thread, and null needs no answer. `by`
+   * says who settled them: the agent, the workflow's own code, or awf, which gave up on them.
+   */
+  | {
+      kind: "answered";
+      participant: PeerKey;
+      events: EventId[];
+      by: "agent" | "workflow" | "awf";
+      text: string | null;
+    }
+  /**
+   * Messages whose turn failed, tried again at `retry`, an ISO time. `untried`: no turn ran, as the
+   * agent was closed or a crash came first, so it counts as no try.
+   */
+  | {
+      kind: "answer-failed";
+      participant: PeerKey;
+      events: EventId[];
+      reason: string;
+      retry: string;
+      untried?: true;
     }
   /**
    * An agent's native session, as soon as it is known, and where it lives: the agent's own harness

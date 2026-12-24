@@ -11,6 +11,11 @@ export function timerEventId(name: string): string {
   return hashed("timer", name);
 }
 
+/** The id a retry attempt `attempt` set for `due`, an ISO time, is taken under: it fires once. */
+export function retryEventId(participant: string, attempt: number, due: string): string {
+  return hashed("timer", `${participant}\n${attempt}\n${due}`);
+}
+
 /**
  * The id of branch `branch`'s time read from state, `due` an ISO time: made from both, so a time is
  * returned once by a branch of that name, whichever loop reads it.
@@ -28,4 +33,8 @@ export function endIdOf(agent: string, turn: string, began: number): string {
 }
 
 /** The derived ids, as the waits' policy takes them. */
-export const DERIVED_IDS: DerivedIds = { timer: timerEventId, at: atEventId };
+export const DERIVED_IDS: DerivedIds = {
+  timer: timerEventId,
+  retry: retryEventId,
+  at: atEventId,
+};

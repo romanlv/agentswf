@@ -2,9 +2,12 @@ import { open, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { type RunLine, type RunView, readRun } from "@agentswf/contract/records";
 import { messageOf } from "./errors";
+import { DERIVED_IDS } from "./event-ids";
 import { isCode, syncDir } from "./files";
+import { readIn } from "./in-lines";
 import { queued } from "./jsonl";
-import { unendedTurns } from "./run-policy/waits";
+import { strandedMessages } from "./run-policy/answers";
+import { foldWaits, unendedTurns } from "./run-policy/waits";
 import { RunUnreachable } from "./run-unreachable";
 import { crashedEnd } from "./turn-ends";
 
@@ -38,8 +41,9 @@ function runLines(runDir: string, attempt: number): RunLines {
 /**
  * The claim on `run.jsonl`: cuts a line a crash left torn, so it never merges with the next, then
  * appends `claimed`, the fence after which a line of an earlier attempt is ignored, then ends each
- * turn an earlier attempt began and never ended, failed, before any wait can look. Called once the
- * previous attempt's process is gone.
+ * turn an earlier attempt began and never ended, failed, before any wait can look, and makes due
+ * the messages it took and left with nothing to wake the loop for them. Called once the previous
+ * attempt's process is gone.
  */
 export async function claimRunLines(
   runDir: string,
@@ -52,9 +56,31 @@ export async function claimRunLines(
   await syncDir(runDir);
   const lines = runLines(runDir, attempt);
   await lines.append({ kind: "claimed", attempt, at });
-  for (const turn of unendedTurns((await readRunLines(runDir)).lines))
-    await lines.append(crashedEnd(turn, attempt, at));
+  const earlier = (await readRunLines(runDir)).lines;
+  for (const turn of unendedTurns(earlier)) await lines.append(crashedEnd(turn, attempt, at));
+  if (earlier.some((line) => line.kind === "answering"))
+    for (const line of await strandedLines(runDir, earlier, attempt, at)) await lines.append(line);
   return lines;
+}
+
+async function strandedLines(
+  runDir: string,
+  lines: readonly RunLine[],
+  attempt: number,
+  at: string,
+): Promise<RunLine[]> {
+  const events = await readIn(runDir);
+  const state = foldWaits({ lines, events, now: Date.parse(at), ids: DERIVED_IDS });
+  return [...strandedMessages(state)].map(([participant, stranded]) => ({
+    kind: "answer-failed",
+    attempt,
+    at,
+    participant,
+    events: stranded,
+    reason: "an earlier attempt ended before they were answered",
+    retry: at,
+    untried: true,
+  }));
 }
 
 /**

@@ -41,7 +41,7 @@ export type RunView = {
   fenced: number;
 };
 
-type Field = "string" | "string?" | "strings?" | "array?" | "object?";
+type Field = "string" | "string|null" | "string?" | "strings" | "strings?" | "array?" | "object?";
 
 /** Every kind, with the fields this reading relies on or returns, and their types. */
 const KINDS: Record<RunLineKind, Record<string, Field>> = {
@@ -65,6 +65,14 @@ const KINDS: Record<RunLineKind, Record<string, Field>> = {
   },
   "turn-started": {},
   "turn-ended": {},
+  answering: { participant: "string" },
+  answered: { participant: "string", events: "strings", by: "string", text: "string|null" },
+  "answer-failed": {
+    participant: "string",
+    events: "strings",
+    reason: "string",
+    retry: "string",
+  },
   session: {
     agent: "string",
     harness: "string",
@@ -78,10 +86,12 @@ const KINDS: Record<RunLineKind, Record<string, Field>> = {
 
 const STAGE_OUTCOMES: Record<StageOutcome, true> = { succeeded: true, stopped: true, failed: true };
 
-const FLAGS = ["provided", "redo", "cancelled", "returns"];
+const FLAGS = ["provided", "redo", "cancelled", "returns", "untried"];
 
 function fits(value: unknown, field: Field): boolean {
   if (field === "string") return typeof value === "string";
+  if (field === "string|null") return typeof value === "string" || value === null;
+  if (field === "strings") return value !== undefined && fits(value, "strings?");
   if (value === undefined) return true;
   if (field === "string?") return typeof value === "string";
   if (field === "strings?") {
@@ -107,7 +117,7 @@ function checked(value: unknown, n: number): RunLine {
   if (typeof line.at !== "string") refuse(`${kind} without at`);
   for (const [name, field] of Object.entries(KINDS[kind as RunLineKind])) {
     if (fits(line[name], field)) continue;
-    refuse(field === "string" ? `${kind} without ${name}` : `${kind} with malformed ${name}`);
+    refuse(line[name] === undefined ? `${kind} without ${name}` : `${kind} with malformed ${name}`);
   }
   if (kind === "stage" && !Object.hasOwn(STAGE_OUTCOMES, line.outcome as string)) {
     refuse(`stage with unknown outcome "${line.outcome}"`);

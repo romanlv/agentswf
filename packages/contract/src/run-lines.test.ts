@@ -485,6 +485,21 @@ describe("readRun", () => {
         "line 2: wait with malformed takes",
       ],
       [
+        "an answer without its events",
+        { kind: "answered", attempt: 1, at, participant: "p", by: "agent", text: null },
+        "line 2: answered without events",
+      ],
+      [
+        "an answer without its text or null",
+        { kind: "answered", attempt: 1, at, participant: "p", events: ["m"], by: "agent" },
+        "line 2: answered without text",
+      ],
+      [
+        "a failed answer without its retry",
+        { kind: "answer-failed", attempt: 1, at, participant: "p", events: ["m"], reason: "r" },
+        "line 2: answer-failed without retry",
+      ],
+      [
         "a session home not a string",
         { kind: "session", attempt: 1, at, agent: "a", harness: "claude", session: "s", home: 1 },
         "line 2: session with malformed home",

@@ -12,6 +12,7 @@ import {
   type JsonValue,
   type Schedule,
 } from "@agentswf/contract/workflow";
+import { AnswerFold, pendingRetries, retryTimerName, type UnansweredMessage } from "./answers";
 import { scheduleKey } from "./schedule-times";
 
 type LineOf<K extends RunLine["kind"]> = Extract<RunLine, { kind: K }>;
@@ -44,11 +45,14 @@ export type WaitEvent = {
 /** The ids awf derives for what it never writes as an event: a timer's, and a time read from state's. */
 export type DerivedIds = {
   timer(name: string): string;
+  retry(participant: string, attempt: number, due: string): string;
   at(branch: string, due: string): string;
 };
 
 /** A timer as the lines have it: when it is due, an ISO time, and what became of it. */
 export type TimerState = {
+  /** The id its `timer:due` is taken under. */
+  id: string;
   name: string;
   due: string;
   /** As the code gave it: a duration, or an ISO time. */
@@ -88,7 +92,7 @@ export type WaitState = {
   lastWait?: WaitLine & { waiting: boolean };
   /** Every turn `start()` began, in order. */
   turns: readonly TurnStartedLine[];
-  /** Every timer by name, as first set. */
+  /** Every timer by name, as first set, and each participant's next retry, `{key}:retry`. */
   timers: ReadonlyMap<string, TimerState>;
   /** What each race took, by its name: the branch that won and the event. */
   races: ReadonlyMap<string, { branch: string; ids: string[] }>;
@@ -101,6 +105,10 @@ export type WaitState = {
   ids: DerivedIds;
   /** The attempts an operator asked to park at their wait, by `awf park`. */
   parks: ReadonlySet<number>;
+  /** The participants whose messages the run answers. */
+  answering: ReadonlySet<string>;
+  /** Those messages a wait took and nothing has settled, in the order taken. */
+  unanswered: readonly UnansweredMessage[];
 };
 
 /**
@@ -161,6 +169,7 @@ export function foldWaits(given: {
     });
   }
   const acknowledged = new Set<string>();
+  const answers = new AnswerFold({ events, ids, wakes });
   const races = new Map<string, { branch: string; ids: string[] }>();
   const timers = new Map<string, TimerState>();
   const turns: TurnStartedLine[] = [];
@@ -168,25 +177,30 @@ export function foldWaits(given: {
   let held: string[] | undefined;
   let heldTakes: WaitTake[] | undefined;
   let lastWait: (WaitLine & { waiting: boolean }) | undefined;
-  const took = (entries: readonly Taken[], at: string): string[] =>
-    entries.map((entry) => {
+  const took = (entries: readonly Taken[], at: string): string[] => {
+    answers.take(entries.map((entry) => entry.id));
+    return entries.map((entry) => {
       if (entry.timer !== undefined) {
         const timer = timers.get(entry.timer);
         if (timer) timer.taken = true;
-        add(timerEvent(entry.id, entry.timer, timer?.woken ?? timer?.due ?? at));
+        const due = timer?.woken ?? timer?.due ?? answers.retryDue(entry.id);
+        add(timerEvent(entry.id, entry.timer, due ?? at));
       } else if (entry.branch !== undefined && entry.due !== undefined) {
         const repeat = entry.since === undefined ? undefined : repeats.get(entry.branch);
         if (repeat) repeat.fired = entry.due;
+        answers.takeTime(entry.due);
         add(timeEvent(entry.id, entry.branch, entry.due, entry.since));
       }
       return entry.id;
     });
+  };
   for (const line of unfenced(given.lines)) {
     switch (line.kind) {
       case "timer": {
         let timer = timers.get(line.name);
         if (!timer) {
           timer = {
+            id: ids.timer(line.name),
             name: line.name,
             due: line.due,
             when: line.when,
@@ -206,7 +220,7 @@ export function foldWaits(given: {
         }
         if (line.cancelled) {
           timer.cancelled = true;
-          acknowledged.add(ids.timer(line.name));
+          acknowledged.add(timer.id);
         }
         break;
       }
@@ -214,6 +228,7 @@ export function foldWaits(given: {
         // A wait in a stage or a race leaves the loop's batch to the loop.
         if (line.stage === undefined && line.race === undefined) {
           for (const id of line.acks ?? []) acknowledged.add(id);
+          if (line.returns) answers.giveBack(held ?? []);
           held = undefined;
         }
         lastWait = { ...line, waiting: true };
@@ -250,6 +265,15 @@ export function foldWaits(given: {
         if (!races.has(line.name)) races.set(line.name, { branch: line.branch, ids: taken });
         break;
       }
+      case "answering":
+        answers.begin(line.participant, acknowledged);
+        break;
+      case "answered":
+        answers.settle(line.events);
+        break;
+      case "answer-failed":
+        answers.fail(line);
+        break;
       case "turn-started":
         turns.push(line);
         break;
@@ -266,11 +290,25 @@ export function foldWaits(given: {
         break;
     }
   }
+  const unanswered = answers.unanswered();
+  for (const [participant, retry] of pendingRetries(unanswered)) {
+    const name = retryTimerName(participant);
+    timers.set(name, {
+      id: retry.id,
+      name,
+      due: retry.recorded,
+      when: retry.recorded,
+      cancelled: false,
+      taken: false,
+      fired: false,
+      ...(retry.due === retry.recorded ? {} : { woken: retry.due }),
+    });
+  }
   for (const timer of timers.values()) {
     const due = timer.woken ?? timer.due;
     timer.fired = timer.taken || Date.parse(due) <= now;
     if (!timer.cancelled && !timer.taken && Date.parse(due) <= now)
-      add(timerEvent(ids.timer(timer.name), timer.name, due));
+      add(timerEvent(timer.id, timer.name, due));
   }
   const taken = new Set(held);
   const order = (a: string, b: string) => {
@@ -299,6 +337,8 @@ export function foldWaits(given: {
     now,
     ids,
     parks,
+    answering: answers.answering,
+    unanswered,
   };
 }
 
@@ -481,9 +521,15 @@ export function acksOf(state: WaitState): string[] | undefined {
   return state.held;
 }
 
-/** Of the events none took when the run returned, those that aren't the one that started it. */
+/**
+ * Of the events none took when the run returned, those someone sent or a turn or timer of the
+ * code's made: not the one that started it, nor awf's own retry of an answer.
+ */
 export function untakenAtReturn(state: WaitState): number {
-  return state.unacknowledged.filter((id) => id !== state.started?.id).length;
+  const retries = new Set([...state.answering].map(retryTimerName));
+  return state.unacknowledged.filter(
+    (id) => id !== state.started?.id && !retries.has(state.events.get(id)?.from ?? ""),
+  ).length;
 }
 
 /** A turn's three parts: code rerun from the top begins the same turn again, a turn of its own. */
