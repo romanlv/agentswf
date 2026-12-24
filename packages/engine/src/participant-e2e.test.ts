@@ -63,7 +63,17 @@ test("a participant declared as thread:reply replies by awf emit, received under
         .catch(() => "")
     ).includes('"participant":"lead"'),
   );
-  expect(await reply("1729.001", { text: "is it the index?", author: "engineer" })).toBe(0);
+  const where = {
+    place: "GitHub",
+    thread: "t1",
+    link: "https://x.test/1",
+    code: { file: "a.ts", line: 3 },
+    earlier: [{ author: "lee", text: "hm" }, { text: "why?" }],
+    files: ["graph.png"],
+  };
+  expect(await reply("1729.001", { text: "is it the index?", author: "engineer", ...where })).toBe(
+    0,
+  );
   await until(async () => (await readAttempts(run)).at(-1)?.outcome === "parked");
   expect(await reply("1729.002", { text: "never mind" })).toBe(0);
   await until(async () => (await readAttempts(run)).length === 2);
@@ -86,6 +96,7 @@ test("a participant declared as thread:reply replies by awf emit, received under
       ["1729.002", "thread"],
     ],
   );
+  expect(recorded.find((e) => e.id === "1729.001")?.data).toMatchObject(where);
   // Its replies go to the code; lead's, undeclared, to agents.
   const connected = (await Bun.file(join(run.dir, "log.jsonl")).text())
     .split("\n")
@@ -106,6 +117,7 @@ test("a participant declared as thread:reply replies by awf emit, received under
       "e2e-declared declares no event lead:reply; its events are dd.changes, thread:reply, ghost:reply",
     ],
     [["thread:reply", '{"body":"hi"}'], "thread:reply's data does not fit its schema"],
+    [["thread:reply", '{"text":"hi","code":{"line":3}}'], "value.code.file"],
     [["thread:ended", "{}"], "not thread:ended"],
     [["dd.changes", '{"case":"k"}'], "the workflow's own events go by --target"],
   ];

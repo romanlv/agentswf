@@ -211,7 +211,7 @@ per thread. `answerWith` can later take a function that opens the agent, without
 ## Tasks at a glance
 
 - [x] 1. The record: the three lines, their fold with the waits, the retry timer, the claim after a crash
-- [ ] 2. The reply's new fields, and how messages are written for the agent
+- [x] 2. The reply's new fields, and how messages are written for the agent
 - [ ] 3. `answerWith`, `answer`, `retryAt`, and the copy to `log.jsonl`
 - [ ] 4. `awf inbox`, `awf logs` and the coordinators show answers and settled messages
 - [ ] 5. The testing API, a tested example, the guide, the reference and the changelog;
@@ -262,3 +262,16 @@ per thread. `answerWith` can later take a function that opens the agent, without
   made due twice; a taken retry thought to wake the loop; an old wake firing the next retry; an
   untried line counted as a try; a retry counted as an untaken event; the claim writing no line
   (`run-lines.test.ts`).
+
+### Task 2, the messages as the agent reads them
+
+- `run-policy/message-text.ts`. An `<earlier>` holds a `<message>` for each comment, with its author.
+- An opening tag of awf's in a text is escaped too, `<message` as `<\message`, in any case or spacing.
+  An attribute's value has its quotes, angle brackets and line breaks escaped, as an author's name is
+  the sender's to choose.
+- **M1, settled from the sandboxes' code.** A docker or srt agent reads the run's folder only where it
+  lies under a path its sandbox was given, so the path of a cut message's whole text goes only to an
+  agent outside a sandbox. A text is cut at 20,000 characters, and says so in `cut` and `whole`
+  attributes, where no sender can write.
+- Injected bugs, caught in `message-text.test.ts`: no escaping, escaping in one case only, a quote left
+  in an attribute, comments after the message, a cut that doesn't say where the text is.

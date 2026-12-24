@@ -118,6 +118,21 @@ export type ParticipantReply = {
   text: string;
   /** Who wrote it, as the participant's host names them; absent when it doesn't. */
   author?: string;
+  /** Where it was written, as the agent that answers reads it, such as `Slack`. */
+  place?: string;
+  /**
+   * The conversation it is in, by an id of the sender's: messages of one thread are answered
+   * together. Absent, the participant's one thread.
+   */
+  thread?: string;
+  /** Its own address, for the agent to cite or open. */
+  link?: string;
+  /** The code it was written on. */
+  code?: { file: string; line?: number };
+  /** Comments made in its thread before the first message sent, for context: not to be answered. */
+  earlier?: { author?: string; text: string }[];
+  /** The names of the files sent with it, whose contents awf doesn't have. */
+  files?: string[];
 };
 
 /**
@@ -137,7 +152,29 @@ export type AgentEndedSchema = JsonObject & { readonly $id: typeof AGENT_ENDED_I
 export const ParticipantReply = {
   $id: PARTICIPANT_REPLY_ID,
   type: "object",
-  properties: { text: { type: "string" }, author: { type: "string" } },
+  properties: {
+    text: { type: "string" },
+    author: { type: "string" },
+    place: { type: "string" },
+    thread: { type: "string" },
+    link: { type: "string" },
+    code: {
+      type: "object",
+      properties: { file: { type: "string" }, line: { type: "integer" } },
+      required: ["file"],
+      additionalProperties: false,
+    },
+    earlier: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { author: { type: "string" }, text: { type: "string" } },
+        required: ["text"],
+        additionalProperties: false,
+      },
+    },
+    files: { type: "array", items: { type: "string" } },
+  },
   required: ["text"],
   additionalProperties: false,
 } as unknown as ParticipantReplySchema;
