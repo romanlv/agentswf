@@ -82,6 +82,7 @@ export { defineWorkflow } from "./executable";
 export type { JsonObject, JsonPrimitive, JsonValue, OutputSchema } from "./json";
 export type { MessageAccess, Messaging } from "./messaging";
 export type {
+  AnswerOutcome,
   ParticipantDirectory,
   ParticipantRef,
   ParticipantSpec,

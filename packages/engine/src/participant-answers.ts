@@ -1,0 +1,180 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type {
+  AgentRunStructuredSpec,
+  AgentRunTextSpec,
+  AnswerOutcome,
+  OutputSchema,
+  ParticipantReply,
+  TurnOutcome,
+} from "@agentswf/contract/workflow";
+import { messageOf } from "./errors";
+import { dueThread, type UnansweredMessage } from "./run-policy/answers";
+import { isCut, messagesText } from "./run-policy/message-text";
+import type { AnsweredLine, RunWaits } from "./waits";
+
+type Answer = { answer: string | null };
+
+export const ANSWER_SCHEMA: OutputSchema<Answer> = {
+  type: "object",
+  properties: {
+    answer: {
+      anyOf: [{ type: "string" }, { type: "null" }],
+      description:
+        "What to say back, posted where they wrote: just the answer. Null when nothing they wrote needs one.",
+    },
+  },
+  required: ["answer"],
+  additionalProperties: false,
+};
+
+/** The agent that answers, as this asks of it. */
+export type AnsweringAgent = {
+  readonly key: string;
+  /** Why it is closed, once it is. */
+  closedReason(): string | undefined;
+  /** It has a turn, its own or started, that a new one would wait for. */
+  working(): boolean;
+  /** It runs outside any sandbox, so it can read the run's folder. */
+  readonly readsRunFolder: boolean;
+  run(spec: AgentRunStructuredSpec<Answer>): Promise<TurnOutcome<Answer>>;
+};
+
+/** A participant whose messages the run answers: `ParticipantRef`'s `answerWith` and `answer`. */
+export class ParticipantAnswers {
+  #running = false;
+  /** Called again while running: a message may have been taken since it last looked. */
+  #calledAgain = false;
+
+  constructor(
+    private readonly options: {
+      participant: string;
+      waits: RunWaits;
+      /** Where a cut message's whole text is written. */
+      textDir: string;
+      now(): number;
+      /** The run is ending: a turn cut short now is no failure, and the next attempt runs it again. */
+      ending(): boolean;
+      /** Shows an answer to the participant's host. It never throws: the answer is settled. */
+      copy(line: AnsweredLine): Promise<void>;
+      warn(message: string): void;
+    },
+  ) {}
+
+  async answerWith(
+    agent: AnsweringAgent,
+    turn: (messages: string) => AgentRunTextSpec,
+  ): Promise<AnswerOutcome> {
+    if (this.#running) {
+      this.#calledAgain = true;
+      return "busy";
+    }
+    this.#running = true;
+    let outcome: AnswerOutcome = "none";
+    try {
+      for (;;) {
+        this.#calledAgain = false;
+        const thread = await this.#dueThread();
+        if (!thread) {
+          if (this.#calledAgain) continue;
+          return outcome;
+        }
+        const messages = await this.#textOf(thread, agent.readsRunFolder);
+        const closed = agent.closedReason();
+        if (closed !== undefined) {
+          await this.#postponeAll(`agent ${agent.key} is closed: ${closed}`);
+          return "failed";
+        }
+        if (agent.working()) return outcome === "failed" ? "failed" : "busy";
+        const answered = await this.#runTurn(agent, thread, specOf(turn(messages)));
+        if (!answered) outcome = "failed";
+        else if (outcome === "none") outcome = "answered";
+        if (this.options.ending()) return outcome;
+      }
+    } finally {
+      this.#running = false;
+    }
+  }
+
+  async answer(message: { id: string }, text: string): Promise<boolean> {
+    const { participant, waits } = this.options;
+    const id = (message as { id?: unknown } | null)?.id;
+    if (typeof id !== "string" || !(await waits.hasTaken(participant, id)))
+      throw new Error(
+        `answer takes a message a wait of this run took from ${participant}, as { id }; ${JSON.stringify(id)} is none`,
+      );
+    const settled = await waits.settleMessages(participant, [id], "workflow", text);
+    if (settled) await this.options.copy(settled);
+    return settled !== undefined;
+  }
+
+  async #dueThread(): Promise<UnansweredMessage[] | undefined> {
+    const { participant, waits, now } = this.options;
+    return dueThread(await waits.unanswered(participant), now());
+  }
+
+  /** One turn for `thread`, and what it came to, recorded; whether it settled the thread. */
+  async #runTurn(
+    agent: AnsweringAgent,
+    thread: readonly UnansweredMessage[],
+    spec: AgentRunTextSpec,
+  ): Promise<boolean> {
+    const { participant, waits } = this.options;
+    const ids = thread.map(({ event }) => event.id);
+    const outcome = await agent.run({ ...spec, schema: ANSWER_SCHEMA }).catch((error: unknown) => {
+      // A spec the agent refuses is the workflow's mistake, and no retry would mend it.
+      if (this.options.ending() || agent.closedReason() === undefined) throw error;
+      return { answered: false as const, kind: "cancelled" as const, reason: messageOf(error) };
+    });
+    if (outcome.answered) {
+      const answer = outcome.value.answer?.trim() ? outcome.value.answer : null;
+      const settled = await waits.settleMessages(participant, ids, "agent", answer);
+      if (settled) await this.options.copy(settled);
+      return true;
+    }
+    if (this.options.ending()) return false;
+    await this.#fail(ids, { reason: outcome.reason, untried: outcome.kind === "cancelled" });
+    return false;
+  }
+
+  /** The agent can take no turn: every thread due waits for its retry, and uses up no try. */
+  async #postponeAll(reason: string): Promise<void> {
+    for (let thread = await this.#dueThread(); thread; thread = await this.#dueThread())
+      await this.#fail(
+        thread.map(({ event }) => event.id),
+        { reason, untried: true },
+      );
+  }
+
+  async #fail(ids: readonly string[], failure: { reason: string; untried: boolean }) {
+    const { participant, waits, warn } = this.options;
+    const failed = await waits.failMessages(participant, ids, failure);
+    if (!failed) return;
+    if (failed.givenUp) await this.options.copy(failed.givenUp);
+    const next =
+      failed.retry === undefined ? "given up after 5 tries" : `tried again at ${failed.retry}`;
+    warn(`awf: messages from ${participant} were not answered (${failure.reason}); ${next}`);
+  }
+
+  async #textOf(thread: readonly UnansweredMessage[], readsRunFolder: boolean): Promise<string> {
+    const shown = thread.map(async ({ event }) => {
+      const data = event.data as ParticipantReply;
+      if (!isCut(data.text) || !readsRunFolder) return { data, at: event.at };
+      const wholeText = join(this.options.textDir, `${event.id}.txt`);
+      await mkdir(this.options.textDir, { recursive: true });
+      await Bun.write(wholeText, data.text);
+      return { data, at: event.at, wholeText };
+    });
+    return messagesText(await Promise.all(shown));
+  }
+}
+
+function specOf(given: unknown): AgentRunTextSpec {
+  if (typeof given !== "object" || given === null || given instanceof Promise)
+    throw new Error("answerWith's turn returns the turn's spec, { prompt }, and not a promise");
+  if ((given as { schema?: unknown }).schema !== undefined)
+    throw new Error(
+      "answerWith's turn takes no schema: awf gives it the answer's; what else the agent is asked to do goes through its tools",
+    );
+  return given as AgentRunTextSpec;
+}

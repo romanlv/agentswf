@@ -212,7 +212,7 @@ per thread. `answerWith` can later take a function that opens the agent, without
 
 - [x] 1. The record: the three lines, their fold with the waits, the retry timer, the claim after a crash
 - [x] 2. The reply's new fields, and how messages are written for the agent
-- [ ] 3. `answerWith`, `answer`, `retryAt`, and the copy to `log.jsonl`
+- [x] 3. `answerWith`, `answer`, `retryAt`, and the copy to `log.jsonl`
 - [ ] 4. `awf inbox`, `awf logs` and the coordinators show answers and settled messages
 - [ ] 5. The testing API, a tested example, the guide, the reference and the changelog;
       the example includes a tool that changes the run's state
@@ -275,3 +275,31 @@ per thread. `answerWith` can later take a function that opens the agent, without
   attributes, where no sender can write.
 - Injected bugs, caught in `message-text.test.ts`: no escaping, escaping in one case only, a quote left
   in an attribute, comments after the message, a cut that doesn't say where the text is.
+
+### Task 3, answering
+
+- The turn is `participant-answers.ts`; what is due and what a failure comes to are pure, in
+  `run-policy/answers.ts`; `RunWaits` writes the lines, each on those of the messages nothing has settled.
+- **A `null` answer's copy is a `participant-settled` event** in `log.jsonl`; the others are
+  `participant-post` with `answers`. A blank answer counts as `null`.
+- **A copy that isn't written is a warning**, and the next attempt adds it, matched by event ids. A log
+  deleted between attempts gets every answer again, as nothing then says which were shown.
+- **The retry follows the message tried least** in the thread, so a new message isn't held back by an old
+  one's four hours. The answer that gives up is written before the others' retry, so a crash between
+  them can't lose it.
+- **A turn that throws ends the run**, as any call does: a spec awf refuses is the workflow's mistake, which
+  no retry mends. Only a turn that ended without an answer is a failed try.
+- **A cancelled turn uses up no try**, and a run that is stopping records nothing: the next attempt's
+  claim makes the message due.
+- A failed turn may close its agent, so a run still awake finds it closed at the retry, uses up no try,
+  and waits again; the next attempt, or a workflow that opens the agent again, answers.
+- The crash tests kill a real process, `answer-crash.fixture.ts`, on each side of the `answered` line.
+- Injected bugs, each caught in `participant-answers.test.ts` unless named: settling a message that came
+  mid-turn ("a turn per thread…"); copying again after a crash, and not copying ("between the line and
+  its copy…", "an answer whose copy can't be written…"); a copy's failure ending the run (the same);
+  a stop counted as a failed try ("a run stopped…"); a closed agent using up a try ("a closed agent…");
+  no `answering` line (nearly all); a turn started on a working agent, and two calls at once ("busy…");
+  a path given to a sandboxed agent ("an agent in a sandbox…"); a new message held for the old one's
+  retry, the wrong retry chosen, and giving up in silence ("failures wait longer…"); an untried
+  failure counted (`answers.test.ts`). Old replies of an upgraded run are task 1's, and again here with a real
+  run of the older workflow.

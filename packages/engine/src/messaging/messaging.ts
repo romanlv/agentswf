@@ -367,11 +367,32 @@ export class Messaging {
     if (!this.#outside.has(key)) throw new Error(`${key} is not connected`);
     if (this.#outside.get(key)?.released)
       throw new Error(`${key} was released; nothing is posted to it`);
-    // Numbered within the attempt; `awf inbox` puts the attempt before it.
-    this.#posts += 1;
-    const id = `p${this.#posts}`;
+    const id = this.#postId();
     await this.#host.record({ kind: "participant-post", participant: key, id, text });
     return id;
+  }
+
+  /**
+   * Copies an `answered` line of `run.jsonl`, an earlier attempt's included, whose participant may
+   * not be connected yet: its messages are settled whether or not this is written.
+   */
+  async copyAnswer(line: {
+    participant: AgentKey;
+    events: string[];
+    text: string | null;
+  }): Promise<void> {
+    const { participant, events: answers, text } = line;
+    await this.#host.record(
+      text === null
+        ? { kind: "participant-settled", participant, answers }
+        : { kind: "participant-post", participant, id: this.#postId(), text, answers },
+    );
+  }
+
+  /** Numbered within the attempt; `awf inbox` puts the attempt before it. */
+  #postId(): string {
+    this.#posts += 1;
+    return `p${this.#posts}`;
   }
   #posts = 0;
 

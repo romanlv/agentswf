@@ -1,0 +1,573 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import type { EventLine, RunLine } from "@agentswf/contract/records";
+import {
+  AgentEnded,
+  type AgentRef,
+  defineWorkflow,
+  type JsonValue,
+  type ParticipantRef,
+  ParticipantReply,
+  tool,
+  type WorkflowContext,
+} from "@agentswf/contract/workflow";
+import { createSingleSessionHostFactory } from "@agentswf/harness";
+import { createFakeAdapter, type FakeAdapterTurnContext } from "@agentswf/harness/testing";
+import { appendIn } from "./in-lines";
+import { OPERATOR_ALIASES } from "./operator-aliases";
+import { ANSWER_SCHEMA } from "./participant-answers";
+import { readRunLines } from "./run-lines";
+import { GIVE_UP_TEXT } from "./run-policy/answers";
+import { createRun, logFile, readEvents } from "./runs";
+import { claimLines, createTempRunDirs, future, submit } from "./testing";
+import { runWorkflow } from "./workflow-runner";
+import { answer, noAnswer, testWorkflow } from "./workflow-testing";
+
+const dirs = createTempRunDirs();
+afterAll(() => dirs.cleanup());
+
+const Go = { type: "object", properties: {} } as const;
+const chatEvents = {
+  go: Go,
+  "engineer:reply": ParticipantReply,
+  "agent:ended": AgentEnded,
+};
+type Chat = WorkflowContext<typeof chatEvents>;
+
+const chatRun = (run: (wf: Chat) => Promise<JsonValue>) =>
+  defineWorkflow({
+    meta: { name: "chat", description: "Answers its engineer." },
+    file: import.meta.path,
+    events: chatEvents,
+    run,
+  });
+
+const openAgent = (wf: Chat, key = "agent") => wf.agents.open({ key, runtime: "codex" });
+const connect = (wf: Chat) => wf.participants.connect({ key: "engineer", answers: true });
+const chat = (engineer: ParticipantRef, agent: AgentRef) =>
+  engineer.answerWith(agent, (messages) => ({ prompt: messages }));
+
+/** Answers whatever each wait takes, until it parks. */
+const loop = chatRun(async (wf) => {
+  const engineer = await connect(wf);
+  const agent = await openAgent(wf);
+  for (;;) {
+    await wf.receive();
+    await chat(engineer, agent);
+  }
+});
+
+const says = (text: string | null) => answer(ANSWER_SCHEMA, { answer: text });
+
+let sent = Date.now() - 3_600_000;
+const message = (id: string, text: string, more: Partial<ParticipantReply> = {}): EventLine => {
+  sent += 1_000;
+  return {
+    id,
+    name: "participant:reply",
+    from: "engineer",
+    at: new Date(sent).toISOString(),
+    data: { text, ...more },
+  };
+};
+
+const answered = (lines: readonly RunLine[]) =>
+  lines.flatMap((line) =>
+    line.kind === "answered" ? [{ events: line.events, by: line.by, text: line.text }] : [],
+  );
+const failures = (lines: readonly RunLine[]) =>
+  lines.flatMap((line) =>
+    line.kind === "answer-failed"
+      ? [
+          {
+            events: line.events,
+            minutes: Math.round((Date.parse(line.retry) - Date.parse(line.at)) / 60_000),
+            untried: line.untried ?? false,
+          },
+        ]
+      : [],
+  );
+const copies = async (dir: string) =>
+  (await readEvents(dir)).flatMap((event) =>
+    event.kind === "participant-post" ? [{ text: event.text, answers: event.answers }] : [],
+  );
+
+test("a turn per thread, the longest waiting first, each settling only what it was given", async () => {
+  const lateTaken = Promise.withResolvers<void>();
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      await wf.receive();
+      const answering = chat(engineer, agent);
+      const [late] = await wf.receive();
+      lateTaken.resolve();
+      return [late?.id ?? null, await answering, await chat(engineer, agent)];
+    }),
+    {
+      earlier: {
+        events: [
+          message("m1", "same as last week?", { thread: "a" }),
+          message("m2", "thanks", { thread: "b" }),
+          message("m3", "safe to deploy?", { thread: "a" }),
+        ],
+      },
+      events: [
+        {
+          during: "agent#1",
+          name: "engineer:reply",
+          eventId: "m4",
+          data: { text: "?", thread: "a" },
+        },
+      ],
+      agents: {
+        agent: [
+          answer(ANSWER_SCHEMA, async () => {
+            await lateTaken.promise;
+            return { answer: "Yes." };
+          }),
+          says(null),
+          says("Go on."),
+        ],
+      },
+    },
+  );
+  expect(run.value).toEqual(["m4", "answered", "none"]);
+  expect(answered(run.run)).toEqual([
+    { events: ["m1", "m3"], by: "agent", text: "Yes." },
+    { events: ["m2"], by: "agent", text: null },
+    { events: ["m4"], by: "agent", text: "Go on." },
+  ]);
+  expect(run.postsOf("engineer")).toEqual(["Yes.", "Go on."]);
+  expect(run.turns[0]?.prompt).toContain("same as last week?");
+  expect(run.turns[0]?.prompt).toContain("safe to deploy?");
+  expect(run.turns[0]?.prompt).not.toContain("thanks");
+});
+
+test("a reply in the batch the run connects during is answered; one an earlier version handled isn't", async () => {
+  const old = await testWorkflow(
+    chatRun(async (wf) => {
+      await wf.participants.connect({ key: "engineer" });
+      for (;;) await wf.receive();
+    }),
+    { earlier: { events: [message("old", "handled the old way")] } },
+  );
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      await wf.receive();
+      return chat(await connect(wf), await openAgent(wf));
+    }),
+    {
+      earlier: { events: [...old.events, message("new", "hello?")], run: old.run },
+      agents: { agent: says("Hello.") },
+    },
+  );
+  expect(answered(run.run)).toEqual([{ events: ["new"], by: "agent", text: "Hello." }]);
+});
+
+test("failures wait longer each time; a new message is due at once, and has its own five tries", async () => {
+  const run = await testWorkflow(loop, {
+    earlier: { events: [message("m1", "anyone?")] },
+    events: [
+      { during: "agent#1", name: "engineer:reply", eventId: "m2", data: { text: "hello?" } },
+    ],
+    agents: { agent: [...Array(5).fill(noAnswer.blocked("a usage limit")), says("Here.")] },
+  });
+  const [first, second] = run.run.filter((line) => line.kind === "answer-failed");
+  expect(Date.parse(second!.at)).toBeLessThan(Date.parse(first!.at) + 30_000);
+  expect(failures(run.run)).toEqual([
+    { events: ["m1"], minutes: 1, untried: false },
+    { events: ["m1", "m2"], minutes: 1, untried: false },
+    { events: ["m1", "m2"], minutes: 10, untried: false },
+    { events: ["m1", "m2"], minutes: 60, untried: false },
+    { events: ["m2"], minutes: 240, untried: false },
+  ]);
+  expect(answered(run.run)).toEqual([
+    { events: ["m1"], by: "awf", text: GIVE_UP_TEXT },
+    { events: ["m2"], by: "agent", text: "Here." },
+  ]);
+  expect(run.postsOf("engineer")).toEqual([GIVE_UP_TEXT, "Here."]);
+});
+
+test("a closed agent uses up no try, and every thread due waits for a retry to come", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      await wf.receive();
+      const before = engineer.retryAt() === null;
+      await agent.close();
+      const outcome = await chat(engineer, agent);
+      return [before, outcome, (engineer.retryAt()?.getTime() ?? 0) > wf.now().getTime()];
+    }),
+    {
+      earlier: {
+        events: [message("m1", "a?", { thread: "a" }), message("m2", "b?", { thread: "b" })],
+      },
+    },
+  );
+  expect(run.value).toEqual([true, "failed", true]);
+  expect(failures(run.run)).toEqual([
+    { events: ["m1"], minutes: 1, untried: true },
+    { events: ["m2"], minutes: 1, untried: true },
+  ]);
+});
+
+test("a message a gated workflow leaves is answered later, and never keeps the run waking", async () => {
+  let gateOpen = false;
+  let waits = 0;
+  const gated = chatRun(async (wf) => {
+    const engineer = await connect(wf);
+    const agent = await openAgent(wf);
+    for (;;) {
+      await wf.receive();
+      waits += 1;
+      if (gateOpen) await chat(engineer, agent);
+    }
+  });
+  const first = await testWorkflow(gated, { earlier: { events: [message("m1", "hello?")] } });
+  expect(first.ending.kind).toBe("parked");
+  waits = 0;
+  const second = await testWorkflow(gated, {
+    earlier: { events: first.events, run: first.run },
+    event: { name: "go", data: {}, eventId: "g1" },
+  });
+  expect(second.ending).toMatchObject({ kind: "parked" });
+  expect(second.ending).not.toHaveProperty("until");
+  expect(waits, "the event and the claim's one retry").toBeLessThanOrEqual(2);
+  gateOpen = true;
+  const third = await testWorkflow(gated, {
+    earlier: { events: second.events, run: second.run },
+    event: { name: "go", data: {}, eventId: "g2" },
+    agents: { agent: [says("Hello.")] },
+  });
+  expect(answered(third.run)).toEqual([{ events: ["m1"], by: "agent", text: "Hello." }]);
+  expect(third.ending.kind).toBe("parked");
+});
+
+test("busy: two calls at once, and an agent in a turn of the workflow's", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      await wf.receive();
+      const other = await openAgent(wf, "other");
+      const both = await Promise.all([chat(engineer, agent), chat(engineer, other)]);
+      await agent.start({ prompt: "Look." });
+      await wf.receive();
+      const during = await chat(engineer, agent);
+      return [...both, during];
+    }),
+    {
+      earlier: { events: [message("m1", "hello?")] },
+      events: [{ during: "agent#2", name: "engineer:reply", data: { text: "and?" } }],
+      agents: {
+        agent: [
+          says("Hello."),
+          answer(async () => {
+            await Bun.sleep(300);
+            return "looked";
+          }),
+        ],
+      },
+    },
+  );
+  expect(run.value).toEqual(["answered", "busy", "busy"]);
+  expect(failures(run.run)).toEqual([]);
+});
+
+test("answer settles a message once, and refuses one no wait took", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      const [event] = await wf.receive();
+      const first = await engineer.answer(event!, "Trying again now.");
+      const second = await engineer.answer(event!, "Twice?");
+      const unknown = await engineer.answer({ id: "nope" }, "Who?").catch(String);
+      return [first, second, unknown, await chat(engineer, agent)];
+    }),
+    { earlier: { events: [message("m1", "retry it")] } },
+  );
+  expect(run.value).toEqual([true, false, expect.stringContaining('"nope" is none'), "none"]);
+  expect(run.postsOf("engineer")).toEqual(["Trying again now."]);
+  expect(answered(run.run)).toEqual([
+    { events: ["m1"], by: "workflow", text: "Trying again now." },
+  ]);
+});
+
+test("a turn with a schema of its own fails the run, and uses up no try", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      await wf.receive();
+      return engineer.answerWith(agent, (messages) => ({ prompt: messages, schema: Go }) as never);
+    }),
+    { earlier: { events: [message("m1", "hello?")] } },
+  );
+  expect(() => run.value).toThrow("takes no schema");
+  expect(failures(run.run)).toEqual([]);
+});
+
+test("answering without what it needs is refused, naming the fix", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const plain = await wf.participants.connect({ key: "engineer" });
+      const agent = await openAgent(wf);
+      return [
+        await chat(plain, agent).catch(String),
+        await plain.answer({ id: "m1" }, "hi").catch(String),
+        await wf.participants.connect({ key: "lead", answers: true }).then(() => "", String),
+      ];
+    }),
+  );
+  const [chatting, answering, undeclared] = run.value as string[];
+  for (const refusal of [chatting, answering])
+    expect(refusal).toContain('connect({ key: "engineer", answers: true })');
+  expect(undeclared).toContain('declare "lead:reply": ParticipantReply');
+  const plain = await testWorkflow(
+    defineWorkflow({
+      meta: { name: "plain", description: "No events." },
+      run: (wf) =>
+        wf.participants.connect({ key: "engineer", answers: true }).then(() => "", String),
+    }),
+  );
+  expect(plain.value).toContain('declare "engineer:reply": ParticipantReply');
+});
+
+test("it answers while another agent is mid-turn in an open stage", async () => {
+  const settled = Promise.withResolvers<void>();
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const [agent, other] = [await openAgent(wf), await openAgent(wf, "other")];
+      const events = await wf.receive();
+      await Promise.all([
+        wf.stage("work", async () => {
+          await other.run({ prompt: "Work." });
+        }),
+        (async () => {
+          await engineer.answer(events[0]!, "On it.");
+          await chat(engineer, agent);
+          settled.resolve();
+        })(),
+      ]);
+      return null;
+    }),
+    {
+      earlier: {
+        events: [message("m1", "a?", { thread: "a" }), message("m2", "b?", { thread: "b" })],
+      },
+      agents: {
+        agent: says("Yes."),
+        other: answer(async () => {
+          await settled.promise;
+          return "done";
+        }),
+      },
+    },
+  );
+  expect(run.postsOf("engineer")).toEqual(["On it.", "Yes."]);
+  expect(run.stages).toMatchObject([{ name: "work", outcome: "succeeded" }]);
+});
+
+/** A run kept on disk between attempts, its agent's turns answered by `act`. */
+async function keptRun(events: EventLine[]) {
+  const runRoot = dirs.tempRunDir();
+  const run = await createRun(runRoot, {
+    id: "k",
+    workflow: "chat",
+    argv: [],
+    cwd: process.cwd(),
+    sandbox: null,
+  });
+  for (const line of events) await appendIn(run.dir, line);
+  const attempt = async (
+    n: number,
+    act: (context: FakeAdapterTurnContext) => Promise<unknown>,
+    signal?: AbortSignal,
+  ) => {
+    const adapter = createFakeAdapter({
+      harnesses: ["codex"],
+      continues: true,
+      script: (context) => ({
+        act: async () => {
+          await act(context);
+        },
+      }),
+    });
+    const ended = await runWorkflow(loop, null, {
+      runRoot,
+      run: {
+        dir: run.dir,
+        id: "k",
+        ...(await claimLines(run.dir, n)),
+        events: true,
+        park: async () => undefined,
+      },
+      runtime: { aliases: OPERATOR_ALIASES, host: createSingleSessionHostFactory(adapter) },
+      deadline: future(),
+      ...(signal ? { signal } : {}),
+    }).then(() => "returned", String);
+    return { ended, turns: adapter.turns };
+  };
+  const lines = async () => (await readRunLines(run.dir)).lines;
+  return { runRoot, dir: run.dir, attempt, lines };
+}
+
+const yes = ({ binding }: FakeAdapterTurnContext) => submit(binding!, { answer: "Yes." });
+
+test("an answer whose copy can't be written is settled, and the next attempt copies it once", async () => {
+  const { dir, attempt, lines } = await keptRun([message("m1", "hello?")]);
+  const log = logFile(dir);
+  const { ended } = await attempt(1, async (context) => {
+    await rm(log);
+    await mkdir(log);
+    await yes(context);
+  });
+  expect(ended).toContain("parked");
+  expect(answered(await lines())).toEqual([{ events: ["m1"], by: "agent", text: "Yes." }]);
+  expect(failures(await lines())).toEqual([]);
+  await rm(log, { recursive: true });
+  for (const n of [2, 3]) {
+    expect((await attempt(n, yes)).turns).toEqual([]);
+    expect(await copies(dir)).toEqual([{ text: "Yes.", answers: ["m1"] }]);
+  }
+});
+
+test("a run stopped during the turn records no failed try, and the next attempt runs it again", async () => {
+  const { attempt, lines } = await keptRun([message("m1", "hello?")]);
+  const stopping = new AbortController();
+  await attempt(
+    1,
+    async ({ signal }) => {
+      stopping.abort(new Error("stopped"));
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) resolve();
+        signal.addEventListener("abort", () => resolve());
+      });
+    },
+    stopping.signal,
+  );
+  expect(failures(await lines())).toEqual([]);
+  await attempt(2, yes);
+  expect(answered(await lines())).toEqual([{ events: ["m1"], by: "agent", text: "Yes." }]);
+  expect(failures(await lines()).filter(({ untried }) => !untried)).toEqual([]);
+});
+
+test("a turn that calls a tool and then fails keeps the request, and its second call changes nothing", async () => {
+  const requests: string[] = [];
+  let closed = 0;
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await wf.agents.open({
+        key: "agent",
+        runtime: "codex",
+        tools: {
+          close_case: tool({
+            description: "Close the case.",
+            handler: () => {
+              if (requests.length > 0) return "It is being closed already.";
+              requests.push("close");
+              return "It will be closed.";
+            },
+          }),
+        },
+      });
+      const outcomes: string[] = [];
+      while (outcomes.at(-1) !== "answered") {
+        await wf.receive();
+        outcomes.push(await chat(engineer, agent));
+        if (requests.length > closed) closed += 1;
+      }
+      return [...outcomes, closed];
+    }),
+    {
+      earlier: { events: [message("m1", "it's fixed, close it")] },
+      agents: {
+        agent: [
+          answer(ANSWER_SCHEMA, async (turn) => {
+            await turn.tool("close_case");
+            return noAnswer.blocked("a usage limit");
+          }),
+          answer(ANSWER_SCHEMA, async (turn) => {
+            const said = await turn.tool("close_case");
+            return { answer: said.kind === "result" ? (said.output ?? null) : null };
+          }),
+        ],
+      },
+    },
+  );
+  expect(run.value).toEqual(["failed", "answered", 1]);
+  expect(run.postsOf("engineer")).toEqual(["It is being closed already."]);
+});
+
+const long = `${"log line\n".repeat(5_000)}the end`;
+
+test("an agent in a sandbox is told a very long message was cut, and given no path", async () => {
+  const run = await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await wf.agents.open({ key: "agent", runtime: "codex", sandbox: { srt: {} } });
+      await wf.receive();
+      return chat(engineer, agent);
+    }),
+    { earlier: { events: [message("m1", long)] }, agents: { agent: says("Read.") } },
+  );
+  const [opening] = run.turns[0]!.prompt.split("\n");
+  expect(opening).toContain(" cut=");
+  expect(opening).not.toContain(" whole=");
+});
+
+test("a very long message is cut, and its whole text is in the run's folder", async () => {
+  const { attempt } = await keptRun([message("m1", long)]);
+  const { turns } = await attempt(1, yes);
+  const prompt = turns[0]!.prompt;
+  expect(prompt).not.toContain("the end");
+  const path = /whole="([^"]+)"/.exec(prompt)?.[1];
+  expect(await Bun.file(path!).text()).toBe(long);
+});
+
+describe("an attempt killed", () => {
+  async function crash(when: "before" | "after") {
+    const { runRoot, dir, lines } = await keptRun([message("m1", "same as last week?")]);
+    const attempt = (n: number, killed: string) =>
+      Bun.spawn(
+        [
+          process.execPath,
+          join(import.meta.dir, "answer-crash.fixture.ts"),
+          runRoot,
+          String(n),
+          killed,
+        ],
+        { stdout: "inherit", stderr: "inherit" },
+      ).exited;
+    const posted = () => copies(dir);
+    const turns = async () =>
+      (await Bun.file(join(runRoot, "turns")).text()).split("\n").length - 1;
+    expect(await attempt(1, when)).not.toBe(0);
+    expect(await posted()).toEqual([]);
+    return { attempt, posted, turns, lines };
+  }
+  const once = [{ text: "Yes, the same.", answers: ["m1"] }];
+
+  test("between the agent's answer and its line runs the turn again", async () => {
+    const { attempt, posted, turns, lines } = await crash("before");
+    expect(await attempt(2, "never")).toBe(0);
+    expect(await turns()).toBe(2);
+    expect(await posted()).toEqual(once);
+    expect(answered(await lines())).toHaveLength(1);
+  }, 30_000);
+
+  test("between the line and its copy posts the answer once, on this attempt and the next", async () => {
+    const { attempt, posted, turns } = await crash("after");
+    for (const n of [2, 3]) {
+      expect(await attempt(n, "never")).toBe(0);
+      expect(await posted()).toEqual(once);
+    }
+    expect(await turns()).toBe(1);
+  }, 30_000);
+});

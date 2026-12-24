@@ -14,6 +14,7 @@ import type {
   AgentPaneRecord,
   AgentSkillsRecord,
   RunAccounting,
+  RunLine,
   RunPanes,
   RunView,
   SandboxRecord,
@@ -44,9 +45,11 @@ import {
   type AgentRunStructuredSpec,
   type AgentRunTextSpec,
   type AgentStartSpec,
+  type AnswerOutcome,
   awfEventOf,
   type Branches,
   type CallerForkSpec,
+  type CallerRef,
   type CompactionId,
   type CompactSpec,
   DeadlineExceededError,
@@ -182,6 +185,7 @@ import {
   paneAsked,
   storedPane,
 } from "./pane-layout";
+import { ParticipantAnswers } from "./participant-answers";
 import { createResultSlotRegistry, type ResultSlotRegistry } from "./result-slots";
 import { RunEventLog } from "./run-event-log";
 import { type RunLines, readRunLines } from "./run-lines";
@@ -191,6 +195,7 @@ import {
   matches,
   type RestoredTurn,
   repeatTake,
+  unfenced,
   type WaitState,
 } from "./run-policy/waits";
 import {
@@ -206,7 +211,7 @@ import {
   type OperationTags,
   type RunLedger,
 } from "./run-usage";
-import { endLogLine, readAttempts, workDir } from "./runs";
+import { endLogLine, readAttempts, readEvents, workDir } from "./runs";
 import { type CredentialLocks, placeCarried, seedHome } from "./sandbox-homes";
 import {
   RUN_SANDBOX_ONLY,
@@ -223,7 +228,7 @@ import { StageLedger, type StageProgress } from "./stage-ledger";
 import { FromStageUnreached } from "./stopped";
 import { inToolHandler, outsideTools, refusedInTool, ToolCalls, toolsLesson } from "./tools";
 import { unrunUsage } from "./turn-ends";
-import { RunParked, RunWaits, type TurnEnd } from "./waits";
+import { type AnsweredLine, RunParked, RunWaits, type TurnEnd } from "./waits";
 import type { EventWorkflow } from "./workflow-loader";
 
 export { WorkflowCancelledError } from "./deadlines";
@@ -749,6 +754,12 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
     declared: new Set(withEvents ? Object.keys(definition.events) : []),
     ...(options.run.panes ? { panes: options.run.panes } : {}),
   });
+  if (eventWaits)
+    await owner
+      .copyMissingAnswers()
+      .catch((error: unknown) =>
+        warn(`awf: answers missing from awf inbox were not looked for: ${messageOf(error)}`),
+      );
   const stopped = new AbortController();
   // Aborted by a second stop: the first, whether it ended the body or came after, lets the read of
   // what was spent run to its grace.
@@ -1192,7 +1203,7 @@ class WorkflowOwner {
       },
       participants: {
         connect: (async (spec: ParticipantSpec) =>
-          this.connectParticipant(spec)) as ParticipantDirectory["connect"],
+          this.connectParticipant(spec)) satisfies ParticipantDirectory["connect"],
       },
       messages: { allow: async (access) => this.allowRoute(access) },
       emit: async (target, run, name, data, emitOptions) => {
@@ -1647,7 +1658,7 @@ class WorkflowOwner {
   }
 
   /** Connects a participant outside the run under a key no agent holds and none reserved. */
-  private connectParticipant(spec: ParticipantSpec): ParticipantRef {
+  private async connectParticipant(spec: ParticipantSpec): Promise<ParticipantRef> {
     if (this.#closed || this.#cleanupFailures.length) throw new Error("workflow context is closed");
     scopes.getStore()?.assertAccepting();
     if (typeof spec !== "object" || spec === null || typeof spec.key !== "string" || !spec.key)
@@ -1668,11 +1679,26 @@ class WorkflowOwner {
       throw new Error(
         `participant ${key} is connected without to: its messages reach the code when the workflow declares "${key}:reply": ParticipantReply in events`,
       );
+    const heard = this.options.declared.has(`${key}:reply`);
+    if (spec.answers !== undefined && spec.answers !== true)
+      throw new Error("a participant's answers is true, or left out");
+    if (spec.answers && !heard)
+      throw new Error(
+        `participant ${key} is connected with answers, but the run never hears its messages; declare "${key}:reply": ParticipantReply in the workflow's events`,
+      );
     this.#messaging.connect(
       key,
       labels === undefined ? undefined : structuredClone(labels),
-      this.options.declared.has(`${key}:reply`) ? "code" : undefined,
+      heard ? "code" : undefined,
     );
+    const answers = spec.answers ? this.#answersOf(key) : undefined;
+    const answering = (what: string): ParticipantAnswers => {
+      if (!answers)
+        throw new Error(
+          `${what} needs participant ${key} connected with answers: connect({ key: ${JSON.stringify(key)}, answers: true })`,
+        );
+      return answers;
+    };
     const ref: ParticipantRef = {
       ...participantRef(key),
       post: async (text: string) => {
@@ -1686,9 +1712,103 @@ class WorkflowOwner {
           throw new Error("a release's reason is a string");
         return this.#messaging.release(key, reason);
       },
+      // Counted as work throughout: the run must not park between a turn's end and its record.
+      answerWith: async (agent, turn) =>
+        this.track(this.#answerWith(answering("answerWith"), key, agent, turn)),
+      answer: async (message, text) => {
+        const own = answering("answer");
+        if (typeof text !== "string" || text.trim() === "")
+          throw new Error("answer takes the text to post");
+        this.#assertAnswerable(key);
+        return this.track(own.answer(message, text));
+      },
+      retryAt: () => {
+        answering("retryAt");
+        return this.options.waits.retryAt(key);
+      },
     };
     this.#outsideRefs.set(key, ref);
+    if (answers) await this.track(this.options.waits.beginAnswering(key));
     return ref;
+  }
+
+  #answersOf(participant: string): ParticipantAnswers {
+    const { waits, runDir, now, deadline, onLog } = this.options;
+    return new ParticipantAnswers({
+      participant,
+      waits,
+      textDir: join(workDir(runDir), "messages"),
+      now,
+      ending: () =>
+        this.#closed || (deadline !== undefined && Date.now() >= deadline.unixMilliseconds),
+      copy: (line) => this.#copyAnswer(line),
+      warn: (message) => onLog?.(message),
+    });
+  }
+
+  #assertAnswerable(participant: string): void {
+    if (this.#closed || this.#cleanupFailures.length) throw new Error("workflow context is closed");
+    scopes.getStore()?.assertAccepting();
+    if (!this.#messaging.connected().includes(participant))
+      throw new Error(`${participant} was released; nothing is posted to it`);
+  }
+
+  async #answerWith(
+    answers: ParticipantAnswers,
+    participant: string,
+    ref: CallerRef,
+    turn: (messages: string) => AgentRunTextSpec,
+  ): Promise<AnswerOutcome> {
+    this.#assertAnswerable(participant);
+    const agent = this.#logical.get(ref?.key);
+    if (!agent || (agent as unknown) !== ref)
+      throw new Error(
+        "answerWith takes an agent this workflow opened, and a function for its turn",
+      );
+    if (typeof turn !== "function")
+      throw new Error("answerWith takes a function that makes the turn's spec from the messages");
+    const sandboxed =
+      this.options.sandboxes.hasRunSandbox ||
+      this.#agents.get(agent.key)?.identity.sandbox !== undefined;
+    return answers.answerWith(
+      {
+        key: agent.key,
+        closedReason: () => agent.closedReason,
+        working: () => agent.busy || agent.hasStartedTurn,
+        readsRunFolder: !sandboxed,
+        run: async (spec) => (await agent.run(spec)).outcome,
+      },
+      turn,
+    );
+  }
+
+  /** An answer is settled by its line in `run.jsonl`: a copy not written is the next attempt's. */
+  async #copyAnswer(line: AnsweredLine): Promise<void> {
+    await this.#messaging
+      .copyAnswer(line)
+      .catch((error: unknown) =>
+        this.options.onLog?.(
+          `awf: an answer to ${line.participant} isn't in awf inbox until the run's next attempt: ${messageOf(error)}`,
+        ),
+      );
+  }
+
+  /** Copies to `log.jsonl` the answers earlier attempts settled and didn't. */
+  async copyMissingAnswers(): Promise<void> {
+    const { runDir } = this.options;
+    const settled = unfenced((await readRunLines(runDir)).lines).filter(
+      (line): line is AnsweredLine & RunLine => line.kind === "answered",
+    );
+    if (settled.length === 0) return;
+    const copied = new Set(
+      (await readEvents(runDir)).flatMap((event) =>
+        event.kind === "participant-post" || event.kind === "participant-settled"
+          ? (event.answers ?? [])
+          : [],
+      ),
+    );
+    for (const line of settled)
+      if (!line.events.some((id) => copied.has(id))) await this.#copyAnswer(line);
   }
 
   /** A key an agent may not take: a reserved one, or an outside participant's. */

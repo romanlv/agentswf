@@ -10,6 +10,12 @@ import { DERIVED_IDS, endIdOf } from "./event-ids";
 import { inSize, readIn } from "./in-lines";
 import { type RunLines, readRunLines, runLinesFile } from "./run-lines";
 import {
+  afterFailure,
+  GIVE_UP_TEXT,
+  nextRetry,
+  type UnansweredMessage,
+} from "./run-policy/answers";
+import {
   acksOf,
   branchOf,
   firstReceive,
@@ -29,6 +35,9 @@ import {
 } from "./run-policy/waits";
 
 /** What `agent:ended` says of a turn: its id and meta, as `start()` was given them, and its outcome. */
+type LineOf<K extends RunLine["kind"]> = Extract<RunLine, { kind: K }>;
+export type AnsweredLine = LineOf<"answered">;
+
 export type TurnEnd = { turn: string; meta: JsonValue; outcome: TurnOutcome<JsonValue> };
 
 /** What the waits see of a run at `now`: its `run.jsonl` and `in.jsonl`, folded. */
@@ -242,6 +251,122 @@ export class RunWaits {
     for (const timer of state.timers.values()) this.#timers.set(timer.name, { ...timer });
     if (state.started) this.started = eventOf(state.started);
     this.restored = restoredTurns(state);
+    this.#unanswered = state.unanswered;
+  }
+
+  /** As the lines had it when this attempt last changed it: `retryAt` answers at once. */
+  #unanswered: readonly UnansweredMessage[] = [];
+
+  /** The run answers `participant`'s messages from here on; its lines say so once. */
+  async beginAnswering(participant: string): Promise<void> {
+    await this.#serial(async () => {
+      if ((await this.#state()).answering.has(participant)) return;
+      await this.#append({
+        kind: "answering",
+        attempt: this.#attempt,
+        at: this.#at(),
+        participant,
+      });
+    });
+  }
+
+  /** `participant`'s messages a wait took and nothing has settled. */
+  async unanswered(participant: string): Promise<UnansweredMessage[]> {
+    return (await this.#state()).unanswered.filter((each) => each.participant === participant);
+  }
+
+  async hasTaken(participant: string, id: string): Promise<boolean> {
+    return (await this.#state()).hasTaken(participant, id);
+  }
+
+  retryAt(participant: string): Date | null {
+    const due = nextRetry(this.#unanswered, participant);
+    return due === undefined ? null : new Date(due);
+  }
+
+  /** Settles those of `ids` nothing has settled yet; the line, or undefined with none left. */
+  async settleMessages(
+    participant: string,
+    ids: readonly string[],
+    by: AnsweredLine["by"],
+    text: string | null,
+  ): Promise<AnsweredLine | undefined> {
+    return this.#changeAnswers(participant, ids, async (left) => {
+      const line = this.#answered(participant, left, by, text);
+      await this.#append(line);
+      return line;
+    });
+  }
+
+  /**
+   * Records that the turn for `ids`, one thread's, failed, or that none ran: those tried too often
+   * are settled as given up, in the line returned, and the rest get a retry.
+   */
+  async failMessages(
+    participant: string,
+    ids: readonly string[],
+    failure: { reason: string; untried: boolean },
+  ): Promise<{ givenUp?: AnsweredLine; retry?: string } | undefined> {
+    return this.#changeAnswers(participant, ids, async (left) => {
+      const { givenUp, again } = afterFailure(left, {
+        untried: failure.untried,
+        now: this.#now(),
+      });
+      const hopeless = left.filter(({ event }) => givenUp.includes(event.id));
+      const line =
+        hopeless.length > 0
+          ? this.#answered(participant, hopeless, "awf", GIVE_UP_TEXT)
+          : undefined;
+      if (line) await this.#append(line);
+      if (again)
+        await this.#append({
+          kind: "answer-failed",
+          attempt: this.#attempt,
+          at: this.#at(),
+          participant,
+          ...again,
+          reason: failure.reason,
+          ...(failure.untried ? { untried: true as const } : {}),
+        });
+      return { ...(line ? { givenUp: line } : {}), ...(again ? { retry: again.retry } : {}) };
+    });
+  }
+
+  #answered(
+    participant: string,
+    messages: readonly UnansweredMessage[],
+    by: AnsweredLine["by"],
+    text: string | null,
+  ): AnsweredLine & RunLine {
+    const events = messages.map(({ event }) => event.id);
+    return {
+      kind: "answered",
+      attempt: this.#attempt,
+      at: this.#at(),
+      participant,
+      events,
+      by,
+      text,
+    };
+  }
+
+  /** Runs `write` on those of `ids` still unanswered, alone: each message is settled once. */
+  async #changeAnswers<T>(
+    participant: string,
+    ids: readonly string[],
+    write: (left: UnansweredMessage[]) => Promise<T>,
+  ): Promise<T | undefined> {
+    const done = await this.#serial(async () => {
+      const left = (await this.unanswered(participant)).filter(({ event }) =>
+        ids.includes(event.id),
+      );
+      if (left.length === 0) return undefined;
+      const written = await write(left);
+      this.#unanswered = (await this.#state()).unanswered;
+      return written;
+    });
+    this.nudge();
+    return done;
   }
 
   /** The event that created the run, once `open` has read it. */

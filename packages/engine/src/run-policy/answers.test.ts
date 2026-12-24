@@ -5,7 +5,7 @@ import {
   type RunLine,
   type WaitTake,
 } from "@agentswf/contract/records";
-import { strandedMessages } from "./answers";
+import { afterFailure, strandedMessages } from "./answers";
 import {
   type DerivedIds,
   foldWaits,
@@ -184,4 +184,16 @@ describe("what a crash left stranded", () => {
     };
     expect(stranded([...waiting, time])).toEqual([["engineer", ["m1"]]]);
   });
+});
+
+test("with no turn run, the last wait is repeated, and a message is never given up", () => {
+  const event = { ...reply("m1"), origin: "timer" as const };
+  const next = (tries: number, untried: boolean) =>
+    afterFailure([{ participant: "engineer", event, tries }], { untried, now: T });
+  const again = (minutes: number) => ({
+    givenUp: [],
+    again: { events: ["m1"], retry: iso(T + minutes * MINUTE) },
+  });
+  expect([0, 1, 2, 4].map((tries) => next(tries, true))).toEqual([1, 1, 10, 240].map(again));
+  expect(next(4, false)).toEqual({ givenUp: ["m1"] });
 });

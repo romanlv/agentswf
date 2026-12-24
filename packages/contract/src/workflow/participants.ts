@@ -1,4 +1,6 @@
 import type { PARTICIPANT } from "../participant";
+import type { AgentRunTextSpec, CallerRef } from "./agents";
+import type { EventId } from "./events";
 import type { JsonObject } from "./json";
 
 export type PeerKey = string;
@@ -17,7 +19,19 @@ export interface ParticipantSpec {
   key: PeerKey;
   /** For whatever answers as it: passed along in `awf inbox`'s `route` items, never read by awf. */
   labels?: JsonObject;
+  /**
+   * The run answers its messages with `answerWith` and `answer`, from this connect on. The workflow
+   * declares `{key}:reply: ParticipantReply` in `events`.
+   */
+  answers?: true;
 }
+
+/**
+ * What `answerWith` did: `none`, no message was due; `answered`, every thread due was settled;
+ * `busy`, the agent, or another `answerWith` on the participant, is in a turn; `failed`, a turn
+ * failed, or the agent was closed already.
+ */
+export type AnswerOutcome = "none" | "answered" | "busy" | "failed";
 
 export interface ParticipantRef extends PeerRef {
   /** Writes to it without a turn: an item in `awf inbox` for whatever answers as it. */
@@ -27,6 +41,22 @@ export interface ParticipantRef extends PeerRef {
    * released already.
    */
   release(reason?: string): Promise<boolean>;
+  /**
+   * Has `agent` answer the messages a wait has taken from this participant, one thread and one turn
+   * at a time, the one waiting longest first. `turn` makes the turn's spec from the messages as
+   * text; awf gives it its result, an answer or null for none needed, posts it and settles those
+   * messages. One that fails is tried again after 1 minute, 10 minutes, 1 hour and 4 hours, or as
+   * soon as someone writes in its thread; the fifth failure posts that it couldn't be answered.
+   * Needs `answers: true` on `connect`.
+   */
+  answerWith(
+    agent: CallerRef,
+    turn: (messages: string) => AgentRunTextSpec,
+  ): Promise<AnswerOutcome>;
+  /** Posts `text` where the message was written and settles it; `false` when it was settled already. */
+  answer(message: { id: EventId }, text: string): Promise<boolean>;
+  /** When the next retry is due, for a select: `chat: wf.at(() => engineer.retryAt())`. */
+  retryAt(): Date | null;
 }
 
 export interface ParticipantDirectory {

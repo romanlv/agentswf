@@ -890,8 +890,20 @@ export type MessagingEvent =
       labels?: JsonObject;
       to?: "code";
     }
-  /** `participant.post(text)`: `awf inbox`'s `post` item. */
-  | { kind: "participant-post"; callPath: string[]; participant: string; id: string; text: string }
+  /**
+   * `participant.post(text)`, or with `answers` the copy of an `answered` line, whose messages it
+   * settles: `awf inbox`'s `post` item.
+   */
+  | {
+      kind: "participant-post";
+      callPath: string[];
+      participant: string;
+      id: string;
+      text: string;
+      answers?: EventId[];
+    }
+  /** The copy of an `answered` line with no text: `awf inbox`'s `settled` item. */
+  | { kind: "participant-settled"; callPath: string[]; participant: string; answers: EventId[] }
   | ({
       kind: "route-opened";
       callPath: string[];
@@ -1595,6 +1607,7 @@ export const RUN_EVENT_VERSIONS = {
   "request-ended": 2,
   "participant-connected": 2,
   "participant-post": 1,
+  "participant-settled": 1,
   "tool-called": 1,
   "tool-ended": 1,
   "tool-refused": 1,

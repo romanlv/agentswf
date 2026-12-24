@@ -109,6 +109,8 @@ export type WaitState = {
   answering: ReadonlySet<string>;
   /** Those messages a wait took and nothing has settled, in the order taken. */
   unanswered: readonly UnansweredMessage[];
+  /** Whether a wait has taken a participant's message, settled since or not. */
+  hasTaken(participant: string, id: string): boolean;
 };
 
 /**
@@ -339,6 +341,7 @@ export function foldWaits(given: {
     parks,
     answering: answers.answering,
     unanswered,
+    hasTaken: (participant, id) => answers.hasTaken(participant, id),
   };
 }
 

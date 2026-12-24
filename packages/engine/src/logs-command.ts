@@ -808,7 +808,9 @@ function describeLine(line: RunLogLine, places: Places): string {
     case "participant-connected":
       return `${said(line.participant, 60)} connected${line.to === "code" ? " to the code" : ""}`;
     case "participant-post":
-      return `run → ${said(line.participant, 60)}  ${said(line.text)}`;
+      return `run → ${said(line.participant, 60)}${line.answers ? `  answers ${line.answers.join(", ")}` : ""}  ${said(line.text)}`;
+    case "participant-settled":
+      return `${said(line.participant, 60)}  no answer needed to ${line.answers.join(", ")}`;
     // A call is one line, its end's: what it was given, how it ended, and what it said back.
     // Shown alone only while its end isn't in the log: still running, or cut short by a crash.
     case "tool-called":

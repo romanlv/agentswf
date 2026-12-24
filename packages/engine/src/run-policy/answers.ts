@@ -1,4 +1,5 @@
 import type { RunLine } from "@agentswf/contract/records";
+import type { ParticipantReply } from "@agentswf/contract/workflow";
 import type { DerivedIds, WaitEvent } from "./waits";
 
 type FailedLine = Extract<RunLine, { kind: "answer-failed" }>;
@@ -113,6 +114,12 @@ export class AnswerFold {
     return this.#retriesById.get(id)?.due;
   }
 
+  /** Whether a wait has taken `participant`'s message `id`, settled since or not. */
+  hasTaken(participant: string, id: string): boolean {
+    const event = this.given.events.get(id);
+    return this.#taken.has(id) && event?.name === "participant:reply" && event.from === participant;
+  }
+
   unanswered(): UnansweredMessage[] {
     return [...this.#taken].flatMap((id) => {
       const event = this.given.events.get(id);
@@ -158,4 +165,65 @@ export function strandedMessages(state: {
     stranded.set(participant, [...(stranded.get(participant) ?? []), event.id]);
   }
   return stranded;
+}
+
+/** After each failed turn, how long until the next: after the last, a message is given up. */
+const RETRY_MINUTES = [1, 10, 60, 240] as const;
+
+/** What a message given up on is answered with. */
+export const GIVE_UP_TEXT = "This couldn't be answered. Please write it again to retry.";
+
+/**
+ * What a failure of one thread's turn comes to at `now`: the messages given up, and the rest tried
+ * again, as soon as the one tried least is due. `untried`, no turn ran: no try is used up, and the
+ * last wait is repeated.
+ */
+export function afterFailure(
+  messages: readonly UnansweredMessage[],
+  given: { untried: boolean; now: number },
+): { givenUp: string[]; again?: { events: string[]; retry: string } } {
+  const tried = messages.map(({ event, tries }) => ({
+    id: event.id,
+    tries: given.untried ? tries : tries + 1,
+  }));
+  const again = tried.filter(({ tries }) => tries <= RETRY_MINUTES.length);
+  const givenUp = tried.filter((each) => !again.includes(each)).map(({ id }) => id);
+  if (again.length === 0) return { givenUp };
+  const fewest = Math.max(1, Math.min(...again.map(({ tries }) => tries)));
+  const wait = (RETRY_MINUTES[fewest - 1] as number) * 60_000;
+  return {
+    givenUp,
+    again: { events: again.map(({ id }) => id), retry: new Date(given.now + wait).toISOString() },
+  };
+}
+
+/**
+ * Of the threads due at `now`, the one that has waited longest, all its messages in the order sent.
+ * A thread is due with a message no turn has failed yet, or a retry that has come.
+ */
+export function dueThread(
+  unanswered: readonly UnansweredMessage[],
+  now: number,
+): UnansweredMessage[] | undefined {
+  const sent = ({ event }: UnansweredMessage) => Date.parse(event.at);
+  const threads = new Map<string, UnansweredMessage[]>();
+  for (const message of [...unanswered].sort((a, b) => sent(a) - sent(b))) {
+    const thread = (message.event.data as ParticipantReply).thread ?? "";
+    threads.set(thread, [...(threads.get(thread) ?? []), message]);
+  }
+  return [...threads.values()].find((messages) =>
+    messages.some(({ retry }) => !retry || Date.parse(retry.due) <= now),
+  );
+}
+
+/** When the earliest retry of `participant`'s messages is due, one already taken included. */
+export function nextRetry(
+  unanswered: readonly UnansweredMessage[],
+  participant: string,
+): string | undefined {
+  return unanswered
+    .flatMap((message) =>
+      message.participant === participant && message.retry ? [message.retry.due] : [],
+    )
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 }
