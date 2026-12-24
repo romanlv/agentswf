@@ -74,19 +74,25 @@ export class ParticipantAnswers {
     try {
       for (;;) {
         this.#calledAgain = false;
-        const thread = await this.#dueThread();
-        if (!thread) {
-          if (this.#calledAgain) continue;
-          return outcome;
-        }
-        const messages = await this.#textOf(thread, agent.readsRunFolder);
         const closed = agent.closedReason();
         if (closed !== undefined) {
-          await this.#postponeAll(`agent ${agent.key} is closed: ${closed}`);
+          if (!this.options.ending())
+            await this.#postponeAll(`agent ${agent.key} is closed: ${closed}`);
           return "failed";
         }
+        const thread = await this.#dueThread();
+        if (!thread) {
+          if (this.#calledAgain || agent.closedReason() !== undefined) continue;
+          return outcome;
+        }
+        const { text, count } = await this.#textOf(thread, agent.readsRunFolder);
+        if (agent.closedReason() !== undefined) continue;
         if (agent.working()) return outcome === "failed" ? "failed" : "busy";
-        const answered = await this.#runTurn(agent, thread, specOf(turn(messages)));
+        const answered = await this.#runTurn(
+          agent,
+          { shown: idsOf(thread.slice(0, count)), left: idsOf(thread.slice(count)) },
+          specOf(turn(text)),
+        );
         if (!answered) outcome = "failed";
         else if (outcome === "none") outcome = "answered";
         if (this.options.ending()) return outcome;
@@ -113,14 +119,13 @@ export class ParticipantAnswers {
     return dueThread(await waits.unanswered(participant), now());
   }
 
-  /** One turn for `thread`, and what it came to, recorded; whether it settled the thread. */
+  /** One turn for the messages `shown`, and what it came to, recorded; whether it settled them. */
   async #runTurn(
     agent: AnsweringAgent,
-    thread: readonly UnansweredMessage[],
+    { shown, left }: { shown: string[]; left: string[] },
     spec: AgentRunTextSpec,
   ): Promise<boolean> {
     const { participant, waits } = this.options;
-    const ids = thread.map(({ event }) => event.id);
     const outcome = await agent.run({ ...spec, schema: ANSWER_SCHEMA }).catch((error: unknown) => {
       // A spec the agent refuses is the workflow's mistake, and no retry would mend it.
       if (this.options.ending() || agent.closedReason() === undefined) throw error;
@@ -128,25 +133,23 @@ export class ParticipantAnswers {
     });
     if (outcome.answered) {
       const answer = outcome.value.answer?.trim() ? outcome.value.answer : null;
-      const settled = await waits.settleMessages(participant, ids, "agent", answer);
+      const settled = await waits.settleMessages(participant, shown, "agent", answer);
       if (settled) await this.options.copy(settled);
       return true;
     }
     if (this.options.ending()) return false;
-    await this.#fail(ids, { reason: outcome.reason, untried: outcome.kind === "cancelled" });
+    const untried = outcome.kind === "cancelled";
+    await this.#fail(shown, { reason: outcome.reason, untried, left });
     return false;
   }
 
   /** The agent can take no turn: every thread due waits for its retry, and uses up no try. */
   async #postponeAll(reason: string): Promise<void> {
     for (let thread = await this.#dueThread(); thread; thread = await this.#dueThread())
-      await this.#fail(
-        thread.map(({ event }) => event.id),
-        { reason, untried: true },
-      );
+      await this.#fail(idsOf(thread), { reason, untried: true });
   }
 
-  async #fail(ids: readonly string[], failure: { reason: string; untried: boolean }) {
+  async #fail(ids: readonly string[], failure: Parameters<RunWaits["failMessages"]>[2]) {
     const { participant, waits, warn } = this.options;
     const failed = await waits.failMessages(participant, ids, failure);
     if (!failed) return;
@@ -156,7 +159,10 @@ export class ParticipantAnswers {
     warn(`awf: messages from ${participant} were not answered (${failure.reason}); ${next}`);
   }
 
-  async #textOf(thread: readonly UnansweredMessage[], readsRunFolder: boolean): Promise<string> {
+  async #textOf(
+    thread: readonly UnansweredMessage[],
+    readsRunFolder: boolean,
+  ): Promise<{ text: string; count: number }> {
     const shown = thread.map(async ({ event }) => {
       const data = event.data as ParticipantReply;
       if (!isCut(data.text) || !readsRunFolder) return { data, at: event.at };
@@ -168,6 +174,8 @@ export class ParticipantAnswers {
     return messagesText(await Promise.all(shown));
   }
 }
+
+const idsOf = (messages: readonly UnansweredMessage[]) => messages.map(({ event }) => event.id);
 
 function specOf(given: unknown): AgentRunTextSpec {
   if (typeof given !== "object" || given === null || given instanceof Promise)

@@ -15,6 +15,7 @@ export type {
   EmittedEvent,
   FileTree,
   MessageRecord,
+  ParticipantAnswer,
   ScriptedEvent,
   TestOptions,
   TestRun,

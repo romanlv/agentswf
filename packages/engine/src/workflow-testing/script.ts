@@ -16,6 +16,7 @@ import type {
 import type Type from "typebox";
 import { canonical } from "../canonical-json";
 import { messageOf } from "../errors";
+import { ANSWER_SCHEMA } from "../participant-answers";
 
 /** One turn of a scripted agent, as the workflow wrote it. */
 export type Turn = {
@@ -192,6 +193,9 @@ export type AnswerOf<S> = S extends { readonly "~output"?: infer O }
   : StaticOf<S>;
 type StaticOf<S> = S extends Type.TSchema ? Type.Static<S> : JsonValue;
 
+/** An `answerWith` turn's answer: `null` when what people wrote needs none. */
+type Said = string | null;
+
 type Answering<A> = A | ((turn: Turn) => A | NoAnswer | Promise<A | NoAnswer>);
 
 /**
@@ -203,8 +207,11 @@ export function answer<const S extends OutputSchema>(
   schema: S,
   value: NoInfer<Answering<AnswerOf<S>>>,
 ): Answer;
-/** An answer to a turn that asks for no schema: text, or a function of the turn. */
-export function answer(text: Answering<string>): Answer;
+/**
+ * An answer to a turn that asks for no schema, or to one `answerWith` runs: text, or a function of
+ * the turn. `null` answers only the second, as an agent does when no answer is needed.
+ */
+export function answer(text: Answering<Said>): Answer;
 export function answer(...args: [unknown] | [unknown, unknown]): Answer {
   const [schema, given] = args.length === 1 ? [undefined, args[0]] : args;
   const respond: Respond =
@@ -387,7 +394,9 @@ export class Scripts extends Lists<Answer | NoAnswer> {
     if ("why" in found) return this.error(turn, found.why);
     const meant = found.entry[ENTRY];
     if (meant.kind === "no-answer") return { ...meant };
-    if (!sameSchema(meant.schema, turn.schema)) {
+    const answersPeople =
+      meant.schema === undefined && canonicalSchema(turn.schema ?? {}) === ANSWERS_PEOPLE;
+    if (!answersPeople && !sameSchema(meant.schema, turn.schema)) {
       return this.error(
         turn,
         `it asks for ${describeSchema(turn.schema)}; its script answers ${describeSchema(meant.schema)}`,
@@ -405,6 +414,9 @@ export class Scripts extends Lists<Answer | NoAnswer> {
       if (given.kind === "no-answer") return { ...given };
       return this.error(turn, "its script returned answer(…); a function returns the value itself");
     }
+    if (answersPeople) return { kind: "answer", value: { answer: out } };
+    if (out === null && turn.schema === undefined)
+      return this.error(turn, "it asks for text; null answers only a turn of answerWith");
     return { kind: "answer", value: out };
   }
 
@@ -538,6 +550,8 @@ function canonicalSchema(schema: OutputSchema): string {
   );
   return JSON.stringify(canonical(JSON.parse(sortedRequired)));
 }
+
+const ANSWERS_PEOPLE = canonicalSchema(ANSWER_SCHEMA);
 
 function describeSchema(schema: OutputSchema | undefined): string {
   if (schema === undefined) return "text";

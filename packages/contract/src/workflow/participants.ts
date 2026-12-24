@@ -29,7 +29,7 @@ export interface ParticipantSpec {
 /**
  * What `answerWith` did: `none`, no message was due; `answered`, every thread due was settled;
  * `busy`, the agent, or another `answerWith` on the participant, is in a turn; `failed`, a turn
- * failed, or the agent was closed already.
+ * failed, or the agent is closed, whether or not a message was due: start no other turn on it.
  */
 export type AnswerOutcome = "none" | "answered" | "busy" | "failed";
 

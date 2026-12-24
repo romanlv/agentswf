@@ -215,6 +215,46 @@ test("a closed agent uses up no try, and every thread due waits for a retry to c
   ]);
 });
 
+test("a loop that starts other turns starts none on an agent a failed turn closed", async () => {
+  const seen: string[] = [];
+  await testWorkflow(
+    chatRun(async (wf) => {
+      const engineer = await connect(wf);
+      const agent = await openAgent(wf);
+      for (;;) {
+        const events = await wf.receive();
+        const outcome = await chat(engineer, agent);
+        seen.push(`${events.map(({ name }) => name).join()} ${outcome}`);
+        if (outcome === "failed") continue;
+        await agent.start({ prompt: "Look." });
+      }
+    }),
+    {
+      earlier: { events: [message("m1", "hello?")] },
+      events: [{ during: "agent#1", name: "go", data: {} }],
+      agents: { agent: noAnswer.failed("expired login") },
+      maxTimers: 0,
+    },
+  );
+  expect(seen).toEqual(["engineer:reply failed", "go failed"]);
+});
+
+test("a thread too long for one turn takes several, and a failed one holds the rest to its retry", async () => {
+  const ids = ["m1", "m2", "m3", "m4", "m5"];
+  const run = await testWorkflow(loop, {
+    earlier: { events: ids.map((id) => message(id, "x".repeat(20_000))) },
+    agents: { agent: [noAnswer.blocked("a usage limit"), answer("First."), answer("Last.")] },
+  });
+  expect(failures(run.run)).toEqual([
+    { events: ["m1", "m2", "m3", "m4"], minutes: 1, untried: false },
+    { events: ["m5"], minutes: 1, untried: true },
+  ]);
+  expect(run.answersOf("engineer")).toEqual([
+    { events: ["m1", "m2", "m3", "m4"], by: "agent", text: "First." },
+    { events: ["m5"], by: "agent", text: "Last." },
+  ]);
+});
+
 test("a message a gated workflow leaves is answered later, and never keeps the run waking", async () => {
   let gateOpen = false;
   let waits = 0;
@@ -276,6 +316,28 @@ test("busy: two calls at once, and an agent in a turn of the workflow's", async 
   );
   expect(run.value).toEqual(["answered", "busy", "busy"]);
   expect(failures(run.run)).toEqual([]);
+});
+
+test("a test sees what its own attempt answered, not what an earlier one did", async () => {
+  const first = await testWorkflow(loop, {
+    earlier: { events: [message("m1", "hello?")] },
+    agents: { agent: answer("Hello.") },
+  });
+  const second = await testWorkflow(loop, {
+    earlier: { events: [...first.events, message("m2", "thanks, and?")], run: first.run },
+    agents: { agent: answer("Nothing more.") },
+  });
+  expect(second.answersOf("engineer")).toEqual([
+    { events: ["m2"], by: "agent", text: "Nothing more." },
+  ]);
+  expect(second.postsOf("engineer")).toEqual(["Nothing more."]);
+  const text = chatRun(async (wf) => {
+    await (await openAgent(wf)).run({ prompt: "Look." });
+    return null;
+  });
+  await expect(testWorkflow(text, { agents: { agent: answer(null) } })).rejects.toThrow(
+    "null answers only a turn of answerWith",
+  );
 });
 
 test("answer settles a message once, and refuses one no wait took", async () => {

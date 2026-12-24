@@ -12,6 +12,9 @@ export type ShownMessage = {
 /** The most of one message's text a prompt carries, in characters. */
 export const LONGEST_TEXT = 20_000;
 
+/** The most of a thread one turn is given, in characters. */
+export const LONGEST_TURN = 100_000;
+
 /** Whether `text` is cut where the agent reads it. */
 export function isCut(text: string): boolean {
   return text.length > LONGEST_TEXT;
@@ -19,41 +22,77 @@ export function isCut(text: string): boolean {
 
 /**
  * One thread's messages as its agent reads them: a `<message>` each, who wrote it, where and when
- * in its attributes, and the comments before it in `<earlier>`. `timeZone` is the machine's unless
- * given.
+ * in its attributes, and the comments before it in `<earlier>`. `count` is how many it holds, the
+ * first of them, as many as fit in `LONGEST_TURN` and at least one. `timeZone` is the machine's
+ * unless given.
  */
-export function messagesText(messages: readonly ShownMessage[], timeZone?: string): string {
-  return messages
-    .flatMap(({ data, at, wholeText }) => {
-      const earlier = data.earlier ?? [];
-      const message = tag(
+export function messagesText(
+  messages: readonly ShownMessage[],
+  timeZone?: string,
+): { text: string; count: number } {
+  const shown = fitting(
+    messages.map((message) => messageText(message, timeZone)),
+    LONGEST_TURN,
+  );
+  return { text: shown.join("\n"), count: shown.length };
+}
+
+/** One message, after as many of the newest comments before it as fit with it in a turn. */
+function messageText({ data, at, wholeText }: ShownMessage, timeZone: string | undefined): string {
+  const message = tag(
+    {
+      author: brief(data.author),
+      place: brief(data.place),
+      at: timeOf(at, timeZone),
+      link: brief(data.link),
+      file: brief(data.code?.file),
+      line: data.code?.line,
+      files: data.files?.length ? brief(data.files.join(", ")) : undefined,
+      ...(isCut(data.text)
+        ? {
+            cut: `the first ${LONGEST_TEXT} of ${data.text.length} characters`,
+            whole: wholeText,
+          }
+        : {}),
+    },
+    data.text,
+  );
+  const earlier = data.earlier ?? [];
+  if (earlier.length === 0) return message;
+  const newestFirst = earlier
+    .map(({ author, text }) =>
+      tag(
         {
-          author: data.author,
-          place: data.place,
-          at: timeOf(at, timeZone),
-          link: data.link,
-          file: data.code?.file,
-          line: data.code?.line,
-          files: data.files?.length ? data.files.join(", ") : undefined,
-          ...(isCut(data.text)
-            ? {
-                cut: `the first ${LONGEST_TEXT} of ${data.text.length} characters`,
-                whole: wholeText,
-              }
-            : {}),
+          author: brief(author),
+          ...(isCut(text) ? { cut: `the first ${LONGEST_TEXT} characters` } : {}),
         },
-        data.text,
-      );
-      if (earlier.length === 0) return [message];
-      const comments = earlier.map(({ author, text }) =>
-        tag(
-          { author, ...(isCut(text) ? { cut: `the first ${LONGEST_TEXT} characters` } : {}) },
-          text,
-        ),
-      );
-      return [["<earlier>", ...comments, "</earlier>"].join("\n"), message];
-    })
-    .join("\n");
+        text,
+      ),
+    )
+    .reverse();
+  const comments = fitting(newestFirst, LONGEST_TURN - message.length).reverse();
+  const left = earlier.length - comments.length;
+  const opening = left > 0 ? `<earlier left-out="the ${left} oldest">` : "<earlier>";
+  return [opening, ...comments, "</earlier>", message].join("\n");
+}
+
+/** The first of `texts`, as many as `room` characters hold, and at least one. */
+function fitting(texts: readonly string[], room: number): string[] {
+  let used = 0;
+  const past = texts.findIndex((text, index) => {
+    used += text.length + 1;
+    return index > 0 && used > room;
+  });
+  return texts.slice(0, past < 0 ? texts.length : past);
+}
+
+/** The most of an attribute a sender fills that is shown, in characters. */
+const LONGEST_ATTRIBUTE = 1_000;
+
+function brief(value: string | undefined): string | undefined {
+  return value !== undefined && value.length > LONGEST_ATTRIBUTE
+    ? `${value.slice(0, LONGEST_ATTRIBUTE)}…`
+    : value;
 }
 
 function tag(attributes: Record<string, string | number | undefined>, text: string): string {

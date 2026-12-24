@@ -436,8 +436,10 @@ export type TestRun<Result> = {
   setsOf(agent: string): SetRecord[];
   /** The messages admitted for one agent, in the order sent: who sent each, whether it asked, and how it ended. */
   messagesOf(recipient: string): MessageRecord[];
-  /** What the code posted to one participant, in order. */
+  /** What the run posted to one participant, its answers included, in order. */
   postsOf(participant: string): string[];
+  /** What settled one participant's messages in the attempt, in order. */
+  answersOf(participant: string): ParticipantAnswer[];
   /** Every agent opened, in the order opened. */
   agents: OpenedAgent[];
   /** The agent opened under `key`; throws, naming the keys opened, when there is none. */
@@ -779,7 +781,7 @@ export async function runTest<Result extends JsonValue>(
     }
     host.settle(await readTurns(run.dir));
     messages = await messagesIn(run.dir);
-    posts = await postsIn(run.dir);
+    posts = await postsIn(run.dir, answeredIn(earlier.run ?? []));
     inLines = await readIn(run.dir);
     runLines = (await readRunLines(run.dir)).lines;
     timers = timersOf((await readWaits(run.dir, now())).timers);
@@ -856,6 +858,12 @@ export async function runTest<Result extends JsonValue>(
       messages.flatMap(({ to, ...each }) => (to === recipient ? [each] : [])),
     postsOf: (participant) =>
       posts.flatMap((post) => (post.participant === participant ? [post.text] : [])),
+    answersOf: (participant) =>
+      answeredIn(runLines).flatMap((line) =>
+        line.attempt === attempt && line.participant === participant
+          ? [{ events: line.events, by: line.by, text: line.text }]
+          : [],
+      ),
     agents,
     agentOf(key) {
       const agent = agents.find((opened) => opened.key === key);
@@ -870,6 +878,16 @@ export async function runTest<Result extends JsonValue>(
     ending,
   };
 }
+
+/** Messages of a participant's settled together, as the run's `answered` line has them. */
+export type ParticipantAnswer = {
+  /** The messages' event ids. */
+  events: string[];
+  /** The agent `answerWith` was given, the workflow's `answer`, or awf, which gave up. */
+  by: "agent" | "workflow" | "awf";
+  /** What was posted; `null` when no answer was needed. */
+  text: string | null;
+};
 
 /** Each timer: taken, or due by the run's clock and not cancelled, is `fired`. */
 function timersOf(timers: ReadonlyMap<string, TimerState>): TestRun<unknown>["timers"] {
@@ -893,10 +911,22 @@ export type MessageRecord = {
   reason?: string;
 };
 
-/** The attempt's posts to participants, read from the run's event log. */
-async function postsIn(dir: string): Promise<{ participant: string; text: string }[]> {
+const answeredIn = (lines: readonly RunLine[]) =>
+  lines.flatMap((line) => (line.kind === "answered" ? [line] : []));
+
+/**
+ * The attempt's posts to participants, read from the run's event log: not its copies of what an
+ * `earlier` one answered, whose log a test isn't given.
+ */
+async function postsIn(
+  dir: string,
+  earlier: readonly { events: string[] }[],
+): Promise<{ participant: string; text: string }[]> {
+  const copied = new Set(earlier.flatMap(({ events }) => events));
   return (await readEvents(dir)).flatMap((event) =>
-    event.kind === "participant-post" ? [{ participant: event.participant, text: event.text }] : [],
+    event.kind === "participant-post" && !event.answers?.some((id) => copied.has(id))
+      ? [{ participant: event.participant, text: event.text }]
+      : [],
   );
 }
 

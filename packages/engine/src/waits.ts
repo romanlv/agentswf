@@ -34,10 +34,10 @@ import {
   type WaitState,
 } from "./run-policy/waits";
 
-/** What `agent:ended` says of a turn: its id and meta, as `start()` was given them, and its outcome. */
 type LineOf<K extends RunLine["kind"]> = Extract<RunLine, { kind: K }>;
 export type AnsweredLine = LineOf<"answered">;
 
+/** What `agent:ended` says of a turn: its id and meta, as `start()` was given them, and its outcome. */
 export type TurnEnd = { turn: string; meta: JsonValue; outcome: TurnOutcome<JsonValue> };
 
 /** What the waits see of a run at `now`: its `run.jsonl` and `in.jsonl`, folded. */
@@ -300,34 +300,46 @@ export class RunWaits {
 
   /**
    * Records that the turn for `ids`, one thread's, failed, or that none ran: those tried too often
-   * are settled as given up, in the line returned, and the rest get a retry.
+   * are settled as given up, in the line returned, and the rest get a retry. `left`, the thread's
+   * messages the turn had no room for, wait for the same retry and use up no try: due sooner, they
+   * would have the thread tried again at once.
    */
   async failMessages(
     participant: string,
     ids: readonly string[],
-    failure: { reason: string; untried: boolean },
+    failure: { reason: string; untried: boolean; left?: readonly string[] },
   ): Promise<{ givenUp?: AnsweredLine; retry?: string } | undefined> {
-    return this.#changeAnswers(participant, ids, async (left) => {
-      const { givenUp, again } = afterFailure(left, {
-        untried: failure.untried,
+    const { reason, untried, left = [] } = failure;
+    return this.#changeAnswers(participant, [...ids, ...left], async (unanswered) => {
+      const tried = unanswered.filter(({ event }) => ids.includes(event.id));
+      const waiting = unanswered.flatMap(({ event }) =>
+        left.includes(event.id) ? [event.id] : [],
+      );
+      const { givenUp, again } = afterFailure(tried, {
+        untried,
         now: this.#now(),
       });
-      const hopeless = left.filter(({ event }) => givenUp.includes(event.id));
+      const hopeless = tried.filter(({ event }) => givenUp.includes(event.id));
       const line =
         hopeless.length > 0
           ? this.#answered(participant, hopeless, "awf", GIVE_UP_TEXT)
           : undefined;
       if (line) await this.#append(line);
-      if (again)
-        await this.#append({
+      const failed = (events: string[], retry: string, untried: boolean) =>
+        this.#append({
           kind: "answer-failed",
           attempt: this.#attempt,
           at: this.#at(),
           participant,
-          ...again,
-          reason: failure.reason,
-          ...(failure.untried ? { untried: true as const } : {}),
+          events,
+          retry,
+          reason,
+          ...(untried ? { untried: true as const } : {}),
         });
+      if (again) {
+        await failed(again.events, again.retry, untried);
+        if (waiting.length > 0) await failed(waiting, again.retry, true);
+      }
       return { ...(line ? { givenUp: line } : {}), ...(again ? { retry: again.retry } : {}) };
     });
   }

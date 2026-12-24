@@ -48,6 +48,10 @@ awf inbox                       post, answers: [ids]   settled, ids: [ids]    (t
 string, asks the workflow for a prompt, and runs the turn with awf's own result, `{ answer: string | null }`.
 The answer settles exactly the messages the turn was given. Then it does the next thread.
 
+A turn has a total limit. Of a thread too long for it, the turn is given the oldest messages that fit,
+always at least one, and the rest are due for the next turn in the same call. Of the comments before a
+message, it is given the newest that fit, and told how many were left out.
+
 **What the agent reads** is a tag per message, with who, where and when as attributes:
 
 ```xml
@@ -100,7 +104,7 @@ to repeat.
 | `"none"` | Nothing was due |
 | `"answered"` | Every thread due was settled |
 | `"busy"` | The agent, or another `answerWith` on this participant, is in a turn; nothing was done |
-| `"failed"` | A turn failed, or the agent was closed already |
+| `"failed"` | A turn failed, or the agent is closed, whether or not anything was due |
 
 **A failure** is tried again after 1 minute, 10 minutes, 1 hour, then 4 hours, or at once when someone
 writes in the thread again. Most failures seen in use are expired logins and usage limits, which last
@@ -214,7 +218,7 @@ per thread. `answerWith` can later take a function that opens the agent, without
 - [x] 2. The reply's new fields, and how messages are written for the agent
 - [x] 3. `answerWith`, `answer`, `retryAt`, and the copy to `log.jsonl`
 - [x] 4. `awf inbox`, `awf logs` and the coordinators show answers and settled messages
-- [ ] 5. The testing API, a tested example, the guide, the reference and the changelog;
+- [x] 5. The testing API, a tested example, the guide, the reference and the changelog;
       the example includes a tool that changes the run's state
 
 ## Decided
@@ -314,3 +318,26 @@ per thread. `answerWith` can later take a function that opens the agent, without
   `post`, as before, and `awf run` without a prompt still says only what is asked.
 - Injected bugs, each caught: a copied answer without its labels, `answers` left out
   (`inbox-command.test.ts`); an answer the prompt doesn't show (`coordinator-prompt.test.ts`).
+
+### Task 5, the testing API, the example and the docs
+
+- **A chat turn is answered with `answer("text")`**, and `answer(null)` says none was needed: no new export.
+  `null` given to any other turn fails the test.
+- `run.answersOf(key)` and `run.postsOf(key)` give the attempt's own: a test's `earlier` attempt has no log,
+  so its answers are copied again, and left out here.
+- `examples/case-chat` is the loop above with a `close_case` tool. Its request is a file, so
+  `case-file.ts` joins `nudges/ledger.ts` as the examples' modules that may write one.
+- The guide says that `awf wake` fires a retry early.
+- Injected bugs, each caught: the request dropped when its turn failed (`examples/case-chat`); an earlier
+  attempt's answers shown as this one's, and `null` taken for text (`participant-answers.test.ts`).
+
+### After the first review
+
+- **A closed agent is `"failed"` even with nothing due.** It was `"none"`, so the loop above, woken by
+  another event after a failed turn, started a turn on the closed agent.
+- **A turn holds 100,000 characters of messages**, their tags included, and an attribute a sender fills is cut
+  at 1,000. When a turn fails, the messages it left out wait for the same retry, `untried`: due at once,
+  they would have the failed ones tried again at once too, five times in a row.
+- Injected bugs, each caught: `"none"` from a closed agent ("a loop that starts other turns…"); settling
+  the messages left out, and leaving them due after a failure ("a thread too long for one turn…"); no
+  total limit, and the oldest comments kept (`message-text.test.ts`).
