@@ -213,6 +213,10 @@ status is one of `todo`, `draft`, `ready`, `in-progress`, `blocked`, `awaiting-h
   `done` — one timetable, every so often or by cron: `schedules` start a new run,
   and `wf.every`, or `repeat` in an agent's `.md`, repeats a task inside one.
 
+- [[051-answer-people|051 — A workflow's agent answers the people who write to its run]] —
+  `in-progress` — `answerWith` gives an agent the messages people wrote, one thread at a time, and posts its
+  answer where they wrote; what is unanswered is read from the run's record, so a crash loses nothing.
+
 - [[021-turn-liveness-and-limits|021 — Keep a waiting agent alive within fixed limits]] —
   `done` — Repeated cooperative check-ins share one deadline and result slot; an accepted
   answer returns only after native release.

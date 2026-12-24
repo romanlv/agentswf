@@ -1,0 +1,244 @@
+---
+id: "051"
+title: "A workflow's agent answers the people who write to its run"
+summary: "`answerWith` gives an agent the messages people wrote to the run, one thread at a time, and posts its answer where they wrote; what is unanswered is read from the run's record, so a crash or a parked run loses nothing."
+type: story
+status: in-progress
+depends_on: ["034", "037", "041", "050"]
+---
+
+# A workflow's agent answers the people who write to its run
+
+## Outcome
+
+A workflow whose agent talks with people adds one call to its loop. Today each such workflow keeps its
+own list of messages, puts them in a prompt, posts the answer and retries after a failure, and gets the
+crash cases wrong in its own way.
+
+```ts
+const engineer = await wf.participants.connect({ key: "engineer", answers: true });
+
+for (;;) {
+  for (const event of await wf.receive()) await handle(event);
+  const chat = await engineer.answerWith(agent, (messages) =>
+    investigator.turn("chat", { messages, status }));
+  await applyRequests(); // what people asked for, which the agent's tools recorded
+  if (chat === "failed") continue; // the agent may be closed: start no other turn on it
+  await startTurnIfDue();
+}
+```
+
+Code can settle a message itself, with no agent: `await engineer.answer(event, "Trying again now.")`.
+
+## How it works
+
+```text
+awf emit … engineer:reply ─▶ in.jsonl ─▶ a wait takes it ─▶ unanswered
+                                                              │ answerWith: one thread, one turn
+                                       ┌──────────────────────┼───────────────────────┐
+                                    an answer            none needed               it failed
+                                       │                      │                       │
+run.jsonl                           answered               answered             answer-failed
+                                    text: "…"              text: null           retry: 14:10
+                                       │                      │                       │
+awf inbox                       post, answers: [ids]   settled, ids: [ids]    (the run wakes at 14:10)
+```
+
+**A turn.** `answerWith` takes the thread that has waited longest, writes its unanswered messages as one
+string, asks the workflow for a prompt, and runs the turn with awf's own result, `{ answer: string | null }`.
+The answer settles exactly the messages the turn was given. Then it does the next thread.
+
+**What the agent reads** is a tag per message, with who, where and when as attributes:
+
+```xml
+<message author="Dana" place="Slack" at="24 Dec 2026, 14:02 EST">
+is this the same as last week's outage?
+</message>
+<message author="Lee" place="Slack" at="24 Dec 2026, 14:05 EST" files="graph.png">
+and is it safe to deploy?
+</message>
+```
+
+`link`, `file` and `line` are attributes too, and comments made before the first message come ahead of it
+in `<earlier>`. A text's lines are left as written, so code in it stays readable. Only what could pass for
+one of awf's own tags is escaped, `</message>` as `<\/message>`, so nobody can end their message early and
+write the next one as someone else.
+
+**When someone asks the run to do something,** such as "close it" or "skip c3", the agent calls a tool the
+workflow gave it, as it can in any turn. The answer is only what it says back.
+
+```ts
+tools: {
+  close_case: tool({
+    description: "Close the case when they say it's fixed.",
+    input: CloseInput,
+    handler: ({ why }) => {
+      if (theCase.closed) return "It is closed already.";
+      theCase.requestClose(why); // saved to a file, so a crash keeps it
+      return "It will be closed. Say so in your answer.";
+    },
+  }),
+}
+```
+
+1. The agent works out what they mean, and calls the tool during the chat turn.
+2. The handler is the workflow's own code. It decides whether to, saves the request, and tells the agent
+   what it may promise. A refusal is an answer too: "It has no owner yet, so it can't be closed."
+3. The answer is posted, and `answerWith` returns.
+4. The loop does what was asked, `applyRequests()` above: closes the case, cancels a turn, starts another.
+
+The handler saves rather than acts because the agent is still in its turn: it can't be given other work, a
+handler must be short, and a loop has one place that changes state. Something quick and safe to repeat may
+be done in the handler. `applyRequests()` comes before the check for `"failed"`, as a turn may call a tool
+and then fail. That turn is tried again, so a tool may be called twice for one message, and must be safe
+to repeat.
+
+**What it returns**
+
+| | |
+| --- | --- |
+| `"none"` | Nothing was due |
+| `"answered"` | Every thread due was settled |
+| `"busy"` | The agent, or another `answerWith` on this participant, is in a turn; nothing was done |
+| `"failed"` | A turn failed, or the agent was closed already |
+
+**A failure** is tried again after 1 minute, 10 minutes, 1 hour, then 4 hours, or at once when someone
+writes in the thread again. Most failures seen in use are expired logins and usage limits, which last
+hours. A message whose turn has failed five times is given up: awf posts "This couldn't be answered. Please
+write it again to retry." in its thread, which settles it.
+
+**A crash in the turn** runs the turn again. A crash after the message was taken and before any
+`answerWith` leaves nothing that would wake the loop, so the next attempt's claim writes an
+`answer-failed` line due at once, as it already ends turns a crash left open.
+
+## Proposed design
+
+### The author's API
+
+```ts
+interface ParticipantSpec {
+  /** The run answers its messages with `answerWith` and `answer`, from this connect on. */
+  answers?: true;
+}
+
+interface ParticipantRef {
+  answerWith(
+    agent: CallerRef,
+    turn: (messages: string) => AgentRunTextSpec, // a schema of its own is refused, by type and at run time
+  ): Promise<"none" | "answered" | "busy" | "failed">;
+  /** Posts `text` where the message was written and settles it; `false` when it was settled already. */
+  answer(message: { id: EventId }, text: string): Promise<boolean>;
+  /** When the next retry is due, for a select: `chat: wf.at(() => engineer.retryAt())`. */
+  retryAt(): Date | null;
+}
+
+type ParticipantReply = {
+  text: string;
+  author?: string;
+  place?: string;                             // "Slack", as the agent reads it
+  thread?: string;                            // an id of the sender's; absent, the participant's one thread
+  link?: string;
+  code?: { file: string; line?: number };
+  earlier?: { author?: string; text: string }[]; // comments before the first message, for context
+  files?: string[];                           // names only
+};
+```
+
+A `receive` loop is woken for a retry by a `timer:due` from `engineer:retry`, which it can ignore. A
+`select` loop names `retryAt`.
+
+### The record
+
+Two new kinds of line in `run.jsonl`, beside a line that says when answering began:
+
+```json
+{"kind":"answering","participant":"engineer"}
+{"kind":"answered","participant":"engineer","events":["m1","m2"],"by":"agent","text":"Yes, the same one."}
+{"kind":"answer-failed","participant":"engineer","events":["m3"],"reason":"…","retry":"2026-12-24T19:10:00Z"}
+```
+
+`answer-failed` also carries `untried: true` when no turn ran: the agent was closed, or a crash came first.
+Such a line sets the retry and counts as no try.
+
+Unanswered is: replies a wait took, less those in an `answered` line, less those already acknowledged
+when `answering` was written. A batch is acknowledged when a later wait outside a race begins, so a
+workflow that connects while it handles a batch still answers the replies in it. A reply a race took is
+acknowledged at once. An awf older than this refuses a run holding these lines, as it does any
+kind it doesn't know.
+
+In `awf inbox`, a `post` that settles messages gains `answers: [ids]`, the one that gives up
+included, so a host that doesn't know the field still posts the text. `null` gives a new item, `{ kind: "settled", ids }`.
+
+### Where this differs from the first sketch
+
+1. **The one line that posts and settles is in `run.jsonl`, with a copy in `log.jsonl`.** `awf inbox` reads
+   `log.jsonl`, which a continue never reads and which may fail to be written
+   (ADR 0011), so it can't say what is settled. The `answered` line is the truth. Its copy is what the
+   inbox shows, and an attempt that starts first copies any line a crash left out. The host sees each
+   answer once.
+2. **`answers: true` on `connect`.** A live run may have old replies that its former code handled its own
+   way. Nothing in the record tells those from a reply a new workflow took and hasn't reached yet.
+   Guessing from the first `answerWith` loses a message taken just before it. The option marks the moment.
+3. **A closed agent sets a retry, and uses up no try.** Without the retry nothing would wake the run for the
+   message. It repeats the last interval, a minute at first.
+4. **Retries are counted per message, not per thread,** so a new message in a thread that is failing gets
+   all of its own tries.
+5. **`files` is a new field.** The agent can only say it can't see a picture if it is told of one.
+
+Alternatives rejected:
+
+- awf starts chat turns by itself: two things would then decide when the agent works.
+- Messages added to other turns: the agent then has two things to say in one result.
+- A list of actions beside `answer` in the turn's result: tools do this already, and tell the agent whether
+  it worked before it answers.
+- Messages as quoted lines, `> text`: every line of a pasted log or diff gains a prefix, and the header is
+  prose to be parsed.
+- `awf inbox` reading `run.jsonl` too: its cursor is a line of `log.jsonl`, and would change for every host.
+
+### Beside other work
+
+`answerWith` opens no stage, and it posts and settles while another agent is in a turn or another branch
+has a stage open.
+
+## Scope
+
+In scope: the above, for one agent answering all of a participant's threads; `awf inbox`; the testing API
+(an answer to a chat turn, and `run.answersOf(key)`); the site's guide and reference.
+
+Out of scope: keeping a run awake for work beside its loop; messages that arrive during a turn; an agent
+per thread. `answerWith` can later take a function that opens the agent, without changing what is here.
+
+## Tasks at a glance
+
+- [ ] 1. The record: the three lines, their fold with the waits, the retry timer, the claim after a crash
+- [ ] 2. The reply's new fields, and how messages are written for the agent
+- [ ] 3. `answerWith`, `answer`, `retryAt`, and the copy to `log.jsonl`
+- [ ] 4. `awf inbox`, `awf logs` and the coordinators show answers and settled messages
+- [ ] 5. The testing API, a tested example, the guide, the reference and the changelog;
+      the example includes a tool that changes the run's state
+
+## Decided
+
+- **The API and the record format above** are approved, 2026-12-24: `answers: true` on `connect`, the
+  `answered` line in `run.jsonl` with a copy in `log.jsonl`, and retries after 1 minute, 10 minutes, 1 hour
+  and 4 hours, fixed until a workflow needs another.
+- **What people ask the run to do goes through the agent's tools**, not a field of the answer.
+- **Messages are tags with attributes**, not quoted lines.
+
+## To measure
+
+- **M1.** Can a sandboxed agent read a file under the run's `work/`? A very long message is cut, with the
+  path of the whole text; where the agent can't read it, it is told only that the text was cut.
+
+## Verification
+
+- Focused tests per task; the crash cases by killing an attempt between each pair of writes above.
+- Injected bugs the tests must catch: settling a message that came mid-turn, posting twice after a crash,
+  losing a message taken before a crash, answering old replies of an upgraded run.
+- A participant connected while the first batch, holding a reply, is being handled: that reply is answered.
+- A message holding `</message>` and a tag of its own can't pass for a second message.
+- A turn that calls a tool and then fails: the request is kept, and the second call changes nothing.
+- `answerWith` and `answer` while other code has a stage open and its agent is mid-turn.
+- `bun test`, `bun run check`, `bun run test:harness`; then a trial by a real workflow before release.
+
+## Implementation notes
