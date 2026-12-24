@@ -370,3 +370,22 @@ per thread. `answerWith` can later take a function that opens the agent, without
   short…"); `false` for an old message ("a message acknowledged…"); the same time given twice
   (`answers.test.ts`); no count of the unanswered (`runs-command.test.ts`); each part of the tag's pattern
   (`message-text.test.ts`).
+
+### The live test
+
+Run on `0adc34d2` by a real workflow, with a claude agent.
+
+- **Exercised:** two threads, each answered in its own; the process killed mid-answer, and the next attempt
+  answering; an attempt that failed at its start, and was then retried.
+- **Not exercised live:** giving up after the fifth failure, a real usage limit, a login that expires mid-turn.
+- It found three gaps in the guide, now filled:
+  - Work a loop skips after `"failed"`, as the loop at the top of this story does, has nothing to wake it once
+    the message is given up. The loop sets a timer when `retryAt()` is `null`. Its name is new each time, not
+    the attempt's number: a second failure in one attempt would get the first's timer, already fired.
+    `examples/case-chat` isn't affected, as it closes the case whatever `answerWith` returned.
+  - A login missing when the agent opens fails the attempt before `answerWith`. The message is kept, and
+    `awf tick` continues the run, up to three failures in a row. Where an earlier attempt opened the agent,
+    the tick checks its login first and starts nothing until it is back. `awf wake` refuses a failed run.
+  - A parked run's retry waits for `awf tick`.
+- Checked with a scripted agent, not kept as tests: five failures with and without the timer, and a message
+  answered after an attempt that failed before its agent opened, both before and after a failed turn.

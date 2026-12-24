@@ -192,12 +192,22 @@ again, so a tool must be safe to call twice:
 **When a turn fails**, awf tries again after 1 minute, 10 minutes, 1 hour and 4 hours, or as soon as
 someone writes in the thread again. A `receive` loop is woken for it; a `select` loop names it,
 `chat: wf.at(() => engineer.retryAt())`. After the fifth failure awf posts "This couldn't be answered.
-Please write it again to retry." If a login had expired or a limit was reached, fix it and run
-`awf wake {run}` to try now, which works for a `receive` loop only.
+Please write it again to retry." A parked run's retry comes with the first
+[`awf tick`](/guide/hosting-events#awf-tick-on-a-schedule) after it is due, so it is only as prompt as
+your schedule.
+
+**When a login has expired or a limit is reached**, fix it, and `awf wake {run}` tries a parked run's
+`receive` loop now. If the login is already missing when the run opens its agent, the attempt fails
+instead: the message is kept, and once the login is back `awf tick` continues the run, unless it has
+[failed three times in a row](/guide/hosting-events#awf-tick-on-a-schedule).
 
 **A failed turn may close the agent**, so start no other turn on it when `answerWith` returns
 `"failed"`. While it is closed, messages wait without using up a try, and the run's next attempt opens
 it again.
+
+**Other work you skip after `"failed"` needs a timer.** A message's retry wakes the loop, but once the
+message is given up nothing does. With no retry to come, set one in your `receive` loop, under a new
+name each time: ``if (!engineer.retryAt()) wf.timer(`work-${wf.now().getTime()}`, "10m")``.
 
 **Returning drops what is unanswered.** A run that returns answers nobody after, a message waiting
 for its retry included. `awf runs` then shows how many it left, `2 messages never answered`. The

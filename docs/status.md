@@ -447,7 +447,9 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   a router's `.md`, and `awf check` says what is wrong with a workflow without a run (ADR 0017).
   `examples/branch-review` ran live on codex and `examples/qa`'s router on jev, 2026-12-21.
 - [051 — a workflow's agent answers the people who write to its run](stories/051-answer-people.md):
-  built, awaiting review. No live agent has run it: a trial by a real workflow comes before release.
+  built, awaiting review. A real workflow ran it live on claude, 2026-12-24: two threads, a kill
+  mid-answer, and a failed start then retried. Not exercised live: giving up after the fifth failure, a
+  real usage limit, and a login that expires mid-turn.
 
 The inbox of possible stories is [`stories/todo/`](stories/todo/).
 
