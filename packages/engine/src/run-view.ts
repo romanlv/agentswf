@@ -177,7 +177,8 @@ export async function viewRun(status: RunStatus, live?: LiveSpend): Promise<RunV
   }
   const since = attempt ? Date.parse(attempt.started) : Number.NEGATIVE_INFINITY;
   for (const event of read.events) {
-    if (event.source !== "activity" || !event.agent || event.time < since) continue;
+    if (event.source !== "activity" || !event.agent) continue;
+    if (Date.parse(event.at) < since) continue;
     const seen = agents.get(event.agent);
     if (seen) seen.last = { activity: event.activity, at: event.at };
   }

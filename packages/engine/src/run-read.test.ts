@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ClaimedAttempt } from "@agentswf/contract/records";
 import { writeJson } from "./files";
 import {
+  cutCursor,
   decodeCursor,
   decodeHandle,
   encodeCursor,
@@ -323,6 +324,16 @@ describe("reading a run", () => {
     appendFileSync(file, line.slice(30));
     const next = await readRun(made.dir, "/repo", torn.cursor);
     expect(next.events.map((each) => each.source === "activity" && each.operation)).toEqual([null]);
+  });
+
+  test("a page cut before a row its harness wrote after a later one shows neither twice", async () => {
+    const { made, project, worker } = await setUp();
+    const { cursor } = await readRun(made.dir, "/repo");
+    appendFileSync(join(project, `${worker}.jsonl`), said(T(8), "later") + said(T(7), "late"));
+    const all = await readRun(made.dir, "/repo", cursor);
+    const rest = await readRun(made.dir, "/repo", cutCursor(all.events, 1, all.cursor));
+    const times = [...all.events.slice(0, 1), ...rest.events].map(({ at }) => at);
+    expect(times).toEqual([T(8), T(7)]);
   });
 
   test("an attempt that died ends its spans at its last line; a continue opens them again", async () => {

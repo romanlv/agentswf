@@ -46,9 +46,9 @@ proposer.
 
 Property tests, in `tests/properties/`, check a rule on generated values, a thousand or more a test,
 with [fast-check](https://fast-check.dev). They suit code with a rule that must hold for any input or
-any order: stages over a run's attempts, schemas and what an agent sends. `property(name, arbitrary,
-holds)` in `property.ts` runs one, its seed fixed, so `bun test` checks the same values every time.
-`bun run test:properties` tries others: a new seed and ten times the runs. Run it after changing what
+any order: stages over a run's attempts, records and session files read as they grow, what an agent
+sends, totals. `property(name, arbitrary, holds)` in `property.ts` runs one, its seed fixed, so
+`bun test` checks the same values every time. `bun run test:properties` tries others: a new seed and ten times the runs. Run it after changing what
 one covers, and repeat a failure with the seed it prints. When adding one:
 
 - Take the rule from the docs, not from the code, and generate only what a caller can give. A failure

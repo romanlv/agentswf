@@ -1,4 +1,4 @@
-import { isMap, isScalar, parseDocument } from "yaml";
+import { isMap, isScalar, parseDocument, visit } from "yaml";
 import { type Checked, checkSchema, explainProblems, type Problem } from "../shared/validate";
 import {
   BoundSchema,
@@ -70,7 +70,20 @@ export function parseKey(text: string): Checked<ReadKey> {
     uniqueKeys: true,
     prettyErrors: false,
   });
-  const yamlProblems = [...document.errors, ...document.warnings];
+  const yamlProblems = [...document.errors, ...document.warnings].map(({ pos, message }) => ({
+    at: pos[0],
+    message,
+  }));
+  // The parser leaves an alias of nothing, as `*important*` reads, for `toJS` to throw on.
+  visit(document, {
+    Alias(_, node) {
+      if (node.resolve(document)) return;
+      yamlProblems.push({
+        at: node.range?.[0] ?? 0,
+        message: `*${node.source} is a YAML alias of nothing: put text that starts with * in quotes`,
+      });
+    },
+  });
   if (yamlProblems.length > 0) {
     // The frontmatter starts on the file's second line.
     const lineOf = (offset: number) => {
@@ -81,7 +94,7 @@ export function parseKey(text: string): Checked<ReadKey> {
       ok: false,
       problems: yamlProblems.map((e) => ({
         path: "",
-        message: `${lineOf(e.pos[0])}: ${e.message}`,
+        message: `${lineOf(e.at)}: ${e.message}`,
       })),
     };
   }

@@ -428,12 +428,15 @@ export async function readRun(
   const run = Math.max(cursor.run, log.runLines);
   // A sender's events, among the rest by time; read whole, as a run is sent few.
   const inbound = cursor.in < Number.MAX_SAFE_INTEGER ? await readIn(runDir) : [];
+  // Its lines keep their order too: of two senders, the later to stamp its event may write first.
+  let sent = Number.NEGATIVE_INFINITY;
   for (const [index, line] of inbound.entries()) {
     if (index + 1 <= cursor.in) continue;
+    sent = Math.max(sent, Date.parse(line.at) || sent);
     events.push({
       handle: encodeHandle({ kind: "in", line: index + 1 }),
       at: line.at,
-      time: Date.parse(line.at) || Number.NEGATIVE_INFINITY,
+      time: sent,
       source: "in",
       line,
     });
@@ -485,10 +488,13 @@ export async function readRun(
         horizon = Math.min(horizon, reached);
       }
       files[name] = read.offset;
+      // A harness may write a row after a later one: the file's rows keep its order.
+      let written = Number.NEGATIVE_INFINITY;
       for (const row of read.rows) {
         const time = Date.parse(row.at);
         const operation = agent ? operationAt(agent, time) : undefined;
         if (operation === undefined) continue;
+        written = Math.max(written, time);
         events.push({
           handle: encodeHandle({
             kind: "activity",
@@ -497,7 +503,7 @@ export async function readRun(
             index: row.index,
           }),
           at: row.at,
-          time,
+          time: written,
           source: "activity",
           ...(session.agent ? { agent: session.agent } : {}),
           operation,
@@ -518,7 +524,7 @@ export async function readRun(
 
 /**
  * Where a page cut before `cut` leaves off: before every event it did not show. Events are in
- * time order and the log's lines in line order among them, so nothing shown is read again.
+ * time order and each file's in its own order among them, so nothing shown is read again.
  */
 export function cutCursor(all: readonly ReadEvent[], cut: number, end: Cursor): Cursor {
   const next: Cursor = { log: end.log, run: end.run, files: { ...end.files }, in: end.in };

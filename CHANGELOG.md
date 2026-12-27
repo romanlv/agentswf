@@ -16,6 +16,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   though it was made from the old plan. It runs again now, in every later attempt.
 - A `result` schema that requires a property it doesn't describe, with a name such as `toString`,
   gives the agent an error to correct from rather than failing on its answer.
+- `awf logs --after` shows each event once when a harness, or two senders at once, wrote a line after
+  a later one. It could show the later one again on every page, and never reach the other.
+- A lab case's `key.md` with a criterion that starts with `*` unquoted is refused with its line, rather
+  than stopping the command with no file named.
 
 ## 0.6.0 — 2026-12-24
 
