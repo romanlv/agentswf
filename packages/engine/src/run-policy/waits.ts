@@ -196,7 +196,8 @@ export function foldWaits(given: {
       } else if (entry.branch !== undefined && entry.due !== undefined) {
         const repeat = entry.since === undefined ? undefined : repeats.get(entry.branch);
         if (repeat) repeat.fired = entry.due;
-        answers.takeTime(entry.due);
+        // A repeat's time isn't a retry's, though it may be the same.
+        if (entry.since === undefined) answers.takeTime(entry.due);
         add(timeEvent(entry.id, entry.branch, entry.due, entry.since));
       }
       return entry.id;

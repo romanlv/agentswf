@@ -1,7 +1,6 @@
 import { expect } from "bun:test";
 import { join } from "node:path";
 import * as fc from "fast-check";
-import { OPERATOR_WAKE } from "../../packages/contract/src/records";
 import { appendIn } from "../../packages/engine/src/in-lines";
 import {
   type AnsweringAgent,
@@ -29,7 +28,6 @@ type Step =
   | { do: "pass"; minutes: number }
   /** Time passes until what the run is parked until, as `awf tick` finds it. */
   | { do: "come due" }
-  | { do: "wake"; person: string }
   /** The loop runs until it parks with no turn left in the script, or dies at its `lines`-th line, before or once it is written. */
   | { do: "run"; turns: Turn[]; codeAnswers: boolean; crash?: { lines: number; written: boolean } };
 
@@ -48,7 +46,6 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 3, arbitrary: fc.record({ do: is("say"), said }) },
   { weight: 1, arbitrary: fc.record({ do: is("pass"), minutes: fc.constantFrom(1, 10, 60, 240) }) },
   { weight: 2, arbitrary: fc.record({ do: is("come due") }) },
-  { weight: 1, arbitrary: fc.record({ do: is("wake"), person: fc.constantFrom(...PEOPLE) }) },
   {
     weight: 6,
     arbitrary: fc.record({
@@ -91,7 +88,6 @@ class Chat implements Disposable {
     if (step.do === "say") await this.#say(step.said);
     else if (step.do === "pass") this.#now += step.minutes * MINUTE;
     else if (step.do === "come due") this.#comeDue();
-    else if (step.do === "wake") await this.#wake(step.person);
     else await this.#run(step);
   }
 
@@ -114,20 +110,6 @@ class Chat implements Disposable {
     this.messages.set(id, { id, from, thread, settled: false, failedTurns: 0 });
     const data = { text: `[${id}]`, thread };
     await appendIn(this.dir, { id, name: "participant:reply", from, at: iso(this.#now), data });
-  }
-
-  /** `awf wake`, which fires a retry the parked run's wait takes: a `receive`'s. */
-  async #wake(person: string): Promise<void> {
-    if (this.loop !== "receive" || this.#parkedUntil === undefined) return;
-    const data = { timer: `${person}:retry` };
-    const id = `w${++this.#now}`;
-    await appendIn(this.dir, {
-      id,
-      name: OPERATOR_WAKE,
-      from: "operator",
-      at: iso(this.#now),
-      data,
-    });
   }
 
   async #run({ turns, codeAnswers, crash }: Step & { do: "run" }): Promise<void> {

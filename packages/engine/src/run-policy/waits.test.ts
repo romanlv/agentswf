@@ -170,6 +170,23 @@ describe("taking and acknowledging", () => {
     expect(state.races.get("r")).toEqual({ branch: "closed", ids: ["b"] });
   });
 
+  test("a first select gives back a held batch of several, though it takes each of them", () => {
+    const events = ["e1", "e2"].map((id) => ({
+      id,
+      name: "pushed",
+      from: "operator",
+      at: iso(T),
+      data: {},
+    }));
+    const lines: RunLine[] = [
+      { kind: "wait", attempt: 1, at: iso(T) },
+      { kind: "took", attempt: 1, at: iso(T), took: [{ id: "e1" }, { id: "e2" }] },
+      { kind: "claimed", attempt: 2, at: iso(T) },
+    ];
+    const state = foldWaits({ lines, events, now: T, ids });
+    expect(firstSelect(state, [{ name: "pushed" }])).toEqual({ returns: true });
+  });
+
   test("a held time read from state is the select's: a receive leaves it, a select returns it while state says it", () => {
     const due = iso(T - 1);
     const id = ids.at("nudge", due);

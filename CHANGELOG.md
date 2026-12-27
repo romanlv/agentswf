@@ -20,7 +20,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   a later one. It could show the late one again on every page, and never reach the later.
 - With `answerWith` and two people's retries due at the same time, as after a crash, a
   `wf.at(() => person.retryAt())` select wakes for each. It woke for one, and a loop that answered
-  only that one left the other's message waiting.
+  only that one left the other's message waiting. A `wf.every` that fires at a retry's
+  time no longer uses that retry up.
 - A lab case's `key.md` with a criterion that starts with `*` unquoted is refused with its line, rather
   than stopping the command with no file named.
 
