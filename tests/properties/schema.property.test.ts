@@ -15,7 +15,7 @@ property("a stand-in fits its schema", samples, ({ schema }) => {
 });
 
 property(
-  "whatever an agent sends gets errors, never a throw",
+  "nothing an agent sends makes the check throw",
   fc.tuple(samples, fc.jsonValue()),
   ([{ schema }, sent]) => {
     validate(schema, sent);

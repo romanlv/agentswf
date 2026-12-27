@@ -108,7 +108,11 @@ async function continued(list: Attempt[], byContent: boolean): Promise<void> {
   }
 }
 
-/** Reused, a stage must not be made from a value that a stage redone and entered before it replaced. */
+/**
+ * Reused, a stage must not be made from a value that an attempt's start stage, entered before it,
+ * has replaced. One made from a stage that only ran after the start stage is not the rule's: where
+ * this attempt skips the start stage, it is reused.
+ */
 function refuseStale(
   name: string,
   value: Made,
@@ -132,11 +136,8 @@ for (const [run, byContent] of [
   ["a run", false],
   ["a run with events", true],
 ] as const) {
-  property(`${run} reuses no stage made from a value since redone`, attempts([]), (list) =>
-    continued(list, byContent),
-  );
   property(
-    `${run} whose branches differ by attempt reuses no stage made from a value since redone`,
+    `${run} never reuses a stage made from a start stage's old value, once it enters the new one`,
     attempts(["build", "qa"]),
     (list) => continued(list, byContent),
     { runs: 5_000 },

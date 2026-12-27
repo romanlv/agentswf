@@ -11,13 +11,13 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
-- A continue no longer forgets an earlier redo. After `--from-stage plan`, an attempt that failed or
-  returned before it entered every later stage, and one more continue, a later stage could be reused
-  though it was made from the old plan. It runs again now, in every later attempt.
+- A continue no longer forgets an earlier redo. After `--from-stage plan`, when that attempt and the
+  next took a branch that skips a later stage, one that entered it again reused it, though it was
+  made from the old plan. It runs again now.
 - A `result` schema that requires a property it doesn't describe, with a name such as `toString`,
   gives the agent an error to correct from rather than failing on its answer.
 - `awf logs --after` shows each event once when a harness, or two senders at once, wrote a line after
-  a later one. It could show the later one again on every page, and never reach the other.
+  a later one. It could show the late one again on every page, and never reach the later.
 - A lab case's `key.md` with a criterion that starts with `*` unquoted is refused with its line, rather
   than stopping the command with no file named.
 

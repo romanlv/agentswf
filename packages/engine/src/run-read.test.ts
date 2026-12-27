@@ -13,6 +13,7 @@ import {
   readRunLog,
 } from "./run-read";
 import { findRun, RunNotFound, runStatus } from "./run-state";
+import { viewRun } from "./run-view";
 import { attemptRefusal, createRun, isLive, type Run } from "./runs";
 import { createTempRunDirs } from "./testing";
 
@@ -334,6 +335,14 @@ describe("reading a run", () => {
     const rest = await readRun(made.dir, "/repo", cutCursor(all.events, 1, all.cursor));
     const times = [...all.events.slice(0, 1), ...rest.events].map(({ at }) => at);
     expect(times).toEqual([T(8), T(7)]);
+  });
+
+  test("an agent's last activity is its latest, whatever order its harness wrote its rows in", async () => {
+    const { made, project, worker } = await setUp();
+    await attempt(made, { outcome: "completed", ended: T(9) });
+    appendFileSync(join(project, `${worker}.jsonl`), said(T(3), "later") + said(T(2), "late"));
+    const view = await viewRun(await runStatus(made, () => "gone"));
+    expect(view.agents.find(({ key }) => key === "worker")?.last?.at).toBe(T(3));
   });
 
   test("an attempt that died ends its spans at its last line; a continue opens them again", async () => {

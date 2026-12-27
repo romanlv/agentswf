@@ -1,9 +1,43 @@
 import * as fc from "fast-check";
 import { mountArgs } from "../../packages/sandbox/src/docker/args";
 import { isDomain, writableIn } from "../../packages/sandbox/src/resolve";
+import type { ResolvedSandbox } from "../../packages/sandbox/src/seam";
 import { secretsText, shellQuote } from "../../packages/sandbox/src/secrets";
 import { property } from "./property";
-import { mostSpecificWrites, paths, reaches } from "./reaches";
+
+const DIRECTORIES = ["/w", "/w/a", "/w/a/b", "/w/a/b/c", "/w/ab", "/n", "/n/a"];
+
+/** A path in or under what a spec names, and beside it. */
+const paths = fc
+  .tuple(fc.constantFrom(...DIRECTORIES), fc.constantFrom("", "/x"))
+  .map(([directory, below]) => `${directory}${below}`);
+
+/** Reads and writes that nest any way, none in both, as a spec resolves to. */
+const reaches: fc.Arbitrary<ResolvedSandbox<unknown>> = fc
+  .tuple(
+    fc.shuffledSubarray(DIRECTORIES),
+    fc.shuffledSubarray(DIRECTORIES),
+    fc.constantFrom(...DIRECTORIES),
+  )
+  .map(([write, read, cwd]) => ({
+    key: "box",
+    cwd,
+    write,
+    read: read.filter((path) => !write.includes(path)),
+    network: [],
+    sockets: [],
+    webSearch: false,
+    hidden: [],
+    gitdirs: [],
+    environment: {},
+  }));
+
+/** Whether the longest path in the spec that holds `path` is one of `write`. */
+function mostSpecificWrites({ read, write }: ResolvedSandbox<unknown>, path: string) {
+  const holding = [...read, ...write].filter((root) => `${path}/`.startsWith(`${root}/`));
+  const longest = holding.sort((a, b) => b.length - a.length)[0];
+  return longest !== undefined && write.includes(longest);
+}
 
 property(
   "the most specific path of a spec decides what is writable, in docker's mounts too",

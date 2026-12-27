@@ -44,8 +44,8 @@ on `PATH`; when mise selects a Node without srt, put the Node that has it first 
 after changing `run-in.ts`, the srt box, `box.ts`, `trial.ts`'s box or `loop-command.ts`'s
 proposer.
 
-Property tests, in `tests/properties/`, check a rule on generated values, a thousand or more a test,
-with [fast-check](https://fast-check.dev). They suit code with a rule that must hold for any input or
+Property tests, in `tests/properties/`, check a rule on generated values, a thousand a test unless
+each takes files or a shell, with [fast-check](https://fast-check.dev). They suit code with a rule that must hold for any input or
 any order: stages over a run's attempts, records and session files read as they grow, what an agent
 sends, totals. `property(name, arbitrary, holds)` in `property.ts` runs one, its seed fixed, so
 `bun test` checks the same values every time. `bun run test:properties` tries others: a new seed and ten times the runs. Run it after changing what
