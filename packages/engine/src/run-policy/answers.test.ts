@@ -5,7 +5,7 @@ import {
   type RunLine,
   type WaitTake,
 } from "@agentswf/contract/records";
-import { afterFailure, dueThreads, retryAtOnce, strandedMessages } from "./answers";
+import { afterFailure, dueThreads, pendingRetries, retryAtOnce, strandedMessages } from "./answers";
 import {
   type DerivedIds,
   foldWaits,
@@ -65,6 +65,30 @@ const fold = (lines: RunLine[], events: EventLine[], now = T) =>
   foldWaits({ lines, events, now, ids });
 const unanswered = (state: ReturnType<typeof fold>) =>
   state.unanswered.map(({ event, tries }) => [event.id, tries]);
+
+test("of two people's retries at the same time, a select's took is of one", () => {
+  const lead = { participant: "lead" };
+  const lines: RunLine[] = [
+    answering,
+    { ...answering, ...lead },
+    took("m1", "n1"),
+    failed(["m1"], T),
+    { ...failed(["n1"], T), ...lead },
+  ];
+  const events = [reply("m1"), reply("n1", "lead")];
+  const due = (more: RunLine[]) =>
+    [...pendingRetries(fold([...lines, ...more], events).unanswered)].map(([who, retry]) => [
+      who,
+      Date.parse(retry.due) - T,
+    ]);
+  expect(due([])).toEqual([
+    ["engineer", 0],
+    ["lead", 1],
+  ]);
+  const id = ids.at("chat", iso(T));
+  const woken: RunLine = { kind: "took", ...head(), took: [{ id, branch: "chat", due: iso(T) }] };
+  expect(due([woken])).toEqual([["lead", 1]]);
+});
 
 describe("what is unanswered", () => {
   test("a taken reply, until it is settled: not one no wait took, nor another participant's", () => {

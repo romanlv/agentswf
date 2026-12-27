@@ -304,12 +304,12 @@ export function foldWaits(given: {
     timers.set(name, {
       id: retry.id,
       name,
-      due: retry.recorded,
-      when: retry.recorded,
+      due: retry.set,
+      when: retry.set,
       cancelled: false,
       taken: false,
       fired: false,
-      ...(retry.due === retry.recorded ? {} : { woken: retry.due }),
+      ...(retry.due === retry.set ? {} : { woken: retry.due }),
     });
   }
   for (const timer of timers.values()) {
