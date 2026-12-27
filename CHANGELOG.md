@@ -9,6 +9,14 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Fixed
+
+- A continue no longer forgets an earlier redo. After `--from-stage plan`, an attempt that failed or
+  returned before it entered every later stage, and one more continue, a later stage could be reused
+  though it was made from the old plan. It runs again now, in every later attempt.
+- A `result` schema that requires a property it doesn't describe, with a name such as `toString`,
+  gives the agent an error to correct from rather than failing on its answer.
+
 ## 0.6.0 — 2026-12-24
 
 ### Added

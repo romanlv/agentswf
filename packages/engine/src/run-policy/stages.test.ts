@@ -38,6 +38,18 @@ describe("StageReuse", () => {
     expect(reuse.enter("c")).toBeUndefined();
   });
 
+  test("a later redo doesn't undo an earlier one, whose attempt never entered a stage after it", () => {
+    const view = viewOf(
+      [line("plan", 1), line("build", 1), line("qa", 1)],
+      [line("plan", 2, { redo: true }), line("qa", 2, { outcome: "failed" })],
+      [line("qa", 3, { redo: true })],
+    );
+    const reuse = new StageReuse(view, 4);
+    expect(reuse.enter("plan")?.attempt).toBe(2);
+    expect(reuse.enter("build")).toBeUndefined();
+    expect(reuse.enter("qa")?.attempt).toBe(3);
+  });
+
   test("a stage entered before the redo's stage keeps its line when entered again after it", () => {
     const reuse = new StageReuse(
       viewOf([line("x", 1), line("s", 1)], [line("s", 2, { redo: true })]),
