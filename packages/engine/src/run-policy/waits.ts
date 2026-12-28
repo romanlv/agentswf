@@ -196,7 +196,8 @@ export function foldWaits(given: {
       } else if (entry.branch !== undefined && entry.due !== undefined) {
         const repeat = entry.since === undefined ? undefined : repeats.get(entry.branch);
         if (repeat) repeat.fired = entry.due;
-        answers.takeTime(entry.due);
+        // A repeat's time isn't a retry's, though it may be the same.
+        if (entry.since === undefined) answers.takeTime(entry.due);
         add(timeEvent(entry.id, entry.branch, entry.due, entry.since));
       }
       return entry.id;
@@ -304,12 +305,12 @@ export function foldWaits(given: {
     timers.set(name, {
       id: retry.id,
       name,
-      due: retry.recorded,
-      when: retry.recorded,
+      due: retry.set,
+      when: retry.set,
       cancelled: false,
       taken: false,
       fired: false,
-      ...(retry.due === retry.recorded ? {} : { woken: retry.due }),
+      ...(retry.due === retry.set ? {} : { woken: retry.due }),
     });
   }
   for (const timer of timers.values()) {

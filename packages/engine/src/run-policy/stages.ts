@@ -1,59 +1,54 @@
 import type { ClaimedAttempt, RunView, StageLine } from "@agentswf/contract/records";
 
 /**
- * The stage attempt `attempt` started at, which its line says with `redo`: the one `--from-stage`
- * named, or a plain run's first stage not reused. In that attempt and every later one, a stage
- * entered after `stage` whose line an earlier attempt than `attempt` wrote runs again: it was made
- * against the stage before. One never entered after the stage keeps its reuse.
- */
-export type StageRedo = { stage: string; attempt: number };
-
-/**
  * What an attempt may reuse of the run's stages, as it enters them: the engine's rule over
- * `readRun`'s view. A stage stands for its latest line, unless the redo outdated it; the plan
+ * `readRun`'s view. A stage stands for its latest line, unless a redo outdated it; the plan
  * decides from that line whether it is reused, which it is only when that line succeeded: a
  * continue reuses `settled` only when it is also `last`. One per attempt, told of each line it
  * writes.
+ *
+ * A redo is the stage an attempt started at, which its line says with `redo`: the one
+ * `--from-stage` named, or a plain run's first stage not reused. In that attempt and every later
+ * one, whatever they redo themselves, a stage entered after it whose line an earlier attempt wrote
+ * runs again: it was made against the stage before. One never entered after it keeps its reuse.
  */
 export class StageReuse {
   /** Each stage's latest line, this attempt's included. */
   readonly #last: Map<string, StageLine>;
-  #redo: StageRedo | undefined;
-  /** Whether this attempt has entered the redo's stage, after which an older line is outdated. */
-  #afterRedo = false;
+  /** The latest attempt to redo each stage. */
+  readonly #redos = new Map<string, number>();
+  /** The latest attempt to redo a stage this one has entered: a line older than it is outdated. */
+  #redone = 0;
   readonly #entered = new Set<string>();
 
   constructor(
-    view: Pick<RunView, "stages" | "redo">,
+    view: Pick<RunView, "stages">,
     private readonly attempt: number,
   ) {
     this.#last = new Map(Object.entries(view.stages).map(([name, { last }]) => [name, last]));
-    this.#redo = view.redo;
+    for (const [name, { history }] of Object.entries(view.stages)) {
+      const redo = history.findLast((line) => line.redo);
+      if (redo) this.#redos.set(name, redo.attempt);
+    }
   }
 
   /**
-   * Enters `name`: the line it stands for now, of any outcome, or undefined when it has none or the
+   * Enters `name`: the line it stands for now, of any outcome, or undefined when it has none or a
    * redo outdated it. A stage entered already in this attempt keeps the line it had: one stage, one
    * value.
    */
   enter(name: string): StageLine | undefined {
     const line = this.#last.get(name);
-    const redo = this.#redo;
-    const outdated =
-      redo !== undefined &&
-      this.#afterRedo &&
-      line !== undefined &&
-      line.attempt < redo.attempt &&
-      !this.#entered.has(name);
+    const outdated = line !== undefined && line.attempt < this.#redone && !this.#entered.has(name);
     this.#entered.add(name);
-    if (name === redo?.stage) this.#afterRedo = true;
+    this.#redone = Math.max(this.#redone, this.#redos.get(name) ?? 0);
     return outdated ? undefined : line;
   }
 
   /** This attempt starts at `name`, entered now: a later stage with an older line runs again. */
   redoFrom(name: string): void {
-    this.#redo = { stage: name, attempt: this.attempt };
-    this.#afterRedo = true;
+    this.#redos.set(name, this.attempt);
+    this.#redone = this.attempt;
   }
 
   /** A line this attempt wrote, which the stages it enters from now on see. */

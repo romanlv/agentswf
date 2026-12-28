@@ -44,6 +44,20 @@ on `PATH`; when mise selects a Node without srt, put the Node that has it first 
 after changing `run-in.ts`, the srt box, `box.ts`, `trial.ts`'s box or `loop-command.ts`'s
 proposer.
 
+Property tests, in `tests/properties/`, check a rule on generated values, a thousand or more a test,
+fewer where each takes files or a shell, with [fast-check](https://fast-check.dev). They suit code
+with a rule that must hold for any input or any order: stages over a run's attempts, records and
+session files read as they grow, what an agent sends, totals. `property(name, arbitrary, holds)` in
+`property.ts` runs one, its seed fixed, so `bun test` checks the same values every time. `bun run
+test:properties` tries others: a new seed and ten times the runs. Run it after changing what one
+covers, and repeat a failure with the seed it prints. When adding one:
+
+- Take the rule from the docs, not from the code, and generate only what a caller can give. A failure
+  is as often the property's fault as the code's.
+- Put a bug in the code and see the property fail. One that catches nothing isn't worth keeping.
+- A bug it finds that a person would meet also gets an example test beside the code, which says what
+  happened.
+
 The harness CLIs have a test of their own, apart from `bun test`, which starts no harness: `bun run
 test:harness` runs the `*.harness.ts` files. `tests/scripted-model.harness.ts` is a real `awf run`
 of one headless agent on pi, codex and claude, each CLI pointed at a scripted model in place of its

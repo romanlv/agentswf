@@ -221,7 +221,9 @@ function check(schema: JsonSchema, value: unknown, path: string): SchemaError[] 
         // `in` reaches Object.prototype, so a property named `constructor` or `toString`
         // would read as present when it is absent.
         if (!Object.hasOwn(record, key)) {
-          const expected = schema.properties[key];
+          const expected = Object.hasOwn(schema.properties, key)
+            ? schema.properties[key]
+            : undefined;
           const shape = expected ? ` (${describe(expected)})` : "";
           errors.push({ path: `${path}.${key}`, message: `required property is missing${shape}` });
         }

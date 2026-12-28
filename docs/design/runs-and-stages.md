@@ -339,9 +339,10 @@ the same `--from-stage` and a value ([[#Starting at a stage]]).
   nothing inside a reused stage runs, compactions included.
 - **Reaching the start point**, the attempt writes that stage's line with `redo: true`, whatever its
   outcome; a new run's first stage is a start point too. From then on, in this attempt and every
-  later one, a stage entered after it whose line an earlier attempt wrote runs again: a qa built on
-  an implement that is being redone is stale. It is make's and dbt's rule, with no graph to
-  declare. An attempt that stops before its start point writes no redo. A crash inside the start
+  later one, whatever start point those have, a stage entered after it whose line an earlier attempt
+  wrote runs again: a qa built on an implement that is being redone is stale. It is make's and dbt's
+  rule, with no graph to declare. An attempt whose branch skips the start stage itself reuses what
+  came after it as it stands, older lines among it. An attempt that stops before its start point writes no redo. A crash inside the start
   stage writes no line, so in a run without events the next continue sees the attempt that died
   inside its `--from-stage`, says so, and starts there again, without that attempt's `--values`.
 - **Run** calls `work`, tags its turns and decisions with the stage, and checks the value when it

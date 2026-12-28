@@ -177,9 +177,13 @@ export async function viewRun(status: RunStatus, live?: LiveSpend): Promise<RunV
   }
   const since = attempt ? Date.parse(attempt.started) : Number.NEGATIVE_INFINITY;
   for (const event of read.events) {
-    if (event.source !== "activity" || !event.agent || event.time < since) continue;
+    if (event.source !== "activity" || !event.agent) continue;
+    const at = Date.parse(event.at);
+    if (at < since) continue;
     const seen = agents.get(event.agent);
-    if (seen) seen.last = { activity: event.activity, at: event.at };
+    // A harness may write a row after a later one.
+    if (!seen || (seen.last && Date.parse(seen.last.at) > at)) continue;
+    seen.last = { activity: event.activity, at: event.at };
   }
   for (const session of read.log.sessions) {
     const seen = session.agent ? agents.get(session.agent) : undefined;

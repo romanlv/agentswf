@@ -80,7 +80,9 @@ export function placeholderOf(schema: JsonSchema): JsonValue {
     case "object":
       return Object.fromEntries(
         (schema.required ?? []).flatMap((key) => {
-          const property = schema.properties[key];
+          const property = Object.hasOwn(schema.properties, key)
+            ? schema.properties[key]
+            : undefined;
           return [[key, property ? placeholderOf(property) : null]];
         }),
       );

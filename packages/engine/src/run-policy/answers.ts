@@ -8,10 +8,10 @@ type FailedLine = Extract<RunLine, { kind: "answer-failed" }>;
 export type Retry = {
   /** The id its `timer:due` is taken under. */
   id: string;
-  /** An ISO time: as recorded, or when an operator's wake made it due before that. */
+  /** An ISO time: as set, or when an operator's wake made it due before that. */
   due: string;
-  /** As recorded, when an operator's wake made it due earlier. */
-  recorded: string;
+  /** As recorded, or the first millisecond after it that no other retry has. */
+  set: string;
   taken: boolean;
 };
 
@@ -41,6 +41,8 @@ export class AnswerFold {
   readonly #tries = new Map<string, number>();
   readonly #retries = new Map<string, Retry>();
   readonly #retriesById = new Map<string, Retry>();
+  /** The time each retry was set for, epoch ms. */
+  readonly #retryTimes = new Set<number>();
 
   constructor(
     private readonly given: {
@@ -84,29 +86,35 @@ export class AnswerFold {
 
   fail(line: FailedLine): void {
     const id = this.given.ids.retry(line.participant, line.attempt, line.retry);
-    const known = this.#retriesById.get(id);
-    const retry = known ?? {
-      id,
-      due: this.#wokenAt(line) ?? line.retry,
-      recorded: line.retry,
-      taken: false,
-    };
-    this.#retriesById.set(id, retry);
+    let retry = this.#retriesById.get(id);
+    if (!retry) {
+      const set = this.#ownTime(line.retry);
+      retry = { id, due: this.#wokenAt(line, set) ?? set, set, taken: false };
+      this.#retriesById.set(id, retry);
+    }
     for (const event of line.events) {
       if (!line.untried) this.#tries.set(event, (this.#tries.get(event) ?? 0) + 1);
       this.#retries.set(event, retry);
     }
   }
 
+  /** A select's `took` names only its branch and the time, so no two retries share a time. */
+  #ownTime(recorded: string): string {
+    let time = Date.parse(recorded);
+    while (this.#retryTimes.has(time)) time += 1;
+    this.#retryTimes.add(time);
+    return new Date(time).toISOString();
+  }
+
   /** The first wake of this retry: one before the failure woke an earlier retry. */
-  #wokenAt(line: FailedLine): string | undefined {
+  #wokenAt(line: FailedLine, set: string): string | undefined {
     const name = retryTimerName(line.participant);
     return this.given.wakes
       .filter(
         ({ timer, at }) =>
           timer === name &&
           Date.parse(at) >= Date.parse(line.at) &&
-          Date.parse(at) < Date.parse(line.retry),
+          Date.parse(at) < Date.parse(set),
       )
       .map(({ at }) => at)
       .sort((a, b) => Date.parse(a) - Date.parse(b))[0];

@@ -323,7 +323,7 @@ export class StageLedger {
   /**
    * Enters a stage by content: reused from its succeeded line, this attempt's included, run when it
    * has none or a failed one. After the redo's stage in this attempt, a line older than the redo is
-   * outdated and runs again: see `StageRedo`.
+   * outdated and runs again: see `StageReuse`.
    */
   async #enterByContent(name: string, entry: StageEntry, at: number): Promise<EnteredStage> {
     if (!this.#started && name === this.options.fromStage) return this.#startByContent(name, at);

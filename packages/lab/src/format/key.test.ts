@@ -148,6 +148,18 @@ describe("parseKey", () => {
     expect(read.problems[0]?.message).toMatch(/^line 5:3: /);
   });
 
+  test("an alias of an anchor is read", () => {
+    const read = parseKey(key('must: &same ["says it"]\nmust-not: *same\n'));
+    expect(read.ok && read.value.key["must-not"]).toEqual(["says it"]);
+  });
+
+  test("a criterion that starts with * unquoted, an alias of nothing, is refused with its line", () => {
+    const read = parseKey(key("must:\n  - *important*\n"));
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.problems[0]?.message).toStartWith("line 4:5: *important* is a YAML alias");
+  });
+
   test("refuses a key without frontmatter, or with a field given twice", () => {
     expect(parseKey("just a note").ok).toBe(false);
     expect(parseKey(key("pass: all\npass: 2/3\n")).ok).toBe(false);
