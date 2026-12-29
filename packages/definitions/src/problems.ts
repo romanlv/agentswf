@@ -11,37 +11,41 @@ export type DefinitionProblem = {
   problem: string;
 };
 
-export type Tell = (line: number, problem: string) => void;
-
 /** A definition's file that is wrong, or doesn't fit the code that reads it. */
 export class DefinitionError extends Error {
+  /** Each once, by file and line: two modules may read one file, and two events tell one section. */
   readonly problems: readonly DefinitionProblem[];
 
   constructor(problems: readonly DefinitionProblem[]) {
-    super(problems.map(problemLine).join("\n"));
+    const once = new Map(problems.map((each) => [JSON.stringify(each), each]));
+    const sorted = [...once.values()].sort(
+      (a, b) => a.file.localeCompare(b.file) || a.line - b.line,
+    );
+    super(sorted.map(problemLine).join("\n"));
     this.name = "DefinitionError";
-    this.problems = problems;
+    this.problems = sorted;
   }
 }
 
 /** `agents/tester.md:12: …`, its path as typed from here. */
-export function problemLine({ file, line, problem }: DefinitionProblem): string {
+function problemLine({ file, line, problem }: DefinitionProblem): string {
   const from = relative(process.cwd(), file);
   const path = from.startsWith("..") || isAbsolute(from) ? file : from;
   return `${path}:${line}: ${problem}`;
 }
 
 /** What a file names that only the engine can check. */
-export type OperatorName = { file: string; line: number } & (
-  | { runtime: RuntimeSelection }
-  | { skill: SkillSource }
+export type OperatorName =
+  | { kind: "runtime"; runtime: RuntimeSelection }
+  | { kind: "skill"; skill: SkillSource }
   /** A router's decision model. */
-  | { model: string }
-  /** A timetable, for its cron and zone. */
-  | { timetable: Schedule }
-);
+  | { kind: "model"; model: string }
+  /** For its cron and zone. */
+  | { kind: "timetable"; timetable: Schedule };
 
-export type Collected = { problems: DefinitionProblem[]; names: OperatorName[] };
+export type NamedAt = { file: string; line: number; name: OperatorName };
+
+export type Collected = { problems: DefinitionProblem[]; names: NamedAt[] };
 
 let collecting: Collected | undefined;
 
@@ -60,17 +64,13 @@ export async function collect<T>(load: (into: Collected) => Promise<T>): Promise
   }
 }
 
-/** Notes a name for the engine to check, if it is loading. */
-export function noteName(name: OperatorName): void {
+/** Hands the engine a name to check, if it is loading. */
+export function noteName(name: NamedAt): void {
   collecting?.names.push(name);
 }
 
-/** Throws what is wrong or, while the engine is loading, notes it and gives what throws it later. */
-export function refuse(problems: DefinitionProblem[]): () => never {
-  const error = new DefinitionError(problems);
+/** Throws what is wrong with a file or, while the engine is loading, leaves it to the engine. */
+export function refuse(error: DefinitionError): void {
   if (!collecting) throw error;
-  collecting.problems.push(...problems);
-  return () => {
-    throw error;
-  };
+  collecting.problems.push(...error.problems);
 }

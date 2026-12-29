@@ -80,7 +80,7 @@ export function checkProjectEngine(
 }
 
 /** Whether `engine`'s agentswf runs on this very engine package. */
-export function isOwnEngine(engine: InstalledEngine): boolean {
+function isOwnEngine(engine: InstalledEngine): boolean {
   try {
     const theirs = Bun.resolveSync("@agentswf/engine/package.json", engine.dir);
     return realpathSync(theirs) === realpathSync(join(import.meta.dir, "..", "package.json"));
@@ -90,23 +90,33 @@ export function isOwnEngine(engine: InstalledEngine): boolean {
 }
 
 /**
- * Which awf sees to a project's runs for a command in this one: this engine, another by a child, or
- * none, as it declares `agentswf` and has none installed, or the one installed disagrees with its
- * own engine, which a child would find again without end.
+ * Which awf sees to a project's runs for a command in this one: this engine, or another by a child.
+ * None does where the project declares `agentswf` and has none installed, or the one installed
+ * disagrees with its own engine, which a child would find again without end.
  */
 export type EngineChoice =
   | { use: "this"; dir?: string }
   | { use: "other"; engine: InstalledEngine }
-  | { use: "none"; declared: string }
-  | { use: "none"; mismatched: string };
+  | { use: "not-installed"; manifest: string }
+  | { use: "mismatched"; version: string };
 
 /** Throws `EngineRefused` where `engineOf` does. */
 export function chooseEngine(project: string, files: readonly string[]): EngineChoice {
   const engine = engineOf(project, files);
-  if (engine.kind === "declared") return { use: "none", declared: engine.manifest };
+  if (engine.kind === "declared") return { use: "not-installed", manifest: engine.manifest };
   if (engine.kind !== "installed") return { use: "this" };
   if (engine.version === ENGINE_VERSION) return { use: "this", dir: engine.dir };
   return isOwnEngine(engine)
-    ? { use: "none", mismatched: engine.version }
+    ? { use: "mismatched", version: engine.version }
     : { use: "other", engine };
+}
+
+/** Whether a project has another engine than this one installed, or one that can't be told. */
+export function hasOtherEngine(project: string): boolean {
+  try {
+    const engine = engineOf(project);
+    return engine.kind === "installed" && engine.version !== ENGINE_VERSION;
+  } catch {
+    return true;
+  }
 }

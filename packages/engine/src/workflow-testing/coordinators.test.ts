@@ -274,7 +274,7 @@ describe("a coordinator in a workflow's test", () => {
         const investigator = await workflow.agents.open({ key: "investigator", runtime: "claude" });
         const coordinator = await workflow.participants.connect({ key: "coordinator" });
         await workflow.messages.allow({ between: [investigator, coordinator], purpose: PURPOSE });
-        const { outcome } = await investigator.run({ prompt: "Ask.", timeout: "0.15s" });
+        const { outcome } = await investigator.run({ prompt: "Ask.", timeout: "0.5s" });
         return {
           deadline: workflow.deadline?.toISOString() ?? null,
           outcome: outcome.kind === "answered" ? outcome.value : outcome.kind,
@@ -286,8 +286,8 @@ describe("a coordinator in a workflow's test", () => {
       participants: {
         coordinator: async (event) => {
           if (event.kind === "message" && event.asks) {
-            // Twice the operation's 150 ms: it is answered and goes on.
-            await Bun.sleep(300);
+            // Twice the operation's 500 ms: it is answered and goes on.
+            await Bun.sleep(1_000);
             await event.reply("Keep two.");
           }
         },
@@ -341,7 +341,8 @@ describe("a coordinator in a workflow's test", () => {
 
   test("the run's own deadline during the wait ends the question attempt-ended", async () => {
     const run = await runTest(investigate(), {
-      timeout: "0.3s",
+      timeout: "1s",
+      stall: "10s",
       agents: { investigator: [asks] },
       participants: { coordinator: () => undefined },
     });

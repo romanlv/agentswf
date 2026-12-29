@@ -388,6 +388,9 @@ export type FileTree = string | { readonly [name: string]: FileTree };
 /** A `keepAlive` that gives no `window`, in a test: the hour it would be stalls it. */
 const TEST_WINDOW_MS = 100;
 
+/** Well within `stall`, so a run about to park on a slow machine is not taken for a stalled one. */
+const WAIT_POLL_MS = 100;
+
 const WAITED_OUT = "the test ended the attempt: everything left waited on a participant";
 
 /**
@@ -687,7 +690,8 @@ export async function runTest<Result extends JsonValue>(
     });
     const result = await runWorkflow(watched, args, {
       runRoot,
-      livenessPolicy: { quietMs: 1, responseMs: 25, deliveryMs: 100, releaseMs: 1000 },
+      livenessPolicy: { quietMs: 1, responseMs: 500, deliveryMs: 500, releaseMs: 1000 },
+      waitPollMs: WAIT_POLL_MS,
       // A workflow's own default hour would stall its test; one it gives is kept.
       defaultWindowMs: TEST_WINDOW_MS,
       now,

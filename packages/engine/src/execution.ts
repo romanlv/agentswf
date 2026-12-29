@@ -1,5 +1,4 @@
 // What an agent's `runtime` selects: its alias resolved, its effort and placement checked.
-import { isDeepStrictEqual } from "node:util";
 import {
   type AgentExecution,
   type PlacementChoice,
@@ -7,23 +6,7 @@ import {
   type RuntimeAliases,
   type RuntimeSelection,
 } from "@agentswf/contract/workflow";
-import { effortRefusal, findHarness, HARNESS_NAMES } from "@agentswf/harness";
-import { messageOf } from "./errors";
-
-/** Why an agent with this runtime would be refused as it opens; undefined when it wouldn't be. */
-export function runtimeProblem(
-  selection: RuntimeSelection,
-  aliases: RuntimeAliases,
-): string | undefined {
-  try {
-    const { harness } = withKnownEffort(resolveExecution(selection, aliases));
-    return findHarness(harness)
-      ? undefined
-      : `unknown harness "${harness}"; there is ${HARNESS_NAMES.join(", ")}`;
-  } catch (error) {
-    return messageOf(error);
-  }
-}
+import { effortRefusal } from "@agentswf/harness";
 
 export function resolveExecution(
   selection: RuntimeSelection,
@@ -34,7 +17,7 @@ export function resolveExecution(
     const resolved = resolveAlias(selection.alias, aliases);
     for (const field of ["harness", "model"] as const) {
       const required = selection[field];
-      if (required !== undefined && !isDeepStrictEqual(required, resolved[field])) {
+      if (required !== undefined && required !== resolved[field]) {
         throw new Error(`runtime alias ${selection.alias} does not satisfy required ${field}`);
       }
     }

@@ -130,11 +130,6 @@ export class StageLedger {
     return this.#open !== undefined || this.#ending > 0;
   }
 
-  /** The stage open now, if one is. */
-  get openStage(): string | undefined {
-    return this.#open?.name;
-  }
-
   /** A `--from-stage` the attempt never reached: a typo, or a branch not taken. */
   get fromStageUnreached(): string | undefined {
     return this.#started ? undefined : this.options.fromStage;
@@ -200,6 +195,13 @@ export class StageLedger {
     if (needed) return needed;
     this.#stopped ??= new WorkflowStopped(reason, stage);
     return this.#stopped;
+  }
+
+  /** Whether `failure` is the workflow's own `wf.stop`, not a stop awf made for it. */
+  isOwnStop(failure: unknown): boolean {
+    const stop = this.#stopped;
+    if (!stop || stop.redo || stop.needs) return false;
+    return primaryFailure(failure) === stop;
   }
 
   /** The stop was caught and the workflow went on: from now on, that is what fails the attempt. */
@@ -534,16 +536,14 @@ export class StageLedger {
         },
       );
       // Its outcome once the line is written: one that is not fails the stage.
-      const logEnd = () =>
+      const settled = () => {
+        this.#ending -= 1;
         this.options.event?.(
           { kind: "stage-ended", stage: name, outcome: entered.outcome ?? line.outcome },
           at.getTime(),
         );
-      ended.then(logEnd, logEnd);
-      this.#ending += 1;
-      const settled = () => {
-        this.#ending -= 1;
       };
+      this.#ending += 1;
       ended.then(settled, settled);
       this.#writes.add(ended);
       return ended;

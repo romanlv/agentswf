@@ -9,9 +9,12 @@ what the same tokens would cost metered, a proxy for the quota used.
 ### 1. Offline — every change, free
 
 ```sh
-bun test          # ~2,350 tests, about four minutes
+bun run test      # ~3,500 tests, about ten minutes
 bun run check     # Biome, tsc, the package boundaries
 ```
+
+`bun run test` gives each test 30 s, as CI does. Plain `bun test` gives 5 s, which the lab's tests, as they
+spawn awf, can pass on a busy machine; `bunfig.toml` can't set it.
 
 No live agent runs. Harnesses are replaced by fakes: `@agentswf/harness/testing` has a fake adapter and a
 fake Herdr CLI, and fake session files stand in for the harnesses' usage logs.

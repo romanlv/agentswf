@@ -6,36 +6,27 @@ import type {
   ScheduleRemoveJson,
   ScheduleRunJson,
 } from "@agentswf/contract/records";
-import type { Out } from "./command-line";
-import { parsePlace, shellLine } from "./command-line";
+import { type Out, parsePlace, shellLine } from "./command-line";
 import { messageOf } from "./errors";
 import { realPath } from "./files";
 import help from "./help/schedule.txt" with { type: "text" };
 import { projectOf } from "./projects";
 import { asksJson, printRefusal } from "./refusals";
-import { shownState } from "./run-commands";
-import { scheduleText } from "./run-policy/schedule-times";
 import { prepareArgs } from "./run-prepare";
-import { runStatus } from "./run-state";
-import { firedLine } from "./schedule-fire";
+import { fireRecord } from "./schedules/fire";
+import { firedLine } from "./schedules/fire-process";
+import { sinceOf } from "./schedules/record";
+import { ScheduleRefused } from "./schedules/refused";
+import { nowOf, type ScheduleContext, startScheduled } from "./schedules/runs";
+import { scheduleLine, shownSchedules } from "./schedules/shown";
 import {
-  addRecord,
-  entriesOn,
-  entryDue,
-  fireRecord,
-  heldBy,
+  type ListedRecord,
   listRecords,
-  nowOf,
-  openRuns,
   readRecord,
   recordFile,
   removeRecord,
-  runOf,
-  type ScheduleContext,
-  type ScheduleRecord,
-  ScheduleRefused,
-  startScheduled,
-} from "./schedules";
+} from "./schedules/store";
+import { turnOn } from "./schedules/turn-on";
 import { CLI } from "./wake";
 import { type LoadedWorkflow, loadWorkflowFile } from "./workflow-loader";
 
@@ -44,99 +35,125 @@ export const SCHEDULE_V = 1 satisfies ScheduleListJson["v"];
 
 export const scheduleUsage = help.trimEnd();
 
+type Asked =
+  /** `project`: the one whose schedules are listed; absent, every project's. */
+  | { verb: "list"; project?: string }
+  | { verb: "add"; file: string }
+  | { verb: "run"; file: string; schedule: string }
+  /** `placed`: `--cwd` named the project, so another's is never taken for it. */
+  | { verb: "remove"; workflow: string; project: string; placed: boolean }
+  /** A tick's own child. */
+  | { verb: "fire"; record: string };
+
+/** What a verb prints: the document with `--json`, else the lines. */
+type Answer = { document: object; lines: readonly string[]; code?: number };
+
 export async function scheduleCommand(
   argv: readonly string[],
   shellCwd: string,
   out: Out,
   context: ScheduleContext,
 ): Promise<number> {
-  let parsed: ReturnType<typeof parsePlace>;
-  let words: string[];
-  let all: boolean;
+  let asked: Asked;
+  let json: boolean;
   try {
-    parsed = parsePlace(argv, shellCwd);
-    all = parsed.rest.includes("--all");
-    words = parsed.rest.filter((word) => word !== "--all");
-    const option = words.find((word) => word.startsWith("-"));
-    if (option !== undefined) throw new Error(`schedule takes no ${option}`);
-    if (parsed.place.repeat.includes("--run-root")) throw new Error("schedule takes no --run-root");
-    arity(words, all, parsed.place.repeat.length > 0);
+    ({ asked, json } = parse(argv, shellCwd));
   } catch (error) {
     printRefusal(out, { json: asksJson(argv), v: SCHEDULE_V }, error, "usage", scheduleUsage);
     return 2;
   }
-  const { json, place } = parsed;
-  // The project `--cwd`, or this directory, is: what the other commands read runs of.
-  const cwd = realPath(resolve(place.runRoot, "..", ".."));
-  const print = (document: object, text: readonly string[]) => {
-    if (json) out.stdout(JSON.stringify(document));
-    else for (const line of text) out.stdout(line);
-  };
-  const [verb, ...rest] = words;
   try {
-    if (verb === "fire") {
-      // A tick's own child.
-      out.stdout(firedLine(await fireRecord(rest[0]!, context)));
+    if (asked.verb === "fire") {
+      out.stdout(firedLine(await fireRecord(asked.record, context)));
       return 0;
     }
-    if (verb === "add") return await add(rest[0]!, shellCwd, context, print);
-    if (verb === "run") return await runNow(rest[0]!, rest[1]!, shellCwd, context, print);
-    const placed = place.repeat.length > 0;
-    if (verb === "remove") return await remove(rest[0]!, cwd, placed, context, print);
-    return await list(all ? undefined : cwd, context, print, out);
+    const { document, lines, code = 0 } = await answer(asked, shellCwd, out, context);
+    if (json) out.stdout(JSON.stringify(document));
+    else for (const line of lines) out.stdout(line);
+    return code;
   } catch (error) {
     printRefusal(out, { json, v: SCHEDULE_V }, error, "internal-error");
     return 1;
   }
 }
 
-function arity(words: readonly string[], all: boolean, placed: boolean): void {
-  const [verb, ...rest] = words;
-  const takes: Record<string, [count: number, what: string]> = {
-    add: [1, "add takes the workflow's file"],
-    run: [2, "run takes the workflow's file and a schedule's name"],
-    remove: [1, "remove takes the workflow's name"],
-    fire: [1, "fire takes a record"],
-  };
-  if (verb === undefined) return;
-  const known = takes[verb];
-  if (!known) throw new Error(`schedule has no ${verb}: add, run and remove`);
-  if (rest.length !== known[0]) throw new Error(known[1]);
-  if (all) throw new Error("--all goes with the list alone");
-  if (placed && verb !== "remove") throw new Error("--cwd goes with the list and remove");
+function answer(
+  asked: Exclude<Asked, { verb: "fire" }>,
+  shellCwd: string,
+  out: Out,
+  context: ScheduleContext,
+): Promise<Answer> {
+  if (asked.verb === "add") return add(asked.file, shellCwd, context);
+  if (asked.verb === "run") return runNow(asked.file, asked.schedule, shellCwd, context);
+  if (asked.verb === "remove") return remove(asked, context);
+  return list(asked.project, out, context);
 }
 
-type Print = (document: object, text: readonly string[]) => void;
+function parse(argv: readonly string[], shellCwd: string): { asked: Asked; json: boolean } {
+  const { place, json, rest } = parsePlace(argv, shellCwd);
+  const all = rest.includes("--all");
+  const words = rest.filter((word) => word !== "--all");
+  const option = words.find((word) => word.startsWith("-"));
+  if (option !== undefined) throw new Error(`schedule takes no ${option}`);
+  if (place.repeat.includes("--run-root")) throw new Error("schedule takes no --run-root");
+  // The project `--cwd`, or this directory, is: what the other commands read runs of.
+  const project = realPath(resolve(place.runRoot, "..", ".."));
+  const placed = place.repeat.length > 0;
+  const asked = parseVerb(words, project, placed);
+  if (asked.verb === "list") return { asked: all ? { verb: "list" } : asked, json };
+  if (all) throw new Error("--all goes with the list alone");
+  if (placed && asked.verb !== "remove") throw new Error("--cwd goes with the list and remove");
+  return { asked, json };
+}
 
-async function add(
-  given: string,
-  shellCwd: string,
-  context: ScheduleContext,
-  print: Print,
-): Promise<number> {
+function parseVerb(words: readonly string[], project: string, placed: boolean): Asked {
+  const [verb, first, second, ...more] = words;
+  const one = (what: string): string => {
+    if (first === undefined || second !== undefined) throw new Error(what);
+    return first;
+  };
+  switch (verb) {
+    case undefined:
+      return { verb: "list", project };
+    case "add":
+      return { verb, file: one("add takes the workflow's file") };
+    case "remove":
+      return { verb, workflow: one("remove takes the workflow's name"), project, placed };
+    case "fire":
+      return { verb, record: one("fire takes a record") };
+    case "run":
+      if (first === undefined || second === undefined || more.length > 0)
+        throw new Error("run takes the workflow's file and a schedule's name");
+      return { verb, file: first, schedule: second };
+    default:
+      throw new Error(`schedule has no ${verb}: add, run and remove`);
+  }
+}
+
+async function add(given: string, shellCwd: string, context: ScheduleContext): Promise<Answer> {
   const loaded = await loadWorkflowFile(given, shellCwd, context.home);
-  const { workflow, file } = loaded;
-  const { name } = workflow.meta;
-  if (Object.keys(workflow.schedules ?? {}).length === 0)
+  const { name } = loaded.workflow.meta;
+  if (Object.keys(loaded.workflow.schedules ?? {}).length === 0)
     throw new ScheduleRefused(`${name} declares no schedules`, "file");
-  const project = await projectFor(file, context.home);
-  requireNoArguments(loaded, project);
-  const { record, left } = await addRecord(loaded, project, context);
-  const schedules = await describe(record, context);
+  const project = await projectToStartIn(loaded, context.home);
+  const { record, left } = await turnOn(loaded, project, context);
+  const schedules = await shownSchedules(record, context);
   const tick = [process.execPath, Bun.which("awf") ?? CLI, "tick", "--all"];
-  print({ v: SCHEDULE_V, workflow: name, project, schedules } satisfies ScheduleAddJson, [
-    `${name} is on, in ${project}`,
-    ...schedules.map((each) => line(each, context)),
-    "",
-    "Something has to run awf tick --all for these; how often is how late a run can be. With cron:",
-    `  * * * * * ${shellLine(tick)}`,
-    ...left.flatMap((old) => [
+  return {
+    document: { v: SCHEDULE_V, workflow: name, project, schedules } satisfies ScheduleAddJson,
+    lines: [
+      `${name} is on, in ${project}`,
+      ...schedules.map((each) => scheduleLine(each, context)),
       "",
-      `${name} is on in ${old.project} too, from a file that is gone; if this is it, moved:`,
-      `  ${shellLine(["awf", "schedule", "remove", name, "--cwd", old.project])}`,
-    ]),
-  ]);
-  return 0;
+      "Something has to run awf tick --all for these; how often is how late a run can be. With cron:",
+      `  * * * * * ${shellLine(tick)}`,
+      ...left.flatMap((old) => [
+        "",
+        `${name} is on in ${old.project} too, from a file that is gone; if this is it, moved:`,
+        `  ${shellLine(["awf", "schedule", "remove", name, "--cwd", old.project])}`,
+      ]),
+    ],
+  };
 }
 
 async function runNow(
@@ -144,8 +161,7 @@ async function runNow(
   name: string,
   shellCwd: string,
   context: ScheduleContext,
-  print: Print,
-): Promise<number> {
+): Promise<Answer> {
   const loaded = await loadWorkflowFile(given, shellCwd, context.home);
   const { workflow, file } = loaded;
   if (!workflow.schedules?.[name]) {
@@ -155,147 +171,95 @@ async function runNow(
       "usage",
     );
   }
-  const project = await projectFor(file, context.home);
-  requireNoArguments(loaded, project);
+  const project = await projectToStartIn(loaded, context.home);
   const record = await readRecord(recordFile(context.home, project, workflow.meta.name));
   const path = record?.path ?? context.environment.PATH;
   if (!path) throw new ScheduleRefused("PATH is empty: the run would find no agent", "usage");
-  const now = nowOf(context);
-  const started = await startScheduled(
-    {
-      project,
-      file,
-      path,
-      loaded,
-      name,
-      at: now,
-      since: record?.names[name]?.last ?? record?.names[name]?.first ?? new Date(now).toISOString(),
-      by: "hand",
-    },
+  const at = nowOf(context);
+  const entry = record?.names[name];
+  const since = entry ? sinceOf(entry) : new Date(at).toISOString();
+  const { ref, error } = await startScheduled(
+    { project, file, path, workflow, name, at, since, by: "hand" },
     context,
   );
-  if (started.error) throw new ScheduleRefused(`${started.ref}: ${started.error}`, "not-started");
-  print({ v: SCHEDULE_V, ref: started.ref } satisfies ScheduleRunJson, [`started ${started.ref}`]);
-  return 0;
+  if (error) throw new ScheduleRefused(`${ref}: ${error}`, "not-started");
+  return {
+    document: { v: SCHEDULE_V, ref } satisfies ScheduleRunJson,
+    lines: [`started ${ref}`],
+  };
 }
 
 async function remove(
-  workflow: string,
-  cwd: string,
-  placed: boolean,
+  { workflow, project, placed }: Extract<Asked, { verb: "remove" }>,
   context: ScheduleContext,
-  print: Print,
-): Promise<number> {
-  const named = (await listRecords(context.home)).flatMap((each) =>
-    "record" in each && each.record.workflow === workflow ? [each] : [],
-  );
-  const here = named.filter(({ record }) => record.project === cwd);
-  // `--cwd` names a project, so another's is never taken for it.
+): Promise<Answer> {
+  const named = (await listRecords(context.home)).filter(
+    (each) => "record" in each && each.record.workflow === workflow,
+  ) as ListedRecord[];
+  const here = named.filter(({ record }) => record.project === project);
   const found = here.length > 0 || placed ? here : named;
-  if (found.length === 0)
-    throw new ScheduleRefused(`${workflow} is not on${placed ? ` in ${cwd}` : ""}`, "usage");
-  if (found.length > 1)
+  const [only, ...more] = found;
+  if (!only)
+    throw new ScheduleRefused(`${workflow} is not on${placed ? ` in ${project}` : ""}`, "usage");
+  if (more.length > 0)
     throw new ScheduleRefused(
       `${workflow} is on in ${found.map(({ record }) => record.project).join(" and ")}; --cwd names one`,
       "ambiguous",
     );
-  const [{ file, record }] = found as [(typeof found)[number]];
-  await removeRecord(file);
-  print({ v: SCHEDULE_V, workflow, project: record.project } satisfies ScheduleRemoveJson, [
-    `${workflow} is off, in ${record.project}`,
-  ]);
-  return 0;
+  await removeRecord(only.file);
+  const from = only.record.project;
+  return {
+    document: { v: SCHEDULE_V, workflow, project: from } satisfies ScheduleRemoveJson,
+    lines: [`${workflow} is off, in ${from}`],
+  };
 }
 
 async function list(
   project: string | undefined,
-  context: ScheduleContext,
-  print: Print,
   out: Out,
-): Promise<number> {
+  context: ScheduleContext,
+): Promise<Answer> {
   const schedules: ScheduleJson[] = [];
   const unreadable: string[] = [];
-  const text: string[] = [];
+  const lines: string[] = [];
   for (const each of await listRecords(context.home)) {
     if (!("record" in each)) {
       unreadable.push(each.file);
       out.stderr(`awf: ${each.file}: ${each.error}`);
       continue;
     }
-    if (project !== undefined && each.record.project !== project) continue;
-    const described = await describe(each.record, context);
-    schedules.push(...described);
-    text.push(`${each.record.workflow}  ${each.record.project}`);
-    text.push(...described.map((one) => line(one, context)));
+    const { record } = each;
+    if (project !== undefined && record.project !== project) continue;
+    const shown = await shownSchedules(record, context);
+    schedules.push(...shown);
+    lines.push(`${record.workflow}  ${record.project}`);
+    lines.push(...shown.map((one) => scheduleLine(one, context)));
   }
-  print(
-    {
+  if (lines.length === 0 && project !== undefined)
+    lines.push(`nothing is on in ${project}; awf schedule --all lists every project`);
+  return {
+    document: {
       v: SCHEDULE_V,
       schedules,
       ...(unreadable.length ? { unreadable } : {}),
     } satisfies ScheduleListJson,
-    text.length > 0 || project === undefined
-      ? text
-      : [`nothing is on in ${project}; awf schedule --all lists every project`],
-  );
-  return unreadable.length > 0 ? 1 : 0;
+    lines,
+    code: unreadable.length > 0 ? 1 : 0,
+  };
 }
 
-/** Each schedule of a record as the last tick, or `add`, read it. */
-async function describe(record: ScheduleRecord, context: ScheduleContext): Promise<ScheduleJson[]> {
-  const now = nowOf(context);
-  const described: ScheduleJson[] = [];
-  for (const [name, entry] of entriesOn(record)) {
-    const last = entry.run === undefined ? undefined : await runOf(record, entry.run);
-    // A copy: listing writes nothing.
-    const runs = await openRuns(record, { ...entry }, now);
-    const parked = runs.filter(({ standing }) => standing.kind === "parked").length;
-    const held = heldBy(runs);
-    described.push({
-      workflow: record.workflow,
-      project: record.project,
-      name,
-      timetable: entry.timetable,
-      next: new Date(entryDue(entry, now)).toISOString(),
-      ...(last
-        ? {
-            last: {
-              ref: `${record.workflow}/${last.record.id}`,
-              state: shownState(await runStatus(last, undefined, now)),
-            },
-          }
-        : {}),
-      ...(held ? { held } : {}),
-      ...(parked ? { parked } : {}),
-    });
-  }
-  return described;
-}
-
-/** `  team-morning  0 9 * * MON-FRI  next 2026-12-21 09:00`, the time in this machine's clock. */
-function line(each: ScheduleJson, context: ScheduleContext): string {
-  const due = Date.parse(each.next) <= nowOf(context);
-  const next = due ? "due now" : `next ${new Date(each.next).toLocaleString("sv-SE").slice(0, 16)}`;
-  const held = each.held ? `  held: the last is ${each.held}` : "";
-  const last = each.last ? `  last ${each.last.ref} ${each.last.state}` : "";
-  const parked = each.parked ? `  ${each.parked} parked` : "";
-  return `  ${each.name}  ${scheduleText(each.timetable)}  ${next}${held}${last}${parked}`;
-}
-
-async function projectFor(file: string, home: string): Promise<string> {
-  return projectOf(file, home).catch((error: unknown) => {
+/** The project a workflow's scheduled runs are in, once it is known to start with no arguments. */
+async function projectToStartIn({ workflow, file }: LoadedWorkflow, home: string): Promise<string> {
+  const project = await projectOf(file, home).catch((error: unknown) => {
     throw new ScheduleRefused(messageOf(error), "project");
   });
-}
-
-/** A scheduled run has no argv, as a run an event starts has none. */
-function requireNoArguments(loaded: LoadedWorkflow, project: string): void {
   try {
-    prepareArgs(loaded.workflow, [], project);
+    prepareArgs(workflow, [], project);
   } catch (error) {
     throw new ScheduleRefused(
-      `${loaded.workflow.meta.name}: a scheduled run has no arguments, which its prepare refuses: ${messageOf(error)}`,
+      `${workflow.meta.name}: a scheduled run has no arguments, which its prepare refuses: ${messageOf(error)}`,
       "prepare",
     );
   }
+  return project;
 }

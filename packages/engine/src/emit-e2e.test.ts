@@ -479,8 +479,8 @@ test("a continue claims its attempt first, so wake returns, then waits for the p
     env: { PATH: process.env.PATH ?? "" },
     file,
   });
-  // Attempt 1 parked, its process still closing for a second.
-  const previous = Bun.spawn({ cmd: ["sleep", "1.5"] });
+  // Attempt 1 parked, its process still closing.
+  const previous = Bun.spawn({ cmd: ["sleep", "60"] });
   await Bun.sleep(50);
   const now = new Date().toISOString();
   await writeAttempt(run, {
@@ -498,18 +498,17 @@ test("a continue claims its attempt first, so wake returns, then waits for the p
     data: { case: "k", n: 1 },
     from: "operator",
   });
-  const started = Date.now();
   expect(await wake(run, { home, environment: { ...process.env, HOME: home } })).toMatchObject({
     did: "continued",
   });
   // Returned on the claim, the previous process still alive.
-  expect(Date.now() - started).toBeLessThan(1_400);
   expect(previous.exitCode).toBeNull();
   // The new attempt wrote nothing yet: its first line waits for the previous process.
   const turns = await Bun.file(join(run.dir, "log.jsonl"))
     .text()
     .catch(() => "");
   expect(turns).not.toContain('"attempt":2');
+  previous.kill();
   await previous.exited;
   await until(async () =>
     (

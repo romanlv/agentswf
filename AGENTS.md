@@ -61,7 +61,7 @@ Seven boundaries, enforced by `bun run scripts/check-boundaries.ts`:
 
 ```sh
 bun install
-bun test                  # deterministic: starts no harness, no cost
+bun run test              # deterministic: starts no harness, no cost; `bun test {path}` for a few
 bun run test:harness      # the real harness CLIs on a scripted model; needs pi, codex and claude
 bunx tsc --noEmit
 bun run scripts/check-boundaries.ts

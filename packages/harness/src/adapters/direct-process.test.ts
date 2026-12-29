@@ -69,7 +69,7 @@ describe("createHeadlessAdapter", () => {
     const ready = new Promise<void>((resolve) => {
       spawned = resolve;
     });
-    const deadline = { unixMilliseconds: Date.now() + 50 };
+    const deadline = { unixMilliseconds: Date.now() + 500 };
     const session = await headless(
       async (input) => {
         spawned();
@@ -78,7 +78,7 @@ describe("createHeadlessAdapter", () => {
           argv: [
             process.execPath,
             "-e",
-            'await Bun.sleep(150); console.log(JSON.stringify({result:"answer",session_id:"native"}))',
+            'await Bun.sleep(1000); console.log(JSON.stringify({result:"answer",session_id:"native"}))',
           ],
         });
       },
@@ -89,7 +89,7 @@ describe("createHeadlessAdapter", () => {
     await ready;
     const released = await turn.release(
       "answer admitted",
-      { unixMilliseconds: Date.now() + 1000 },
+      { unixMilliseconds: Date.now() + 10_000 },
       { answered: true, awaitCompletion: true },
     );
     expect(released).toMatchObject({ kind: "released", outcome: { state: "completed" } });

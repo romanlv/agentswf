@@ -9,20 +9,12 @@ import type {
   OutputSchema,
   Schedule,
 } from "@agentswf/contract/workflow";
-import { checkAgent } from "./agent-checks";
-import {
-  type AgentFile,
-  type CodeSide,
-  codeSide,
-  folderOf,
-  parseAgent,
-  textOf,
-} from "./agent-file";
+import { type AgentFile, readAgentFile, type Task } from "./agent-file";
+import { type AgentCode, agentCode, checkedInput } from "./code";
 import { unknownName } from "./names";
 import { fill } from "./placeholders";
-import { noteName } from "./problems";
-import { readChecked } from "./read";
-import { checkedInput } from "./schema";
+import { DefinitionError } from "./problems";
+import { readDefinition } from "./source";
 
 /** What the code says of an event it sends an agent. */
 export type EventSpec = {
@@ -71,65 +63,44 @@ export function readAgent<
     fields?: OutputSchema<Own>;
   },
 ): AgentDefinition<Events, Own> {
-  const code = codeSide(options);
-  const read = readChecked(file, (source, tell) => {
-    const agent = parseAgent(source, code, tell);
-    if (!agent) return undefined;
-    checkAgent(agent, code, tell);
-    noteForEngine(agent);
-    return agent;
-  });
-  if (read.fail) return unusable(read.fail);
-  return defineAgent<Events, Own>(read.value, code);
+  const code = agentCode(options);
+  const agent = readDefinition(file, (source) => readAgentFile(source, code));
+  return agent instanceof DefinitionError ? unusable(agent) : defineAgent<Events, Own>(agent, code);
 }
 
-function noteForEngine({ path: file, runtime, skills = [], entries }: AgentFile): void {
-  noteName({ file, line: runtime.line, runtime: runtime.value });
-  for (const { repeat } of entries)
-    if (repeat) noteName({ file, line: repeat.line, timetable: repeat.value as Schedule });
-  for (const { value: skill, line } of skills) if ("repo" in skill) noteName({ file, line, skill });
-}
-
-function defineAgent<Events, Own>(agent: AgentFile, code: CodeSide): AgentDefinition<Events, Own> {
-  const { path, runtime, skills, entries, fields, introduction, sections } = agent;
+function defineAgent<Events, Own>(agent: AgentFile, code: AgentCode): AgentDefinition<Events, Own> {
+  const { path, runtime, skills, fields, introduction, tasks } = agent;
+  const taskOf = (event: string): Task => {
+    const task = tasks.get(event);
+    if (!task) throw new Error(`${path}: ${unknownName("event", event, [...code.events.keys()])}`);
+    return task;
+  };
   return {
     open: {
-      runtime: runtime.value,
-      ...(introduction.text ? { instructions: fill(introduction.text, fields) } : {}),
-      ...(skills
-        ? {
-            skills: skills.map(({ value: skill }) =>
-              "path" in skill ? { path: folderOf(skill.path, path) } : skill,
-            ),
-          }
-        : {}),
+      runtime,
+      ...(introduction ? { instructions: fill(introduction, fields) } : {}),
+      ...(skills ? { skills } : {}),
     },
     fields: fields as Own,
-    repeat(name) {
-      if (!code.events.has(name))
-        throw new Error(`${path}: ${unknownName("event", name, [...code.events.keys()])}`);
-      return entries.find((each) => each.event.value === name)?.repeat?.value as
-        | Schedule
-        | undefined;
-    },
-    turn(name, ...given: [input?: unknown]) {
-      const event = code.events.get(name);
-      const entry = entries.find((each) => each.event.value === name);
-      if (!event || !entry)
-        throw new Error(`${path}: ${unknownName("event", name, [...code.events.keys()])}`);
-      const input = checkedInput(event.input, given[0], `${path}: "${name}"`);
+    repeat: (event) => taskOf(event).repeat,
+    turn(event, ...given: [input?: unknown]) {
+      const { input: schema, output, text, timeout } = taskOf(event);
+      const input = checkedInput(schema, given[0], `${path}: "${event}"`);
       return {
         // The file's own fields last: an input may have more in it than its schema says.
-        prompt: fill(textOf(entry, sections)!.text, { ...input, ...fields }),
-        ...(event.output ? { schema: event.output } : {}),
-        ...(entry.timeout ? { timeout: entry.timeout.value as Duration } : {}),
-      } as EventTurn<Events[typeof name]>;
+        prompt: fill(text, { ...input, ...fields }),
+        ...(output ? { schema: output } : {}),
+        ...(timeout ? { timeout } : {}),
+      } as EventTurn<Events[typeof event]>;
     },
   };
 }
 
 /** In place of an agent whose file is wrong, while the engine gathers what is wrong in the others. */
-function unusable(fail: () => never): AgentDefinition<never, never> {
+function unusable(error: DefinitionError): AgentDefinition<never, never> {
+  const fail = (): never => {
+    throw error;
+  };
   return {
     get open() {
       return fail();

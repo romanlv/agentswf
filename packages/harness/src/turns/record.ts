@@ -1,5 +1,5 @@
-import { constants, type FSWatcher, watch as watchDirectory } from "node:fs";
-import { open, opendir } from "node:fs/promises";
+import { constants, type FSWatcher, watch } from "node:fs";
+import { lstat, open, opendir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseRow, record, text } from "../json";
 
@@ -9,6 +9,8 @@ const MAX_BASELINE_NAME_BYTES = 16 * 1024 * 1024;
 const MAX_BYTES = 8 * 1024 * 1024;
 const CHUNK_BYTES = 256 * 1024;
 const POLL_MS = 100;
+/** How often the directories are read again: macOS can lose a change it should have told of. */
+const RESCAN_MS = 1_000;
 const SCAN_BATCH = 64;
 
 /**
@@ -92,9 +94,10 @@ export async function prepareTurnRecord(
   place: TurnRecordPlace,
   marker: string | undefined,
   reducer: () => TurnReducer,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; watchDirectory?: typeof watch } = {},
 ) {
   options.signal?.throwIfAborted();
+  const watchDirectory = options.watchDirectory ?? watch;
   const { root: directory, known } = place;
   if (marker === undefined && !known) throw new Error("an unmarked turn record needs its file");
   const directories = [...new Set(place.directories)];
@@ -232,6 +235,7 @@ export async function prepareTurnRecord(
       const watchers = new Map<string, FSWatcher>();
       let watcherFailure: Error | undefined;
       let rescanRequested = false;
+      let scannedAt = performance.now();
       let scan: AsyncGenerator<string> | undefined;
       const protectedFile = (name: string) =>
         name === known || progress.get(name)?.protected === true;
@@ -330,9 +334,14 @@ export async function prepareTurnRecord(
             }
           }
           if (watcherFailure) throw watcherFailure;
+          if (!scan && performance.now() - scannedAt >= RESCAN_MS) rescanRequested = true;
           if (!scan && rescanRequested && !reportedAcceptance && dirty.size < SCAN_BATCH) {
             scan = fileNames();
             rescanRequested = false;
+          }
+          if (scan && reportedAcceptance) {
+            await scan.return(undefined);
+            scan = undefined;
           }
           if (scan && dirty.size < SCAN_BATCH) {
             for (let count = 0; count < SCAN_BATCH; count++) {
@@ -340,6 +349,7 @@ export async function prepareTurnRecord(
               const next = await scan.next();
               if (next.done) {
                 scan = undefined;
+                scannedAt = performance.now();
                 break;
               }
               const name = next.value;
@@ -349,22 +359,11 @@ export async function prepareTurnRecord(
                 enqueue(name);
                 continue;
               }
-              const file = await open(
-                join(directory, name),
-                constants.O_RDONLY | constants.O_NOFOLLOW,
-              ).catch((error: unknown) => {
+              const stat = await lstat(join(directory, name)).catch((error: unknown) => {
                 if (protectedFile(name)) throw error;
                 return undefined;
               });
-              if (!file) continue;
-              try {
-                const stat = await file.stat();
-                if (stat.ino !== before.inode || stat.size !== before.offset) enqueue(name);
-              } catch (error) {
-                if (protectedFile(name)) throw error;
-              } finally {
-                await file.close();
-              }
+              if (stat && (stat.ino !== before.inode || stat.size !== before.offset)) enqueue(name);
             }
           }
           for (const [name, cursor] of cursors)

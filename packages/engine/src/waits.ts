@@ -21,6 +21,7 @@ import {
 import {
   acksOf,
   branchOf,
+  type DueTime,
   firstReceive,
   firstSelect,
   foldWaits,
@@ -29,7 +30,6 @@ import {
   pendingTimes,
   type RestoredTurn,
   readyFor,
-  repeatSince,
   restoredTurns,
   type TimerState,
   timeEvent,
@@ -57,9 +57,8 @@ const among = (ids: readonly string[]) => (messages: UnansweredMessage[]) =>
 function takenOf(event: WaitEvent): Taken {
   if (event.origin === "timer") return { id: event.id, timer: event.from };
   if (event.origin === "time") {
-    const since = repeatSince(event);
-    const time = { id: event.id, branch: event.from, due: event.at };
-    return since === undefined ? time : { ...time, since };
+    const { id, from: branch, at: due, since } = event;
+    return { id, branch, due, ...(since === undefined ? {} : { since }) };
   }
   return { id: event.id };
 }
@@ -130,7 +129,7 @@ async function sizeOf(runDir: string): Promise<number> {
 }
 
 /** How often a wait looks at its files when no nudge comes: a nudge that failed still arrives. */
-const POLL_MILLISECONDS = 1_000;
+const POLL_MS = 1_000;
 
 /**
  * A live run's waits. What they take is the merge of `in.jsonl`'s events, the turns' ends and the
@@ -163,6 +162,8 @@ export class RunWaits {
       /** Absent, the run never parks: it waits in its process. */
       parking?: Parking;
       now?: () => number;
+      /** How often it looks with no nudge; absent, each second. */
+      pollMs?: number;
     },
   ) {
     // A run nobody races, such as a test's, leaves no rejection unhandled.
@@ -171,6 +172,10 @@ export class RunWaits {
 
   #now(): number {
     return this.options.now?.() ?? Date.now();
+  }
+
+  get #pollMs(): number {
+    return this.options.pollMs ?? POLL_MS;
   }
 
   #at(): string {
@@ -686,10 +691,10 @@ export class RunWaits {
           continue;
         }
         // Only a nudge, the size poll or the next timer wakes it, or, with a turn running, its end,
-        // which may let the run park: looked at each second. In a window, its end.
+        // which may let the run park: looked at each poll. In a window, its end.
         const longest =
           parking && !idle
-            ? POLL_MILLISECONDS
+            ? this.#pollMs
             : live !== undefined
               ? live - this.#now()
               : Number.POSITIVE_INFINITY;
@@ -764,7 +769,7 @@ export class RunWaits {
    * time. Undefined when it moved meanwhile, or an event came, which goes first.
    */
   async #takeTime(
-    time: { branch: string; due: string; since?: string },
+    time: DueTime,
     takes: readonly WaitTake[] | undefined,
     read: ((state: WaitState) => readonly WaitTake[]) | undefined,
   ): Promise<WaitEvent | undefined> {
@@ -776,7 +781,7 @@ export class RunWaits {
         return undefined;
       const id = DERIVED_IDS.at(time.branch, time.due);
       if (again.events.has(id) || readyFor(again, takes).length > 0) return undefined;
-      const event = timeEvent(id, time.branch, time.due, time.since);
+      const event = timeEvent(id, time);
       await this.#took([event], undefined);
       return event;
     });
@@ -802,7 +807,7 @@ export class RunWaits {
             void sizeOf(this.options.runDir).then((now) => {
               if (now !== size) resolve();
             });
-          }, POLL_MILLISECONDS);
+          }, this.#pollMs);
         }),
         new Promise<void>((_, reject) => {
           if (!signal) return;
