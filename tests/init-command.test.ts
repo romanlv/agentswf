@@ -52,8 +52,7 @@ describe("awf init", () => {
     const again = await awf(["init", "--no-install"], dir);
     expect(again.output).not.toContain("created");
     expect(again.output).not.toContain("updated");
-    // tsc checks the libraries' types too, as it would for a user: over 30 s on a slow machine.
-  }, 120_000);
+  }, 30_000);
 
   test("an existing package.json and .gitignore keep what they have and gain what they lack", async () => {
     const dir = dirs.tempRunDir();

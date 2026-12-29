@@ -27,7 +27,6 @@ import {
 } from "./attempt-ending";
 import { type Kept, keepRecords } from "./attempt-output";
 import { continueCommand, printEnding, toldOf } from "./attempt-view";
-import { checkCommand } from "./check-command";
 import { placeFlags, shellLine } from "./command-line";
 import { type CommandName, helpOf, index, isCommand, reference, unknownCommand } from "./commands";
 import {
@@ -77,7 +76,6 @@ import {
 import { findRun } from "./run-state";
 import { type Attempt, createRun, discardRun, endAttempt, type Run, RunRefused } from "./runs";
 import { RUNS_V, runsCommand } from "./runs-command";
-import { SCHEDULE_V, scheduleCommand } from "./schedule-command";
 import { readSpent } from "./spend";
 import { stopCrashed } from "./stop-crashed";
 import { testCommand } from "./test-command";
@@ -199,11 +197,6 @@ function launchedFrom(environment: Resolved): Launched {
   };
 }
 
-/** What `wf.scheduled` reads of the run's record. */
-function scheduledOf({ name, at, since }: NonNullable<Run["record"]["scheduled"]>) {
-  return { name, at, since };
-}
-
 export async function runOperatorCli(
   argv: readonly string[],
   given: OperatorEnvironment = {},
@@ -257,7 +250,6 @@ export async function runOperatorCli(
   const output = { stdout, stderr, notice, terminal, now };
   const handlers = {
     run: () => runCommand(argv, environment, output),
-    check: () => checkCommand(argv.slice(1), cwd, { stdout, stderr }, { home: environment.home }),
     test: () => {
       const captured = environment.stdout || environment.stderr ? { stdout, stderr } : undefined;
       return testCommand(argv.slice(1), cwd, {
@@ -275,7 +267,6 @@ export async function runOperatorCli(
       }),
     emit: () => emitCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     tick: () => tickCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
-    schedule: () => scheduleCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     wake: () => wakeCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     park: () => parkCommand(argv.slice(1), cwd, { stdout, stderr }, wakes),
     runs: () =>
@@ -379,7 +370,6 @@ const JSON_VERSION = {
   run: RUN_V,
   emit: EMIT_V,
   tick: TICK_V,
-  schedule: SCHEDULE_V,
   wake: WAKE_V,
   park: PARK_V,
   runs: RUNS_V,
@@ -830,7 +820,6 @@ async function runAttempt(
         ...(command.fromStage === undefined ? {} : { fromStage: command.fromStage }),
         ...(command.values === undefined ? {} : { values: command.values.stages }),
         ...(run.record.panes ? { panes: run.record.panes } : {}),
-        ...(run.record.scheduled ? { scheduled: scheduledOf(run.record.scheduled) } : {}),
         ...(!events
           ? {}
           : {

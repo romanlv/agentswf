@@ -76,14 +76,12 @@ import {
   type ParticipantDirectory,
   type ParticipantRef,
   type ParticipantSpec,
+  type PlacementChoice,
   placementOf,
   positiveDurationMilliseconds,
   type RaceBranches,
-  type Repeating,
   type RunResult,
   type RuntimeSelection,
-  type Schedule,
-  type Scheduled,
   type SettingsSpec,
   type SkillSource,
   type Source,
@@ -138,7 +136,6 @@ import {
   startResultControlPlane,
 } from "./control-plane";
 import type { CoordinatorPort } from "./coordinator-port";
-import { dueAt, timetableProblem } from "./cron";
 import {
   assertDeadline,
   boundedDeadline,
@@ -154,7 +151,6 @@ import type { DecisionInstallation } from "./decisions/seam";
 import { parseWhen } from "./duration";
 import { emitEvent } from "./emit";
 import { messageOf } from "./errors";
-import { knownPlacement, resolveExecution, storedPlacement, withKnownEffort } from "./execution";
 import {
   asTimeoutHandler,
   checkedKeepAlive,
@@ -189,15 +185,7 @@ import { ParticipantAnswers } from "./participant-answers";
 import { createResultSlotRegistry, type ResultSlotRegistry } from "./result-slots";
 import { RunEventLog } from "./run-event-log";
 import { type RunLines, readRunLines } from "./run-lines";
-import { scheduleKey } from "./run-policy/schedule-times";
-import {
-  branchOf,
-  matches,
-  type RestoredTurn,
-  repeatTake,
-  unfenced,
-  type WaitState,
-} from "./run-policy/waits";
+import { branchOf, matches, type RestoredTurn, unfenced } from "./run-policy/waits";
 import {
   type AgentProgress,
   type GroupProgress,
@@ -263,8 +251,6 @@ export type RunWorkflowOptions = {
     fromStage?: string;
     /** `--values`: the values of stages before `fromStage` that have no record to reuse. */
     values?: ReadonlyMap<string, JsonValue>;
-    /** The schedule that started the run, as its record has it; absent for any other run. */
-    scheduled?: Scheduled;
     /** `--workspace` and `--keep-panes`, as the run's record keeps them for every attempt. */
     panes?: RunPanes;
     /** A run of a workflow with `events`. */
@@ -712,7 +698,6 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
   // The waits' parking asks the owner, made after it: by then it is.
   const owner: WorkflowOwner = new WorkflowOwner({
     ...(eventWaits ? { eventWaits } : {}),
-    ...(options.run.scheduled ? { scheduled: options.run.scheduled } : {}),
     waits,
     ...(keptSessions ? { keptSessions } : {}),
     sessionLines,
@@ -1074,8 +1059,6 @@ class WorkflowOwner {
       workflow: string;
       /** The names its `events` declares, which `signal` takes. */
       declared: ReadonlySet<string>;
-      /** The schedule that started the run, which `wf.scheduled` reads. */
-      scheduled?: Scheduled;
       /** The operator's choices for every TUI agent's pane on the host. */
       panes?: RunPanes;
     },
@@ -1275,16 +1258,6 @@ class WorkflowOwner {
         this.select(options.waits, branches, selectOptions)) as WorkflowContext["select"],
       timer: (name: string, when: When) => this.timer(options.waits, name, when),
       at: (read: () => Date | null) => timeRead(read),
-      every: (schedule: Schedule | undefined) => {
-        if (!options.eventWaits)
-          throw new Error(
-            "wf.every needs a workflow that declares events: its run parks between times, and is retried when it dies",
-          );
-        const problem = schedule === undefined ? undefined : timetableProblem(schedule);
-        if (problem) throw new Error(`wf.every: ${problem}`);
-        return repeating(schedule);
-      },
-      ...(options.scheduled ? { scheduled: Object.freeze({ ...options.scheduled }) } : {}),
       after: (duration: Duration) => {
         this.#notReading("wf.after()");
         let milliseconds: number;
@@ -1467,35 +1440,19 @@ class WorkflowOwner {
         return read ? [[branch, read] as const] : [];
       }),
     );
-    const repeats = new Map(
-      given.flatMap(([branch, source]) => {
-        const repeat = repeatOf(source);
-        return repeat ? [[branch, repeat.schedule] as const] : [];
-      }),
-    );
-    for (const [branch, schedule] of repeats) {
-      const key = schedule === undefined ? "" : scheduleKey(schedule);
-      const known = this.#repeated.get(branch);
-      if (known !== undefined && known !== key)
-        throw new Error(
-          `select's ${branch}: wf.every has one timetable under a branch's name; name the other branch something else`,
-        );
-      this.#repeated.set(branch, key);
-    }
     const pairs = given.map(
       ([branch, source]) =>
         [
           branch,
-          reads.has(branch) || repeats.has(branch)
+          reads.has(branch)
             ? { name: "at:due", from: branch }
             : sourceTake("select", branch, source),
         ] as const,
     );
     this.#checkSources("select", pairs);
-    // Read at each pass of the wait: a time follows the state, or its timetable, as it moves.
-    const takes = (state: WaitState): WaitTake[] =>
+    // Read at each pass of the wait: a time follows the state as it moves.
+    const takes = (): WaitTake[] =>
       pairs.map(([branch, take]) => {
-        if (repeats.has(branch)) return repeatTake(state, branch, repeats.get(branch), dueAt);
         const read = reads.get(branch);
         const due = read && this.#readTime(branch, read);
         return due === undefined ? take : { ...take, due };
@@ -1505,12 +1462,7 @@ class WorkflowOwner {
       if (scope?.stage !== undefined)
         throw new Error(`select is in stage ${scope.stage}: a loop's wait is not a stage's`);
       const [event] = await this.#holdingWait(scope, async (signal) => [
-        // With no time to work out, they are the same at every pass.
-        await waits.select(
-          reads.size + repeats.size > 0 ? takes : pairs.map(([, take]) => take),
-          labelOf(selectOptions?.label),
-          signal,
-        ),
+        await waits.select(takes, labelOf(selectOptions?.label), signal),
       ]);
       const taken = event as WorkflowEvent<string, JsonValue>;
       const branch = branchOf(pairs, taken) as string;
@@ -1541,8 +1493,6 @@ class WorkflowOwner {
   }
 
   #waiting = false;
-  /** The timetable each `wf.every` branch name has had in this attempt. */
-  readonly #repeated = new Map<string, string>();
   /** The races and sleeps this attempt has run, each by its name once. */
   readonly #raced = new Set<string>();
   /** Each agent's turn an earlier attempt started whose end no wait has taken yet. */
@@ -1584,7 +1534,7 @@ class WorkflowOwner {
    */
   idle(): boolean {
     return (
-      !this.options.stages.working &&
+      this.options.stages.openStage === undefined &&
       this.#inFlight.size === 0 &&
       [...this.#logical.values()].every((agent) => !agent.busy)
     );
@@ -1704,8 +1654,7 @@ class WorkflowOwner {
       post: async (text: string) => {
         if (typeof text !== "string" || text.trim() === "")
           throw new Error("post takes the text to write");
-        // Counted as work: the run must not park while its code is still writing to the team.
-        await this.track(this.#messaging.post(key, text));
+        await this.#messaging.post(key, text);
       },
       release: async (reason) => {
         if (reason !== undefined && typeof reason !== "string")
@@ -2134,7 +2083,7 @@ class WorkflowOwner {
     const keepAlive = given === undefined ? undefined : checkedKeepAlive(spec.key, given);
     const execution = existing
       ? constrainExistingExecution(spec.runtime, existing.identity.execution)
-      : withKnownEffort(resolveExecution(spec.runtime, this.options.runtime.aliases));
+      : withKnownEffort(resolveExecution(spec.runtime, this.options.runtime));
     const paneless = {
       headless: placementOf(execution) === "headless",
       sandboxed:
@@ -4621,20 +4570,6 @@ function timeRead(read: () => Date | null): TimeRead {
   return value as unknown as TimeRead;
 }
 
-/** The timetable of each `wf.every`, by its source. */
-const repeatings = new WeakMap<object, { schedule: Schedule | undefined }>();
-
-/** `wf.every(schedule)`: a select's branch, due again and again. */
-function repeating(schedule: Schedule | undefined): Repeating {
-  const value = Object.freeze({});
-  repeatings.set(value, { schedule });
-  return value as unknown as Repeating;
-}
-
-function repeatOf(value: unknown): { schedule: Schedule | undefined } | undefined {
-  return typeof value === "object" && value !== null ? repeatings.get(value) : undefined;
-}
-
 /** What a time read from state reads; undefined for any other value. */
 function readOf(value: unknown): (() => Date | null) | undefined {
   return typeof value === "object" && value !== null ? timeReads.get(value) : undefined;
@@ -4647,10 +4582,6 @@ function sourceTake(what: string, branch: string, source: unknown): WaitTake {
   if (readOf(source))
     throw new Error(
       `${what}'s ${branch} is wf.at(), a select's: a race answers once, so it takes a timer, wf.timer(name, date)`,
-    );
-  if (repeatOf(source))
-    throw new Error(
-      `${what}'s ${branch} is wf.every(), a select's: a race answers once, so it takes a timer, wf.timer(name, "30m")`,
     );
   if (typeof source === "object" && source !== null && startedTurns.has(source))
     throw new Error(
@@ -5119,6 +5050,45 @@ function operationPrompt(
   ].join("\n");
 }
 
+function resolveExecution(
+  selection: RuntimeSelection,
+  runtime: AgentRuntimeConfig,
+): AgentExecution {
+  if (typeof selection === "string") return resolveAlias(selection, runtime);
+  if ("alias" in selection) {
+    const resolved = resolveAlias(selection.alias, runtime);
+    for (const field of ["harness", "model"] as const) {
+      const required = selection[field];
+      if (required !== undefined && !isDeepStrictEqual(required, resolved[field])) {
+        throw new Error(`runtime alias ${selection.alias} does not satisfy required ${field}`);
+      }
+    }
+    return {
+      ...resolved,
+      ...(selection.effort === undefined ? {} : { effort: selection.effort }),
+      ...storedPlacement(selection),
+    };
+  }
+  const { harness, model, effort } = selection;
+  return {
+    harness,
+    model,
+    ...(effort === undefined ? {} : { effort }),
+    ...storedPlacement(selection),
+  };
+}
+
+/** An agent at an effort its harness does not list is refused before anything runs. */
+function withKnownEffort(execution: AgentExecution): AgentExecution {
+  if (execution.effort === undefined) return execution;
+  if (typeof execution.effort !== "string") {
+    throw new Error(`an effort is a level's name, not ${JSON.stringify(execution.effort)}`);
+  }
+  const refused = effortRefusal(execution.harness, execution.effort);
+  if (refused) throw new Error(refused);
+  return execution;
+}
+
 /** What `set` changes. */
 type SettingsChange = Partial<Pick<AgentExecution, "model" | "effort">>;
 
@@ -5129,6 +5099,26 @@ const REMOVED_SETTINGS_FIELDS = new Set(["id", "deadline", "timeoutMs"]);
 
 function sessionSettings({ model, effort }: AgentExecution): SessionSettings {
   return { model, ...(effort === undefined ? {} : { effort }) };
+}
+
+/** A TUI is the default and is left unsaid, so the same agent always has one identity. */
+function storedPlacement(choice: PlacementChoice): PlacementChoice {
+  knownPlacement(choice);
+  return placementOf(choice) === "headless" ? { placement: "headless" } : {};
+}
+
+/** A workflow is untyped JavaScript at run time; a misspelt placement must not become a TUI. */
+function knownPlacement(choice: PlacementChoice): void {
+  if (
+    choice.placement !== undefined &&
+    choice.placement !== "tui" &&
+    choice.placement !== "headless"
+  ) {
+    const renamed = (choice.placement as string) === "pane" ? ` ("pane" is now "tui")` : "";
+    throw new Error(
+      `unknown placement ${JSON.stringify(choice.placement)}; expected tui or headless${renamed}`,
+    );
+  }
 }
 
 /**
@@ -5218,6 +5208,18 @@ function constrainExistingExecution(
     throw new Error("existing agent uses a different placement");
   }
   return existing;
+}
+
+function resolveAlias(alias: string, runtime: AgentRuntimeConfig): AgentExecution {
+  const selected = runtime.aliases[alias];
+  if (!selected) throw new Error(`unknown runtime alias: ${alias}`);
+  // Placement is the agent's to choose, never the operator's, so only the target is copied.
+  return {
+    harness: selected.harness,
+    model: selected.model,
+    ...(selected.effort === undefined ? {} : { effort: selected.effort }),
+    alias,
+  };
 }
 
 function assertCompatibleAgent(

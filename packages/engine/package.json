@@ -35,7 +35,6 @@
   ],
   "dependencies": {
     "@agentswf/contract": "workspace:*",
-    "@agentswf/definitions": "workspace:*",
     "@agentswf/harness": "workspace:*",
     "@agentswf/sandbox": "workspace:*",
     "typebox": "^1.3.34"

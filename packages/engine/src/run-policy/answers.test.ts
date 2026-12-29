@@ -90,17 +90,6 @@ test("of two people's retries at the same time, a select's took is of one", () =
   expect(due([woken])).toEqual([["lead", 1]]);
 });
 
-test("a repeat that comes at a retry's time takes no retry", () => {
-  const repeat = { id: ids.at("daily", iso(T)), branch: "daily", due: iso(T), since: iso(T - 1) };
-  const lines: RunLine[] = [
-    answering,
-    took("m1"),
-    failed(["m1"], T),
-    { kind: "took", ...head(), took: [repeat] },
-  ];
-  expect(pendingRetries(fold(lines, [reply("m1")]).unanswered).get("engineer")?.due).toBe(iso(T));
-});
-
 describe("what is unanswered", () => {
   test("a taken reply, until it is settled: not one no wait took, nor another participant's", () => {
     const events = [reply("m1"), reply("m2"), reply("x", "other"), reply("late")];

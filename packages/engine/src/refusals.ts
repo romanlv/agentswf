@@ -7,7 +7,6 @@ import { EngineRefused } from "./project-engine";
 import { RunNotFound } from "./run-state";
 import { isSystemError, RunUnreachable } from "./run-unreachable";
 import { RunRefused } from "./runs";
-import { ScheduleRefused } from "./schedules";
 import { WorkflowFileError } from "./workflow-loader";
 
 /** Every code a command refuses with. */
@@ -44,8 +43,7 @@ function refusalCode(error: unknown): RefusalCode | undefined {
     error instanceof RunNotFound ||
     error instanceof WorkflowFileError ||
     error instanceof RunUnreachable ||
-    error instanceof RunRefused ||
-    error instanceof ScheduleRefused
+    error instanceof RunRefused
     ? error.code
     : undefined;
 }

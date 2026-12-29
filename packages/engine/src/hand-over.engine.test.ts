@@ -36,13 +36,12 @@ beforeAll(() => {
   fixture = join(root, "fixture");
   const modules = join(fixture, "node_modules");
   copyPackage("agentswf", join(modules, "agentswf"));
-  for (const name of ["engine", "contract", "harness", "sandbox", "definitions"])
+  for (const name of ["engine", "contract", "harness", "sandbox"])
     copyPackage(name, join(modules, "@agentswf", name));
   symlinkSync(
     realpathSync(join(PACKAGES, "engine/node_modules/typebox")),
     join(modules, "typebox"),
   );
-  symlinkSync(realpathSync(join(PACKAGES, "definitions/node_modules/yaml")), join(modules, "yaml"));
   // The copy says which engine ran each command and each attempt, to a file, since an attempt
   // inherits little of the environment; and it serves a surface of its own.
   const cli = join(modules, "@agentswf/engine/src/operator-cli.ts");

@@ -98,14 +98,10 @@ export type {
   SandboxRef,
   SandboxSpec,
 } from "./sandboxes";
-// A schedule's data schema and its type, under one name.
-export type { Schedule, Scheduled, Schedules } from "./schedules";
-export { Tick } from "./schedules";
 export { DeadlineExceededError } from "./timing";
 export type {
   Duration,
   Next,
-  Repeating,
   Signal,
   Source,
   Timeout,

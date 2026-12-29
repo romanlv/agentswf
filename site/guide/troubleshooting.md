@@ -152,7 +152,7 @@ one built in.
 ### `unknown runtime alias`
 
 ```text
-unknown runtime alias: opus; there is claude, codex
+unknown runtime alias: opus
 ```
 
 A `runtime` given as a bare string is an alias, and only `claude` and `codex` exist. To name a
