@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
+import type { FSWatcher, watch } from "node:fs";
 import { appendFile, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,12 +10,15 @@ import { prepareTurnRecord } from "./record";
 
 const marker = "[awf-delivery:test]";
 
+/** Pauses of 20 ms, about 4 s: past the rescan that finds a file no event told of. */
+const PASSES = 200;
+
 /** claude's transcript for `cwd`, read as the pane host reads it, through its spec. */
 async function prepareClaudeReceipt(
   cwd: string,
   watched: string,
   home?: string,
-  options: { sessionRef?: string } = {},
+  options: { sessionRef?: string; watchDirectory?: typeof watch } = {},
 ) {
   const record = HARNESSES.claude.turnRecord!;
   return prepareTurnRecord(
@@ -25,6 +30,7 @@ async function prepareClaudeReceipt(
     }),
     watched,
     () => record.reducer(watched),
+    options.watchDirectory ? { watchDirectory: options.watchDirectory } : {},
   );
 }
 const user = (uuid = "input") => ({
@@ -209,7 +215,7 @@ test("empty transcript churn stays bounded without failing our receipt", async (
         },
       },
       async () => {
-        if (++generation > 70) return false;
+        if (++generation > PASSES) return false;
         if (generation <= 30)
           for (let index = 0; index < 10; index++)
             await writeFile(join(directory, `${generation}-${index}.jsonl`), "");
@@ -218,7 +224,7 @@ test("empty transcript churn stays bounded without failing our receipt", async (
             join(directory, "ours.jsonl"),
             `${JSON.stringify(user())}\n${JSON.stringify(assistant("input"))}\n`,
           );
-        await Bun.sleep(1);
+        await Bun.sleep(generation <= 31 ? 1 : 20);
         return true;
       },
     );
@@ -416,7 +422,7 @@ test.each(["truncate", "replace", "delete"])(
           },
         },
         async () => {
-          if (++passes > 50) return false;
+          if (++passes > PASSES) return false;
           if (passes !== 1) {
             await Bun.sleep(20);
             return true;
@@ -506,6 +512,42 @@ test("unread candidates survive the per-pass byte budget without later file even
   }
 });
 
+test("a file no event told of is found all the same", async () => {
+  const home = await mkdtemp(join(tmpdir(), "awf-receipt-"));
+  const directory = join(home, "projects", "-probe");
+  await mkdir(directory, { recursive: true });
+  const silent = () => Object.assign(new EventEmitter(), { close() {} }) as unknown as FSWatcher;
+  try {
+    const receipt = await prepareClaudeReceipt("/probe", marker, home, {
+      watchDirectory: silent as unknown as typeof watch,
+    });
+    let passes = 0;
+    let received = false;
+    await receipt.watch(
+      new AbortController().signal,
+      {
+        accepted: () => {},
+        received: () => {
+          received = true;
+        },
+      },
+      async () => {
+        if (++passes > PASSES) return false;
+        if (passes === 1)
+          await writeFile(
+            join(directory, "ours.jsonl"),
+            `${JSON.stringify(user())}\n${JSON.stringify(assistant("input"))}\n`,
+          );
+        await Bun.sleep(20);
+        return true;
+      },
+    );
+    expect(received).toBe(true);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("an evicted split marker is reread from its baseline", async () => {
   const home = await mkdtemp(join(tmpdir(), "awf-receipt-"));
   const directory = join(home, "projects", "-probe");
@@ -528,7 +570,7 @@ test("an evicted split marker is reread from its baseline", async () => {
         },
       },
       async () => {
-        if (++passes > 50) return false;
+        if (++passes > PASSES) return false;
         if (passes === 1)
           await appendFile(path, `${input.slice(35)}\n${JSON.stringify(assistant("input"))}\n`);
         await Bun.sleep(20);
