@@ -133,7 +133,7 @@ test("a handler's own turns, awaited and started, with nothing after them, leave
   const started = Date.now();
   const run = await testWorkflow(
     watcher({
-      window: "0.15s",
+      window: "1s",
       onTimeout: async (agent) => {
         calls.push(Date.now() - started);
         await agent.run({ prompt: "wrap up" });
@@ -146,7 +146,7 @@ test("a handler's own turns, awaited and started, with nothing after them, leave
   expect(calls).toHaveLength(1);
   expect(run.turnsOf("investigator")).toHaveLength(3);
   // No window after the handler's turns: it parks well before another would pass.
-  expect(Date.now() - started).toBeLessThan(calls[0]! + 150);
+  expect(Date.now() - started).toBeLessThan(calls[0]! + 1_000);
 });
 
 test("an event during onTimeout is returned once it finishes, and its turn opens a new window", async () => {
