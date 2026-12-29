@@ -548,6 +548,48 @@ test("a file no event told of is found all the same", async () => {
   }
 });
 
+test("a file an event tells of is read before the directory is read again", async () => {
+  const home = await mkdtemp(join(tmpdir(), "awf-receipt-"));
+  const directory = join(home, "projects", "-probe");
+  await mkdir(directory, { recursive: true });
+  let tell: (event: string, name: string) => void = () => {};
+  const told = (_path: unknown, _options: unknown, listener: typeof tell) => {
+    tell = listener;
+    return Object.assign(new EventEmitter(), { close() {} }) as unknown as FSWatcher;
+  };
+  try {
+    const receipt = await prepareClaudeReceipt("/probe", marker, home, {
+      watchDirectory: told as unknown as typeof watch,
+    });
+    let passes = 0;
+    let received = false;
+    await receipt.watch(
+      new AbortController().signal,
+      {
+        accepted: () => {},
+        received: () => {
+          received = true;
+        },
+      },
+      async () => {
+        // The first pause ends the first scan; two more at once are far within a rescan's second.
+        if (++passes > 3) return false;
+        if (passes === 1) {
+          await writeFile(
+            join(directory, "ours.jsonl"),
+            `${JSON.stringify(user())}\n${JSON.stringify(assistant("input"))}\n`,
+          );
+          tell("rename", "ours.jsonl");
+        }
+        return true;
+      },
+    );
+    expect(received).toBe(true);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test("an evicted split marker is reread from its baseline", async () => {
   const home = await mkdtemp(join(tmpdir(), "awf-receipt-"));
   const directory = join(home, "projects", "-probe");

@@ -83,7 +83,7 @@ function misfitNames(spot: AnySpot, shape: Fields, known: Shape[], elsewhere: El
   const lacking = (shape.required ?? []).filter((name) => !names.includes(name));
   const extra =
     shape.additionalProperties === false
-      ? spot.children().filter(({ key }) => !Object.hasOwn(shape.properties, key.value))
+      ? spot.children().filter(({ name }) => !Object.hasOwn(shape.properties, String(name)))
       : [];
   const misfits: Misfit[] = extra.map(({ key }) => ({
     size: 1,

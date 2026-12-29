@@ -1,5 +1,5 @@
 import { constants, type FSWatcher, watch } from "node:fs";
-import { open, opendir } from "node:fs/promises";
+import { lstat, open, opendir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseRow, record, text } from "../json";
 
@@ -334,11 +334,14 @@ export async function prepareTurnRecord(
             }
           }
           if (watcherFailure) throw watcherFailure;
-          if (performance.now() - scannedAt >= RESCAN_MS) rescanRequested = true;
+          if (!scan && performance.now() - scannedAt >= RESCAN_MS) rescanRequested = true;
           if (!scan && rescanRequested && !reportedAcceptance && dirty.size < SCAN_BATCH) {
             scan = fileNames();
             rescanRequested = false;
-            scannedAt = performance.now();
+          }
+          if (scan && reportedAcceptance) {
+            await scan.return(undefined);
+            scan = undefined;
           }
           if (scan && dirty.size < SCAN_BATCH) {
             for (let count = 0; count < SCAN_BATCH; count++) {
@@ -346,6 +349,7 @@ export async function prepareTurnRecord(
               const next = await scan.next();
               if (next.done) {
                 scan = undefined;
+                scannedAt = performance.now();
                 break;
               }
               const name = next.value;
@@ -355,22 +359,11 @@ export async function prepareTurnRecord(
                 enqueue(name);
                 continue;
               }
-              const file = await open(
-                join(directory, name),
-                constants.O_RDONLY | constants.O_NOFOLLOW,
-              ).catch((error: unknown) => {
+              const stat = await lstat(join(directory, name)).catch((error: unknown) => {
                 if (protectedFile(name)) throw error;
                 return undefined;
               });
-              if (!file) continue;
-              try {
-                const stat = await file.stat();
-                if (stat.ino !== before.inode || stat.size !== before.offset) enqueue(name);
-              } catch (error) {
-                if (protectedFile(name)) throw error;
-              } finally {
-                await file.close();
-              }
+              if (stat && (stat.ino !== before.inode || stat.size !== before.offset)) enqueue(name);
             }
           }
           for (const [name, cursor] of cursors)
