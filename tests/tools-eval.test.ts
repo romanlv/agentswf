@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { ITEMS } from "../examples/tools/workflow";
 import type { OutputRecord, RunLogLine } from "../packages/contract/src/records";
 import { firstTry, problems, slowProblems } from "./tools.eval";
+import { ITEMS } from "./workflows/tools/workflow";
 
 /** A record with only the fields the checks read. */
 const line = (fields: object) => fields as RunLogLine;

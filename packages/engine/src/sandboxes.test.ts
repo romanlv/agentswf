@@ -155,6 +155,54 @@ async function turnsOf(home: string): Promise<{ argv: string; env: string[] }[]>
 }
 
 describe("sandboxed agents", () => {
+  /** A docker whose sandboxes take `openMs` to open, and longer than the run's own grace to remove. */
+  function slowDocker(openMs = 0) {
+    const { run, providers } = setup();
+    const { provider } = createFakeSandboxProvider();
+    const removed: string[] = [];
+    const opening = Promise.withResolvers<void>();
+    const docker: typeof provider = {
+      ...provider,
+      async open(spec, context) {
+        opening.resolve();
+        await Bun.sleep(openMs);
+        const opened = await provider.open(spec, context);
+        return {
+          ...opened,
+          async close() {
+            await Bun.sleep(6_000);
+            await opened.close();
+            removed.push(spec.key);
+          },
+        };
+      },
+    };
+    Object.assign(providers.installed, { docker });
+    return { run, removed, opening: opening.promise };
+  }
+
+  test("a finished run whose docker sandbox takes seconds to remove still succeeds", async () => {
+    const { run, removed } = slowDocker();
+    const { value } = await run(async (context) => {
+      await context.sandboxes.open({ key: "box", docker: {} });
+      return "done";
+    });
+    expect(value).toBe("done");
+    expect(removed).toEqual(["box"]);
+  }, 12_000);
+
+  test("a run that fails while a docker sandbox is opening waits for its removal", async () => {
+    const { run, removed, opening } = slowDocker(1_000);
+    const failure = await run(async (context) => {
+      void context.sandboxes.open({ key: "box", docker: {} }).catch(() => undefined);
+      await opening;
+      throw new Error("boom");
+    }).catch((error: unknown) => error);
+    expect(String((failure as Error).cause)).toContain("boom");
+    expect(String((failure as Error).cause)).not.toContain("cleanup failed");
+    expect(removed).toEqual(["box"]);
+  }, 14_000);
+
   test("two share a sandbox and one has its own; every turn runs inside and is reaped", async () => {
     const { events, run, runRoot } = setup();
     process.env.AWF_ENGINE_ONLY = "leaked";

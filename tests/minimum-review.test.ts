@@ -1,10 +1,4 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-  type AcceptedReview,
-  createMinimumReview,
-  type MinimumReviewArgs,
-  type ReviewLens,
-} from "../examples/minimum-review/workflow";
 import type { ResultSubmitResponse } from "../packages/contract/src/wire";
 import type {
   AgentStructuredTurnSpec,
@@ -21,6 +15,12 @@ import type {
 } from "../packages/harness/src/adapter";
 import { createSingleSessionHostFactory } from "../packages/harness/src/single-session-host";
 import { createFakeAdapter } from "../packages/harness/src/testing/fake";
+import {
+  type AcceptedReview,
+  createMinimumReview,
+  type MinimumReviewArgs,
+  type ReviewLens,
+} from "./workflows/minimum-review/workflow";
 
 const runDirs = createTempRunDirs();
 const { tempRunDir } = runDirs;
@@ -31,7 +31,7 @@ const minimumReview = createMinimumReview({
   maintainability: "maintainability",
 });
 
-// What the review does with its answers is tested beside it, in examples/minimum-review; these
+// What the review does with its answers is tested beside it, in workflows/minimum-review; these
 // check what the engine does for it.
 describe("minimum two-agent review", () => {
   test("the initial turn and its nudge share one deadline capped by the workflow", async () => {
@@ -150,7 +150,7 @@ describe("minimum two-agent review", () => {
 });
 
 function args(): MinimumReviewArgs {
-  return { target: "examples/minimum-review/fixtures/review-target.ts" };
+  return { target: "tests/workflows/minimum-review/fixtures/review-target.ts" };
 }
 
 function runtime(adapter: AgentSessionAdapter): AgentRuntimeConfig {

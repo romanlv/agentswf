@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 export const WORKSPACE_MANIFEST_GLOBS = [
   "{packages,experiments}/*/package.json",
   "examples/package.json",
+  "tests/workflows/package.json",
 ] as const;
 
 /**

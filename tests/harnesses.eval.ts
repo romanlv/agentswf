@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import type { QuickCheckResult } from "../examples/quick-check/workflow";
 import type { OutputRecord } from "../packages/contract/src/records";
 import { assertLiveOptIn, recorded, report, runLive } from "./live";
+import type { QuickCheckResult } from "./workflows/quick-check/workflow";
 
 /**
  * Every harness awf runs, live, on its cheapest model: each headless, and claude, pi, cursor and agy in a
@@ -10,7 +10,7 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * is unknown, and in a pane it prints no usage. One run of nine agents, about 40 s and $0.26 at
  * list prices.
  */
-const QUICK_CHECK = join(import.meta.dir, "../examples/quick-check/workflow.ts");
+const QUICK_CHECK = join(import.meta.dir, "./workflows/quick-check/workflow.ts");
 const HARNESSES = [
   "codex",
   "pi",

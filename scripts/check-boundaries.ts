@@ -121,7 +121,10 @@ const AGENT_CLI = "packages/engine/src/agent-cli";
 const CLIENT = "packages/engine/src/client";
 
 /** The example modules that write a workflow's own state. */
-const OWN_STATE = "{nudges,case-chat}/{ledger,case-file}.ts";
+const OWN_STATE = ["site/guide/nudges/ledger.ts", "case-chat/case-file.ts"];
+
+/** Workflows written as an author outside the repository writes one. */
+const AUTHORED = ["examples", "tests/workflows"];
 
 const RULES: Rule[] = [
   { dir: "packages/contract", allow: [], pure: true },
@@ -280,32 +283,36 @@ const RULES: Rule[] = [
   { dir: COMPARE, files: "**/*.test.ts", allow: [] },
   // An example imports what an author outside the repository does: `agentswf/workflow`,
   // `agentswf/typebox` for its schemas, and `agentswf/definitions` for its agents' files.
-  {
-    dir: "examples",
-    except: ["**/*.test.ts", "**/*.driver.ts", "**/evals/**", OWN_STATE],
-    forbid: [
-      {
-        pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|definitions)$))/,
-        reason:
-          "a workflow is written against the author surface, agentswf/workflow, agentswf/typebox and agentswf/definitions",
-      },
-    ],
-    pure: true,
-  },
+  ...AUTHORED.map(
+    (dir): Rule => ({
+      dir,
+      except: ["**/*.test.ts", "**/*.driver.ts", "**/evals/**", ...OWN_STATE],
+      forbid: [
+        {
+          pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|definitions)$))/,
+          reason:
+            "a workflow is written against the author surface, agentswf/workflow, agentswf/typebox and agentswf/definitions",
+        },
+      ],
+      pure: true,
+    }),
+  ),
   // State that outlives the process is kept in files: the time a wait reads (034's Q9), in the
-  // nudges example's ledger, and what people asked for (051), in case-chat's case file. These two
+  // nudges sample's ledger, and what people asked for (051), in case-chat's case file. These two
   // are the only example modules that write one.
-  {
-    dir: "examples",
-    files: OWN_STATE,
-    allow: [],
-    forbid: [
-      {
-        pattern: /^@agentswf\//,
-        reason: "the file is the workflow's own state, not a use of awf",
-      },
-    ],
-  },
+  ...OWN_STATE.map(
+    (files): Rule => ({
+      dir: "examples",
+      files,
+      allow: [],
+      forbid: [
+        {
+          pattern: /^@agentswf\//,
+          reason: "the file is the workflow's own state, not a use of awf",
+        },
+      ],
+    }),
+  ),
   // A program that drives a workflow's runs, as one outside the repository does: it imports the
   // workflow and agentswf/client, and may use the runtime, as a webhook handler does (story 040).
   {
@@ -333,16 +340,18 @@ const RULES: Rule[] = [
   },
   // A workflow's test is written against the testing surface, as an author outside the repository
   // writes one; it may read and write files, as its fakes do.
-  {
-    dir: "examples",
-    files: "**/*.test.ts",
-    forbid: [
-      {
-        pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|definitions|testing)$))/,
-        reason: "a workflow's test uses the author surface and agentswf/testing alone",
-      },
-    ],
-  },
+  ...AUTHORED.map(
+    (dir): Rule => ({
+      dir,
+      files: "**/*.test.ts",
+      forbid: [
+        {
+          pattern: /^(@agentswf\/|agentswf(?!\/(workflow|typebox|definitions|testing)$))/,
+          reason: "a workflow's test uses the author surface and agentswf/testing alone",
+        },
+      ],
+    }),
+  ),
 ];
 
 /**

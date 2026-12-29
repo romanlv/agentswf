@@ -135,6 +135,6 @@ and handler a real call goes through, and gets back the result, the failure or t
 ## See also
 
 - [Tools in the workflow API](/reference/workflow-api#tools-the-agent-calls-your-code)
-- [`examples/tools`](https://github.com/romanlv/agentswf/tree/main/examples/tools): an agent
-  triages a backlog through three tools, one taught as JSON, with its tests
+- [`examples/case-chat`](https://github.com/romanlv/agentswf/tree/main/examples/case-chat): an
+  agent closes the case it works on through a tool, with its tests
 - [Agents](/guide/agents): opening an agent and giving it turns

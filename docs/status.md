@@ -56,7 +56,7 @@ exists, the code is right, then this page.
   Every agent's `billing` is read from its harness's login, a headless claude's included: it draws
   on the plan.
 - Two workflows have run live:
-  - `examples/minimum-review/review-loop.ts`, two reviewers in parallel (story 001);
+  - `tests/workflows/minimum-review/review-loop.ts`, two reviewers in parallel (story 001);
   - catalogue review, 21 codex agents over lenses with a verifier per finding, from an entry point
     outside this repository (see [`examples/README.md`](../examples/README.md)).
 - `awf test` runs a workflow's tests, in any folder, with nothing installed there unless it
@@ -70,11 +70,11 @@ exists, the code is right, then this page.
 - `agent.compact({ prompt })` runs the harness's own compaction with the workflow's focus (story
   015, ADR 0007), within the workflow's deadline unless `timeout` bounds it: every harness in its
   TUI, and headless all but cursor, which refuses.
-  `examples/compaction` checks each live.
+  `tests/workflows/compaction` checks each live.
 - `awf run --here`, typed in a claude, codex, pi, cursor or agy session in a Herdr pane, starts the run
   in a tab of its own, which drives that session as an agent through `agents.caller` and hands it
   back with a last message (story 014, ADR 0010). The `awf-run` skill wraps it.
-- `examples/quick-check` asks each named harness a known-answer question, with a follow-up in the
+- `tests/workflows/quick-check` asks each named harness a known-answer question, with a follow-up in the
   same session. It is the cheap smoke test for a harness and its accounting.
 - A workflow opens sandboxes and puts agents in them, shared or private, with
   `wf.sandboxes.open` or `sandbox` on an agent (story 004). A sandbox's agents see the paths
@@ -299,7 +299,7 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
   (timers, signals, participants, agents, turns); `race`, recorded by name; `select`, a loop beside
   `receive`; `sleep` in any workflow; `until` gone. A test's clock skips to the next timer. A
   select's branch can be a time read from state, `wf.at(() => date)`, that follows the state
-  as it moves (`examples/nudges`).
+  as it moves (`examples/site/guide/nudges`).
 - [038 — the agents.wf site](stories/038-agents-wf-site.md): done. agents.wf, VitePress, serves
   the guide, patterns and reference for people and an `llms.txt` for agents; CI deploys it on each
   release, or when `bun run deploy-site` asks.

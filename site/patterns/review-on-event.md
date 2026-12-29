@@ -86,8 +86,7 @@ process and runs no turn.
 - **A failed or timed-out turn closes its agent** for the rest of the attempt. The sample logs it
   and waits; the run parks, and the next push wakes it with the reviewer opened again on its
   session. The failed head, and one pushed during the failed review, aren't reviewed unless
-  another push comes. Retry on a timer, as the fuller sketch below does, if a missed review
-  matters.
+  another push comes. Retry on a [timer](/guide/timers) if a missed review matters.
 - **Event ids deduplicate.** `--event-id` names one occurrence: a webhook delivered twice is
   accepted once. Without one, nothing deduplicates.
 - **Check what becomes a name.** Event ids and stage names are lowercase letters, digits, `.`,
@@ -97,14 +96,12 @@ process and runs no turn.
   `awf emit` on the machine that holds the repository. A failed or crashed run is woken by
   `awf tick`, which you run on a schedule. [Hosting events](/guide/hosting-events) sets both up.
 
-## The full version
+## A reviewer that answers back
 
-[`examples/event-sketches/mr-review.ts`](https://github.com/romanlv/agentswf/blob/main/examples/event-sketches/mr-review.ts)
-is the same run grown to a real review bot for GitLab: findings kept in a ledger, each posted as
-a thread and resolved when fixed, a summary note, a retry after a failed review, and compaction
-between reviews. Beside it, `mr-tick.ts` is the poller that tells each merge request's run what
-changed. Both are type-checked sketches: the ledger and GitLab calls are declared, not written,
-so they don't run as they are.
+[`examples/branch-review`](https://github.com/romanlv/agentswf/tree/main/examples/branch-review)
+is the same idea with a conversation: the reviewer keeps its session from push to push, says which of
+its findings a push fixes, and answers what the author writes. Its prompts are in a `.md` file, one
+for each event: [Definitions](/guide/definitions).
 
 ## See also
 

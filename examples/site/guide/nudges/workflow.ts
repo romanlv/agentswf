@@ -1,5 +1,9 @@
 import { typed } from "agentswf/typebox";
-import { type Duration, defineWorkflow, ParticipantReply } from "agentswf/workflow";
+import {
+  type Duration,
+  defineWorkflow,
+  ParticipantReply,
+} from "agentswf/workflow";
 import Type from "typebox";
 import { Ledger } from "./ledger";
 
@@ -19,7 +23,7 @@ export const Asked = typed(
 export const Nudge = typed(Type.Object({ text: Type.String() }));
 
 /**
- * Story 037's time read from state: a question waits for the engineer's answer, nudging while it
+ * A question waits for the engineer's answer, nudging while it
  * waits. The next nudge's time lives in the run's ledger, and the select's `nudge` branch reads it
  * at each wait: a nudge sets the next one, a reply of "later" moves it, and an answer clears it. No
  * timer per nudge, no name per move, no stale nudge to ignore. The ledger is a file,
@@ -35,7 +39,8 @@ export default defineWorkflow({
   starts: ["question.asked"],
   async run(wf) {
     const asked = wf.started;
-    if (asked?.name !== "question.asked") return wf.stop("started by hand: send question.asked");
+    if (asked?.name !== "question.asked")
+      return wf.stop("started by hand: send question.asked");
     const { question, nudgeAfter, putOff, maxNudges } = asked.data;
     const ledger = await Ledger.open(`${wf.cwd}/.nudges/${wf.runId}.json`, () =>
       wf.after(nudgeAfter as Duration),
@@ -44,11 +49,19 @@ export default defineWorkflow({
     await wf.stage("ask", () => engineer.post(question));
     const writer = await wf.agents.open({
       key: "writer",
-      runtime: { harness: "codex", model: "gpt-6-luna", effort: "low", placement: "headless" },
+      runtime: {
+        harness: "codex",
+        model: "gpt-6-luna",
+        effort: "low",
+        placement: "headless",
+      },
     });
     // #region select
     for await (const next of wf.select(
-      { reply: wf.signal("engineer:reply"), nudge: wf.at(() => ledger.nextNudge()) },
+      {
+        reply: wf.signal("engineer:reply"),
+        nudge: wf.at(() => ledger.nextNudge()),
+      },
       { label: () => `awaiting an answer, ${ledger.nudges} nudged` },
     )) {
       if (next.reply) {
@@ -67,7 +80,9 @@ export default defineWorkflow({
             prompt: `Write one short, friendly sentence nudging an engineer to answer this question: "${question}". This is nudge ${n} of ${maxNudges}.`,
             schema: Nudge,
           });
-          const text = drafted.outcome.answered ? drafted.outcome.value.text : `Nudge: ${question}`;
+          const text = drafted.outcome.answered
+            ? drafted.outcome.value.text
+            : `Nudge: ${question}`;
           await engineer.post(text);
         });
         if (n >= maxNudges) {

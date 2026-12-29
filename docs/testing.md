@@ -18,10 +18,9 @@ fake Herdr CLI, and fake session files stand in for the harnesses' usage logs.
 
 A workflow's own logic is tested beside it, in `workflow.test.ts`, against `agentswf/testing`: each
 agent scripted, the real engine between them, milliseconds a test ([the testing
-API](../site/reference/testing-api.md) says how). Every example has one but `quick-check`,
-`keep-alive` and `sandbox-probe`, which exist to watch real agents, `log-color-check.workflow.ts`,
-which only logs, and the event sketches' ticks, `mr-tick.ts` and `dd-tick.ts`; the sketches' own
-tests are placeholders until they run. `bun test examples` runs just those.
+API](../site/reference/testing-api.md) says how). Every example has one but
+`refund-desk`, which is checked on cases with real agents. `bun test examples` runs just those. The
+workflows awf's own evals and tests drive are in `tests/workflows/`, most with a test beside them.
 Write one when a workflow gains a branch, a loop or a new outcome to handle, and change the
 workflow's tests with the workflow. The tests in `tests/` check what the engine and `awf run` do
 for a workflow, and `tests/workflow-api-samples.test.ts` runs the API pages' samples with `awf
@@ -259,7 +258,7 @@ agents yet.
 ### 3. Smoke — by hand, when you want to see one harness answer
 
 ```sh
-bun awf run examples/quick-check/workflow.ts -- codex
+bun awf run tests/workflows/quick-check/workflow.ts -- codex
 ```
 
 What the `harnesses` eval runs, without assertions: the answers print on stdout.
@@ -267,8 +266,8 @@ What the `harnesses` eval runs, without assertions: the answers print on stdout.
 ### 4. Acceptance — a real workload, dollars
 
 Catalogue review over a real diff: 19–21 agents, 8–14 min, $4–7. The workflow is
-`examples/catalogue-review/`; the lens catalogue it reads, and the entry point beside it, live
-outside this repository. Run it only when a story's acceptance says so,
+`examples/catalogue-review/`; its `review.ts` has a small catalogue, and the one an acceptance run
+reads lives outside this repository. Run it only when a story's acceptance says so,
 as story 002 did to check accounting against the session files.
 
 ## When to run what
@@ -290,11 +289,11 @@ as story 002 did to check accounting against the session files.
   or a harness's settings flags; `tools` for workflow tools, the
   lesson, flags on `wfa tool` or `wfa result`, or a harness's shell limits; `calling-session` for
   `awf run --here`, `agents.caller` or the caller's Herdr backend. `awf runs`, `awf logs` and the
-  activity readers have no eval: run `examples/quick-check` on the harness you changed, headless and
+  activity readers have no eval: run `tests/workflows/quick-check` on the harness you changed, headless and
   in its TUI (`-- pi pi-tui`), and in another shell follow it with the `awf logs` its first line
   names, then `--after {cursor} --wait 90s` as each page says. Pane layout, `--workspace`,
   `--keep-panes` and the marks that sweep a dead run's panes have no eval, as their result is what a
-  person sees: run `awf run examples/pane-layout/workflow.ts --workspace origin --keep-panes always`
+  person sees: run `awf run tests/workflows/pane-layout/workflow.ts --workspace origin --keep-panes always`
   from a Herdr pane and look (three codex luna agents, a few cents).
 - **Before a release:** level 1, then `bun run eval`, then `bun run release --dry-run`, which packs
   every package and checks what it holds. For the lab, from `examples/refund-desk`, with `awf-lab`

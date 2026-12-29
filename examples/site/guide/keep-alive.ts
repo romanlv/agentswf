@@ -11,19 +11,23 @@ const WINDOW = "90s";
 const FOCUS = "Keep every note's text exactly, in order; drop everything else.";
 
 /**
- * An agent kept alive between events (story 036): each `note` is a turn for the same claude TUI agent
+ * An agent kept alive between events: each `note` is a turn for the same claude TUI agent
  * while its window is open; once the window passes, `onTimeout` compacts it and the run parks. The
  * next `note` wakes it on the compacted session.
  */
 export default defineWorkflow({
-  meta: { name: "keep-alive", description: "Notes kept by one claude kept alive between them." },
+  meta: {
+    name: "keep-alive",
+    description: "Notes kept by one claude kept alive between them.",
+  },
   file: import.meta.path,
   events: { note: Note },
   async run(wf) {
     const noter = await wf.agents.open({
       key: "noter",
       runtime: { harness: "claude", model: "claude-haiku-5-5" },
-      instructions: "You keep notes. Each turn gives you one; remember every one you are given.",
+      instructions:
+        "You keep notes. Each turn gives you one; remember every one you are given.",
       keepAlive: {
         window: WINDOW,
         onTimeout: async (agent) => {

@@ -20,7 +20,7 @@ is the consent, and it names no payload or provider either.
 
 Known context: there are 24 live evals (`tests/*.eval.ts`, counted 2026-11-29), across claude, codex, pi and
 cursor, sandboxes and the review judge. `minimum-review` sends only the disposable contents copied
-from `examples/minimum-review/fixtures/review-target.ts`; it rejects metered credentials,
+from `tests/workflows/minimum-review/fixtures/review-target.ts`; it rejects metered credentials,
 fingerprints the repository, retains private evidence, and does not retry. Other evals and general
 workflows select different targets and providers, so a hard-coded confirmation string is not a
 reusable interface.

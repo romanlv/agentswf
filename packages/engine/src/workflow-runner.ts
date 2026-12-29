@@ -1958,7 +1958,8 @@ class WorkflowOwner {
 
   async close(): Promise<unknown[]> {
     this.#closing ??= (async (): Promise<unknown[]> => {
-      const grace = CLEANUP_GRACE_MILLISECONDS + PANE_CLOSE_MILLISECONDS * this.openPanes();
+      const sandboxGrace = CLEANUP_GRACE_MILLISECONDS + this.options.sandboxes.closeMilliseconds();
+      const grace = sandboxGrace + PANE_CLOSE_MILLISECONDS * this.openPanes();
       const deadline = { unixMilliseconds: Date.now() + grace };
       this.#closed = true;
       // Nothing more is delivered; what was held is recorded undelivered.
@@ -2019,7 +2020,7 @@ class WorkflowOwner {
             sandboxes
               .release()
               .then(async (released) => [...released, ...(await sandboxes.close())]),
-            { unixMilliseconds: Date.now() + CLEANUP_GRACE_MILLISECONDS },
+            { unixMilliseconds: Date.now() + sandboxGrace },
           ).catch((late: unknown) => [late]);
           return [new Error(`agent cleanup exceeded ${grace}ms shutdown grace`), ...closed];
         }

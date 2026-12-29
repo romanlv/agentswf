@@ -161,6 +161,9 @@ function recordOf({
   };
 }
 
+/** Docker takes seconds to remove each of a box's two containers and its network. */
+const BOX_CLOSE_MILLISECONDS = 15_000;
+
 const NOT_A_SANDBOX = "an agent's sandbox is a ref from sandboxes.open or an inline spec";
 const NOT_OPENED = "not a sandbox this run opened; pass the ref sandboxes.open returned";
 
@@ -176,6 +179,8 @@ export class RunSandboxes {
   readonly #asideKeys = new Set<string>();
   /** Every sandbox that opened, in order, closed early or not: what the record lists. */
   readonly #opened: RunSandbox[] = [];
+  /** The directories of the docker sandboxes opening, open or still closing. */
+  readonly #boxes = new Set<string>();
   readonly #refs = new WeakMap<object, RunSandbox>();
   /** The refs a boxed run's `open` returned. */
   readonly #asideRefs = new WeakSet<object>();
@@ -392,6 +397,11 @@ export class RunSandboxes {
     return settled.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
   }
 
+  /** How long closing what isn't yet closed may take, beyond the run's own cleanup. */
+  closeMilliseconds(): number {
+    return BOX_CLOSE_MILLISECONDS * this.#boxes.size;
+  }
+
   /** The sandbox `agent` was last admitted to, by key, and the model domains its harness added. */
   admitted(agent: string): { sandbox: string; domains: string[] } | undefined {
     for (const sandbox of [...this.#opened].reverse()) {
@@ -437,7 +447,7 @@ export class RunSandboxes {
   }
 
   #close(sandbox: RunSandbox): Promise<void> {
-    sandbox.closing ??= sandbox.opened.close();
+    sandbox.closing ??= sandbox.opened.close().finally(() => this.#boxes.delete(sandbox.directory));
     return sandbox.closing;
   }
 
@@ -496,11 +506,17 @@ export class RunSandboxes {
     const directory = join(await realpath(parent), randomUUID());
     // Before the provider opens: a box mounts `homes/` once, and later agents' homes appear in it.
     await mkdir(join(directory, "homes"), { recursive: true, mode: 0o700 });
-    const opened = await installed.open(resolved, {
-      runRoot: options.runRoot,
-      directory,
-      deadline: harnessDeadline(this.options.deadline),
-    });
+    if (provider === "docker") this.#boxes.add(directory);
+    const opened = await installed
+      .open(resolved, {
+        runRoot: options.runRoot,
+        directory,
+        deadline: harnessDeadline(this.options.deadline),
+      })
+      .catch((error: unknown) => {
+        this.#boxes.delete(directory);
+        throw error;
+      });
     return { key, provider, resolved, directory, opened, admitting: Promise.resolve(), agents: [] };
   }
 

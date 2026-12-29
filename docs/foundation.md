@@ -141,7 +141,7 @@ pay per worker in two different currencies depending on how the worker was launc
 
 ```
 awf/
-  package.json              # bun workspaces: packages/*, examples, experiments/*
+  package.json              # bun workspaces: packages/*, examples, tests/workflows, experiments/*
   AGENTS.md                 # and one per package directory
   README.md
 
@@ -473,7 +473,7 @@ in the operator and engine.
 The engine supplies the working directory and, when the run has one, an enforced absolute deadline;
 they are not domain arguments. The operator sets the deadline with `awf run --timeout`, and a run
 without it has none ([[032-run-coordinator|story 032]], Q1). Expiry cancels active agent work;
-shutdown has a fixed grace so an uncooperative adapter cannot keep the operator open. Every wait
+shutdown has a bounded grace, longer with panes and docker sandboxes to close, so an uncooperative adapter cannot keep the operator open. Every wait
 inherits the scope's deadline when the workflow omits one, or takes its own: no engine or harness
 wait is unbounded.
 

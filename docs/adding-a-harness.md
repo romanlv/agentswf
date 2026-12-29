@@ -81,7 +81,7 @@ Each of these is a live probe, recorded under `experiments/` and cited where it 
 - `engine/src/operator-aliases.ts`, if `awf` should know it by a short name.
 - The live evals: `tests/harnesses.eval.ts`, `fork.eval.ts`, `compaction.eval.ts`,
   `effort.eval.ts`, `calling-session.eval.ts`, `skills.eval.ts` and the `sandbox-*` evals, with
-  `examples/quick-check`, `examples/compaction`, `examples/effort` and `examples/fork`. Each lists
+  `tests/workflows/quick-check`, `tests/workflows/compaction`, `tests/workflows/effort` and `tests/workflows/fork`. Each lists
   its harnesses.
 - `packages/lab/src/loop/propose.workflow.ts` repeats every harness's effort levels, as it
   may not import the harness package; `tests/effort-levels.test.ts` holds the copy to the harnesses'.

@@ -32,6 +32,47 @@ if (outcome.answered) console.log(outcome.value.findings);
 It drives the agent CLIs you already use, logged in as you already are: claude, codex, pi or
 cursor. Control flow is plain TypeScript: `for`, `if`, `Promise.all`.
 
+## An agent in one file
+
+Put an agent in a `.md` file: how it runs, which events wake it, and what it is told at each. This
+reviewer stays with a branch until it is merged:
+
+```md
+---
+runtime: { harness: codex, model: gpt-6.2-sol, placement: headless }
+on:
+  - event: branch.pushed
+    do: review
+  - event: author.commented
+    do: answer
+---
+
+You review one branch of this repository until it is merged.
+
+## review
+
+Review `git diff {base}...{head}`. Say which of your earlier findings this push fixes.
+
+## answer
+
+{author} writes: {text}
+
+Look at the code again, then answer. Withdraw a finding that was wrong.
+```
+
+Your workflow sends the event, and gets a typed answer:
+
+```ts
+await agent.run(reviewer.turn("branch.pushed", { base, head }));
+```
+
+- **Read one file** to know when an agent acts and what it is told.
+- **Change a prompt or a model** without touching code.
+- **Catch mistakes for free**: `awf check` finds a misspelt event or `{placeholder}` before any agent
+  starts.
+
+**[See the whole example](https://github.com/romanlv/agentswf/tree/main/examples/branch-review)**, or read [the guide](https://agents.wf/guide/definitions).
+
 ## What you get
 
 - **Typed answers, checked.** A turn ends `answered`, with JSON that fits its schema, or with a

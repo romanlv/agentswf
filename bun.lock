@@ -93,12 +93,22 @@
         "@agentswf/contract": "workspace:*",
       },
     },
+    "tests/workflows": {
+      "name": "@agentswf/check-workflows",
+      "version": "0.0.0",
+      "dependencies": {
+        "agentswf": "workspace:*",
+        "typebox": "^1.3.34",
+      },
+    },
   },
   "catalog": {
     "@types/bun": "^1.4.5",
     "typescript": "^5.9.3",
   },
   "packages": {
+    "@agentswf/check-workflows": ["@agentswf/check-workflows@workspace:tests/workflows"],
+
     "@agentswf/contract": ["@agentswf/contract@workspace:packages/contract"],
 
     "@agentswf/definitions": ["@agentswf/definitions@workspace:packages/definitions"],

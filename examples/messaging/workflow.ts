@@ -1,9 +1,6 @@
-import {
-  defineWorkflow,
-  type ExecutionConfig,
-  type OutputSchema,
-  type WorkflowInvocation,
-} from "agentswf/workflow";
+import { typed } from "agentswf/typebox";
+import { defineWorkflow, type ExecutionConfig, type WorkflowInvocation } from "agentswf/workflow";
+import Type from "typebox";
 
 // An implementer writes slugify() in a fresh folder; a reviewer who knows the house style it was
 // not told runs the code, asks for the fix by message, and checks again. Nothing to set up:
@@ -31,33 +28,19 @@ export const CASES = [
   { title: "awf 2.0: Agents Talk", slug: "awf_2_0_agents_talk" },
 ] as const;
 
-export const BUILT: OutputSchema<{ file: string }> = {
-  type: "object",
-  properties: { file: { type: "string" } },
-  required: ["file"],
-  additionalProperties: false,
-};
+export const BUILT = typed(Type.Object({ file: Type.String() }, { additionalProperties: false }));
 
-export const REVIEW: OutputSchema<{
-  approved: boolean;
-  outputs: { title: string; slug: string }[];
-}> = {
-  type: "object",
-  properties: {
-    approved: { type: "boolean" },
-    outputs: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: { title: { type: "string" }, slug: { type: "string" } },
-        required: ["title", "slug"],
-        additionalProperties: false,
-      },
+export const REVIEW = typed(
+  Type.Object(
+    {
+      approved: Type.Boolean(),
+      outputs: Type.Array(
+        Type.Object({ title: Type.String(), slug: Type.String() }, { additionalProperties: false }),
+      ),
     },
-  },
-  required: ["approved", "outputs"],
-  additionalProperties: false,
-};
+    { additionalProperties: false },
+  ),
+);
 
 export type MessagingResult = {
   folder: string;

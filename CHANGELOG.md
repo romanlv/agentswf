@@ -22,6 +22,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   `wf.at(() => person.retryAt())` select wakes for each. It woke for one, and a loop that answered
   only that one left the other's message waiting. A `wf.every` that fires at a retry's
   time no longer uses that retry up.
+- A run with a docker sandbox is no longer failed with `agent cleanup exceeded … shutdown grace`, its
+  containers left behind, when docker takes seconds to remove them: each open docker sandbox adds 15
+  seconds to the time a run has to close.
 - A lab case's `key.md` with a criterion that starts with `*` unquoted is refused with its line, rather
   than stopping the command with no file named.
 

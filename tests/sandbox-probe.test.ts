@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { type ProbeReport, sections } from "../examples/sandbox-probe/workflow";
 import type { OutputRecord } from "../packages/contract/src/records";
 import { type ProbeEvidence, problems, script } from "./sandbox-probe";
+import { type ProbeReport, sections } from "./workflows/sandbox-probe/workflow";
 
 const canaries = [
   { path: "/Users/op/.awf-canary", token: "canary-home" },

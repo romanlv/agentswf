@@ -7,7 +7,7 @@ export const Opened = typed(Type.Object({ symptom: Type.String() }));
 export const CloseInput = typed(Type.Object({ why: Type.String({ minLength: 1 }) }));
 
 /**
- * Story 051's loop: an agent looks into an outage and answers the engineers who write to the run
+ * An agent looks into an outage and answers the engineers who write to the run
  * about it, one thread at a time. When they say it is over, the agent calls `close_case`, which only
  * saves the request; the loop closes the case once the agent has answered. The request is a file,
  * `.cases/{run id}.json` under the run's cwd, so a crash keeps it.

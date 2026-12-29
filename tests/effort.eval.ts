@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { EffortCheck, EffortResult } from "../examples/effort/workflow";
-import { RUNTIMES } from "../examples/effort/workflow";
 import type { OutputRecord } from "../packages/contract/src/records";
 import { assertLiveOptIn, recorded, report, runLive } from "./live";
+import type { EffortCheck, EffortResult } from "./workflows/effort/workflow";
+import { RUNTIMES } from "./workflows/effort/workflow";
 
 /**
  * Effort and `set` on every harness and placement that switches, live, on cheap models (story
@@ -14,7 +14,7 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * its first was told. One run of eight agents, a headless claude among them, about a minute and $0.95 at
  * list prices.
  */
-const EFFORT = join(import.meta.dir, "../examples/effort/workflow.ts");
+const EFFORT = join(import.meta.dir, "./workflows/effort/workflow.ts");
 
 type Ran = { model: string; effort: string | null };
 

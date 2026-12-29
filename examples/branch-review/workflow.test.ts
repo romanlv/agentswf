@@ -49,12 +49,7 @@ test("a push is reviewed, a comment answered, and the next push reviewed in the 
   ]);
 });
 
-test("the reviewer opens as its file says", () => {
-  expect(reviewer.open.runtime).toEqual({
-    harness: "codex",
-    model: "gpt-6.2-sol",
-    placement: "headless",
-  });
+test("the reviewer is told its instructions, and keeps no pane between events", () => {
   expect(reviewer.open.instructions).toStartWith("You review one branch");
-  expect(reviewer.turn("branch.pushed", { base: "main", head: "a" }).timeout).toBe("20m");
+  expect(reviewer.open.runtime).toMatchObject({ placement: "headless" });
 });

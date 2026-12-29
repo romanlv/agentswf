@@ -35,6 +35,8 @@ describe("boundary path resolution", () => {
     expect(allowsComputedWorkflowImport("packages/lab/src/env/grade-helper.ts")).toBe(true);
     expect(allowsComputedWorkflowImport("packages/lab/src/lab/cli.ts")).toBe(false);
     expect(allowsComputedWorkflowImport("packages/engine/src/operator-cli.ts")).toBe(false);
-    expect(allowsComputedWorkflowImport("examples/minimum-review/review-loop.ts")).toBe(false);
+    expect(allowsComputedWorkflowImport("tests/workflows/minimum-review/review-loop.ts")).toBe(
+      false,
+    );
   });
 });

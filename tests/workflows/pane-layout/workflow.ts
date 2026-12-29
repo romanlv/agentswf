@@ -12,7 +12,7 @@ export type PaneLayoutResult = { answered: string[] };
 /**
  * The design's picture (docs/design/pane-layout.md): a lead in a tab of its own, brought to the
  * front, and two reviewers stacked right of it, each forked from the lead. Where the tab opens and
- * whether the panes stay are the operator's: `awf run examples/pane-layout/workflow.ts --workspace
+ * whether the panes stay are the operator's: `awf run tests/workflows/pane-layout/workflow.ts --workspace
  * origin --keep-panes always`.
  */
 export const paneLayout = defineWorkflow<null, PaneLayoutResult>({

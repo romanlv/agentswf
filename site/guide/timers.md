@@ -95,7 +95,7 @@ It is asked at every wait, so when the code changes the time, the branch follows
 Here a question waits for an engineer's answer, nudging every four hours. A reply of "later"
 moves the next nudge a day out, and an answer clears it:
 
-<<< @/../examples/nudges/workflow.ts#select
+<<< @/../examples/site/guide/nudges/workflow.ts#select
 
 The ledger is a small JSON file under the run's working directory, holding the next nudge's time
 and the count. Nothing is named per move, and there is no stale timer to cancel or ignore.
@@ -111,7 +111,7 @@ and the count. Nothing is named per move, and there is no stale timer to cancel 
   `select`'s only; a race refuses it.
 
 The example and its test are in
-[`examples/nudges`](https://github.com/romanlv/agentswf/tree/main/examples/nudges).
+[`examples/site/guide/nudges`](https://github.com/romanlv/agentswf/tree/main/examples/site/guide/nudges).
 
 ### Which to use
 

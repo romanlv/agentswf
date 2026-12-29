@@ -16,7 +16,8 @@ docs/.obsidian/workspace*.json
 # Local secrets, such as CLAUDE_CODE_OAUTH_TOKEN for the sandbox experiments
 .env
 
-# examples/nudges keeps its live runs' state here
+# where examples/site/guide/nudges and examples/case-chat keep their live runs' state
 .nudges/
+.cases/
 
 **/syncthing-folder-*

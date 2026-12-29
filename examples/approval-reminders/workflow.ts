@@ -13,7 +13,7 @@ export const Submitted = typed(
 export const Reminder = typed(Type.Object({ text: Type.String() }));
 
 /**
- * Story 037's first case: a doc waits for approval, with a reminder each `remindEvery` drafted by
+ * A doc waits for approval, with a reminder each `remindEvery` drafted by
  * an agent, until an approval comes or it expires. Each round is a race of the reply, its own
  * reminder timer, and the expiry every round shares.
  */

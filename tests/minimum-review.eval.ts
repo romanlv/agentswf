@@ -12,7 +12,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createMinimumReview, type ReviewOutcome } from "../examples/minimum-review/workflow";
 import type {
   AgentStructuredTurnSpec,
   AgentTextTurnSpec,
@@ -35,6 +34,7 @@ import type {
 import { createHerdrRunHostFactory, HERDR_VERSION } from "../packages/harness/src/adapters/herdr";
 import { type RunProcess, runProcess } from "../packages/harness/src/command";
 import { assertLiveOptIn } from "./live";
+import { createMinimumReview, type ReviewOutcome } from "./workflows/minimum-review/workflow";
 
 export const LIVE_EVALUATION_BOUNDS = {
   workflowMilliseconds: 10 * 60_000,
@@ -88,7 +88,7 @@ export type NativeOutcomeEvidence = {
 
 const ROOT = join(import.meta.dir, "..");
 const CLI_SOURCE = join(ROOT, "packages/engine/src/agent-cli/cli.ts");
-const FIXTURE_SOURCE = join(ROOT, "examples/minimum-review/fixtures/review-target.ts");
+const FIXTURE_SOURCE = join(ROOT, "tests/workflows/minimum-review/fixtures/review-target.ts");
 const HERDR_SESSION = "default";
 const METERED_CREDENTIAL_ENV = [
   "ANTHROPIC_API_KEY",

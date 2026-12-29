@@ -40,6 +40,47 @@ drives the agent CLIs you already use, logged in as you already are: claude, cod
 
 Control flow is plain TypeScript: `for`, `if`, `Promise.all`.
 
+## An agent in one file
+
+Put an agent in a `.md` file: how it runs, which events wake it, and what it is told at each. This
+reviewer stays with a branch until it is merged:
+
+```md
+---
+runtime: { harness: codex, model: gpt-6.2-sol, placement: headless }
+on:
+  - event: branch.pushed
+    do: review
+  - event: author.commented
+    do: answer
+---
+
+You review one branch of this repository until it is merged.
+
+## review
+
+Review `git diff {base}...{head}`. Say which of your earlier findings this push fixes.
+
+## answer
+
+{author} writes: {text}
+
+Look at the code again, then answer. Withdraw a finding that was wrong.
+```
+
+Your workflow sends the event, and gets a typed answer:
+
+```ts
+await agent.run(reviewer.turn("branch.pushed", { base, head }));
+```
+
+- **Read one file** to know when an agent acts and what it is told.
+- **Change a prompt or a model** without touching code.
+- **Catch mistakes for free**: `awf check` finds a misspelt event or `{placeholder}` before any agent
+  starts.
+
+**[See the whole example](examples/branch-review/)**, or read [the guide](https://agents.wf/guide/definitions).
+
 ## What you get
 
 - **Typed answers, checked.** A turn ends `answered`, with JSON that fits its schema, or with a
@@ -124,13 +165,14 @@ without asking any agent; the one that stopped runs again, and so does everythin
 
 | Example | What it shows |
 | --- | --- |
-| [`quick-check`](examples/quick-check/) | one known-answer question per harness |
-| [`minimum-review`](examples/minimum-review/) | two reviewers in parallel |
-| [`catalogue-review`](examples/catalogue-review/) | many lenses, a verifier per finding |
-| [`feature-delivery`](examples/feature-delivery/) | plan, implement, review, revise, as stages |
-| [`messaging`](examples/messaging/) | a reviewer asks an implementer for a fix |
-| [`sandboxes`](examples/sandboxes/) | a shared docker sandbox and a private srt one |
-| [`triage`](examples/triage/) | typed decisions with probabilities |
+| [`parallel-review`](examples/parallel-review/) | two reviewers at once, on two vendors' models. **Start here** |
+| [`branch-review`](examples/branch-review/) | a reviewer in a `.md` file, woken by each push and comment |
+| [`messaging`](examples/messaging/) | a reviewer asks an implementer for each fix |
+| [`feature-delivery`](examples/feature-delivery/) | a ticket from plan to approved change, in stages |
+| [`case-chat`](examples/case-chat/) | an agent that answers the people who write to it |
+| [`refund-desk`](examples/refund-desk/) | an agent's decisions, tested on cases with known answers |
+
+[All the examples](examples/), with what each needs and how to run it.
 
 Every call a workflow can make is in [the workflow API](https://agents.wf/reference/workflow-api).
 

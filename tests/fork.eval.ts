@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { type ForkResult, keyOf } from "../examples/fork/workflow";
 import type { OutputRecord, SettledOperation } from "../packages/contract/src/records";
 import { assertLiveOptIn, recorded, report, runLive } from "./live";
+import { type ForkResult, keyOf } from "./workflows/fork/workflow";
 
 /**
  * Forks on every harness and placement, with and without compaction, live (story 016): a worker
@@ -10,7 +10,7 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * must read most of its prompt from its parent's cache, but where cursor runs in a pane, and agy's. One run of 44 agents, about two minutes and ~$2.80 at list prices, its headless claude
  * metered, the rest on subscriptions.
  */
-const FORK = join(import.meta.dir, "../examples/fork/workflow.ts");
+const FORK = join(import.meta.dir, "./workflows/fork/workflow.ts");
 
 export const CASES = [
   "claude",

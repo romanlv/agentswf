@@ -2,9 +2,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { QuickCheckResult } from "../examples/quick-check/workflow";
 import type { OutputRecord } from "../packages/contract/src/records";
 import { runOperatorCli } from "../packages/engine/src/operator-cli";
+import type { QuickCheckResult } from "./workflows/quick-check/workflow";
 
 /**
  * `awf run --sandbox`, live (story 010). A probe on a synthetic change: two agents that name no
@@ -14,7 +14,7 @@ import { runOperatorCli } from "../packages/engine/src/operator-cli";
  * can't open, which must end the run before it starts.
  */
 const PROBE = join(import.meta.dir, "fixtures/run-sandbox/probe.workflow.ts");
-const QUICK_CHECK = join(import.meta.dir, "../examples/quick-check/workflow.ts");
+const QUICK_CHECK = join(import.meta.dir, "./workflows/quick-check/workflow.ts");
 const SANDBOXES = join(import.meta.dir, "../examples/sandboxes/workflow.ts");
 const CASE = "app-1";
 /** What the change's key says, which no agent may see. */

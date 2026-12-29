@@ -66,7 +66,7 @@ for a typed verdict, and sends the findings back, up to a number of rounds.
   can, which is why the example runs both agents headless or claude in its TUI);
 - your code needs each round's findings, to log, gate or show them;
 - each round should be a fresh reviewer, or several reviewers in [`parallel`](/guide/parallel-and-loops).
-  [`minimum-review`](https://github.com/romanlv/agentswf/tree/main/examples/minimum-review) is
+  [`parallel-review`](https://github.com/romanlv/agentswf/tree/main/examples/parallel-review) is
   that review step on its own: a correctness and a maintainability lens at once, claude and
   codex, each answering with typed findings.
 

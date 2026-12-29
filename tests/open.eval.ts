@@ -11,7 +11,7 @@ import { assertLiveOptIn, interruption } from "./live";
  * which two numbers it gave. Both must name 391 and 400. claude is left out: headless it is billed
  * per token, and its TUI is checked by hand. Cents on codex and pi, cursor and agy on their plans.
  */
-const QUICK_CHECK = join(import.meta.dir, "../examples/quick-check/workflow.ts");
+const QUICK_CHECK = join(import.meta.dir, "./workflows/quick-check/workflow.ts");
 
 export const RUNTIMES = ["codex", "pi", "cursor", "agy"];
 

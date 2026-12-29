@@ -1060,11 +1060,12 @@ means unknown, not room to spare. A harness awf doesn't know throws. The read is
 continue reads again, and a stage keeps one.
 
 ```ts
-// examples/event-sketches/dd-tick.ts
-// A window of some models' only, as `week (Fable)`, doesn't limit the triage's sonnet.
+// examples/site/guide/cost.ts
 const plan = await wf.allowance("claude");
-if (plan.read === "plan" && plan.windows.some((w) => !w.models && w.usedPercent >= 80))
-  return { changed: 0, skipped: "claude's plan is over 80% used" };
+// counts the windows every model draws on, not one of some models' only; `none` is unknown
+const roomy =
+  plan.read === "plan" &&
+  plan.windows.every((w) => w.models || w.usedPercent < 80);
 ```
 
 ### wf.runId, wf.attempt, wf.cwd, wf.deadline {#run-context}

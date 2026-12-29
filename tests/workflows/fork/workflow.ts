@@ -12,7 +12,7 @@ import Type from "typebox";
  * worker before the fork, and one named with `>tui` or `>headless` forks into that placement
  * instead of its worker's; with `+sandbox` its worker runs in a private sandbox, its fork too. pi
  * summarizes only what is older than its last 20k tokens, so its worker skims an inventory before
- * compacting, as in `examples/compaction`. Cursor compacts in its TUI only.
+ * compacting, as in `tests/workflows/compaction`. Cursor compacts in its TUI only.
  */
 export const RUNTIMES = {
   claude: { execution: { harness: "claude", model: "claude-sonnet-5-6" } },

@@ -12,7 +12,7 @@
       "!docs",
       "!site",
       "!experiments/_archive",
-      "!examples/minimum-review/fixtures",
+      "!tests/workflows/minimum-review/fixtures",
       "!packages/harness/src/usage/fixtures"
     ]
   },

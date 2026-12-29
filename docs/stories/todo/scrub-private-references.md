@@ -23,7 +23,7 @@ Notes:
   2026-11-02), so this is tidiness, not exposure.
 
 - **Done, 2026-11-13:** the workspace's paths and home-directory paths are out of the docs, the
-  tests' comments and data, and `examples/event-sketches`.
+  tests' comments and data. `examples/event-sketches`, from private workflows, was deleted 2026-12-29.
 - **Remains**, found by grep on 2026-11-29; each a choice, none scrubbed yet:
   - `workday-web`, a private project, in `docs/status.md` and story 044; `workday-cli` in story 032;
   - `airkit`, the project `workday-web` moved to, in story 044;

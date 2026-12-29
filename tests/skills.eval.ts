@@ -2,15 +2,15 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import type { OutputRecord } from "../packages/contract/src/records";
+import { assertLiveOptIn, loadFromDotEnv, recorded, report, runLive } from "./live";
 import {
   AGENTS,
   type AgentName,
   PROBE_FIELD,
   type SkillsPlan,
   type SkillsReport,
-} from "../examples/skills-probe/workflow";
-import type { OutputRecord } from "../packages/contract/src/records";
-import { assertLiveOptIn, loadFromDotEnv, recorded, report, runLive } from "./live";
+} from "./workflows/skills-probe/workflow";
 
 /**
  * Agents given skills, and using them, live (story 007): codex, pi and a claude pane on the host,
@@ -23,7 +23,7 @@ import { assertLiveOptIn, loadFromDotEnv, recorded, report, runLive } from "./li
  * Probe A is given by path, probe B from a git repository, so the fetch is live too. About a
  * minute, on subscriptions; srt must be installed.
  */
-const PROBE = join(import.meta.dir, "../examples/skills-probe/workflow.ts");
+const PROBE = join(import.meta.dir, "./workflows/skills-probe/workflow.ts");
 
 type Probe = { name: string; secret: string; directory: string };
 

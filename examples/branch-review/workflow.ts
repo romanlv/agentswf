@@ -49,7 +49,7 @@ export default defineWorkflow({
     // #region run
     const agent = await wf.agents.open({ key: "reviewer", ...reviewer.open });
 
-    for (;;)
+    for (;;) {
       for (const event of await wf.receive({ label: "the next push or comment" })) {
         if (event.name === "branch.merged") return { merged: event.data.head };
         if (event.name === "branch.pushed")
@@ -69,6 +69,7 @@ export default defineWorkflow({
             await author.post(outcome.answered ? outcome.value : outcome.reason);
           });
       }
+    }
   },
 });
 

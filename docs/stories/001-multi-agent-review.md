@@ -11,7 +11,7 @@ depends_on: []
 
 ## Outcome
 
-Run [`examples/minimum-review/review-loop.ts`](../../examples/minimum-review/review-loop.ts)
+Run [`minimum-review/review-loop.ts`](../../tests/workflows/minimum-review/review-loop.ts)
 through `awf run`, open Claude and Codex each in a visible tab of one Herdr workspace, accept their
 isolated structured results, and return one ordered review result.
 

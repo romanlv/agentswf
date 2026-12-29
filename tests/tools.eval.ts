@@ -1,11 +1,11 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ITEMS, RUNTIMES, type ToolsResult } from "../examples/tools/workflow";
 import type { OutputRecord, RunLogLine } from "../packages/contract/src/records";
 import { readAnswers } from "../packages/engine/src/ops";
 import { readEvents } from "../packages/engine/src/runs";
 import { assertLiveOptIn, recorded, report, runLive } from "./live";
+import { ITEMS, RUNTIMES, type ToolsResult } from "./workflows/tools/workflow";
 
 /**
  * Story 035's tools, live, from the lesson alone: every harness on its cheap model, in a pane and
@@ -17,7 +17,7 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * hands it back at 5 s; its handler must run once, with no refusal. Ten agents, about a minute; all
  * but pi came to about $0.28 at list prices. `slow` three more, about three minutes.
  */
-const TOOLS = join(import.meta.dir, "../examples/tools/workflow.ts");
+const TOOLS = join(import.meta.dir, "./workflows/tools/workflow.ts");
 export const ALL = Object.keys(RUNTIMES);
 const SLOW: [string, number][] = [
   ["codex", 15_000],

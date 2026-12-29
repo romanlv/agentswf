@@ -18,14 +18,19 @@ export class Ledger {
   static async open(file: string, first: () => Date): Promise<Ledger> {
     const text = await readFile(file, "utf8").catch(() => undefined);
     if (text !== undefined) return new Ledger(file, JSON.parse(text) as Saved);
-    const ledger = new Ledger(file, { nextNudge: first().toISOString(), nudges: 0 });
+    const ledger = new Ledger(file, {
+      nextNudge: first().toISOString(),
+      nudges: 0,
+    });
     await ledger.write();
     return ledger;
   }
 
   /** When to nudge next; null once answered or given up. */
   nextNudge(): Date | null {
-    return this.saved.nextNudge === null ? null : new Date(this.saved.nextNudge);
+    return this.saved.nextNudge === null
+      ? null
+      : new Date(this.saved.nextNudge);
   }
 
   get nudges(): number {
@@ -34,7 +39,10 @@ export class Ledger {
 
   /** A nudge went out; the next is due `next`, or none. */
   async nudged(next: Date | null): Promise<void> {
-    this.saved = { nextNudge: next?.toISOString() ?? null, nudges: this.saved.nudges + 1 };
+    this.saved = {
+      nextNudge: next?.toISOString() ?? null,
+      nudges: this.saved.nudges + 1,
+    };
     await this.write();
   }
 

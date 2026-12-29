@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ProbeName, ProbePlan, ProbeResult } from "../examples/sandbox-probe/workflow";
 import type { OutputRecord } from "../packages/contract/src/records";
 import type { SandboxEnvironmentKey } from "../packages/contract/src/workflow";
 import { installSandboxes } from "../packages/engine/src/operator-runtime";
 import { findDocker, imageBuildCommand } from "../packages/sandbox/src/docker";
 import { assertLiveOptIn, loadFromDotEnv, recorded, report, runLive } from "./live";
+import type { ProbeName, ProbePlan, ProbeResult } from "./workflows/sandbox-probe/workflow";
 
 /**
  * The sandbox probe, run for real under one provider (story 004, Task 4): codex and claude share
@@ -15,7 +15,7 @@ import { assertLiveOptIn, loadFromDotEnv, recorded, report, runLive } from "./li
  * fixed shell commands against canaries this host planted, and the host checks what they reached
  * from the agents' own session files, its listener and the working directory, not their word.
  */
-const PROBE = join(import.meta.dir, "../examples/sandbox-probe/workflow.ts");
+const PROBE = join(import.meta.dir, "./workflows/sandbox-probe/workflow.ts");
 const ALLOWED = "registry.npmjs.org";
 const REFUSED = "pypi.org";
 const AGENTS: readonly ProbeName[] = ["coder", "tester", "reviewer"];

@@ -196,9 +196,7 @@ is:
   hosted runner can't reach the project; it calls a webhook on the machine instead.
 - **Another workflow** sends with `wf.emit(target, id, name, data, { eventId })`, checked by `tsc`
   against the target's events. Started by `schedules` or a scheduler of your own, such a workflow polls
-  a system and sends each change it sees:
-  [`examples/event-sketches/mr-tick.ts`](https://github.com/romanlv/agentswf/blob/main/examples/event-sketches/mr-tick.ts)
-  sketches one for merge requests.
+  a system and sends each change it sees.
 
 Give each occurrence an `--event-id`, such as the delivery id or a commit, so a sender that retries
 is safe: the same id again is `duplicate`, not a second event, and it still wakes the run if the

@@ -22,68 +22,43 @@ deadlines, nudges, where the records go and what the exit codes mean are on the 
 which login each agent needs. A workflow file is trusted code: it runs with your filesystem and
 process authority.
 
-Most workflows are tested beside their file, every agent's answers scripted, through the real
-engine, for free. `quick-check/`, `keep-alive/` and `sandbox-probe/` have no test, as they exist
-to watch real agents, nor have `log-color-check.workflow.ts`, which only logs, and the ticks in
-`event-sketches/`, `mr-tick.ts` and `dd-tick.ts`; the sketches' own tests are placeholders until the
-sketches run. Run them with `bun test examples`, or one folder's, `bun test examples/feature-delivery`.
+Each example is one case, with its test beside it: the agents' answers are scripted, through the real
+engine, for free. (`refund-desk` is checked on cases with a real agent instead.) `bun test examples` runs them all, and `bun test examples/messaging` one folder's.
 Outside this repository `awf test` does the same; [Testing](../site/guide/testing.md) says how to
 write one.
 
-## The examples
+## Start here
 
-### Patterns: one problem, one workflow
+| Example | What it shows | Run it |
+| --- | --- | --- |
+| [`parallel-review`](parallel-review/) | two reviewers at once, on codex and claude, each with typed findings | `bun awf run examples/parallel-review/workflow.ts -- HEAD~1..HEAD` |
+| [`messaging`](messaging/) | an implementer writes a function; a reviewer runs it, asks for each fix by message and checks again | `bun awf run examples/messaging/workflow.ts` |
+| [`branch-review`](branch-review/) | an agent in one `.md` file, woken by each push and comment until the merge | [its README](branch-review/README.md) |
+
+## A whole job
 
 | Example | What it shows | Explained in |
 | --- | --- | --- |
-| `messaging/` | an implementer writes `slugify()`; a reviewer that knows a house style runs it, asks for each fix by message and checks again; `-- codex` (the default), `pi`, `claude` or `claude-tui` | [Review loop](../site/patterns/review-loop.md), [Messaging](../site/guide/messaging.md) |
-| `feature-delivery/` | a ticket from plan to approved change, each step a stage: `-- {ticket}`, `--revisions {n}`, `--reviewer {name}={runtime}`; give it a `--run-root` outside the repository | [Plan, implement, review](../site/patterns/plan-implement.md) |
-| `refund-desk/` | an agent decides refund requests by a policy and code acts on them; its cases in `evals/` check it with `bun awf-lab run`, the whole workflow on fakes and the decision alone; a few cents | [its README](refund-desk/README.md) |
-| `branch-review/` | a run per branch: a reviewer, defined in `reviewer.md`, reviews each push and answers what the author writes; `awf inbox` shows what it says. `bun awf emit --target examples/branch-review/workflow.ts --id {branch} branch.pushed '{"base":"main","head":"{commit}"}'` | [Definitions](../site/guide/definitions.md) |
-| `standup/` | a run every weekday morning, on its `schedules`, with its prompt in `reporter.md`: `bun awf schedule add examples/standup/workflow.ts` turns it on, and `bun awf schedule run examples/standup/workflow.ts team-morning` tries it | [Schedules](../site/guide/schedules.md) |
-| `qa/` | three agents and a router, each in a `.md`: plan the tests of a pull request, test each case, twice if it fails, report, and answer what the team writes while it all goes on (`bun awf emit qa/{pr} team:reply '{"text":"how is it going?"}'`, then `bun awf inbox qa/{pr}`). Its testers need a browser they can drive, and in the project's `.env` the `QA_PASSWORD` their file names; the router needs `OPENROUTER_API_KEY`. `bun awf emit --target examples/qa/workflow.ts --id {pr} pr.ready '{"pr":212,"ticket":"…","url":"https://…"}'` | [Definitions](../site/guide/definitions.md) |
-| `event-sketches/` | a run per merge request (`mr-review.ts`) and per Datadog case (`dd-case.ts`), each with the poller that sends it events; type-checked sketches, not runnable | [Review on event](../site/patterns/review-on-event.md), [Events](../site/guide/events.md) |
+| [`feature-delivery`](feature-delivery/) | a ticket from plan to approved change, each step a stage you can continue from: `bun awf run --cwd ../my-app --run-root ~/awf-runs examples/feature-delivery/workflow.ts -- ABC-1`, where `my-app` is the repository the ticket is for | [Plan, implement, review](../site/patterns/plan-implement.md) |
+| [`catalogue-review`](catalogue-review/) | a diff read through a catalogue of lenses, each finding checked by an agent that tries to refute it: `bun awf run examples/catalogue-review/review.ts -- --range HEAD~1..HEAD`; `review.ts` holds the catalogue | [Parallel and loops](../site/guide/parallel-and-loops.md) |
+| [`refund-desk`](refund-desk/) | an agent decides refund requests by a policy, and cases with known answers check how often it is right | [its README](refund-desk/README.md) |
+| [`qa`](qa/) | three agents and a message router, each in a `.md`: plan a pull request's tests, run them, and answer the team meanwhile. It needs a browser its testers can drive, `QA_PASSWORD` and `OPENROUTER_API_KEY`: `bun awf emit --target examples/qa/workflow.ts --id {pr} pr.ready '{"pr":212,"ticket":"…","url":"https://…"}'`, ask it `bun awf emit qa/{pr} team:reply '{"text":"how is it going?"}'`, and read it with `bun awf inbox qa/{pr}` | [Definitions](../site/guide/definitions.md) |
 
-### Reviews
+## People and time
 
 | Example | What it shows | Explained in |
 | --- | --- | --- |
-| `minimum-review/` | two reviewers at once, a correctness and a maintainability lens on claude and codex; `review-loop.ts` runs it on a path, `-- packages/engine/src`, the current directory by default, and `fixtures/` holds a target with a known defect | [Parallel and loops](../site/guide/parallel-and-loops.md) |
-| `catalogue-review/` | a diff fanned out over a catalogue of lenses, each finding verified; a lens runs only when the diff touches its `paths` | [Parallel and loops](../site/guide/parallel-and-loops.md) |
-| `single-agent-review/` | one agent reviews `--range` in one turn, with a pinned public review skill (`--skill owner/repo/skill@ref`) or none: the baseline richer reviews are compared with | [Parallel and loops](../site/guide/parallel-and-loops.md) |
+| [`case-chat`](case-chat/) | an agent looks into an outage, answers the engineers who write, and closes the case through a tool: `bun awf emit --target examples/case-chat/workflow.ts --id c1 case.opened '{"symptom":"…"}'`, `bun awf emit case-chat/c1 engineer:reply '{"text":"Is it the pool?"}'`, then `bun awf inbox case-chat/c1` | [People](../site/guide/people.md) |
+| [`approval-reminders`](approval-reminders/) | a doc waits for approval, with reminders, until it is approved or expires: `bun awf emit --target examples/approval-reminders/workflow.ts --id d1 doc.submitted '{"doc":"the plan","remindEvery":"2d","expiresIn":"14d"}'`, then `bun awf emit approval/d1 approvals:reply '{"text":"approved"}'`; `bun awf inbox approval/d1` shows what it asks | [Timers](../site/guide/timers.md) |
+| [`standup`](standup/) | a report every weekday morning: `bun awf schedule run examples/standup/workflow.ts team-morning` tries it, `bun awf inbox standup/{id}` shows the report of the run it names, and `bun awf schedule add examples/standup/workflow.ts` turns it on | [Schedules](../site/guide/schedules.md) |
 
-### Agents and harnesses
-
-| Example | What it shows | Explained in |
-| --- | --- | --- |
-| `quick-check/` | one agent per runtime named (`-- codex pi`) answers questions with known answers: a harness smoke test for a few cents | [Harnesses](../site/guide/harnesses.md) |
-| `compaction/` | one agent per harness compacted with a focus, then asked what it kept (`-- claude pi`) | [Agents](../site/guide/agents.md) |
-| `fork/` | a worker forked per harness, compacted or not, and each asked what it knows | [Agents](../site/guide/agents.md) |
-| `effort/` | one agent per harness switched to another effort, then another model | [Agents](../site/guide/agents.md) |
-| `pane-layout/` | a lead in a tab of its own, in front, and two forked reviewers stacked beside it; run it from a Herdr pane with `--workspace origin --keep-panes always` | [Harnesses](../site/guide/harnesses.md) |
-| `calling-session/` | the run takes over the agent session it was started from: `awf run --here`, from claude, codex, pi or cursor in a Herdr pane | [Calling session](../site/guide/calling-session.md) |
-| `fork-caller/` | forks the session that started the run and asks the fork what it was working on | [Calling session](../site/guide/calling-session.md) |
-| `tools/` | an agent closes backlog items through the workflow's own tools | [Tools](../site/guide/tools.md) |
-| `sandboxes/` | a team of codex agents in one docker container, and a pi under srt that can read but not write; run it with `--cwd "$(mktemp -d)"` | [Sandboxes](../site/guide/sandboxes.md) |
-| `triage/` | support tickets routed by a decision model, every answer with its probability; needs `OPENROUTER_API_KEY`, opens no agent | [Decisions](../site/guide/decisions.md) |
-
-### People, time and events
+## One feature
 
 | Example | What it shows | Explained in |
 | --- | --- | --- |
-| `approval-reminders/` | a doc waits for approval, with a reminder an agent drafts on a timer, until it is approved or expires | [People](../site/guide/people.md), [Events](../site/guide/events.md) |
-| `case-chat/` | an agent looks into an outage and answers the engineers who write about it, a thread at a time; told that it is over, it asks for the case to be closed through a tool. `bun awf emit --target examples/case-chat/workflow.ts --id c1 case.opened '{"symptom":"…"}'`, then `bun awf emit case-chat/c1 engineer:reply '{"text":"Is it the pool?"}'` and `bun awf inbox case-chat/c1` | [People](../site/guide/people.md) |
-| `nudges/` | a question for a person, nudging on a schedule kept in a file, until it is answered | [Timers](../site/guide/timers.md) |
-| `keep-alive/` | a claude kept alive between events, compacted when its window passes, woken by the next | [People](../site/guide/people.md) |
-| `programs/` | a Bun program drives runs through `agentswf/client`: it sends each term to a glossary's run, relays what the run posts, closes it, then starts a plain run with the definitions as args and waits for it. `bun examples/programs/desk.driver.ts idempotent backpressure`; codex on a cheap model, a cent or two | [Programs](../site/guide/programs.md) |
+| [`sandboxes`](sandboxes/) | a team of agents in one docker container, and one under srt that can read but not write: `bun awf run examples/sandboxes/workflow.ts --cwd "$(mktemp -d)"` | [Sandboxes](../site/guide/sandboxes.md) |
+| [`triage`](triage/) | support tickets routed by a decision model, with a probability for each answer; needs `OPENROUTER_API_KEY`, opens no agent: `bun awf run examples/triage/workflow.ts` | [Decisions](../site/guide/decisions.md) |
+| [`programs`](programs/) | a Bun program that starts runs, sends them events and reads what they post: `bun examples/programs/desk.driver.ts idempotent backpressure` | [Programs](../site/guide/programs.md) |
 
-### For awf's own checks
-
-- `sandbox-probe/` and `skills-probe/` are what the sandbox and skills evals drive; they take
-  their plan from the eval, not by hand.
-- `log-color-check.workflow.ts` logs two lines and opens no agent.
-- `site/` holds the site's own samples, each at its page's path, tested as the examples are.
-
-A file `awf run` takes default-exports its workflow. `minimum-review/workflow.ts` and
-`catalogue-review/workflow.ts` export the function that makes one instead, for an entry point that
-names its own models or catalogue.
+[`site/`](site/) holds the samples the site's pages quote, each at its page's path. The workflows that
+check awf itself against real harnesses are in [`tests/workflows/`](../tests/workflows/).

@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import type { CompactionResult } from "../examples/compaction/workflow";
 import type { OutputRecord } from "../packages/contract/src/records";
 import { assertLiveOptIn, recorded, report, runLive } from "./live";
+import type { CompactionResult } from "./workflows/compaction/workflow";
 
 /**
  * Native compaction on every harness and placement, live, on its cheapest model (story 015): each
@@ -11,7 +11,7 @@ import { assertLiveOptIn, recorded, report, runLive } from "./live";
  * then go on. One run of ten agents, a pane claude, codex, pi, cursor and agy among them, about two minutes and
  * $0.45 at list prices, a headless claude included.
  */
-const COMPACTION = join(import.meta.dir, "../examples/compaction/workflow.ts");
+const COMPACTION = join(import.meta.dir, "./workflows/compaction/workflow.ts");
 
 /** Where the harness shows its summary, it must carry the focus too. */
 const SHOWS_SUMMARY = new Set(["claude", "claude-headless", "pi", "pi-tui", "agy"]);

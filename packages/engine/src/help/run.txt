@@ -69,11 +69,11 @@ when the run is refused, 3 when it stopped and can go on with --continue, and 12
 signal's number when it was interrupted.
 
 Examples:
-  awf run examples/minimum-review/review-loop.ts
-  awf run --timeout 20m examples/minimum-review/review-loop.ts
-  awf run examples/minimum-review/review-loop.ts -- packages/engine/src
-  awf run examples/minimum-review/review-loop.ts --cwd ../other-repo
-  awf run examples/pane-layout/workflow.ts --workspace origin --keep-panes on-failure
-  awf run --in srt examples/minimum-review/review-loop.ts
+  awf run examples/parallel-review/workflow.ts
+  awf run --timeout 20m examples/parallel-review/workflow.ts
+  awf run examples/parallel-review/workflow.ts -- HEAD~1..HEAD
+  awf run examples/parallel-review/workflow.ts --cwd ../other-repo
+  awf run --run-root ~/awf-runs --keep-panes on-failure examples/feature-delivery/workflow.ts -- ABC-1
+  awf run --in srt examples/parallel-review/workflow.ts
 
 Workflow files are trusted code and run with your filesystem and process authority.
