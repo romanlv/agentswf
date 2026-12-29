@@ -236,6 +236,8 @@ export type RunWorkflowOptions = {
   livenessPolicy?: LivenessPolicy;
   /** A `keepAlive` that gives no `window`; absent, an hour. A test's is short. */
   defaultWindowMs?: number;
+  /** How often a wait looks with no nudge; absent, each second. A test's is short. */
+  waitPollMs?: number;
   /** The run's time, which its timers and `wf.now()` read; absent, the clock's. A test's is virtual. */
   now?: () => number;
   /** Where the control plane's socket directory is made; `/tmp` unless a test watches its own. */
@@ -662,6 +664,7 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
     lines: options.run.lines,
     locked,
     now,
+    ...(options.waitPollMs === undefined ? {} : { pollMs: options.waitPollMs }),
     ...(park
       ? {
           parking: {
