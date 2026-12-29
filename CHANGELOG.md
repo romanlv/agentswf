@@ -28,6 +28,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   session file. It could go on waiting for it.
 - A run that finishes just as its state is read is no longer called interrupted, as by `awf runs`, `awf wake`,
   or a `wait` of `agentswf/client`, which could return that of a run that had completed.
+- A run whose `--timeout` passes ends `timed-out` even when the workflow calls `wf.stop` as its turn times out
+  with it. It could end `stopped`, whichever came first.
 - In `agentswf/testing`, a slow machine no longer has a scripted agent's answer count as missing, or a run
   about to park as stalled. A test of a run that parks is up to a second faster; one whose agent never
   answers can take half a second longer.

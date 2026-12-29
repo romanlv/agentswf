@@ -197,6 +197,13 @@ export class StageLedger {
     return this.#stopped;
   }
 
+  /** Whether `failure` is the workflow's own `wf.stop`, not a stop awf made for it. */
+  isOwnStop(failure: unknown): boolean {
+    const stop = this.#stopped;
+    if (!stop || stop.redo || stop.needs) return false;
+    return primaryFailure(failure) === stop;
+  }
+
   /** The stop was caught and the workflow went on: from now on, that is what fails the attempt. */
   caught(): Error | undefined {
     if (this.#stopped) {

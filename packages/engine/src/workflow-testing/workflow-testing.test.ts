@@ -361,6 +361,23 @@ describe("testWorkflow", () => {
       expect(run.ending).toMatchObject({ kind: "timed-out", stage: "plan" });
       expect(run.turns.map((turn) => turn.outcome)).toEqual(["timed-out"]);
     });
+
+    test.each([
+      ["between stages", undefined],
+      ["in a stage", "plan"],
+    ])("a stop %s once the run's deadline has passed is timed out", async (_, stage) => {
+      const stopping = workflowOf<null, null>(async (workflow) => {
+        const stop = () => {
+          // Holds the event loop, so the stop always comes before the run's own timer.
+          while (Date.now() < workflow.deadline!.getTime());
+          return workflow.stop("out of time");
+        };
+        await (stage === undefined ? stop() : workflow.stage(stage, async () => stop()));
+        return null;
+      });
+      const { ending } = await runTest(stopping, { agents: {}, timeout: "0.5s" });
+      expect(ending).toMatchObject({ kind: "timed-out", ...(stage ? { stage } : {}) });
+    });
   });
 
   describe("a turn's outcome is the one the engine recorded for its operation", () => {

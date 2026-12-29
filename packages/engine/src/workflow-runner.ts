@@ -791,6 +791,12 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
     } catch (error) {
       failed = true;
       failure = error;
+      // A turn ends at the run's deadline too, and a workflow that stops on that may do so before
+      // the run's own timer fires: the deadline still ended it.
+      const { deadline } = options;
+      const passed = deadline !== undefined && Date.now() >= deadline.unixMilliseconds;
+      if (passed && !signal.aborted && stages.isOwnStop(error))
+        failure = new DeadlineExceededError(deadline);
     }
     if (eventWaits && !eventWaits.parked)
       await owner.endStartedTurns(failed ? "the workflow failed" : "the workflow returned");
