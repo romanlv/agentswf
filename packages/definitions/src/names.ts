@@ -1,5 +1,5 @@
-import type { At } from "./front";
-import type { Tell } from "./problems";
+// The names a file and the code have in common, and what a misspelt one was meant as.
+import type { Named } from "./spot";
 
 /** `unknown event "mr.pusshed"; did you mean "mr.pushed"?` */
 export function unknownName(
@@ -22,39 +22,29 @@ export function nearest(name: string, known: readonly string[]): string | undefi
 }
 
 /**
- * The name of the code's that each in a file was meant as: itself or, for a typo, the nearest, one the file
- * lacks before one it has.
+ * Holds a file's events to the code's, each in both and once, and gives the one of the code's that each was
+ * meant as: itself or, for a typo, the nearest, one the file lacks before one it has. `missing` tells of an
+ * event the file lacks, unless a typo in the file explains it.
  */
-export function meantAs(
-  name: string,
-  inFile: readonly string[],
+export function matchEvents(
+  inFile: readonly Named[],
   inCode: readonly string[],
-): string | undefined {
-  if (inCode.includes(name)) return name;
-  const lacking = inCode.filter((each) => !inFile.includes(each));
-  return nearest(name, lacking) ?? nearest(name, inCode);
-}
-
-/**
- * Holds a file's events to the code's: each in both, and once. `missing` says what to do about one the file
- * lacks, unless a typo in the file explains it.
- */
-export function sameEvents(
-  inFile: readonly At<string>[],
-  inCode: readonly string[],
-  tell: Tell,
-  missing: { line: number; says(event: string): string },
-): void {
+  missing: (event: string) => void,
+): (string | undefined)[] {
   const names = inFile.map(({ value }) => value);
-  for (const [nth, { value: name, line }] of inFile.entries()) {
-    const first = names.indexOf(name);
+  const lacking = inCode.filter((each) => !names.includes(each));
+  const meant = names.map((name) =>
+    inCode.includes(name) ? name : (nearest(name, lacking) ?? nearest(name, inCode)),
+  );
+  for (const [nth, event] of inFile.entries()) {
+    const first = names.indexOf(event.value);
     if (first < nth)
-      tell(line, `event "${name}" is here twice; first at line ${inFile[first]!.line}`);
-    else if (!inCode.includes(name))
-      tell(line, unknownName("event", name, inCode, meantAs(name, names, inCode)));
+      event.tell(`event "${event.value}" is here twice; first at line ${inFile[first]!.line}`);
+    else if (meant[nth] !== event.value)
+      event.tell(unknownName("event", event.value, inCode, meant[nth]));
   }
-  const meant = names.map((name) => meantAs(name, names, inCode));
-  for (const event of inCode) if (!meant.includes(event)) tell(missing.line, missing.says(event));
+  for (const event of lacking) if (!meant.includes(event)) missing(event);
+  return meant;
 }
 
 /** Edits between the two; two letters swapped, the likeliest typo, are one. */

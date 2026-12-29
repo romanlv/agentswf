@@ -425,6 +425,26 @@ test("a rerun's first select leaves a held event it doesn't take waiting, not ac
   expect((await again.select([{ name: "dd.closed" }], undefined)).id).toBe("y");
 });
 
+test("a rerun's first select gives back the held batch, though its times can't be read again", async () => {
+  const runDir = await withEvents("a", "b");
+  expect(ids(await (await waitsOf(runDir)).receive(undefined))).toEqual(["a", "b"]);
+  const again = await waitsOf(runDir, 2);
+  let reads = 0;
+  const takes = () => {
+    if (++reads === 2) throw new Error("the state moved");
+    return [{ name: "dd.changes" }];
+  };
+  const given: string[] = [];
+  while (given.length < 2)
+    await again.select(takes, undefined, AbortSignal.timeout(500)).then(
+      (taken) => given.push(taken.id),
+      (error: Error) => {
+        if (error.message !== "the state moved") throw error;
+      },
+    );
+  expect(given).toEqual(["a", "b"]);
+});
+
 test("two waits at once, in parallel branches, never take one event both", async () => {
   const runDir = await withEvents("a");
   const box = await waitsOf(runDir);

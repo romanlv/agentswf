@@ -24,6 +24,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   time no longer uses that retry up.
 - A lab case's `key.md` with a criterion that starts with `*` unquoted is refused with its line, rather
   than stopping the command with no file named.
+- awf sees that a terminal agent took its prompt in when macOS, under load, never tells of the agent's new
+  session file. It could go on waiting for it.
 
 ## 0.6.0 — 2026-12-24
 

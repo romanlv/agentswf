@@ -1,194 +1,160 @@
-// An agent's .md file as plain data, each part with the line it is on, once its frontmatter fits its schema.
-import { dirname, resolve } from "node:path";
-import { parseJsonSchema } from "@agentswf/contract/schema";
-import type {
-  JsonObject,
-  JsonValue,
-  OutputSchema,
-  RuntimeSelection,
+// An agent's .md file, held to its shape and matched to the code.
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import {
+  type Duration,
+  type JsonObject,
+  positiveDurationMilliseconds,
+  type RuntimeSelection,
+  type Schedule,
+  type SkillSource,
+  scheduleProblem,
 } from "@agentswf/contract/workflow";
-import { TICK_ID } from "@agentswf/contract/workflow";
-import Type, { type Static } from "typebox";
-import type { DefinitionFile, Section } from "./file";
-import type { At, Text } from "./front";
-import { nearest } from "./names";
-import type { Tell } from "./problems";
-import { closed, closedThrough, type Fields, fits, NonEmpty, objectSchema } from "./schema";
-import { Timetable } from "./timetable";
+import { type AgentFront, type Entry, elsewhere, type Skill, shapeWith } from "./agent-front";
+import type { AgentCode, CodeEvent } from "./code";
+import type { Section, Text } from "./markdown";
+import { matchEvents, nearest, unknownName } from "./names";
+import { checkPlaceholders } from "./placeholders";
+import { holdTo } from "./shape";
+import type { Source } from "./source";
+import type { Spot } from "./spot";
 
-const Target = {
-  effort: Type.Optional(NonEmpty),
-  placement: Type.Optional(Type.Enum(["tui", "headless"])),
-};
+/** What the agent does at an event. */
+export type Task = CodeEvent & { text: string; timeout?: Duration; repeat?: Schedule };
 
-/** The frontmatter awf knows. `fields` has the schema the workflow gives it. */
-const AGENT = Type.Object(
-  {
-    runtime: Type.Union([
-      NonEmpty,
-      Type.Object({ harness: NonEmpty, model: NonEmpty, ...Target }, closed),
-      Type.Object(
-        {
-          alias: NonEmpty,
-          harness: Type.Optional(NonEmpty),
-          model: Type.Optional(NonEmpty),
-          ...Target,
-        },
-        closed,
-      ),
-    ]),
-    skills: Type.Optional(
-      Type.Array(
-        Type.Union([
-          Type.Object({ path: NonEmpty }, closed),
-          Type.Object({ repo: NonEmpty, skill: NonEmpty, ref: Type.Optional(NonEmpty) }, closed),
-        ]),
-      ),
-    ),
-    on: Type.Array(
-      Type.Object(
-        {
-          event: NonEmpty,
-          do: Type.Optional(NonEmpty),
-          prompt: Type.Optional(NonEmpty),
-          timeout: Type.Optional(NonEmpty),
-          repeat: Type.Optional(Timetable),
-        },
-        closed,
-      ),
-    ),
-  },
-  closed,
-);
-
-function schemaFor(fields: Fields): Fields {
-  const awf = AGENT as unknown as Fields;
-  return {
-    ...awf,
-    properties: { ...awf.properties, fields },
-    required: [...(awf.required ?? []), ...(fields.required?.length ? ["fields"] : [])],
-  };
-}
-
-/** Where a field belongs that isn't one of the frontmatter's own: what awf has elsewhere, and the workflow's. */
-function misplaced(fields: Fields): Record<string, string> {
-  const each = (names: string[], says: string) =>
-    Object.fromEntries(names.map((name) => [name, says]));
-  return {
-    ...each(
-      ["alias", "harness", "model", "effort", "placement"],
-      "goes in runtime: { harness: claude, model: sonnet }",
-    ),
-    ...each(["event", "do", "prompt", "timeout", "repeat"], "goes with an event, under on"),
-    ...each(["instructions"], "is the text before the first ## section"),
-    ...each(
-      ["key", "cwd", "sandbox", "pane", "tools", "keepAlive"],
-      "is given in code, to agents.open",
-    ),
-    ...each(["schema", "output"], "is given in code, as an event's output"),
-    ...each(["label", "nudge"], "is given in code, to agent.run"),
-    ...each(Object.keys(fields.properties), "goes under fields"),
-  };
-}
-
-export type Skill = { path: string } | { repo: string; skill: string; ref?: string };
-
-/** One of the file's `on`: an event, and the section or the prompt that answers it. */
-export type Entry = {
-  line: number;
-  event: At<string>;
-  section?: At<string>;
-  prompt?: Text;
-  timeout?: At<string>;
-  repeat?: At<unknown>;
-};
-
-/** An agent's file as plain data, each part with its line. */
 export type AgentFile = {
   path: string;
-  runtime: At<RuntimeSelection>;
-  skills?: At<Skill>[];
-  onLine: number;
-  entries: Entry[];
-  /** The workflow's own. */
+  runtime: RuntimeSelection;
+  skills?: SkillSource[];
+  /** The workflow's own settings. */
   fields: JsonObject;
-  introduction: Text;
-  sections: Section[];
+  introduction: string;
+  tasks: ReadonlyMap<string, Task>;
 };
 
-/** What the code says of its events, by name, and of its own fields, their schemas checked. */
-export type CodeSide = { events: ReadonlyMap<string, CodeEvent>; fields: Fields };
-type CodeEvent = { input: Fields; output?: OutputSchema<JsonValue>; tick: boolean };
-
-/** Checks the code's own side, whose mistakes are the code's and throw as they are. */
-export function codeSide(options: {
-  events: Readonly<Record<string, { input?: unknown; output?: OutputSchema<JsonValue> }>>;
-  fields?: unknown;
-}): CodeSide {
-  const fields = closedThrough(objectSchema(options.fields, "fields"));
-  const events = new Map<string, CodeEvent>();
-  for (const [event, spec] of Object.entries(options.events)) {
-    // `awf run` doesn't run tsc: a misspelt `output` would quietly mean an answer in text.
-    const unknown = Object.keys(spec).find((key) => key !== "input" && key !== "output");
-    if (unknown !== undefined)
-      throw new Error(`readAgent: "${event}" has "${unknown}"; an event has input and output`);
-    const { input: given, output } = spec;
-    if (output !== undefined) parseJsonSchema(output);
-    const input = objectSchema(given, `the input of "${event}"`);
-    const both = Object.keys(input.properties).find((name) =>
-      Object.hasOwn(fields.properties, name),
-    );
-    if (both !== undefined)
-      throw new Error(`readAgent: "${both}" is in fields and in the input of "${event}"`);
-    const tick = (given as { $id?: unknown } | undefined)?.$id === TICK_ID;
-    events.set(event, { input, output, tick });
-  }
-  return { events, fields };
-}
-
-export function parseAgent(
-  { path, front, introduction, sections }: DefinitionFile,
-  code: CodeSide,
-  tell: Tell,
-): AgentFile | undefined {
-  if (!fits(schemaFor(code.fields), front, tell, misplaced(code.fields))) return undefined;
-
-  const given = front.value as Static<typeof AGENT> & { fields?: JsonObject };
-  type Where = (string | number)[];
-  const at = <T>(value: T, ...where: Where): At<T> => ({ value, line: front.lineOf(...where) });
-  const maybeAt = <T>(value: T | undefined, ...where: Where) =>
-    value === undefined ? undefined : at(value, ...where);
+/** Tells what is wrong with the file, against itself and against the code; sound only when nothing was told. */
+export function readAgentFile(source: Source, code: AgentCode): AgentFile {
+  const { path, report, introduction } = source;
+  holdTo(shapeWith(code.fields), source.front, elsewhere(code.fields));
+  report.throwIfWrong();
+  const front = source.front as Spot<AgentFront>;
+  const runtime = front.at("runtime");
+  runtime.askEngine({ kind: "runtime", runtime: runtime.value });
+  const fields = front.at("fields")?.value ?? {};
+  checkPlaceholders(introduction, {
+    settings: { schema: code.fields, values: fields },
+    later: [...code.events.values()].map(({ input }) => input),
+  });
   return {
     path,
-    runtime: at(given.runtime, "runtime"),
-    skills: given.skills?.map((skill, nth) => at<Skill>(skill, "skills", nth)),
-    onLine: front.keyLineOf("on"),
-    entries: given.on.map((entry, nth) => ({
-      line: front.lineOf("on", nth),
-      event: at(entry.event, "on", nth, "event"),
-      section: maybeAt(entry.do, "on", nth, "do"),
-      prompt: entry.prompt === undefined ? undefined : front.textAt("prompt", "on", nth, "prompt"),
-      timeout: maybeAt(entry.timeout, "on", nth, "timeout"),
-      repeat: maybeAt(entry.repeat, "on", nth, "repeat"),
-    })),
-    fields: given.fields ?? {},
-    introduction,
-    sections,
+    runtime: runtime.value,
+    skills: front
+      .at("skills")
+      ?.children()
+      .map((skill) => skillOf(skill, path)),
+    fields,
+    introduction: introduction.text,
+    tasks: tasksOf(front, source, code),
   };
 }
 
-/** What is told at an event: its prompt, or the section it was meant to name; given both, neither is. */
-export function textOf({ prompt, section }: Entry, sections: readonly Section[]): Text | undefined {
-  if (!section) return prompt;
-  if (prompt) return undefined;
-  const title = nearest(
-    section.value,
-    sections.map((each) => each.title),
+/** What is told at each event, the file's events and sections held to the code's and to each other. */
+function tasksOf(front: Spot<AgentFront>, source: Source, code: AgentCode): Map<string, Task> {
+  const on = front.at("on");
+  const entries = on.children();
+  const events = matchEvents(
+    entries.map((entry) => entry.at("event")),
+    [...code.events.keys()],
+    (event) => on.key.tell(`the code also sends "${event}"; add it under on`),
   );
+  const done = entries.map((entry) => sectionOf(entry, source.sections));
+  checkSections(source, done);
+
+  const settings = { schema: code.fields, values: front.at("fields")?.value ?? {} };
+  const tasks = new Map<string, Task>();
+  for (const [nth, entry] of entries.entries()) {
+    const text = textOf(entry, done[nth]);
+    const timeout = timeoutOf(entry);
+    const repeat = repeatOf(entry, code);
+    // A misspelt event or section is taken as the one it was meant as, so that the text's own mistakes are
+    // told now, and not once it is put right.
+    const name = events[nth];
+    const event = name === undefined ? undefined : code.events.get(name);
+    if (name === undefined || !event || !text) continue;
+    checkPlaceholders(text, { input: event.input, settings });
+    tasks.set(name, { ...event, text: text.text, timeout, repeat });
+  }
+  return tasks;
+}
+
+/** The section an entry does. */
+function sectionOf(entry: Spot<Entry>, sections: readonly Section[]): Section | undefined {
+  const named = entry.at("do");
+  if (!named) return undefined;
+  const titles = sections.map(({ title }) => title);
+  const title = nearest(named.value, titles);
+  if (title !== named.value) named.tell(unknownName("section", named.value, titles, title));
   return sections.find((each) => each.title === title);
 }
 
-/** A skill's folder, beside the file that names it. */
-export function folderOf(skill: string, file: string): string {
-  return resolve(dirname(file), skill);
+/** What is told at an entry: its prompt or its section. */
+function textOf(entry: Spot<Entry>, section: Section | undefined): Text | undefined {
+  const prompt = entry.at("prompt")?.text("prompt");
+  if ((prompt === undefined) !== (entry.at("do") === undefined)) return prompt ?? section;
+  entry.tell("an event has do, a ## section of this file, or prompt");
+  return undefined;
+}
+
+function timeoutOf(entry: Spot<Entry>): Duration | undefined {
+  const timeout = entry.at("timeout");
+  if (!timeout) return undefined;
+  try {
+    positiveDurationMilliseconds(timeout.value, "a turn's timeout");
+  } catch (error) {
+    timeout.tell((error as Error).message);
+  }
+  return timeout.value as Duration;
+}
+
+/** A repeat is a timetable, on an event the code takes a `Tick` with. */
+function repeatOf(entry: Spot<Entry>, { events }: AgentCode): Schedule | undefined {
+  const repeat = entry.at("repeat");
+  if (!repeat) return undefined;
+  const timetable = repeat.value as Schedule;
+  const problem = scheduleProblem(timetable);
+  if (problem) repeat.tell(problem);
+  else {
+    repeat.askEngine({ kind: "timetable", timetable });
+    const { value: event } = entry.at("event");
+    if (events.get(event)?.tick === false)
+      repeat.tell(
+        `"${event}" has repeat, so the code declares it with input: Tick, which the prompt gets`,
+      );
+  }
+  return timetable;
+}
+
+/** Each section has a text of its own, and is one of the `done`. */
+function checkSections({ report, sections }: Source, done: (Section | undefined)[]): void {
+  const seen = new Map<string, number>();
+  for (const { title, line, text } of sections) {
+    const first = seen.get(title);
+    if (first !== undefined) report.tell(line, `"${title}" is here twice; first at line ${first}`);
+    else if (!done.some((each) => each?.title === title))
+      report.tell(line, `no event does "${title}"`);
+    else if (text === "") report.tell(line, `"${title}" says nothing`);
+    seen.set(title, first ?? line);
+  }
+}
+
+/** A skill as awf takes it, its folder found beside the file that names it. */
+function skillOf(spot: Spot<Skill>, file: string): SkillSource {
+  const { value: skill } = spot;
+  if ("repo" in skill) {
+    spot.askEngine({ kind: "skill", skill });
+    return skill;
+  }
+  const path = resolve(dirname(file), skill.path);
+  if (!existsSync(join(path, "SKILL.md"))) spot.tell(`there is no SKILL.md in ${skill.path}`);
+  return { path };
 }

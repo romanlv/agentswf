@@ -1,3 +1,4 @@
+import { nameProblem } from "./events";
 import type { OutputSchema } from "./json";
 import { durationMilliseconds } from "./waits";
 
@@ -66,5 +67,23 @@ export function scheduleProblem(schedule: unknown): string | undefined {
   if (typeof cron !== "string" || cron.trim() === "") return "cron is a cron expression";
   if (timezone !== undefined && (typeof timezone !== "string" || timezone === ""))
     return 'timezone is a zone\'s name, such as "Europe/London"';
+  return undefined;
+}
+
+/**
+ * Why a workflow's `schedules` are not as `tsc` would have them for a file it never saw; undefined
+ * when they are. A schedule's name is part of its runs' ids.
+ */
+export function schedulesProblem(schedules: unknown): string | undefined {
+  if (schedules === undefined) return undefined;
+  if (typeof schedules !== "object" || schedules === null || Array.isArray(schedules))
+    return 'schedules names each schedule: { nightly: { cron: "0 2 * * *" } }';
+  for (const [name, schedule] of Object.entries(schedules)) {
+    const named = nameProblem(name);
+    if (named) return `schedules: the name ${JSON.stringify(name)}: ${named}`;
+    if (name.length > 100) return `schedules: the name ${name} is at most 100 characters`;
+    const problem = scheduleProblem(schedule);
+    if (problem) return `schedules: ${name}: ${problem}`;
+  }
   return undefined;
 }

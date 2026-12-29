@@ -21,6 +21,7 @@ import {
 import {
   acksOf,
   branchOf,
+  type DueTime,
   firstReceive,
   firstSelect,
   foldWaits,
@@ -29,7 +30,6 @@ import {
   pendingTimes,
   type RestoredTurn,
   readyFor,
-  repeatSince,
   restoredTurns,
   type TimerState,
   timeEvent,
@@ -57,9 +57,8 @@ const among = (ids: readonly string[]) => (messages: UnansweredMessage[]) =>
 function takenOf(event: WaitEvent): Taken {
   if (event.origin === "timer") return { id: event.id, timer: event.from };
   if (event.origin === "time") {
-    const since = repeatSince(event);
-    const time = { id: event.id, branch: event.from, due: event.at };
-    return since === undefined ? time : { ...time, since };
+    const { id, from: branch, at: due, since } = event;
+    return { id, branch, due, ...(since === undefined ? {} : { since }) };
   }
   return { id: event.id };
 }
@@ -764,7 +763,7 @@ export class RunWaits {
    * time. Undefined when it moved meanwhile, or an event came, which goes first.
    */
   async #takeTime(
-    time: { branch: string; due: string; since?: string },
+    time: DueTime,
     takes: readonly WaitTake[] | undefined,
     read: ((state: WaitState) => readonly WaitTake[]) | undefined,
   ): Promise<WaitEvent | undefined> {
@@ -776,7 +775,7 @@ export class RunWaits {
         return undefined;
       const id = DERIVED_IDS.at(time.branch, time.due);
       if (again.events.has(id) || readyFor(again, takes).length > 0) return undefined;
-      const event = timeEvent(id, time.branch, time.due, time.since);
+      const event = timeEvent(id, time);
       await this.#took([event], undefined);
       return event;
     });

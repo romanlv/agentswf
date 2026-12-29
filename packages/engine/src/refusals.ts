@@ -7,7 +7,7 @@ import { EngineRefused } from "./project-engine";
 import { RunNotFound } from "./run-state";
 import { isSystemError, RunUnreachable } from "./run-unreachable";
 import { RunRefused } from "./runs";
-import { ScheduleRefused } from "./schedules";
+import { ScheduleRefused } from "./schedules/refused";
 import { WorkflowFileError } from "./workflow-loader";
 
 /** Every code a command refuses with. */

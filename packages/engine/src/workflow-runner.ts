@@ -79,7 +79,6 @@ import {
   placementOf,
   positiveDurationMilliseconds,
   type RaceBranches,
-  type Repeating,
   type RunResult,
   type RuntimeSelection,
   type Schedule,
@@ -92,7 +91,6 @@ import {
   type StartedTurn,
   type Taken,
   type Timeout,
-  type TimeRead,
   type Timer,
   type TurnId,
   type TurnOutcome,
@@ -189,15 +187,8 @@ import { ParticipantAnswers } from "./participant-answers";
 import { createResultSlotRegistry, type ResultSlotRegistry } from "./result-slots";
 import { RunEventLog } from "./run-event-log";
 import { type RunLines, readRunLines } from "./run-lines";
-import { scheduleKey } from "./run-policy/schedule-times";
-import {
-  branchOf,
-  matches,
-  type RestoredTurn,
-  repeatTake,
-  unfenced,
-  type WaitState,
-} from "./run-policy/waits";
+import { repeatTake, timetableKey } from "./run-policy/repeats";
+import { branchOf, matches, type RestoredTurn, unfenced, type WaitState } from "./run-policy/waits";
 import {
   type AgentProgress,
   type GroupProgress,
@@ -226,6 +217,7 @@ import { asSource, branchValue, isSignal, presented, signalOf, source, takeOf } 
 import { keepSpend, settleEarlier } from "./spend";
 import { StageLedger, type StageProgress } from "./stage-ledger";
 import { FromStageUnreached } from "./stopped";
+import { repeating, type TimedSource, timedOf, timeRead } from "./timed-sources";
 import { inToolHandler, outsideTools, refusedInTool, ToolCalls, toolsLesson } from "./tools";
 import { unrunUsage } from "./turn-ends";
 import { type AnsweredLine, RunParked, RunWaits, type TurnEnd } from "./waits";
@@ -1332,6 +1324,23 @@ class WorkflowOwner {
     return value.toISOString();
   }
 
+  /** What a select's timed branch takes at a wait that sees `state`. */
+  #timedTake(state: WaitState, branch: string, source: TimedSource): WaitTake {
+    if (source.kind === "every") return repeatTake(state, branch, source.schedule, dueAt);
+    const due = this.#readTime(branch, source.read);
+    return { name: "at:due", from: branch, ...(due === undefined ? {} : { due }) };
+  }
+
+  /** Refuses a second timetable under a branch's name, by which the lines know a `wf.every`. */
+  #keepTimetable(branch: string, schedule: Schedule | undefined): void {
+    const key = timetableKey(schedule);
+    if ((this.#repeated.get(branch) ?? key) !== key)
+      throw new Error(
+        `select's ${branch}: wf.every has one timetable under a branch's name; name the other branch something else`,
+      );
+    this.#repeated.set(branch, key);
+  }
+
   /** Checks a wait may begin here: one at a time, outside a tool's handler, in an open scope. */
   #beginWait(what: string): ExecutionScope | undefined {
     if (this.#closed || this.#cleanupFailures.length) throw new Error("workflow context is closed");
@@ -1461,56 +1470,38 @@ class WorkflowOwner {
     selectOptions: WaitOptions | undefined,
   ): AsyncIterable<Next<Branches>> {
     const given = branchesOf("select", branches, false);
-    const reads = new Map(
+    const timed = new Map(
       given.flatMap(([branch, source]) => {
-        const read = readOf(source);
-        return read ? [[branch, read] as const] : [];
+        const found = timedOf(source);
+        return found ? [[branch, found] as const] : [];
       }),
     );
-    const repeats = new Map(
-      given.flatMap(([branch, source]) => {
-        const repeat = repeatOf(source);
-        return repeat ? [[branch, repeat.schedule] as const] : [];
-      }),
-    );
-    for (const [branch, schedule] of repeats) {
-      const key = schedule === undefined ? "" : scheduleKey(schedule);
-      const known = this.#repeated.get(branch);
-      if (known !== undefined && known !== key)
-        throw new Error(
-          `select's ${branch}: wf.every has one timetable under a branch's name; name the other branch something else`,
-        );
-      this.#repeated.set(branch, key);
-    }
+    for (const [branch, source] of timed)
+      if (source.kind === "every") this.#keepTimetable(branch, source.schedule);
     const pairs = given.map(
       ([branch, source]) =>
         [
           branch,
-          reads.has(branch) || repeats.has(branch)
+          timed.has(branch)
             ? { name: "at:due", from: branch }
             : sourceTake("select", branch, source),
         ] as const,
     );
     this.#checkSources("select", pairs);
+    const fixed = pairs.map(([, take]) => take);
     // Read at each pass of the wait: a time follows the state, or its timetable, as it moves.
-    const takes = (state: WaitState): WaitTake[] =>
+    const moving = (state: WaitState): WaitTake[] =>
       pairs.map(([branch, take]) => {
-        if (repeats.has(branch)) return repeatTake(state, branch, repeats.get(branch), dueAt);
-        const read = reads.get(branch);
-        const due = read && this.#readTime(branch, read);
-        return due === undefined ? take : { ...take, due };
+        const source = timed.get(branch);
+        return source ? this.#timedTake(state, branch, source) : take;
       });
+    const takes = timed.size > 0 ? moving : fixed;
     const next = async (): Promise<Next<Branches>> => {
       const scope = this.#beginWait("select");
       if (scope?.stage !== undefined)
         throw new Error(`select is in stage ${scope.stage}: a loop's wait is not a stage's`);
       const [event] = await this.#holdingWait(scope, async (signal) => [
-        // With no time to work out, they are the same at every pass.
-        await waits.select(
-          reads.size + repeats.size > 0 ? takes : pairs.map(([, take]) => take),
-          labelOf(selectOptions?.label),
-          signal,
-        ),
+        await waits.select(takes, labelOf(selectOptions?.label), signal),
       ]);
       const taken = event as WorkflowEvent<string, JsonValue>;
       const branch = branchOf(pairs, taken) as string;
@@ -4564,7 +4555,7 @@ class LogicalAgent implements AgentRef {
 /** A sleep's time, checked where it is given. */
 function checkedWhen(when: unknown): string | Date {
   if (when instanceof Date || typeof when === "string") return when;
-  if (readOf(when))
+  if (timedOf(when)?.kind === "at")
     throw new Error(
       "sleep is for a duration or a Date; wf.at() is a select's branch, read at each of its waits",
     );
@@ -4607,50 +4598,17 @@ function branchesOf(what: string, branches: unknown, durations: boolean): [strin
   return entries;
 }
 
-/** What a time read from state reads, by its source. */
-const timeReads = new WeakMap<object, () => Date | null>();
-
-/** `wf.at(read)`: a select's branch, due at the time `read` returns. */
-function timeRead(read: () => Date | null): TimeRead {
-  if (typeof read !== "function")
-    throw new Error(
-      "wf.at takes a function that reads a Date or null from the run's state, as () => ledger.nextNudge()",
-    );
-  const value = Object.freeze({});
-  timeReads.set(value, read);
-  return value as unknown as TimeRead;
-}
-
-/** The timetable of each `wf.every`, by its source. */
-const repeatings = new WeakMap<object, { schedule: Schedule | undefined }>();
-
-/** `wf.every(schedule)`: a select's branch, due again and again. */
-function repeating(schedule: Schedule | undefined): Repeating {
-  const value = Object.freeze({});
-  repeatings.set(value, { schedule });
-  return value as unknown as Repeating;
-}
-
-function repeatOf(value: unknown): { schedule: Schedule | undefined } | undefined {
-  return typeof value === "object" && value !== null ? repeatings.get(value) : undefined;
-}
-
-/** What a time read from state reads; undefined for any other value. */
-function readOf(value: unknown): (() => Date | null) | undefined {
-  return typeof value === "object" && value !== null ? timeReads.get(value) : undefined;
-}
+/** What a race's timer is given in place of each timed source. */
+const TIMER_WHEN: Record<TimedSource["kind"], string> = { at: "date", every: '"30m"' };
 
 /** What `source` takes, as a branch gives it. */
 function sourceTake(what: string, branch: string, source: unknown): WaitTake {
   const take = takeOf(source);
   if (take) return take;
-  if (readOf(source))
+  const timed = timedOf(source);
+  if (timed)
     throw new Error(
-      `${what}'s ${branch} is wf.at(), a select's: a race answers once, so it takes a timer, wf.timer(name, date)`,
-    );
-  if (repeatOf(source))
-    throw new Error(
-      `${what}'s ${branch} is wf.every(), a select's: a race answers once, so it takes a timer, wf.timer(name, "30m")`,
+      `${what}'s ${branch} is wf.${timed.kind}(), a select's: a race answers once, so it takes a timer, wf.timer(name, ${TIMER_WHEN[timed.kind]})`,
     );
   if (typeof source === "object" && source !== null && startedTurns.has(source))
     throw new Error(

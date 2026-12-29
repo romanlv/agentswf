@@ -1,6 +1,7 @@
 // `readRouter`: an event that code can't place, and the events it may turn out to be, in a .md file. Its text is
 // what a decision model is given, and each event is a yes-or-no question about it. They are asked in one
 // call and answered apart, so one message may be several things, or none.
+import type { JsonSchema } from "@agentswf/contract/schema";
 import {
   type Answers,
   type DecisionDirectory,
@@ -12,14 +13,14 @@ import {
   yesNo,
 } from "@agentswf/contract/workflow";
 import Type, { type Static } from "typebox";
-import type { DefinitionFile } from "./file";
-import type { At, Text } from "./front";
-import { sameEvents, unknownName } from "./names";
-import { fill, namesIn, placeholdersIn } from "./placeholders";
-import { noteName, type Tell } from "./problems";
-import { readChecked } from "./read";
-import { checkedInput, closed, type Fields, fits, NonEmpty, objectSchema } from "./schema";
-import { checkText } from "./text-checks";
+import { checkedInput, type Fields, objectSchema } from "./code";
+import type { Text } from "./markdown";
+import { matchEvents, unknownName } from "./names";
+import { checkPlaceholders, fill, hasPlaceholder, namesIn } from "./placeholders";
+import { DefinitionError } from "./problems";
+import { closed, holdTo, NonEmpty } from "./shape";
+import { readDefinition, type Source } from "./source";
+import type { Spot } from "./spot";
 
 export type RouterDefinition<Input, Event extends string> = {
   /**
@@ -40,34 +41,35 @@ export type RouterDefinition<Input, Event extends string> = {
 
 const Probability = Type.Number({ minimum: 0, maximum: 1 });
 
-const ROUTER = Type.Object(
-  {
-    on: NonEmpty,
-    model: NonEmpty,
-    confidence: Probability,
-    emits: Type.Record(
-      Type.String(),
-      Type.Union([
-        NonEmpty,
-        Type.Object({ question: NonEmpty, confidence: Type.Optional(Probability) }, closed),
-      ]),
-    ),
-  },
-  closed,
-);
+/** An event's question, by the event's name under `emits`. */
+const Question = Type.Union([
+  NonEmpty,
+  Type.Object({ question: NonEmpty, confidence: Type.Optional(Probability) }, closed),
+]);
 
-type Question = { event: At<string>; text: Text; confidence: number };
+/**
+ * The frontmatter, with a question for each of the events it names: the contract's schemas have no way to
+ * say "any name", and which names are right is told apart, by `matchEvents`.
+ */
+const routerShape = (events: readonly string[]) =>
+  Type.Object(
+    {
+      on: NonEmpty,
+      model: NonEmpty,
+      confidence: Probability,
+      emits: Type.Object(Object.fromEntries(events.map((event) => [event, Question]))),
+    },
+    closed,
+  );
 
-/** A router's file as plain data, each part with its line. */
+type RouterFront = Static<ReturnType<typeof routerShape>>;
+
 type RouterFile = {
   path: string;
-  on: At<string>;
-  model: At<string>;
-  emitsLine: number;
-  questions: Question[];
+  model: string;
+  questions: { event: string; text: string; confidence: number }[];
   /** What the questions are about: the text under the frontmatter. */
-  state: Text;
-  stateLine: number;
+  state: string;
 };
 
 /**
@@ -86,74 +88,61 @@ export function readRouter<Input extends JsonObject, const Emits extends readonl
   },
 ): RouterDefinition<Input, Emits[number]> {
   const input = objectSchema(options.input, "input");
-  const read = readChecked(file, (source, tell) => {
-    const router = parseRouter(source, tell);
-    if (!router) return undefined;
-    checkEvents(router, options, tell);
-    checkTexts(router, input, tell);
-    noteName({ file: source.path, line: router.model.line, model: router.model.value });
-    return router;
-  });
-  if (read.fail) {
-    const { fail } = read;
-    return { route: async () => fail() };
-  }
-  return defineRouter<Input, Emits[number]>(read.value, input);
+  const router = readDefinition(file, (source) => readRouterFile(source, { ...options, input }));
+  if (router instanceof DefinitionError) return { route: () => Promise.reject(router) };
+  return defineRouter<Input, Emits[number]>(router, input);
 }
 
-function parseRouter(
-  { path, front, body, bodyLine }: DefinitionFile,
-  tell: Tell,
-): RouterFile | undefined {
-  if (!fits(ROUTER as unknown as Fields, front, tell)) return undefined;
-  const { on, model, confidence, emits } = front.value as Static<typeof ROUTER>;
-  return {
-    path,
-    on: { value: on, line: front.lineOf("on") },
-    model: { value: model, line: front.lineOf("model") },
-    emitsLine: front.keyLineOf("emits"),
-    questions: Object.entries(emits).map(([event, given]) => ({
-      event: { value: event, line: front.keyLineOf("emits", event) },
-      ...(typeof given === "string"
-        ? { text: front.textAt("question", "emits", event), confidence }
-        : {
-            text: front.textAt("question", "emits", event, "question"),
-            confidence: given.confidence ?? confidence,
-          }),
-    })),
-    state: body,
-    stateLine: bodyLine,
-  };
-}
+/** Tells what is wrong with the file, against itself and against the code; sound only when nothing was told. */
+function readRouterFile(
+  source: Source,
+  code: { on: string; input: Fields; emits: readonly string[] },
+): RouterFile {
+  const { path, report, body: state } = source;
+  const named = source.front.children().find(({ key }) => key.value === "emits");
+  const events = named?.children().map(({ key }) => key.value) ?? [];
+  holdTo(routerShape(events) as unknown as JsonSchema, source.front);
+  report.throwIfWrong();
+  const front = source.front as Spot<RouterFront>;
 
-function checkEvents(
-  { on, emitsLine, questions }: RouterFile,
-  code: { on: string; emits: readonly string[] },
-  tell: Tell,
-): void {
-  if (on.value !== code.on) tell(on.line, unknownName("event", on.value, [code.on]));
-  sameEvents(
-    questions.map(({ event }) => event),
+  const on = front.at("on");
+  if (on.value !== code.on) on.tell(unknownName("event", on.value, [code.on]));
+
+  const emits = front.at("emits");
+  matchEvents(
+    emits.children().map(({ key }) => key),
     code.emits,
-    tell,
-    {
-      line: emitsLine,
-      says: (event) => `the code also acts on "${event}"; add its question under emits`,
-    },
+    (event) => emits.key.tell(`the code also acts on "${event}"; add its question under emits`),
   );
+
+  const { input } = code;
+  checkPlaceholders(state, { input });
+  // The model is given the text, and nothing else: without a placeholder it would never see the event.
+  if (!hasPlaceholder(state.text)) {
+    const names = namesIn(input).map((name) => `{${name}}`);
+    report.tell(
+      source.bodyLine,
+      `the text below says nothing of the event; use ${names.join(" or ")}`,
+    );
+  }
+  const confidence = front.at("confidence").value;
+  const questions = emits.children().map((spot) => {
+    const { text, sure } = questionOf(spot);
+    checkPlaceholders(text, { input });
+    return { event: spot.key.value, text: text.text, confidence: sure ?? confidence };
+  });
+
+  const model = front.at("model");
+  model.askEngine({ kind: "model", model: model.value });
+  return { path, model: model.value, questions, state: state.text };
 }
 
-/** The model is given the text, and nothing else: without a placeholder it would never see the event. */
-function checkTexts({ state, stateLine, questions }: RouterFile, input: Fields, tell: Tell): void {
-  checkText(state, { input }, tell);
-  if (placeholdersIn(state.text).length === 0)
-    tell(
-      stateLine,
-      `the text below says nothing of the event; use ${namesIn(input)
-        .map((name) => `{${name}}`)
-        .join(" or ")}`,
-    );
-  for (const { text } of questions) checkText(text, { input }, tell);
+/** A question is a text, or one with how sure the model must be of it. */
+function questionOf(spot: Spot<Static<typeof Question>>): { text: Text; sure?: number } {
+  if (typeof spot.value === "string") return { text: spot.text("question") };
+  const { confidence: sure } = spot.value;
+  const asked = spot as Spot<Exclude<typeof spot.value, string>>;
+  return { text: asked.at("question").text("question"), sure };
 }
 
 function defineRouter<Input extends JsonObject, Event extends string>(
@@ -164,18 +153,18 @@ function defineRouter<Input extends JsonObject, Event extends string>(
     async route(wf, { key, input: given, timeout }) {
       const input = checkedInput(schema, given, path);
       const asked = Object.fromEntries(
-        questions.map(({ event, text }) => [event.value, yesNo(fill(text.text, input))]),
+        questions.map(({ event, text }) => [event, yesNo(fill(text, input))]),
       ) as Record<Event, YesNoQuestion>;
       const { answers, record } = await wf.decisions.decide({
         key,
-        model: model.value,
-        state: fill(state.text, input),
+        model,
+        state: fill(state, input),
         questions: asked,
         ...(timeout === undefined ? {} : { timeout }),
       });
       const events = questions
-        .filter(({ event, confidence }) => answers[event.value as Event].yes >= confidence)
-        .map(({ event }) => event.value as Event);
+        .filter(({ event, confidence }) => answers[event as Event].yes >= confidence)
+        .map(({ event }) => event as Event);
       return { events, answers, record };
     },
   };

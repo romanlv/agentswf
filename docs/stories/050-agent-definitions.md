@@ -36,8 +36,8 @@ About 20 minutes. Nothing here starts an agent, but for step 6.
 5. **Run both on scripted agents,** 2 seconds: `bun test examples/branch-review examples/qa`
 6. **Run one live,** on codex: task 6 has the commands. It must come before a release.
 7. **If you read the reader itself,** start at [`agent.ts`](../../packages/definitions/src/agent.ts): it reads the
-   file, checks it, then defines the agent. [`agent-checks.ts`](../../packages/definitions/src/agent-checks.ts)
-   has a function for each rule.
+   file, then defines the agent. [`agent-file.ts`](../../packages/definitions/src/agent-file.ts) holds the file
+   to the code.
 8. **Answer the questions below.**
 
 ### Open questions
@@ -253,12 +253,12 @@ What the experiment showed:
 ### `packages/definitions`, new
 
 - Imports `@agentswf/contract`, `typebox` and `yaml`. Reads files; runs nothing.
-- `agent.ts`: `readAgent`, and what it gives. `agent-file.ts`: the file as plain data, each part with its line.
-  `agent-checks.ts`: a function for each rule. `router.ts`: the same for `readRouter`, in one file.
-- `file.ts`: the file cut into frontmatter and sections. `front.ts`: the YAML, and its lines. `schema.ts`: a
-  schema's errors in words.
-- `placeholders.ts`, `names.ts` ("did you mean"), `read.ts` (every problem at once), and `problems.ts`, the error
-  and the loader's collector.
+- `agent.ts`: `readAgent`, and what it gives. `agent-front.ts`: the frontmatter's shape. `agent-file.ts`:
+  the file matched to the code, a task for each event. `router.ts`: the same for `readRouter`, in one file.
+- `source.ts`: a file read, its problems told at once. `spot.ts`: the YAML, as values that know their line.
+  `markdown.ts`: the text, cut into sections. `shape.ts`: what doesn't fit a schema, in words.
+- `code.ts`: the code's side. `placeholders.ts`, `names.ts` ("did you mean"), `report.ts` (one file's problems),
+  and `problems.ts`, the error and the loader's collector.
 
 ### `packages/agentswf` and `packages/engine`
 

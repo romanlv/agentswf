@@ -130,11 +130,6 @@ export class StageLedger {
     return this.#open !== undefined || this.#ending > 0;
   }
 
-  /** The stage open now, if one is. */
-  get openStage(): string | undefined {
-    return this.#open?.name;
-  }
-
   /** A `--from-stage` the attempt never reached: a typo, or a branch not taken. */
   get fromStageUnreached(): string | undefined {
     return this.#started ? undefined : this.options.fromStage;
@@ -534,16 +529,14 @@ export class StageLedger {
         },
       );
       // Its outcome once the line is written: one that is not fails the stage.
-      const logEnd = () =>
+      const settled = () => {
+        this.#ending -= 1;
         this.options.event?.(
           { kind: "stage-ended", stage: name, outcome: entered.outcome ?? line.outcome },
           at.getTime(),
         );
-      ended.then(logEnd, logEnd);
-      this.#ending += 1;
-      const settled = () => {
-        this.#ending -= 1;
       };
+      this.#ending += 1;
       ended.then(settled, settled);
       this.#writes.add(ended);
       return ended;

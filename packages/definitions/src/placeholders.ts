@@ -1,5 +1,8 @@
-// `{placeholder}`s: which a text has, whether a schema has each, and the text with them filled.
+// `{placeholder}`s: which a text has, whether something can fill each, and the text with them filled.
 import type { JsonSchema } from "@agentswf/contract/schema";
+import type { JsonObject } from "@agentswf/contract/workflow";
+import type { Text } from "./markdown";
+import { unknownName } from "./names";
 
 /**
  * Wider than a name can be, as `{items[0]}`, `{ url }`, `{$url}` or `{case title}` sent as it is would be a
@@ -9,7 +12,7 @@ import type { JsonSchema } from "@agentswf/contract/schema";
 const PLACEHOLDER =
   /(\\?)\{((?=[^{}\r\n]*\p{L})[^\S\r\n]*[-$#*]?[\p{L}\p{N}_][^{}:;,="'`<>\r\n]*)\}/gu;
 
-export type Placeholder = {
+type Placeholder = {
   name: string;
   /** As it is written, braces and all. */
   written: string;
@@ -19,7 +22,7 @@ export type Placeholder = {
   line: number;
 };
 
-export function placeholdersIn(text: string): Placeholder[] {
+function placeholdersIn(text: string): Placeholder[] {
   return text.split("\n").flatMap((each, line) =>
     [...each.matchAll(PLACEHOLDER)].flatMap(({ 0: written, 1: escaped, 2: name, index }) => {
       if (escaped) return [];
@@ -29,10 +32,54 @@ export function placeholdersIn(text: string): Placeholder[] {
   );
 }
 
-/** Whether a value of the schema always has something at the path, may have, or never does. */
-export type Presence = "always" | "maybe" | "never";
+export const hasPlaceholder = (text: string) => placeholdersIn(text).length > 0;
 
-export function presenceOf(schema: JsonSchema, path: readonly string[]): Presence {
+/** What may fill a text: what comes with an event, and the file's own settings. */
+export type Fillers = {
+  input?: JsonSchema;
+  settings?: { schema: JsonSchema; values: JsonObject };
+  /** What comes with the events told after this text, which can't fill it. */
+  later?: readonly JsonSchema[];
+};
+
+/** Tells of each placeholder in the text that nothing fills, or that may come up empty. */
+export function checkPlaceholders(text: Text, fillers: Fillers): void {
+  for (const placeholder of placeholdersIn(text.text)) {
+    const problem = problemOf(placeholder, fillers);
+    if (problem) text.tell(problem, placeholder.written, placeholder.line);
+  }
+}
+
+function problemOf(
+  { name, written, doubled }: Placeholder,
+  { input, settings, later = [] }: Fillers,
+): string | undefined {
+  if (doubled)
+    return `{${written}} has two braces; write ${written}, or {\\${written}} for the text itself`;
+  const path = name.split(".");
+  // The file is all there is to know of its own settings, so an optional one will do if it is there.
+  if (settings && presenceOf(settings.schema, path) !== "never")
+    return (valueAt(settings.values, path) ?? null) === null
+      ? `"${name}" has no value in this file`
+      : undefined;
+  switch (input ? presenceOf(input, path) : "never") {
+    case "always":
+      return undefined;
+    case "maybe":
+      return `"${name}" may be absent or null; have the code always give one, even if it says "none"`;
+    case "never": {
+      if (later.some((each) => presenceOf(each, path) !== "never"))
+        return `"${name}" comes with an event, and this text is told before any; use it in a ## section`;
+      const known = [input, settings?.schema].flatMap((each) => (each ? namesIn(each) : []));
+      return `${unknownName("placeholder", name, known)}; for the text itself write \\${written}`;
+    }
+  }
+}
+
+/** Whether a value of the schema always has something at the path, may have, or never does. */
+type Presence = "always" | "maybe" | "never";
+
+function presenceOf(schema: JsonSchema, path: readonly string[]): Presence {
   if ("anyOf" in schema) {
     const each = new Set(schema.anyOf.map((one) => presenceOf(one, path)));
     return each.size === 1 ? [...each][0]! : "maybe";
@@ -68,7 +115,7 @@ export function fill(text: string, values: Readonly<Record<string, unknown>>): s
 }
 
 /** What is at the path; undefined when nothing is. */
-export function valueAt(values: unknown, path: readonly string[]): unknown {
+function valueAt(values: unknown, path: readonly string[]): unknown {
   return path.reduce<unknown>(
     (at, key) =>
       typeof at === "object" && at !== null && Object.hasOwn(at, key)

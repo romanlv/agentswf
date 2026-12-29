@@ -299,9 +299,9 @@ samples here can't run until what they use exists.
   the run record what started it.
 - `packages/engine`: a pure "next time" in `run-policy/`, with `Bun.cron` outside it; the `every`
   source beside `at`, and a held time returned after a crash (`firstSelect`);
-  `schedule-command.ts`; `tick-command.ts` starts; `schedules.ts` records the schedule that started a run;
+  `schedule-command.ts`; `tick-command.ts` starts; `schedules/` has the records, the runs and one tick's firing;
   `workflow-loader.ts` holds a file to the workflow.
-- `packages/definitions`: `repeat` in `agent-file.ts`, `agent.ts` and `agent-checks.ts`.
+- `packages/definitions`: `repeat` in `agent-front.ts`, `agent-file.ts` and `agent.ts`.
 - Left alone: how a run parks, is woken and is retried.
 
 ## Proposed design

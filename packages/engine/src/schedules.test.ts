@@ -20,16 +20,12 @@ import { dueTime } from "./run-policy/schedule-times";
 import { listRuns } from "./run-state";
 import { readAttempts } from "./runs";
 import { scheduleCommand } from "./schedule-command";
-import { fireOnItsEngine } from "./schedule-fire";
-import {
-  addRecord,
-  fireRecord,
-  listRecords,
-  readRecord,
-  reconcile,
-  recordFile,
-  type ScheduleContext,
-} from "./schedules";
+import { fireRecord } from "./schedules/fire";
+import { fireOnItsEngine } from "./schedules/fire-process";
+import { reconcile } from "./schedules/record";
+import type { ScheduleContext } from "./schedules/runs";
+import { listRecords, readRecord, recordFile } from "./schedules/store";
+import { turnOn } from "./schedules/turn-on";
 import { tickCommand } from "./tick-command";
 import { loadWorkflowFile } from "./workflow-loader";
 
@@ -53,7 +49,7 @@ async function project(body: string, options: { events?: boolean; schedules?: st
   const context: ScheduleContext = { home, environment, now: () => now };
   const add = async (from = file) => {
     const loaded = await loadWorkflowFile(from, dir, home);
-    return addRecord(loaded, dir, context);
+    return turnOn(loaded, dir, context);
   };
   return {
     root,
@@ -254,6 +250,22 @@ describe("launches, records and links", () => {
     await Promise.all((await p.runs()).slice(0, 1).map(ended));
   }, 30_000);
 
+  test("a run made is told, though its record can't be saved after", async () => {
+    const p = await project("return null;");
+    await p.add();
+    p.at(60);
+    const fired = await fireRecord(p.record(), {
+      ...p.context,
+      launch: async () => {
+        // A directory in its place, which no file can be written over.
+        rmSync(p.record());
+        mkdirSync(p.record());
+      },
+    });
+    expect(fired.started).toEqual(["nightly/hourly.20261221-1100z"]);
+    expect(fired.errors).toHaveLength(1);
+  });
+
   test("three failed attempts of a run with events are stuck, held and listed so", async () => {
     const p = await project('throw new Error("broken");', { events: true });
     await p.add();
@@ -419,14 +431,14 @@ describe("launches, records and links", () => {
     await p.add();
     // An .awf above makes another project of the same file.
     const loaded = await loadWorkflowFile(p.file, p.dir, p.home);
-    await addRecord(loaded, p.root, p.context);
+    await turnOn(loaded, p.root, p.context);
     expect((await listRecords(p.home)).length).toBe(1);
 
     const moved = join(p.root, "moved");
     mkdirSync(join(moved, ".awf"), { recursive: true });
     const file = write(moved, "nightly", "return null;");
     rmSync(p.file);
-    const { left } = await addRecord(await loadWorkflowFile(file, moved, p.home), moved, p.context);
+    const { left } = await turnOn(await loadWorkflowFile(file, moved, p.home), moved, p.context);
     expect(left.map((each) => each.project)).toEqual([p.root]);
   });
 
@@ -478,7 +490,7 @@ describe("launches, records and links", () => {
   test("awf tick --all from a bare environment starts a project's first run, with add's PATH", async () => {
     const p = await project("return null;");
     const path = `${p.root}/tools:${p.environment.PATH}`;
-    await addRecord(await loadWorkflowFile(p.file, p.dir, p.home), p.dir, {
+    await turnOn(await loadWorkflowFile(p.file, p.dir, p.home), p.dir, {
       ...p.context,
       environment: { HOME: p.home, PATH: path },
     });
