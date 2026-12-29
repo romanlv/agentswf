@@ -77,7 +77,10 @@ export async function runStanding(
 
 /** `statusOf`, with a run no attempt of which has claimed asked whether one is being launched. */
 async function launchedStatus(run: Run, probe: ProcessStatus, at: number): Promise<RunStatus> {
-  const status = statusOf(run, await readAttemptFiles(run), probe, at);
+  let status = statusOf(run, await readAttemptFiles(run), probe, at);
+  // Its process may have written its end and gone since the files were read.
+  if (status.state === "interrupted" && status.attempts.length > 0)
+    status = statusOf(run, await readAttemptFiles(run), probe, at);
   if (status.attempts.length > 0 || (status.files.length === 0 && status.state !== "interrupted"))
     return status;
   // Its launch failed, or is past the minute an attempt has to claim it: unless a live sender

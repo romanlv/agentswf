@@ -69,6 +69,18 @@ describe("a run's state", () => {
     }
   });
 
+  test("one that ends as it is read is ended, not interrupted", async () => {
+    const made = await run(runDirs.tempRunDir(), "review", "r1");
+    await attempt(made);
+    const file = join(made.dir, "attempts", "1.json");
+    const status = await runStatus(made, () => {
+      const record = JSON.parse(readFileSync(file, "utf8"));
+      writeFileSync(file, JSON.stringify({ ...record, outcome: "completed", ended: STARTED }));
+      return "gone";
+    });
+    expect(status.state).toBe("completed");
+  });
+
   test("a process that cannot be asked about is running, unchecked", async () => {
     const made = await run(runDirs.tempRunDir(), "review", "r1");
     await attempt(made);
