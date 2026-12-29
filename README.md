@@ -140,7 +140,7 @@ your way, [open an issue](https://github.com/romanlv/agentswf/issues).
 ## Contributing
 
 ```sh
-bun install && bun test   # no live agents, no cost
+bun install && bun run test   # no live agents, no cost
 bun run check             # lint, format, types and package boundaries
 ```
 

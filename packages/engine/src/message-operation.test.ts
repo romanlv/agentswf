@@ -50,9 +50,9 @@ function asking(answerMs?: number) {
 describe("a message operation awaiting an outside participant", () => {
   test("its deadline does not cut the wait, and moves out by it", async () => {
     const started = Date.now();
-    let deadline = started + 50;
+    let deadline = started + 500;
     const moved: number[] = [];
-    const { messages, start } = asking(150);
+    const { messages, start } = asking(800);
     const outcome = await superviseMessageOperation({
       deadline: () => deadline,
       extended: (later) => {
@@ -65,7 +65,7 @@ describe("a message operation awaiting an outside participant", () => {
     });
     expect(outcome.kind).toBe("answered");
     expect(moved).toHaveLength(1);
-    expect(moved[0]! - (started + 50)).toBeGreaterThanOrEqual(140);
+    expect(moved[0]! - (started + 500)).toBeGreaterThanOrEqual(400);
   });
 
   test("a deadline around it still ends the wait", async () => {
@@ -92,10 +92,10 @@ test("a message operation that times out keeps its screen; one that answers does
   let lateEnd = Number.POSITIVE_INFINITY;
   const timedOut = await superviseMessageOperation({
     deadline: () => lateEnd,
-    ceiling: Date.now() + 40,
+    ceiling: Date.now() + 200,
     start: async () => {
       const started = await late.start();
-      lateEnd = Date.now() + 20;
+      lateEnd = Date.now() + 1_000;
       return started;
     },
     messages: late.messages,

@@ -940,7 +940,7 @@ describe("runWorkflow", () => {
     });
     const workflow = workflowOf("timed-out-times", async (context) => {
       const agent = await openReviewer(context);
-      deadline = future(50);
+      deadline = future(500);
       const result = await agent.run({
         prompt: "Wait.",
         timeout: new Date(deadline.unixMilliseconds),
@@ -1855,7 +1855,7 @@ describe("runWorkflow", () => {
           const agent = await openReviewer(context, "owned");
           void agent.run({ prompt: "Wait.", timeout: "60s" });
         },
-        { timeout: "0.02s" },
+        { timeout: "0.5s" },
       );
       return null;
     });

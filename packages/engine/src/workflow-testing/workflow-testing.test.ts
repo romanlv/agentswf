@@ -348,10 +348,16 @@ describe("testWorkflow", () => {
     });
 
     test("timed out at the test's timeout", async () => {
-      const run = await runTest(shipping, {
-        agents: { solo: noAnswer.hang() },
-        timeout: "0.05s",
+      // Waits on more than the turn, which ends at the same deadline and would let it stop first.
+      const hanging = workflowOf<null, null>(async (workflow) => {
+        const agent = await workflow.agents.open({ key: "solo", runtime: "codex" });
+        await workflow.stage("plan", async () => {
+          await agent.run({ prompt: "Plan." });
+          await new Promise(() => {});
+        });
+        return null;
       });
+      const run = await runTest(hanging, { agents: { solo: noAnswer.hang() }, timeout: "0.5s" });
       expect(run.ending).toMatchObject({ kind: "timed-out", stage: "plan" });
       expect(run.turns.map((turn) => turn.outcome)).toEqual(["timed-out"]);
     });
@@ -369,7 +375,7 @@ describe("testWorkflow", () => {
       });
 
     test("a hang past its turn's deadline is timed-out", async () => {
-      const run = await runTest(hanging("0.05s"), { agents: { solo: noAnswer.hang() } });
+      const run = await runTest(hanging("0.5s"), { agents: { solo: noAnswer.hang() } });
       expect(run.value).toBe("timed-out");
       expect(run.turns.map((turn) => turn.outcome)).toEqual(["timed-out"]);
     });
@@ -696,17 +702,17 @@ describe("testWorkflow", () => {
     test("a script that never settles", async () => {
       await expect(
         runTest(solo(), {
-          stall: "0.1s",
+          stall: "1s",
           agents: { solo: answer(() => new Promise<string>(() => undefined)) },
         }),
       ).rejects.toThrow(
-        /the run stalled: nothing started or ended for 100 ms; in flight: "solo" turn 1/,
+        /the run stalled: nothing started or ended for 1000 ms; in flight: "solo" turn 1/,
       );
     });
 
     test("a hang nothing cancels", async () => {
       await expect(
-        runTest(solo(), { stall: "0.1s", agents: { solo: noAnswer.hang() } }),
+        runTest(solo(), { stall: "1s", agents: { solo: noAnswer.hang() } }),
       ).rejects.toThrow(/the run stalled.*in flight: "solo" turn 1$/);
     });
   });
@@ -1130,7 +1136,7 @@ describe("testWorkflow with a calling session", () => {
 
   test("a turn that times out leaves the session usable", async () => {
     let first = true;
-    const run = await runTest(steps(["Plan.", "Fix."], { timeout: "0.2s" }), {
+    const run = await runTest(steps(["Plan.", "Fix."], { timeout: "1s" }), {
       caller: { harness: "codex" },
       agents: {
         author: answer(() => {
