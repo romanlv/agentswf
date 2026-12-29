@@ -1035,6 +1035,18 @@ describe("testWorkflow compactions", () => {
       expect.stringMatching(/^cursor has no compaction of its own: /),
     ]);
   });
+  test("a fork is compacted before its first turn, as its session holds its parent's", async () => {
+    const forking = workflowOf<null, JsonValue>(async (workflow) => {
+      const parent = await workflow.agents.open({ key: "parent", runtime: "claude" });
+      await parent.run({ prompt: "Plan it.", schema: STATUS });
+      const fork = await parent.fork({ key: "fork" });
+      return (await fork.compact({ prompt: "Keep the plan." })).kind;
+    });
+    const run = await runTest(forking, {
+      agents: { parent: answer(STATUS, { step: 0, state: "done" }) },
+    });
+    expect(run.value).toBe("answered");
+  });
 });
 
 describe("testWorkflow with effort and set", () => {

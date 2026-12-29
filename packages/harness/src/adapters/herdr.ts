@@ -1422,12 +1422,16 @@ export function createHerdrRunHostFactory(
                       `${harness} has no compaction of its own: ${spec.absent.compactPane}`,
                     );
                   }
-                  if (!current) {
+                  if (!current && hasExecuted) {
                     return localOutcome(
                       "failed",
-                      hasExecuted
-                        ? "this agent's pane was closed, so its session cannot be compacted"
-                        : "there is nothing to compact before the first turn",
+                      "this agent's pane was closed, so its session cannot be compacted",
+                    );
+                  }
+                  if (!current && !continued) {
+                    return localOutcome(
+                      "failed",
+                      "there is nothing to compact before the first turn",
                     );
                   }
                 }

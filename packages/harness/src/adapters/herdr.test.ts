@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { HarnessActivation } from "../adapter";
 import type { ProcessInput, ProcessResult, RunProcess } from "../command";
 import { HARNESSES } from "../spec";
 import { codexForkHome } from "../testing/codex-rollouts";
@@ -900,7 +901,11 @@ describe("createHerdrRunHostFactory", () => {
       };
       return { run, calls: base.calls };
     };
-    const opened = async (run: RunProcess, harness: "claude" | "codex" | "pi") => {
+    const opened = async (
+      run: RunProcess,
+      harness: "claude" | "codex" | "pi",
+      extra: Partial<HarnessActivation> = {},
+    ) => {
       // A compaction its record never shows is given a short grace here.
       const host = await createHerdrRunHostFactory(
         { ...CONFIG, timings: { compactionGraceMs: 300 } },
@@ -915,6 +920,7 @@ describe("createHerdrRunHostFactory", () => {
         cwd: "/repo",
         deadline: deadline(),
         execution: { harness, model: "m" },
+        ...extra,
       });
       return { host, session };
     };
@@ -1210,6 +1216,45 @@ describe("createHerdrRunHostFactory", () => {
       });
       expect(calls.filter((call) => verb(call) === "tab create")).toHaveLength(1);
       expect(calls.filter((call) => verb(call) === "agent start")).toHaveLength(0);
+      await host.close();
+    });
+
+    test("a compaction that comes first on a continued session launches its pane on it, and the next turn goes on there", async () => {
+      const { run, calls } = showing(
+        "❯ /compact Keep the path.\n  ⎿  Compacted (ctrl+o to see full summary)\n❯ ",
+      );
+      const { host, session } = await opened(run, "claude", {
+        continues: { harness: "claude", sessionRef: "kept-1" },
+        instructions: "You build.",
+      });
+      const compact = await session.compact("c-1", "Keep the path.", deadline());
+      await expect(compact.settled).resolves.toMatchObject({ state: "completed" });
+      await (
+        await session.start({ id: "two", prompt: "build", deadline: deadline() }, binding("op-2"))
+      ).settled;
+
+      const starts = calls.filter((call) => verb(call) === "agent start");
+      expect(starts).toHaveLength(1);
+      expect(starts[0]!.argv).toEqual(expect.arrayContaining(["--resume", "kept-1"]));
+      expect(prompted(calls)).toEqual(["/compact Keep the path.", "You build.\n\nbuild"]);
+      await host.close();
+    });
+
+    test("a continued session whose pane does not start fails its compaction, saying why", async () => {
+      const { run: base, calls } = showing("");
+      const run: RunProcess = async (input) =>
+        verb(input) === "agent start"
+          ? { stdout: "", stderr: "no such kind", exitCode: 1, timedOut: false }
+          : base(input);
+      const { host, session } = await opened(run, "claude", {
+        continues: { harness: "claude", sessionRef: "kept-1" },
+      });
+      const compact = await session.compact("c-1", "Keep the path.", deadline());
+      await expect(compact.settled).resolves.toMatchObject({
+        state: "failed",
+        detail: expect.stringContaining("agent start failed"),
+      });
+      expect(prompted(calls)).toEqual([]);
       await host.close();
     });
   });

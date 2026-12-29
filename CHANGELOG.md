@@ -19,6 +19,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - A headless agent stopped while its launch is still being prepared, as codex's is while the
   operator's skills are listed, is not launched. Its turn ran on after the run had stopped it, or
   after its session had closed; a pi or cursor fork could start the same way.
+- `agent.compact()` works as the first operation of a pane agent that continues a session: one an
+  earlier attempt left, or a fork. It failed at once with "there is nothing to compact before the
+  first turn". `agentswf/testing` allows it too.
 
 ## 0.6.1 — 2026-12-30
 

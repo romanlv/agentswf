@@ -911,7 +911,7 @@ function refusedCompaction(activation: HarnessActivation, hasRun: boolean): stri
   if (spec && !spec[capability]) {
     return `${activation.execution.harness} has no compaction of its own: ${spec.absent[capability]}`;
   }
-  if (!hasRun) return "there is nothing to compact before the first turn";
+  if (!hasRun && !activation.continues) return "there is nothing to compact before the first turn";
   return undefined;
 }
 
