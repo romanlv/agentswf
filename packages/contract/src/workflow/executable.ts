@@ -9,6 +9,7 @@ import {
   PARTICIPANT_REPLY_ID,
 } from "./events";
 import type { JsonValue } from "./json";
+import type { Schedules } from "./schedules";
 import type { StageOutcome, WorkflowContext, WorkflowMeta } from "./workflow";
 
 export const WORKFLOW_KIND = "awf.workflow/v1" as const;
@@ -78,6 +79,11 @@ export type Ending<Result> =
 
 type WorkflowParts<Args extends JsonValue, Result extends JsonValue> = {
   readonly meta: WorkflowMeta;
+  /**
+   * When awf starts a new run of it, by a name for each: turned on with `awf schedule add`, and
+   * started by `awf tick` with no arguments. The run reads which as `wf.scheduled`.
+   */
+  readonly schedules?: Schedules;
   /**
    * Adapts operator input to the run's args. A run an event starts has no argv: it gets what
    * `prepare` makes of none, which the sender checks before it sends.

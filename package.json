@@ -22,7 +22,8 @@
     "prepare": "git config core.hooksPath .githooks",
     "release": "bun scripts/release.ts",
     "test": "bun test",
-    "test:properties": "bun scripts/test-properties.ts"
+    "test:properties": "bun scripts/test-properties.ts",
+    "test:harness": "bun test --timeout 60000 ./tests/*.harness.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",

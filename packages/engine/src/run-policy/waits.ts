@@ -14,6 +14,7 @@ import {
   retryTimerName,
   type UnansweredMessage,
 } from "./answers";
+import { foldFired, foldTimetables, type RepeatState, type Repeats } from "./repeats";
 
 type LineOf<K extends RunLine["kind"]> = Extract<RunLine, { kind: K }>;
 type WaitLine = LineOf<"wait">;
@@ -40,6 +41,8 @@ export type WaitEvent = {
   source?: string;
   /** A turn's end: the attempt that began the turn. */
   began?: number;
+  /** A repeat's time: the time before it. */
+  since?: string;
 };
 
 /** The ids awf derives for what it never writes as an event: a timer's, and a time read from state's. */
@@ -84,6 +87,7 @@ export type WaitState = {
   timers: ReadonlyMap<string, TimerState>;
   /** What each race took, by its name: the branch that won and the event. */
   races: ReadonlyMap<string, { branch: string; ids: string[] }>;
+  repeats: Repeats;
   /** The event that created the run. */
   started?: WaitEvent;
   /** The clock it was folded at, which says which timers are due. */
@@ -162,6 +166,7 @@ export function foldWaits(given: {
   const races = new Map<string, { branch: string; ids: string[] }>();
   const timers = new Map<string, TimerState>();
   const turns: TurnStartedLine[] = [];
+  const repeats = new Map<string, RepeatState>();
   let held: string[] | undefined;
   let heldTakes: WaitTake[] | undefined;
   let lastWait: (WaitLine & { waiting: boolean }) | undefined;
@@ -174,8 +179,11 @@ export function foldWaits(given: {
         const due = timer?.woken ?? timer?.due ?? answers.retryDue(entry.id);
         add(timerEvent(entry.id, entry.timer, due ?? at));
       } else if (entry.branch !== undefined && entry.due !== undefined) {
-        answers.takeTime(entry.due);
-        add(timeEvent(entry.id, entry.branch, entry.due));
+        const { branch, due, since } = entry;
+        // A repeat's time isn't a retry's, though it may be the same.
+        if (since === undefined) answers.takeTime(due);
+        else foldFired(repeats, branch, due);
+        add(timeEvent(entry.id, { branch, due, since }));
       }
       return entry.id;
     });
@@ -218,6 +226,7 @@ export function foldWaits(given: {
           held = undefined;
         }
         lastWait = { ...line, waiting: true };
+        foldTimetables(repeats, line.takes ?? [], line.at);
         break;
       case "took": {
         const taken = took(line.took, line.at);
@@ -304,6 +313,7 @@ export function foldWaits(given: {
     turns,
     timers,
     races,
+    repeats,
     ...(started ? { started } : {}),
     now,
     ids,
@@ -318,8 +328,12 @@ function timerEvent(id: string, name: string, due: string): WaitEvent {
   return { id, name: "timer:due", data: { name }, from: name, at: due, origin: "timer" };
 }
 
-function timeEvent(id: string, branch: string, due: string): WaitEvent {
-  return { id, name: "at:due", data: {}, from: branch, at: due, origin: "time" };
+/** A time a select's branch is due at; with `since`, the time before it, a repeat's. */
+export type DueTime = { branch: string; due: string; since?: string };
+
+export function timeEvent(id: string, { branch, due, since }: DueTime): WaitEvent {
+  const event = { id, name: "at:due", from: branch, at: due, origin: "time" as const };
+  return since === undefined ? { ...event, data: {} } : { ...event, data: { since }, since };
 }
 
 /** The events not acknowledged that a wait taking `takes` would take, in order. */
@@ -363,21 +377,17 @@ export function wakeableTimers(state: WaitState): TimerState[] {
  * A select's times read from state that it hasn't returned, earliest first, and of two at once the
  * branch declared first. A time returned is no deadline, so state left as it was doesn't spin.
  */
-export function pendingTimes(
-  state: WaitState,
-  takes: readonly WaitTake[] | undefined,
-): { branch: string; due: string }[] {
+export function pendingTimes(state: WaitState, takes: readonly WaitTake[] | undefined): DueTime[] {
   return (takes ?? [])
-    .flatMap((take, order) =>
-      take.name === "at:due" &&
-      take.from !== undefined &&
-      take.due !== undefined &&
-      !state.events.has(state.ids.at(take.from, take.due))
-        ? [{ branch: take.from, due: take.due, order }]
+    .flatMap(({ name, from: branch, due, since }) =>
+      name === "at:due" &&
+      branch !== undefined &&
+      due !== undefined &&
+      !state.events.has(state.ids.at(branch, due))
+        ? [{ branch, due, since }]
         : [],
     )
-    .sort((a, b) => Date.parse(a.due) - Date.parse(b.due) || a.order - b.order)
-    .map(({ branch, due }) => ({ branch, due }));
+    .sort((a, b) => Date.parse(a.due) - Date.parse(b.due));
 }
 
 /**
@@ -432,7 +442,8 @@ export function firstReceive(state: WaitState): string[] | undefined {
  * What an attempt's first `select` does with the held batch: returns the held event when it is the
  * select's own and still taken by `takes`, or waits, `returns` when what it leaves held goes back
  * to waiting rather than being acknowledged. A held time read from state whose state has moved is
- * acknowledged, not returned.
+ * acknowledged, not returned. A held repeat is returned whatever its timetable says now, as it came
+ * due; it is dropped when its branch has none left.
  */
 export function firstSelect(
   state: WaitState,
@@ -444,10 +455,11 @@ export function firstSelect(
       ? state.events.get(state.held[0] as string)
       : undefined;
   if (held?.origin === "time") {
-    const still = takes.some(
-      (take) => take.name === "at:due" && take.from === held.from && take.due === held.at,
-    );
-    return still ? { event: held } : { returns: false };
+    const repeat = held.since !== undefined;
+    const take = takes.find((each) => each.name === "at:due" && each.from === held.from);
+    if (!take) return { returns: repeat };
+    const stands = repeat ? take.schedule !== null : take.due === held.at;
+    return stands ? { event: held } : { returns: false };
   }
   if (held && wouldTake(held, takes)) return { event: held };
   return { returns: state.held !== undefined };
@@ -533,6 +545,8 @@ export function matches(
   event: { name: string; from: string; data?: unknown },
   take: WaitTake,
 ): boolean {
+  // A repeat with no timetable takes nothing, an earlier time of its name included.
+  if (take.schedule === null) return false;
   if (recordName(event) !== take.name) return false;
   if (take.from !== undefined && event.from !== take.from) return false;
   if (take.turn === undefined) return true;

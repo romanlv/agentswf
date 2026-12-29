@@ -66,6 +66,8 @@ export class StageLedger {
   /** Whether the attempt has reached its start point, after which every stage runs. */
   #started = false;
   readonly #writes = new Set<Promise<void>>();
+  /** Stages ended whose lines are still being written. */
+  #ending = 0;
   #open: OpenStage | undefined;
   /** Set once the workflow's body has ended: what it left running enters no stage. */
   #sealed: string | undefined;
@@ -123,9 +125,9 @@ export class StageLedger {
     this.#upcoming = upcomingStages(run).map((line) => line.name);
   }
 
-  /** The stage open now, if one is. */
-  get openStage(): string | undefined {
-    return this.#open?.name;
+  /** Whether a stage is open, or only just ended: the run's code has yet to go on from it. */
+  get working(): boolean {
+    return this.#open !== undefined || this.#ending > 0;
   }
 
   /** A `--from-stage` the attempt never reached: a typo, or a branch not taken. */
@@ -527,12 +529,15 @@ export class StageLedger {
         },
       );
       // Its outcome once the line is written: one that is not fails the stage.
-      const logEnd = () =>
+      const settled = () => {
+        this.#ending -= 1;
         this.options.event?.(
           { kind: "stage-ended", stage: name, outcome: entered.outcome ?? line.outcome },
           at.getTime(),
         );
-      ended.then(logEnd, logEnd);
+      };
+      this.#ending += 1;
+      ended.then(settled, settled);
       this.#writes.add(ended);
       return ended;
     };

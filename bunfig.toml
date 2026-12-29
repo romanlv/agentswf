@@ -8,5 +8,6 @@ silent = true
 
 [test]
 # `bun test` collects `*.test.ts`. Anything that spends money on live agents is named
-# `*.eval.ts`, so it is excluded by that pattern rather than by a list someone has to maintain.
+# `*.eval.ts`, and anything that starts a real harness CLI `*.harness.ts`, so both are excluded by
+# that pattern rather than by a list someone has to maintain.
 coverageSkipTestFiles = true

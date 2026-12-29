@@ -51,7 +51,7 @@ import { type Launched, launchedLoginNote } from "./login-environment";
 export type { RunSession } from "./herdr-run-session";
 
 import type { Attach } from "./open-command";
-import { OPERATOR_ALIASES } from "./operator-aliases";
+import { DECISION_ALIASES, OPERATOR_ALIASES } from "./operator-aliases";
 import { boxOf } from "./run-in";
 
 export type OperatorRuntimeInstallation = {
@@ -346,7 +346,7 @@ export function installDecisions(
   const refused = (reason: string) => ({
     providers: {},
     aliases: {},
-    unavailable: { jev: reason },
+    unavailable: Object.fromEntries(Object.keys(DECISION_ALIASES).map((alias) => [alias, reason])),
   });
   if (!apiKey) return refused("OPENROUTER_API_KEY is not set");
   // A key with a space or line break in it would be quoted back by the request that failed on it.
@@ -355,7 +355,7 @@ export function installDecisions(
   }
   return {
     providers: { openrouter: createOpenRouterProvider({ apiKey }) },
-    aliases: { jev: { provider: "openrouter", model: "typesafe/jev-1.13" } },
+    aliases: DECISION_ALIASES,
   };
 }
 

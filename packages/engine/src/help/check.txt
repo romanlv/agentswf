@@ -1,0 +1,10 @@
+usage: awf check <workflow.ts>
+
+Loads a workflow as awf run would, and says why it wouldn't load. In each .md file it reads with
+agentswf/definitions, that is every unknown event, section, {placeholder}, field, runtime, skill
+or decision model, each with its file and line. Starts no run, opens no agent and writes nothing.
+Loading runs the file's top-level code, as any import does: a workflow is trusted code. It
+doesn't check types; tsc does.
+
+Exits 0 when nothing is wrong, 1 when something is, 2 on a usage error. What it prints is for
+reading, not parsing.

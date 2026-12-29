@@ -167,6 +167,12 @@ export const STARTUP_BLOCKS: Readonly<Record<Harness, readonly StartupBlockSpec[
       keys: ["down", "enter"],
     },
     {
+      // claude 2.1.354 reworded its trust block: the cursor still starts on the option above.
+      id: "claude-trust-folder",
+      phrases: ["Trust this folder?", "❯ No, exit", "Yes, I trust this folder"],
+      keys: ["down", "enter"],
+    },
+    {
       // The skills folder awf passes with `--add-dir`, asked about since claude 2.1.354.
       id: "claude-add-directory",
       phrases: ["Adding a new directory:", "❯ No, start without it", "Yes, add it"],

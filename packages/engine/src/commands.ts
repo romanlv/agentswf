@@ -1,4 +1,5 @@
 import { allowanceUsage } from "./allowance-command";
+import { checkUsage } from "./check-command";
 import { shellLine } from "./command-line";
 import { doctorUsage } from "./doctor-command";
 import { emitUsage } from "./emit-command";
@@ -10,6 +11,7 @@ import { openUsage } from "./open-command";
 import { parkUsage } from "./park-command";
 import { usage as runUsage } from "./run-command";
 import { runsUsage } from "./runs-command";
+import { scheduleUsage } from "./schedule-command";
 import { testUsage } from "./test-command";
 import { tickUsage } from "./tick-command";
 import { wakeUsage } from "./wake-command";
@@ -24,6 +26,11 @@ export const COMMANDS = [
     commands: { run: "Start a run of a workflow file, or continue one" },
     help: runUsage,
   },
+  {
+    group: "Run a workflow",
+    commands: { check: "Say what is wrong with a workflow and its files, without a run" },
+    help: checkUsage,
+  },
   { group: "Run a workflow", commands: { test: "Run a workflow's tests" }, help: testUsage },
   {
     group: "Run a workflow",
@@ -37,8 +44,13 @@ export const COMMANDS = [
   },
   {
     group: "Run a workflow",
-    commands: { tick: "Wake the runs of workflows with events that are due" },
+    commands: { tick: "Start what is due, and wake the runs that are" },
     help: tickUsage,
+  },
+  {
+    group: "Run a workflow",
+    commands: { schedule: "Turn on the runs a workflow starts on a schedule, and list them" },
+    help: scheduleUsage,
   },
   {
     group: "Run a workflow",

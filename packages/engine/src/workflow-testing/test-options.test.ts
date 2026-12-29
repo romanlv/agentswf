@@ -225,6 +225,21 @@ describe("prepare, when no args are given", () => {
 });
 
 describe("the options", () => {
+  test("now is where the run's clock starts", async () => {
+    const clock = defineWorkflow({
+      meta: { name: "clock", description: "Reads its clock." },
+      run: async (wf) => ({ now: wf.now().toISOString(), at: wf.scheduled?.at ?? null }),
+    });
+    const now = new Date("2020-03-01T12:00:00Z");
+    const run = await testWorkflow(clock, { now, scheduled: { name: "daily" } });
+    const value = run.value as { now: string; at: string };
+    expect(value.now.slice(0, 16)).toBe("2020-03-01T12:00");
+    expect(value.at.slice(0, 16)).toBe("2020-03-01T12:00");
+    await expect(testWorkflow(clock, { now: "2020-03-01" } as never)).rejects.toThrow(
+      "now is a Date",
+    );
+  });
+
   test("are an object literal: a Date or a class's instance is refused, named", async () => {
     await expect(testWorkflow(turns(0), new Date() as never)).rejects.toThrow(
       "testWorkflow's options are an object literal, not a Date",

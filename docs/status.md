@@ -120,6 +120,10 @@ exists, the code is right, then this page.
   live on 2026-10-10, all five stages on a small ticket in a scratch repo, and a continue from
   `additional-review` reused the four before it. Its reviewers now own the revisions, asking the
   author by message; that loop ran live on 2026-10-12.
+- A workflow starts runs on a schedule and repeats tasks inside one (story 049): `schedules`,
+  turned on by `awf schedule add` and started by `awf tick`; `wf.every`,
+  or `repeat` in an agent's `.md`. Run without a live agent, with real ticks from an empty
+  environment; whether cron or launchd finds a harness's login isn't checked.
 - `bun run eval` checks every supported feature against the live harnesses, on their cheapest
   models; [`testing.md`](testing.md) says what each eval takes and when to run it.
 
@@ -438,6 +442,10 @@ Done, signed off 2026-11-06: [028 — an agent sees what a run is doing](stories
 - [046 — run a whole workflow in a box](stories/046-workflow-in-a-box.md): done, approved 2026-11-29.
   `awf run --in srt` runs the engine, the workflow's code and every agent in one box awf makes,
   each harness login carried in as a sandboxed agent's; codex now logs in inside awf-lab's box.
+- [050 — an agent is defined in a file a person can read](stories/050-agent-definitions.md):
+  awaiting human review, its names approved for release. `agentswf/definitions` reads an agent's or
+  a router's `.md`, and `awf check` says what is wrong with a workflow without a run (ADR 0017).
+  `examples/branch-review` ran live on codex and `examples/qa`'s router on jev, 2026-12-21.
 - [051 — a workflow's agent answers the people who write to its run](stories/051-answer-people.md):
   built, awaiting review. A real workflow ran it live on claude, 2026-12-24: two threads, a kill
   mid-answer, and a failed start then retried. Not exercised live: giving up after the fifth failure, a

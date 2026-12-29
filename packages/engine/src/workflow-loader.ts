@@ -8,12 +8,15 @@ import {
   eventWorkflowProblem,
   isJsonValue,
   type JsonValue,
+  schedulesProblem,
   WORKFLOW_KIND,
   type Workflow,
 } from "@agentswf/contract/workflow";
+import { collect } from "@agentswf/definitions/collect";
 import * as typebox from "typebox";
 import * as typeboxValue from "typebox/value";
 import * as typeboxSurface from "./author-typebox";
+import { timetableProblem } from "./cron";
 import { messageOf } from "./errors";
 import { realPath } from "./files";
 import { checkProjectEngine, EngineRefused } from "./project-engine";
@@ -49,6 +52,11 @@ export function serveAuthorSurface(): void {
       for (const [name, exports] of Object.entries(AUTHOR_SURFACE)) {
         build.module(name, () => ({ exports, loader: "object" }));
       }
+      // Loaded when a workflow asks for it: most read no file, and it brings a YAML parser.
+      build.module("agentswf/definitions", async () => ({
+        exports: await import("@agentswf/definitions"),
+        loader: "object",
+      }));
     },
   });
 }
@@ -74,8 +82,16 @@ export async function loadWorkflowFile(
     return await load(file, cwd, home);
   } catch (error) {
     if (error instanceof EngineRefused || error instanceof WorkflowFileError) throw error;
-    throw new WorkflowFileError(messageOf(error), { cause: error });
+    throw new WorkflowFileError(loadProblem(error), { cause: error });
   }
+}
+
+/** A file that doesn't parse says where; Bun gives each error's position apart from its message. */
+function loadProblem(error: unknown): string {
+  if (error instanceof AggregateError) return error.errors.map(loadProblem).join("\n");
+  const at = (error as { position?: { file: string; line: number; column: number } | null } | null)
+    ?.position;
+  return at ? `${at.file}:${at.line}:${at.column}: ${messageOf(error)}` : messageOf(error);
 }
 
 /** A workflow file that isn't there, doesn't load, or isn't the workflow it should be. */
@@ -107,39 +123,62 @@ async function load(file: string, cwd: string, home: string): Promise<LoadedWork
   checkProjectEngine(project, { file: absolute });
 
   serveAuthorSurface();
-  const namespace: unknown = await import(pathToFileURL(absolute).href);
+  const namespace = await collect(async (collected): Promise<unknown> => {
+    try {
+      return await import(pathToFileURL(absolute).href);
+    } finally {
+      // Before any other error: a file that is wrong is what broke the code that uses it.
+      if (collected.problems.length > 0 || collected.names.length > 0) {
+        const { checkDefinitions } = await import("./definition-checks");
+        checkDefinitions(collected);
+      }
+    }
+  });
   const given = record(namespace)?.default;
   if (!isWorkflow(given)) throw new Error(`default export must be an ${WORKFLOW_KIND} workflow`);
-  const { name, version } = given.meta;
-  // The name is a folder its runs are kept in, and the version's major decides which records a
-  // continue may reuse.
+  const problem = workflowProblem(given, absolute);
+  if (problem) throw new Error(problem);
+  // One with events may leave `file` out: the path it was loaded from is all a sender needs.
+  const workflow =
+    given.events !== undefined && given.file === undefined ? { ...given, file: absolute } : given;
+  return { file: absolute, workflow: workflow as AnyWorkflow };
+}
+
+/** What `tsc` would have found wrong with a workflow, for a file it never saw, and what only this machine can. */
+function workflowProblem(given: AnyWorkflow, absolute: string): string | undefined {
+  const { meta, events, schedules } = given;
+  return (
+    metaProblem(meta) ??
+    schedulesProblem(schedules) ??
+    scheduleTimesProblem(schedules) ??
+    (events === undefined ? undefined : eventWorkflowProblem(given)) ??
+    fileProblem(given, absolute)
+  );
+}
+
+/** The name is a folder its runs are kept in, and the version's major decides which records a continue may reuse. */
+function metaProblem({ name, version }: AnyWorkflow["meta"]): string | undefined {
   const problem = idProblem(name);
-  if (problem) throw new Error(`meta.name: ${problem}`);
-  if (version !== undefined && (typeof version !== "string" || !SEMVER.test(version))) {
-    throw new Error(
-      `meta.version: ${JSON.stringify(version)} is not a semver version such as 1.2.0`,
-    );
+  if (problem) return `meta.name: ${problem}`;
+  if (version === undefined || (typeof version === "string" && SEMVER.test(version)))
+    return undefined;
+  return `meta.version: ${JSON.stringify(version)} is not a semver version such as 1.2.0`;
+}
+
+/** `file` says where a program finds the workflow and its runs, so it must be the one loaded. */
+function fileProblem({ file, events }: AnyWorkflow, absolute: string): string | undefined {
+  if (file === undefined) return undefined;
+  if (typeof file === "string" && realPath(file) === realPath(absolute)) return undefined;
+  const which = events === undefined ? "a workflow" : "a workflow with events";
+  return `file is ${JSON.stringify(file)}; ${which} gives file: import.meta.path, ${absolute}`;
+}
+
+function scheduleTimesProblem(schedules: AnyWorkflow["schedules"]): string | undefined {
+  for (const [name, schedule] of Object.entries(schedules ?? {})) {
+    const problem = timetableProblem(schedule);
+    if (problem) return `schedules: ${name}: ${problem}`;
   }
-  if (given.events === undefined && given.file !== undefined) {
-    // A plain workflow's `file` says where a program finds it and its runs: it must be this one.
-    if (typeof given.file !== "string" || realPath(given.file) !== realPath(absolute))
-      throw new Error(
-        `file is ${JSON.stringify(given.file)}; a workflow gives file: import.meta.path, ${absolute}`,
-      );
-  }
-  if (given.events !== undefined) {
-    // As `tsc` would have checked them, for a file it never saw.
-    const eventProblem = eventWorkflowProblem(given);
-    if (eventProblem) throw new Error(eventProblem);
-    if (given.file === undefined)
-      // Found by the path it was loaded from, which is all a sender with that path needs.
-      return { file: absolute, workflow: { ...given, file: absolute } as AnyWorkflow };
-    if (realPath(given.file) !== realPath(absolute))
-      throw new Error(
-        `file is ${JSON.stringify(given.file)}; a workflow with events gives file: import.meta.path, ${absolute}`,
-      );
-  }
-  return { file: absolute, workflow: given };
+  return undefined;
 }
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;

@@ -27,7 +27,7 @@ jobs:
         with:
           bun-version: 1.4.0
       - run: bun install --frozen-lockfile
-      # The harness CLIs, which tests/harness-cli.local.test.ts drives against a scripted model:
+      # The harness CLIs, which `bun run test:harness` drives against a scripted model:
       # no login, no spend. Pinned, so a release changes CI only when it is bumped here.
       - uses: actions/setup-node@v4
         with:
@@ -36,3 +36,4 @@ jobs:
       - run: bun run check
       # The runner is slower than a laptop: the lab tests, which spawn awf, pass 5 s there.
       - run: bun test --timeout 30000
+      - run: bun run test:harness

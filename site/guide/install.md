@@ -29,7 +29,7 @@ release.
   sandbox's own Herdr.
 
 A workflow can live in any folder and needs nothing installed there: `awf` serves it
-`agentswf/workflow`, `agentswf/typebox` and `typebox` from its own copies, and `awf test` serves
+`agentswf/workflow`, `agentswf/typebox`, `agentswf/definitions` and `typebox` from its own copies, and `awf test` serves
 `agentswf/client` and `agentswf/testing` too. A folder that declares `agentswf` runs on the one it
 installs.
 

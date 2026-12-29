@@ -93,8 +93,8 @@ export const ENGINE_VARIABLE = "AWF_ENGINE";
 /**
  * What the global `awf` does first: when the `agentswf` installed above the shell's directory is
  * another version than its own, it warns, runs that one's `awf` with the same argv, and exits as
- * it does. Returns when this `awf` runs the command itself. `init`, `help`, `--version` and
- * `tick --all` name no project's runs, and are never handed over.
+ * it does. Returns when this `awf` runs the command itself. `init`, `help`, `--version`,
+ * `tick --all` and `schedule --all` name no one project, and are never handed over.
  */
 export async function handOver(own: {
   /** This `awf`'s `agentswf` folder. */
@@ -142,7 +142,7 @@ export function handOverTarget(
 ): InstalledEngine | undefined {
   const [word] = argv;
   if (word === undefined || NOT_HANDED_OVER.has(word)) return undefined;
-  if (word === "tick" && argv.includes("--all")) return undefined;
+  if ((word === "tick" || word === "schedule") && argv.includes("--all")) return undefined;
   const installed = installedEngine(cwd);
   return installed && installed.version !== version ? installed : undefined;
 }

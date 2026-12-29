@@ -121,6 +121,11 @@ The example and its test are in
 | Where the time lives | the run's record, under a name per move | your state: a file |
 | The wait | `race`, `select` or `receive` | `select` only |
 
+## A time that repeats
+
+For a task done again and again on a timetable, every half hour or each morning, use
+[`wf.every`](/guide/schedules#repeat-a-task) rather than a timer per round.
+
 ## Many timers
 
 A run can hold any number, each under its own name, and a wait names each timer it takes as a

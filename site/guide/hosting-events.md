@@ -53,11 +53,14 @@ Then one of two things wakes it:
 
 ## `awf tick` on a schedule
 
+The same tick starts the runs of workflows [turned on with schedules](/guide/schedules).
+
 ```text
 <!--@include: @/../packages/engine/src/help/tick.txt-->
 ```
 
-awf adds a project to `~/.awf/projects` the first time a run with events starts in it, so one
+awf adds a project to `~/.awf/projects` the first time a run with events starts in it, or
+`awf schedule add` turns a workflow on there, so one
 scheduled `awf tick --all` covers every project on the machine. Each time it runs, for every run
 of a workflow with events, `awf tick`:
 
@@ -67,10 +70,11 @@ of a workflow with events, `awf tick`:
   included, counting crashes, failed attempts and processes that never started, whoever woke it;
 - **starts a run that has no attempt yet**, which happens when the event that made it couldn't
   start its process;
-- **leaves the rest**: a running run, one you stopped or cancelled, and one that returned. Runs of
-  workflows without events aren't looked at.
+- **leaves the rest**: a running run, one you stopped or cancelled, and one that returned. Of
+  workflows without events, only runs a schedule started are looked at: one never launched is
+  launched, and a schedule's latest that failed is reported.
 
-It prints a line for each run it woke, and nothing when it woke none:
+It prints a line for each run it started or woke, and nothing when there was none:
 
 ```text
 continued post-deploy/api-v42: timer
@@ -79,7 +83,8 @@ continued post-deploy/web-v17: crashed
 
 A run it can't wake until you act, one that is `stuck` or one it can't read, gets a line on stderr
 and makes it exit 1, so a scheduler that watches exit codes tells you; the other runs are still
-woken.
+woken. So do a failed scheduled run that isn't retried, and a [scheduled](/guide/schedules) workflow
+that no longer loads.
 
 Before it wakes a run, it checks what that run's agents have opened before, in the environment
 the run would get: each of their harnesses' logins and the Herdr session. A run that fails the
@@ -190,8 +195,8 @@ is:
 - **A CI job** on a runner on that machine runs `awf emit` as a step, as the deploy above does. A
   hosted runner can't reach the project; it calls a webhook on the machine instead.
 - **Another workflow** sends with `wf.emit(target, id, name, data, { eventId })`, checked by `tsc`
-  against the target's events. Run on a schedule beside `awf tick`, such a workflow polls a system
-  and sends each change it sees:
+  against the target's events. Started by `schedules` or a scheduler of your own, such a workflow polls
+  a system and sends each change it sees:
   [`examples/event-sketches/mr-tick.ts`](https://github.com/romanlv/agentswf/blob/main/examples/event-sketches/mr-tick.ts)
   sketches one for merge requests.
 
@@ -237,8 +242,8 @@ below). [Harnesses](/guide/harnesses#where-panes-go) covers panes and placement.
   the timer its wait takes now, rather than at its due time, and continues it.
 - **A stopped or cancelled run stays that way.** Neither a tick nor an event continues it; you do,
   as [Runs](/guide/runs) shows.
-- **A workflow that polls on a schedule is a plain run.** Nothing keeps two of its runs from
-  overlapping, so give it a schedule longer than it takes.
+- **A workflow that polls on a timetable** takes [`schedules`](/guide/schedules), which hold the
+  next run while one is still going. Started from a crontab line of your own instead, nothing does.
 
 ## See also
 

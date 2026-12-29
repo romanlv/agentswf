@@ -16,6 +16,7 @@ import type { JsonObject, JsonValue, OutputSchema } from "./json";
 import type { Messaging } from "./messaging";
 import type { ParticipantDirectory } from "./participants";
 import type { SandboxDirectory } from "./sandboxes";
+import type { Schedule, Scheduled } from "./schedules";
 import type {
   Branches,
   Checked,
@@ -23,6 +24,7 @@ import type {
   Next,
   RaceBranches,
   RaceChecked,
+  Repeating,
   Signal,
   Timeout,
   TimeRead,
@@ -195,6 +197,18 @@ export interface WorkflowContext<Events extends EventSchemas = any> {
    * rebuilt from them, as a parked run reads it again in a new one.
    */
   at(read: () => Date | null): TimeRead;
+
+  /**
+   * A select's branch that comes due on a timetable, again and again, counted from when this run
+   * first waits on it: `wf.every({ every: "30m" })`. Late, it comes once, for the latest time
+   * missed. A changed timetable counts from when the run reads it, and `undefined` never comes, as
+   * an agent's file with no `repeat` gives. The branch's name identifies it, with one timetable per
+   * name. Only in a workflow with `events`, whose run parks in between.
+   */
+  every(schedule: Schedule | undefined): Repeating;
+
+  /** The schedule that started the run; absent for a run started any other way. */
+  readonly scheduled?: Scheduled;
 
   /**
    * `now()` plus `duration`: a time for the run's state to keep, as `wf.at` reads it. Kept

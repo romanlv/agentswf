@@ -102,6 +102,7 @@ stays in `.awf/runs/hello/{id}`; `awf runs` and `awf logs` show what it did.
 | `awf` | the command: run, test, follow and continue workflows |
 | `agentswf/workflow` | what a workflow imports: `defineWorkflow`, the `wf` context |
 | `agentswf/typebox` | `typed`, to turn a TypeBox schema into an answer schema |
+| `agentswf/definitions` | `readAgent`, to define an agent in a `.md` file |
 | `agentswf/testing` | run a workflow on scripted agents in its tests |
 | `agentswf/client` | drive runs from your own program |
 

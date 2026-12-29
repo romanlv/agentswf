@@ -21,6 +21,7 @@ import {
 import {
   acksOf,
   branchOf,
+  type DueTime,
   firstReceive,
   firstSelect,
   foldWaits,
@@ -31,6 +32,7 @@ import {
   readyFor,
   restoredTurns,
   type TimerState,
+  timeEvent,
   type WaitEvent,
   type WaitState,
 } from "./run-policy/waits";
@@ -54,7 +56,10 @@ const among = (ids: readonly string[]) => (messages: UnansweredMessage[]) =>
 /** What a `took` or `race` line names of `event`: its id, and which timer or time it was. */
 function takenOf(event: WaitEvent): Taken {
   if (event.origin === "timer") return { id: event.id, timer: event.from };
-  if (event.origin === "time") return { id: event.id, branch: event.from, due: event.at };
+  if (event.origin === "time") {
+    const { id, from: branch, at: due, since } = event;
+    return { id, branch, due, ...(since === undefined ? {} : { since }) };
+  }
   return { id: event.id };
 }
 
@@ -494,16 +499,17 @@ export class RunWaits {
    * attempt's first call returns the one an earlier attempt took and never acknowledged.
    */
   async select(
-    takes: readonly WaitTake[] | (() => readonly WaitTake[]),
+    takes: readonly WaitTake[] | ((state: WaitState) => readonly WaitTake[]),
     label: string | undefined,
     signal?: AbortSignal,
   ): Promise<WorkflowEvent<string, JsonValue>> {
     const read = typeof takes === "function" ? takes : undefined;
-    const first = read ? read() : (takes as readonly WaitTake[]);
+    const opening = read || this.#first ? await this.#state() : undefined;
+    const first = read ? read(opening!) : (takes as readonly WaitTake[]);
     let returns = false;
     if (this.#first) {
       this.#first = false;
-      const held = firstSelect(await this.#state(), first);
+      const held = firstSelect(opening!, first);
       if ("event" in held) return eventOf(held.event);
       returns = held.returns;
     }
@@ -561,8 +567,8 @@ export class RunWaits {
       label?: string;
       take: "all" | "oldest";
       takes?: WaitTake[];
-      /** Reads the takes again at each pass: a select's times read from state. */
-      read?: () => readonly WaitTake[];
+      /** Reads the takes again at each pass: a select's times, read from state or a timetable. */
+      read?: (state: WaitState) => readonly WaitTake[];
       returns?: boolean;
       race?: {
         name: string;
@@ -611,15 +617,6 @@ export class RunWaits {
       });
     for (;;) {
       signal?.throwIfAborted();
-      if (read) {
-        // A time moved while it waited, by an agent's onTimeout or a parallel branch: a parked
-        // run's `until`, and its wake, read the last wait line.
-        const fresh = [...read()];
-        if (JSON.stringify(fresh) !== JSON.stringify(takes)) {
-          takes = fresh;
-          await this.#append(waitLine(undefined));
-        }
-      }
       // Armed before reading, so a nudge between the read and the wait is not lost.
       let wake: () => void = () => undefined;
       const woken = new Promise<void>((resolve) => {
@@ -628,8 +625,20 @@ export class RunWaits {
       this.#wakes.add(wake);
       try {
         // Before the read too: what is appended after the read changes it, nudged or not.
-        const size = await sizeOf(runDir);
-        const state = await this.#state();
+        let size = await sizeOf(runDir);
+        let state = await this.#state();
+        if (read) {
+          // A time moved while it waited, by an agent's onTimeout or a parallel branch: a parked
+          // run's `until`, and its wake, read the last wait line.
+          const fresh = [...read(state)];
+          if (JSON.stringify(fresh) !== JSON.stringify(takes)) {
+            takes = fresh;
+            await this.#append(waitLine(undefined));
+            // Its own line is no news: sized again, and read again after.
+            size = await sizeOf(runDir);
+            state = await this.#state();
+          }
+        }
         if (state.parks.has(this.#attempt)) this.options.parking?.closeWindows?.();
         if (readyFor(state, takes).length > 0) {
           const events = await took();
@@ -663,6 +672,8 @@ export class RunWaits {
           const parked = await this.options.locked(async () => {
             const now = this.#now();
             if (hasWork(await readWaits(runDir, now), takes)) return false;
+            // Code beside this wait may have begun a stage or a turn since it was found idle.
+            if (!parking.idle()) return false;
             await parking.park(wait);
             return true;
           });
@@ -752,26 +763,19 @@ export class RunWaits {
    * time. Undefined when it moved meanwhile, or an event came, which goes first.
    */
   async #takeTime(
-    time: { branch: string; due: string },
+    time: DueTime,
     takes: readonly WaitTake[] | undefined,
-    read: (() => readonly WaitTake[]) | undefined,
+    read: ((state: WaitState) => readonly WaitTake[]) | undefined,
   ): Promise<WaitEvent | undefined> {
     // Read again on the takes' chain: a wait beside it may have taken it, or an event come.
     return this.#serial(async () => {
       const again = await readWaits(this.options.runDir, this.#now());
       // Code beside the wait may have moved it while the lines were read.
-      if (read && !read().some((take) => take.from === time.branch && take.due === time.due))
+      if (read && !read(again).some((take) => take.from === time.branch && take.due === time.due))
         return undefined;
       const id = DERIVED_IDS.at(time.branch, time.due);
       if (again.events.has(id) || readyFor(again, takes).length > 0) return undefined;
-      const event: WaitEvent = {
-        id,
-        name: "at:due",
-        data: {},
-        from: time.branch,
-        at: time.due,
-        origin: "time",
-      };
+      const event = timeEvent(id, time);
       await this.#took([event], undefined);
       return event;
     });

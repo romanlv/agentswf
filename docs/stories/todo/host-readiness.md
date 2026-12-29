@@ -47,8 +47,8 @@ Not proposed, and why:
 - `AWF_PASS_ENV`, a list of the waker's variables a woken run keeps. A run should behave the same
   whoever wakes it (`wake.ts:136-141`); what it needs goes in the project's `.env`.
 - `--if-new` for a run id that exists. A workflow with events already wakes its run and exits 0 on
-  a second `awf run --id` (`emit.ts:326-338`), and [[workflow-schedules]] makes an occurrence its
-  own run. Until then a daily job is an event workflow.
+  a second `awf run --id` (`emit.ts:326-338`), and [[049-schedules]] gives each scheduled
+  occurrence its own run.
 
 ## Built, in review
 

@@ -2081,6 +2081,12 @@ describe("createHerdrRunHostFactory", () => {
         "Quick safety check: Is this a project you created or one you trust?\nYes, I trust this folder",
         ["down", "enter"],
       ],
+      [
+        "claude",
+        " Trust this folder?\n\n /private/tmp/x\n\n Files here can run code without asking.\n\n" +
+          " ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel",
+        ["down", "enter"],
+      ],
       ["codex", "Do you trust the contents of this directory?\n1. Yes, continue", ["enter"]],
       [
         "codex",

@@ -145,14 +145,14 @@ export async function wake(run: Run, context: WakeContext): Promise<Woken> {
  */
 export function attemptEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
-  recordedPath: string | undefined,
+  path: string | undefined,
 ): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(environment)) {
     if (value !== undefined && (KEPT.has(name) || KEPT_PREFIXES.some((p) => name.startsWith(p))))
       kept[name] = value;
   }
-  return { ...kept, PATH: recordedPath ?? environment.PATH ?? "" };
+  return { ...kept, PATH: path ?? environment.PATH ?? "" };
 }
 
 /**
@@ -257,7 +257,7 @@ export function nudgeOver(
 }
 
 /** The awf command this engine ships, as a process runs it. */
-const CLI = join(import.meta.dir, "operator-cli.ts");
+export const CLI = join(import.meta.dir, "operator-cli.ts");
 
 /** How long a claimed attempt is given to open its socket before the launch returns anyway. */
 const SOCKET_MILLISECONDS = 5_000;

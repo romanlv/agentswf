@@ -25,6 +25,8 @@ The ticket goes to the agent when the model is unsure of the team or of bug-or-n
 decision fails. The whole sample, with its test, is
 [`examples/site/guide/decisions.ts`](https://github.com/romanlv/agentswf/blob/main/examples/site/guide/decisions.ts).
 
+A router's questions can also live in a `.md` file a person can read: [Definitions](/guide/definitions#routers).
+
 ## A decision or an agent
 
 | Use a decision | Use an [agent](/guide/agents) |

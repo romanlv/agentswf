@@ -30,7 +30,15 @@ import { dirname, join, resolve } from "node:path";
 import { $ } from "bun";
 
 /** In dependency order: a package goes up only after the ones it depends on. */
-export const PACKAGES = ["contract", "sandbox", "harness", "engine", "agentswf", "lab"];
+export const PACKAGES = [
+  "contract",
+  "definitions",
+  "sandbox",
+  "harness",
+  "engine",
+  "agentswf",
+  "lab",
+];
 
 const ROOT = resolve(import.meta.dir, "..");
 const CHANGELOG = join(ROOT, "CHANGELOG.md");

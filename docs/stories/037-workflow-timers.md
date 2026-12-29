@@ -50,7 +50,7 @@ Each alternative below is written against the same cases:
 6. **A follow-up in straight-line code.** Release, wait fourteen days, check for regressions.
 
 Not here: the same work every hour or at `0 9 * * MON`, which is a run per occurrence
-([[workflow-schedules]]).
+([[049-schedules]]).
 
 ## How other engines do it
 
@@ -408,7 +408,7 @@ const woke = await workflow.race("cool-down", { reply: thread, rested: workflow.
 - **`workflow.now()`** is the run's time, as Temporal's `workflow.Now(ctx)` (Go) and
   `workflow.now()` (Python) and Restate's `ctx.date.now()` are: real in a run, the virtual clock in
   a test. Workflow code doesn't read `Date.now()`; a lint says so (below).
-- **Recurring timers are left out**, noted in [[workflow-schedules]]: a reminder per
+- **Recurring timers are left out**, noted in [[049-schedules]]: a reminder per
   round is a timer per round until a workflow needs `every`.
 
 2026-10-29:

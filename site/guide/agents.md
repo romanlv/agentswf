@@ -159,7 +159,7 @@ on, neither sees the other's turns.
 <<< @/../examples/site/guide/agents.ts#fork
 
 A fork has its parent's harness, model, effort, working directory, sandbox and skills, and may
-name its own `instructions`, and a `runtime` of `placement`, `metered` and `effort`, never a
+name its own `instructions`, and a `runtime` of `placement` and `effort`, never a
 harness or model. It has its parent's tools unless it names
 its own `tools`, which replace them (`{}` gives none): [Tools](/guide/tools). It rejects before
 the parent's first turn.

@@ -41,11 +41,12 @@ test("a target.ts type-checks in a project whose agentswf is another copy than t
   mkdirSync(join(modules, "@agentswf"), { recursive: true });
   mkdirSync(join(modules, "@types"), { recursive: true });
   copyPackage("agentswf", join(modules, "agentswf"));
-  for (const name of ["contract", "engine", "harness", "sandbox"]) {
+  for (const name of ["contract", "engine", "harness", "sandbox", "definitions"]) {
     copyPackage(name, join(modules, "@agentswf", name));
   }
   symlinkSync(LAB, join(modules, "@agentswf/lab"));
   symlinkSync(realpathSync(join(LAB, "node_modules/typebox")), join(modules, "typebox"));
+  symlinkSync(realpathSync(join(LAB, "node_modules/yaml")), join(modules, "yaml"));
   symlinkSync(realpathSync(join(ROOT_MODULES, "typescript")), join(modules, "typescript"));
   symlinkSync(realpathSync(join(ROOT_MODULES, "@types/bun")), join(modules, "@types/bun"));
   const files: Record<string, string> = {
