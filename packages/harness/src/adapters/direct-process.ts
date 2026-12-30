@@ -16,6 +16,7 @@ import { launchSettings } from "../harnesses/shared";
 import { headlessRefusal } from "../refusals";
 import { launchArgs } from "../sandbox-needs";
 import {
+  activeOperation,
   createSessionAdapter,
   deadlineExceeded,
   instructOnce,
@@ -93,37 +94,27 @@ export function createHeadlessAdapter(
         };
       };
       let closed = false;
-      let active: AbortController | undefined;
-      let activeCompletion: Promise<void> | undefined;
+      /** The turn or fork running now, from before its launch is prepared until it has settled. */
+      const active = activeOperation();
       type ActiveProcess = {
         setDeadline(at: number): void;
         result: Promise<Awaited<ReturnType<RunProcess>>>;
       };
       let activeProcess: Promise<ActiveProcess | undefined> | undefined;
       /** The harness's own fork of `sessionRef`, run where this agent's turns run. */
-      const runFork = async (sessionRef: string, deadline: AbsoluteDeadline) => {
-        const { env, context } = await launchContext();
-        if (closed) throw new Error("headless session is closed");
-        const plan = await spec.forkSession!(sessionRef, newSessionId(), context);
-        const controller = new AbortController();
-        return runForkPlan(
-          harness,
-          plan,
-          { cwd: request.cwd, env, deadline, signal: controller.signal },
-          (input) => {
-            active = controller;
-            const running = run(input);
-            activeCompletion = running.then(
-              () => undefined,
-              () => undefined,
-            );
-            return running.finally(() => {
-              if (active === controller) active = undefined;
-            });
-          },
-          occupant,
-        );
-      };
+      const runFork = (sessionRef: string, deadline: AbsoluteDeadline) =>
+        active.run(async (signal) => {
+          const { env, context } = await launchContext();
+          const plan = await spec.forkSession!(sessionRef, newSessionId(), context);
+          if (signal.aborted) throw new Error("the fork was cancelled");
+          return runForkPlan(
+            harness,
+            plan,
+            { cwd: request.cwd, env, deadline, signal },
+            run,
+            occupant,
+          );
+        });
       // A session copied into this agent's home is forked here, before its first turn resumes it.
       if (request.continues?.copied) {
         if (!spec.forkSession) throw new Error(`${harness} cannot fork`);
@@ -174,199 +165,206 @@ export function createHeadlessAdapter(
             reportedCostsUsd: [],
           };
         },
-        async execute(operation) {
-          const processReady = Promise.withResolvers<ActiveProcess | undefined>();
-          activeProcess = processReady.promise;
-          try {
-            if (closed) throw new Error("headless session is closed");
-            const remaining = operation.deadline.unixMilliseconds - Date.now();
-            if (remaining <= 0) {
-              return deadlineExceeded();
-            }
-            if (hasExecuted && !operation.previousSessionRef) {
-              return localOutcome(
-                "failed",
-                `${harness} produced no resumable native session reference`,
-              );
-            }
-            if (operation.previousSessionRef && !spec.resumeTurn) {
-              return localOutcome(
-                "failed",
-                `${harness} has no confirmed headless resume, so the operation could not continue`,
-              );
-            }
-            if (operation.kind === "compact") {
-              if (!spec.compactHeadless) {
+        execute: (operation) =>
+          active.run(async (signal) => {
+            const processReady = Promise.withResolvers<ActiveProcess | undefined>();
+            activeProcess = processReady.promise;
+            try {
+              if (closed) throw new Error("headless session is closed");
+              const remaining = operation.deadline.unixMilliseconds - Date.now();
+              if (remaining <= 0) {
+                return deadlineExceeded();
+              }
+              if (hasExecuted && !operation.previousSessionRef) {
                 return localOutcome(
                   "failed",
-                  `${harness} has no compaction of its own: ${spec.absent.compactHeadless}`,
+                  `${harness} produced no resumable native session reference`,
                 );
               }
-              if (!operation.previousSessionRef) {
-                return localOutcome("failed", "there is nothing to compact before the first turn");
+              if (operation.previousSessionRef && !spec.resumeTurn) {
+                return localOutcome(
+                  "failed",
+                  `${harness} has no confirmed headless resume, so the operation could not continue`,
+                );
               }
-            }
-            const prompt =
-              operation.kind === "compact" ? operation.prompt : instructed(operation.prompt);
-            hasExecuted = true;
-            const { env, context } = await launchContext();
-            const compaction =
-              operation.kind === "compact"
-                ? spec.compactHeadless!(operation.prompt, operation.previousSessionRef!, context)
-                : undefined;
-            const plan =
-              compaction ??
-              (operation.previousSessionRef
-                ? spec.resumeTurn!(prompt, operation.previousSessionRef, context)
-                : spec.headlessTurn(prompt, context));
-            const controller = new AbortController();
-            active = controller;
-            const command = {
-              argv: plan.argv,
-              cwd: request.cwd,
-              env,
-              ...(plan.stdin === undefined ? {} : { stdin: plan.stdin }),
-              timeoutMs: Math.max(1, remaining),
-              signal: controller.signal,
-            };
-            // A new session is named as soon as it is known: by the plan, or by the harness's output
-            // as it streams, so its files can be read while the turn runs.
-            const named = !compaction && !operation.previousSessionRef;
-            if (named && plan.sessionId) operation.onSession?.(plan.sessionId);
-            const streamed =
-              named && !plan.sessionId && spec.readSessionId && operation.onSession
-                ? sessionFromStream(spec.readSessionId, operation.onSession)
-                : undefined;
-            const holding = {
-              ...(compaction?.holdStdinUntil ? { holdStdinUntil: compaction.holdStdinUntil } : {}),
-              ...(streamed ? { onStdoutLine: streamed } : {}),
-            };
-            // A turn carrying messages is observed when what it appends to its session's own file
-            // shows its prompt; that file's size before it runs is where its rows begin.
-            const shown = operation.authored?.messages?.length
-              ? await promptShown(operation.prompt, operation.previousSessionRef).catch(
-                  () => undefined,
-                )
-              : undefined;
-            // Every turn, a resumed one too, runs inside when the agent has a place there.
-            let processDeadline = operation.deadline.unixMilliseconds;
-            const timeoutAt = () => processDeadline;
-            const running = run(
-              occupant
-                ? { ...occupant.launch(command), ...holding, timeoutAt }
-                : { ...command, ...holding, timeoutAt },
-            );
-            processReady.resolve({
-              setDeadline(at) {
-                processDeadline = at;
-              },
-              result: running,
-            });
-            activeCompletion = running.then(
-              () => undefined,
-              () => undefined,
-            );
-            const result = await running.finally(() => {
-              if (active === controller) active = undefined;
-            });
-            const transcript = spec.readTranscript
-              ? spec.readTranscript(result.stdout)
-              : result.stdout;
-            // Never the id we generated unless the plan handed it over: resuming one the harness never
-            // saw fails as an opaque exit instead of saying no session came back. A handed-over id is
-            // dropped when the process failed on its own, which may be before it made a session:
-            // resuming it would silently start a new one without the agent's instructions. A turn we
-            // stopped, as after its answer, did run. A session the plan names, or the one resumed,
-            // wins over the one the output does: a pi fork, resumed by its file, prints its parent's
-            // id, which would point the next turn at the parent.
-            const failedToRun = result.exitCode !== 0 && !result.cancelled && !result.timedOut;
-            // A first turn stopped before its harness made the session it was named: claude
-            // prints its id only once it has.
-            const printed = spec.readSessionId?.(result.stdout);
-            const unmade =
-              named && (result.cancelled || result.timedOut) && printed !== plan.sessionId;
-            const nativeSession = failedToRun
-              ? (operation.previousSessionRef ?? printed)
-              : ((unmade ? undefined : plan.sessionId) ?? printed ?? operation.previousSessionRef);
-            if (nativeSession) identity.sessionId = nativeSession;
-            // What it printed of its usage is all there is of it; a turn's answer never waits on it.
-            if (nativeSession && !compaction) {
-              await spec
-                .keepTurnUsage?.(result.stdout, nativeSession, context)
-                .catch(() => undefined);
-            }
-            let cost = spec.readCost?.(result.stdout);
-            const total = spec.readCostTotal?.(result.stdout);
-            if (total !== undefined) {
-              // A resume that started a session of its own, or a total below the last, is no running
-              // sum of the session before: all of it is this turn's.
-              const before =
-                nativeSession === operation.previousSessionRef || !operation.previousSessionRef
-                  ? costTotal
-                  : 0;
-              cost =
-                before === undefined
-                  ? undefined
-                  : total >= before
-                    ? roundUsd(total - before)
-                    : total;
-              costTotal = total;
-            }
-            const observed =
-              !failedToRun &&
-              nativeSession !== undefined &&
-              (await shown?.(nativeSession).catch(() => false)) === true;
-            const common = {
-              ...(observed ? { observed: true as const } : {}),
-              resultEvidence: transcript
-                ? ({ kind: "transcript", text: transcript } as const)
-                : ({ kind: "unavailable" } as const),
-              ...(nativeSession ? { sessionRef: nativeSession } : {}),
-              reportedCostsUsd: cost === undefined ? [] : [cost],
-            };
-            // What the harness printed decides a compaction it answered, not how it was made to exit.
-            if (compaction && result.answered && !result.cancelled) {
-              const read = compaction.read(result.stdout);
-              if ("summary" in read) {
-                return { state: "completed" as const, ...common, summary: read.summary };
+              if (operation.kind === "compact") {
+                if (!spec.compactHeadless) {
+                  return localOutcome(
+                    "failed",
+                    `${harness} has no compaction of its own: ${spec.absent.compactHeadless}`,
+                  );
+                }
+                if (!operation.previousSessionRef) {
+                  return localOutcome(
+                    "failed",
+                    "there is nothing to compact before the first turn",
+                  );
+                }
               }
-            }
-            if (result.cancelled) {
-              return { state: "cancelled" as const, detail: "agent process cancelled", ...common };
-            }
-            if (result.timedOut) {
-              return {
-                state: "timed-out" as const,
-                detail: "timed out at operation deadline",
-                ...common,
+              const { env, context } = await launchContext();
+              // A turn carrying messages is observed when what it appends to its session's own file
+              // shows its prompt; that file's size before it runs is where its rows begin.
+              const shown = operation.authored?.messages?.length
+                ? await promptShown(operation.prompt, operation.previousSessionRef).catch(
+                    () => undefined,
+                  )
+                : undefined;
+              // Nothing is awaited from here to the launch, and a turn stopped before it leaves the
+              // session as it was: its instructions still go with the next one.
+              if (signal.aborted) return localOutcome("cancelled", "agent process cancelled");
+              const prompt =
+                operation.kind === "compact" ? operation.prompt : instructed(operation.prompt);
+              hasExecuted = true;
+              const compaction =
+                operation.kind === "compact"
+                  ? spec.compactHeadless!(operation.prompt, operation.previousSessionRef!, context)
+                  : undefined;
+              const plan =
+                compaction ??
+                (operation.previousSessionRef
+                  ? spec.resumeTurn!(prompt, operation.previousSessionRef, context)
+                  : spec.headlessTurn(prompt, context));
+              const command = {
+                argv: plan.argv,
+                cwd: request.cwd,
+                env,
+                ...(plan.stdin === undefined ? {} : { stdin: plan.stdin }),
+                timeoutMs: Math.max(1, remaining),
+                signal,
               };
-            }
-            // pi's refused login exits 0, so it is read before the exit code.
-            const login = failedOnLogin(harness, spec.login, (check) =>
-              check.headless(result.stdout, result.stderr),
-            );
-            if (login) return { ...login, ...common };
-            if (result.exitCode !== 0) {
-              return {
-                state: "failed" as const,
-                // codex reports a refused turn, such as a usage limit, on stdout and leaves stderr empty.
-                detail: `${plan.argv[0]} exited ${result.exitCode}: ${
-                  result.stderr.trim().slice(0, 400) || result.stdout.trim().slice(-400)
-                }`,
-                ...common,
+              // A new session is named as soon as it is known: by the plan, or by the harness's output
+              // as it streams, so its files can be read while the turn runs.
+              const named = !compaction && !operation.previousSessionRef;
+              if (named && plan.sessionId) operation.onSession?.(plan.sessionId);
+              const streamed =
+                named && !plan.sessionId && spec.readSessionId && operation.onSession
+                  ? sessionFromStream(spec.readSessionId, operation.onSession)
+                  : undefined;
+              const holding = {
+                ...(compaction?.holdStdinUntil
+                  ? { holdStdinUntil: compaction.holdStdinUntil }
+                  : {}),
+                ...(streamed ? { onStdoutLine: streamed } : {}),
               };
+              // Every turn, a resumed one too, runs inside when the agent has a place there.
+              let processDeadline = operation.deadline.unixMilliseconds;
+              const timeoutAt = () => processDeadline;
+              const running = run(
+                occupant
+                  ? { ...occupant.launch(command), ...holding, timeoutAt }
+                  : { ...command, ...holding, timeoutAt },
+              );
+              processReady.resolve({
+                setDeadline(at) {
+                  processDeadline = at;
+                },
+                result: running,
+              });
+              const result = await running;
+              const transcript = spec.readTranscript
+                ? spec.readTranscript(result.stdout)
+                : result.stdout;
+              // Never the id we generated unless the plan handed it over: resuming one the harness never
+              // saw fails as an opaque exit instead of saying no session came back. A handed-over id is
+              // dropped when the process failed on its own, which may be before it made a session:
+              // resuming it would silently start a new one without the agent's instructions. A turn we
+              // stopped, as after its answer, did run. A session the plan names, or the one resumed,
+              // wins over the one the output does: a pi fork, resumed by its file, prints its parent's
+              // id, which would point the next turn at the parent.
+              const failedToRun = result.exitCode !== 0 && !result.cancelled && !result.timedOut;
+              // A first turn stopped before its harness made the session it was named: claude
+              // prints its id only once it has.
+              const printed = spec.readSessionId?.(result.stdout);
+              const unmade =
+                named && (result.cancelled || result.timedOut) && printed !== plan.sessionId;
+              const nativeSession = failedToRun
+                ? (operation.previousSessionRef ?? printed)
+                : ((unmade ? undefined : plan.sessionId) ??
+                  printed ??
+                  operation.previousSessionRef);
+              if (nativeSession) identity.sessionId = nativeSession;
+              // What it printed of its usage is all there is of it; a turn's answer never waits on it.
+              if (nativeSession && !compaction) {
+                await spec
+                  .keepTurnUsage?.(result.stdout, nativeSession, context)
+                  .catch(() => undefined);
+              }
+              let cost = spec.readCost?.(result.stdout);
+              const total = spec.readCostTotal?.(result.stdout);
+              if (total !== undefined) {
+                // A resume that started a session of its own, or a total below the last, is no running
+                // sum of the session before: all of it is this turn's.
+                const before =
+                  nativeSession === operation.previousSessionRef || !operation.previousSessionRef
+                    ? costTotal
+                    : 0;
+                cost =
+                  before === undefined
+                    ? undefined
+                    : total >= before
+                      ? roundUsd(total - before)
+                      : total;
+                costTotal = total;
+              }
+              const observed =
+                !failedToRun &&
+                nativeSession !== undefined &&
+                (await shown?.(nativeSession).catch(() => false)) === true;
+              const common = {
+                ...(observed ? { observed: true as const } : {}),
+                resultEvidence: transcript
+                  ? ({ kind: "transcript", text: transcript } as const)
+                  : ({ kind: "unavailable" } as const),
+                ...(nativeSession ? { sessionRef: nativeSession } : {}),
+                reportedCostsUsd: cost === undefined ? [] : [cost],
+              };
+              // What the harness printed decides a compaction it answered, not how it was made to exit.
+              if (compaction && result.answered && !result.cancelled) {
+                const read = compaction.read(result.stdout);
+                if ("summary" in read) {
+                  return { state: "completed" as const, ...common, summary: read.summary };
+                }
+              }
+              if (result.cancelled) {
+                return {
+                  state: "cancelled" as const,
+                  detail: "agent process cancelled",
+                  ...common,
+                };
+              }
+              if (result.timedOut) {
+                return {
+                  state: "timed-out" as const,
+                  detail: "timed out at operation deadline",
+                  ...common,
+                };
+              }
+              // pi's refused login exits 0, so it is read before the exit code.
+              const login = failedOnLogin(harness, spec.login, (check) =>
+                check.headless(result.stdout, result.stderr),
+              );
+              if (login) return { ...login, ...common };
+              if (result.exitCode !== 0) {
+                return {
+                  state: "failed" as const,
+                  // codex reports a refused turn, such as a usage limit, on stdout and leaves stderr empty.
+                  detail: `${plan.argv[0]} exited ${result.exitCode}: ${
+                    result.stderr.trim().slice(0, 400) || result.stdout.trim().slice(-400)
+                  }`,
+                  ...common,
+                };
+              }
+              if (compaction) {
+                const read = compaction.read(result.stdout);
+                return "error" in read
+                  ? { state: "failed" as const, detail: read.error, ...common }
+                  : { state: "completed" as const, ...common, summary: read.summary };
+              }
+              return { state: "completed" as const, ...common };
+            } finally {
+              processReady.resolve(undefined);
             }
-            if (compaction) {
-              const read = compaction.read(result.stdout);
-              return "error" in read
-                ? { state: "failed" as const, detail: read.error, ...common }
-                : { state: "completed" as const, ...common, summary: read.summary };
-            }
-            return { state: "completed" as const, ...common };
-          } finally {
-            processReady.resolve(undefined);
-          }
-        },
+          }),
         ...(spec.forkSession
           ? {
               async fork(
@@ -400,15 +398,9 @@ export function createHeadlessAdapter(
           : {}),
         async close() {
           closed = true;
-          active?.abort();
-          await activeCompletion;
+          await active.stop();
         },
-        async cancel() {
-          if (!active) return false;
-          active.abort();
-          await activeCompletion;
-          return true;
-        },
+        cancel: () => active.stop(),
       };
     },
   });

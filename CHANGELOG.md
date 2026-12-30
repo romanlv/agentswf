@@ -9,6 +9,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Fixed
+
+- A headless agent stopped while its launch is still being prepared, as codex's is while the
+  operator's skills are listed, is not launched. Its turn ran on after the run had stopped it, or
+  after its session had closed; a pi or cursor fork could start the same way.
+
 ## 0.6.1 — 2026-12-30
 
 ### Fixed
