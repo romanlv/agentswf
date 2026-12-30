@@ -581,7 +581,10 @@ function createSession(
             const stopping = Promise.resolve()
               .then(() => stop.call(native, "the answered turn did not end within its grace"))
               .then(() => settled);
-            const stopped = await releaseBefore(stopping, options.stopBy, now);
+            // From now, not the deadline: a frozen event loop may resume only after `stopBy`.
+            const stopMs = options.stopBy.unixMilliseconds - deadline.unixMilliseconds;
+            const stopBy = { unixMilliseconds: now() + stopMs };
+            const stopped = await releaseBefore(stopping, stopBy, now);
             if (stopped.kind === "released") return { ...stopped, stopped: true };
           }
           const reason =

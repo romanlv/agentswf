@@ -9,6 +9,11 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Fixed
+
+- An agent that has answered no longer fails its run as `cleanup-unresolved` when synchronous workflow
+  code blocks past the time its turn has to end. A turn still going then is stopped, and its answer kept.
+
 ## 0.6.1 — 2026-12-30
 
 ### Fixed
