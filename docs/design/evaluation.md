@@ -1,32 +1,40 @@
-# Evaluation environments
+# Evaluating a workflow
 
-Where an evaluated workflow runs, who builds that place, and how we know nothing in it can see the
-answer. **Decided 2026-09-29: the run's sandbox**, built by [[010-eval-isolation|story 010]]; the
-whole run in a container followed for workflows nobody wrote (story 013, task 2).
+Why `awf-lab` runs a workflow on cases the way it does: who isolates a trial, what a case binds to,
+and what was considered and left out. The words, files and commands are the
+[awf-lab reference](../../site/reference/awf-lab.md)'s; why the files are shaped as they are is
+[lab-config](lab-config.md).
 
-Terms are the review lab's, now retired: a **dataset** of **cases**, each with a **key**; a
-**variant** is the workflow evaluated; a **trial** is one variant on one case; a **scorer** grades
-a trial against the key. The case lab of [story 044](../stories/044-cases-for-a-workflow.md) calls
-a variant a **column** and a scorer a **grader**.
+## The environment belongs to the dataset, not the workflow
 
-## The problem
+The first design left isolation to each workflow: every one took a flag and put its own agents in
+sandboxes, and the lab read each trial's record afterwards and refused to score one whose agents
+could reach past the case. It worked, and it had the ownership backwards:
 
-Story 010's first design left the environment to the variant. Each review workflow took `--sandbox
-srt|docker` and put its own agents in reader sandboxes, and awf-lab read every trial's record
-afterwards and refused to score one whose agents could reach past the checkout and the request. It
-worked: the live check scored the sandboxed variant and set the bare one aside. But it had the
-ownership backwards:
+- Every workflow repeats it, and one that forgets is only caught after it has spent money.
+- It is checked after every trial, because nothing before the run guarantees it.
+- What autoresearch should tune is the workflow, not its plumbing. Isolation is the same for every
+  column, so a workflow is free to be anything.
 
-- **Every workflow repeats it.** Each one needs a flag and the code to honour it, and a variant that
-  forgets is only caught after it has spent money.
-- **It is checked after every trial,** because nothing before the run guarantees it. A check that
-  has to run every time is a sign the setup doesn't hold the property by itself.
-- **The thing autoresearch should tune is the workflow, not its plumbing.** Isolation belongs to
-  the suite, the same for every variant, so a variant is free to be anything.
+Two steps followed. First the lab put a run's agents in one operator sandbox
+(`awf run --sandbox`, [story 010](../stories/010-eval-isolation.md)). That covers agents, not the
+workflow's code, which still ran on the host and could read the key. Now the lab's box holds the
+whole trial, setup and workflow code included (`awf run --in`,
+[story 046](../stories/046-workflow-in-a-box.md)), under srt. A dataset whose workflow opens its own
+sandboxes says `by: "workflow"`: the lab then adds none, and checks the network after each trial
+instead of enforcing it. A sandbox can't open inside another, so it is one or the other.
 
-The goal: the suite prepares one environment per trial, with the frozen repository and the request
-in it and nothing else. The workflow runs in it without knowing, and the environment is proven
-once, when the suite is set up, not after each run.
+Decided, with the reasons that last:
+
+- **One environment per trial.** No column's leftovers reach another.
+- **Config only, no command-line override.** The environment is part of what a trial measures. A
+  per-run flag would let two runs of one workflow measure different things, and a report would mix
+  them without saying so. Inspect allows the override.
+- **No canary per run**, a script that must be denied the key before the first trial. The box is
+  opened by the engine and provider code that the engine's tests, the providers' conformance suite
+  and the `sandbox-*` evals already prove. On a new machine or a new srt, the check is
+  `bun run eval sandbox-srt run-sandbox`.
+- **Grade elsewhere.** The key is never where the trial runs; graders read the trial's record.
 
 ## What others do
 
@@ -41,136 +49,62 @@ Surveyed 2026-09-29. Every agent-eval system with an environment keeps it away f
 | OpenHands | the evaluation script | the evaluation script | scoring is a separate step | construction |
 | Braintrust, promptfoo | suite config and hooks | the suite | `expected` is passed only to scorers | no sandbox |
 
-Test runners solve the same shape without the secrecy. pytest's fixtures have scopes (session,
-module, function), tear down after `yield` even when the test fails, are declared once in
-`conftest.py`, and are *received* by a test, never built by it. Vitest's `globalSetup` and scoped
-`test.extend` fixtures, bun's `preload` and Go's `TestMain` all follow the same pattern.
-
 What carries over:
 
-1. **The environment belongs to the suite and the case, never to the solver.** Nothing surveyed
-   asks the thing under test to sandbox itself.
-2. **By construction, not by inspection.** None of them checks runs for leaks. Where one leaked,
-   they fixed the construction: TB1 moved `solution/` out of the build context, and SWE-bench
-   stripped remotes, branches, tags and reflog from the checkout
+1. **Nothing surveyed asks the thing under test to sandbox itself.**
+2. **By construction, not by inspection.** Where one leaked, they fixed the construction:
+   Terminal-Bench 1 moved `solution/` out of the build context, and SWE-bench stripped remotes,
+   branches, tags and reflog from the checkout
    ([#465](https://github.com/SWE-bench/SWE-bench/issues/465): agents ran `git log --all` and found
    the fix).
-3. **An allowlist of what goes in,** not "everything except the answer". TB1 leaked through
-   `COPY . /app`.
-4. **Grade elsewhere.** The key is never mounted where the solver runs; scoring has its own
-   environment.
-5. **Scoped lifecycle:** expensive things once per suite, the environment once per trial, teardown
-   guaranteed and told whether the trial failed.
-6. **Network restriction is the default, and no override silently drops it.** Inspect loses
+3. **An allowlist of what goes in,** not "everything except the answer". Terminal-Bench 1 leaked
+   through `COPY . /app`.
+4. **Network restriction is the default, and no override silently drops it.** Inspect loses
    `network_mode: none` when an author supplies a compose file of their own.
-7. **An environment that can't be provided fails loudly** rather than running unisolated
+5. **An environment that can't be provided fails loudly** rather than running unisolated
    ([inspect_harbor #188](https://github.com/meridianlabs-ai/inspect_harbor/issues/188) scored
    zeros silently).
 
-awf-lab already does 2 for git (`restore` keeps only head's ancestry, with no remote and no
-reflog: story 010, experiment 1) and does 4 (a scorer is a separate `awf run` in a fresh checkout).
-Before story 010 it lacked 1, 5 and a setup-time proof.
+## A case binds to the task
 
-## The lifecycle
+- **A case names an input and judges the result, never a stage or an agent.** It may be older than
+  every workflow tried on it, and one refactor would otherwise empty the dataset. How a workflow is
+  handed a case is `target.ts`'s, in code.
+- **A case is a spec first, and a run is one place it can come from.** A captured run returned an
+  answer a person may have rejected: it is evidence for whoever writes the key, not a reference.
+- **The run a case came from is never the baseline.** A run kept for going badly was partly unlucky,
+  and the same workflow usually does better on its second try. Compare with the baseline's own
+  trials.
+- **A trial that a refusal ended is a failed trial.** Setting it aside would drop exactly the cases
+  where the workflow behaved differently.
+- **A handful of cases gives no verdict.** 16 review cases ended undecided, and resolving a
+  difference of 0.1 took about 18.
+- **Cases tuned on flatter.** They were picked for being bad and then tuned on, so a dataset names
+  its held-out cases before tuning starts.
+- **A part that scores better alone is not a better workflow.** A rule, not a measurement: parts have
+  to be tuned together. A change found on one stage is confirmed on the whole workflow before it is
+  kept.
+- **Starting a trial from a captured stage value has a trap.** A stage's value is often an
+  identifier: a branch, a worktree, an absolute path under the source run
+  ([ADR 0011](../adr/0011-a-run-continues-from-its-stages.md)). Given to a live stage in a trial, it
+  points at the person's real tree. Stub a stage only with content.
 
-The suite runs the same steps, with the same scopes as a test runner:
+## Considered and dropped
 
-```text
-suite  (once per awf-lab run)       check the workspace and the clone's default branch
-trial  (once per variant × case)    prepare: {scratch}/checkout laid out as the reviewer's clone,
-                                             {scratch}/request.md, {scratch}/sandbox.json
-                                    run:     the variant's workflow, every agent in the sandbox
-                                    collect: the record and the result
-                                    dispose: always, even on failure
-score  (once per trial × scorer)    a fresh checkout, no sandbox: a scorer reads the key
-```
+Each comes back only with its trigger, and its own decision.
 
-The design first had a **canary** here: before the first trial, a script run in one real
-environment that must be denied the key, the dataset, other trials and every host but the models.
-It was dropped (Decisions, 2); what proves the environment is the engine's and providers' own tests.
-
-## What a review trial's environment holds
-
-A sandbox spec lists what is allowed; the provider denies everything else and re-allows exactly
-that. awf-lab writes the spec for each trial, `{ "read": ["{scratch}/request.md"], "srt": {} }`,
-and passes it with `--cwd {scratch}/checkout`:
-
-```text
-{scratch}/                      a fresh temp directory per trial, by its real path
-  checkout/                     the frozen repository: head on `review`, origin/main at base, .git
-  request.md                    the merge request's request
-  sandbox.json                  the spec, out of the sandbox's reach
-```
-
-As the run's record shows it, resolved:
-
-```json
-{ "cwd": "{scratch}/checkout", "read": ["{scratch}/request.md"], "write": [], "network": [], "srt": {} }
-```
-
-| | Allowed | Denied |
+| Dropped | Why | Comes back when |
 | --- | --- | --- |
-| Read | the checkout with its `.git`; the request; system directories and the toolchain, so `git` and `rg` work | all of `~`: the dataset and its keys, the clone, harness state such as `~/.codex/sessions`, `glab`'s config; `/tmp` and `/private/var/folders` but this trial's scratch, so no other trial; every run directory |
-| Write | the agent's own home, seeded with credentials only, and the sandbox's temp directory | the checkout, the request, everything else |
-| Network | its harness's model API | everything else, GitLab included |
+| agents, tools and decisions answered per call from a recorded run, the rest refused | Whatever is live changes what every later agent is asked, so a recording is usable only upstream of the change, which stubbed stages cover. A delivered prompt is not stable between runs (launcher paths, call ids, scratch paths), so a match by what was asked either always fails or replays a stale answer silently, as E6 found. A live agent writes a tool's input, so a recorded one rarely matches | a workflow needs one agent of a parallel group measured with its siblings held; then a recorded host installed by `operator-runtime`, with its own ADR against E6 |
+| providing a stage that isn't before the start point | It reverses ADR 0011's rule that every stage runs from the start point on, and gives a later stage a value computed from an upstream that no longer exists. Its one use, not posting a comment, is the sandbox's | — |
+| the commit and a clean flag in `run.json` | A record every reader must know, for a fact that belongs in the workflow's own stage values; and the commit isn't the input of a workflow that reads a ticket | — |
+| the tree written at each stage's end | Only needed to run a stage after one that wrote files | a workflow that writes is the one being tuned |
 
-srt denies whole regions (home, temp directories, the run root) and re-allows the listed paths
-inside them. docker mounts only the listed paths. Both, and the seeded homes, are story 004's,
-verified by its conformance suite and `sandbox-*` evals. The checkout is read-only because a review
-only reads; a variant whose agents build or run tests would need it writable, which is safe since
-each trial's checkout is thrown away. That waits for a variant that needs it.
+## Not built
 
-## Where the environment is declared
-
-In two places: what a case needs, in code, and how it is provided, in the workspace's config.
-
-- **The dataset kind** says what a case's environment holds. For reviews that is the checkout
-  (read-only, laid out as a clone) and the request. This is code in `packages/lab`, because it is
-  what a review case *is*.
-- **`awf-lab.json`** says how it is provided: `"sandbox": { "srt": {} }`, the default, or
-  `{ "docker": { "image": "…" } }`. Nothing else: a review needs no network beyond the models.
-- **Not on the command line.** Inspect also takes `--sandbox` per run. Here the environment is
-  part of what is measured, so every trial in a workspace shares it. A per-run flag would let two
-  runs of one variant measure different things, and a report would mix them without saying so.
-- **Variants say nothing.** A variant is `workflow + argv + read`, as today. Its agents open with
-  no `sandbox` field, and the environment puts them in one.
-
-That covers "configured once, not per workflow" without a published environment API.
-`defineEnvironment`, with hooks for a new kind of case, waits for a second dataset kind:
-[`foundation.md`](../foundation.md) §10's rule for not building ahead.
-
-## Who holds the boundary
-
-**The run's sandbox, `awf run --sandbox {spec}`.** awf-lab writes a sandbox spec for the trial
-(`read` the request, the configured provider) and passes it to `awf run` with `--cwd` the checkout.
-The engine opens that one sandbox before the workflow starts, so one that can't open fails the run
-before it counts as a trial, and every `agents.open` puts its agent there. A workflow that asks for
-a sandbox of its own is refused, since a sandbox inside a sandbox isn't something the providers do.
-It reuses story 004 whole: providers, per-agent homes seeded with credentials only, the git
-protections, and the rule that a sandbox is either whole or doesn't open. It reverses one story 004
-decision, "no operator ceiling": this is that ceiling, for one run, as a published CLI flag.
-
-It covers agents, not the workflow's code, which still runs on the host and could read the key
-itself (the `oracle` and `comments` controls do so on purpose). That holds while people write
-variants. **The whole run in a container**, `{ "container": { "image" } }` in `awf-lab.json`, is
-for workflows nobody wrote, as the loop's proposer writes them: the key isn't in the container at
-all. It costs an image holding bun, awf and every harness CLI, credentials passed in, a container
-start per trial, and headless agents only.
-
-Not chosen: each variant sandboxing itself while awf-lab checks every record (story 010's first
-build), since every workflow repeats it and it is verified after the fact; and the whole run under
-srt on the host, since awf-lab would rebuild the per-agent homes the sandbox package already builds,
-`~/.codex/sessions` would leak the operator's past work on these repositories, and srt can't nest.
-
-## Decisions
-
-1. **The run's sandbox first** (the user, 2026-09-29); the container when the workflow isn't trusted.
-2. **No per-run canary.** The run's sandbox is opened by the same engine and provider code as every
-   sandbox, which the engine's tests, the providers' conformance suite and the `sandbox-*` evals
-   already prove; a canary would need a new `awf sandbox exec` or a second translation of the spec
-   in awf-lab, to re-prove the same thing. The setup-time check is `bun run eval
-   sandbox-srt run-sandbox` on a new machine or a new srt. Story 010's live probe showed it end
-   to end.
-3. **A workflow's own sandbox is refused,** not narrowed to fit: no variant needs one.
-4. **One environment per trial.** No variant's leftovers reach another.
-5. **Config only, no command-line override.** The environment is part of what a trial measures.
+- A captured run turned into a `testWorkflow` test: its agents' answers, decisions and tool results
+  as scripts, so the code is checked against a real case with nothing live
+  ([ADR 0006](../adr/0006-workflow-tests-run-on-a-second-composition-root.md)).
+- What came in and what a person answered during a run, as part of a case's input.
+- Criteria grown from what trials find.
+- Rating a run as it ends, straight into a case with no key.

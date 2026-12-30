@@ -4,7 +4,8 @@ Agents inside sandboxes a workflow opens ([story 004](../../docs/stories/004-san
 `src/seam.ts` is the seam, `src/srt/` and `src/docker/` the providers; harness and engine hold no
 provider's code, and only the engine's `operator-runtime.ts` imports one.
 
-- **Every provider holds the seven invariants** in the story. The conformance suite
+- **Every provider holds the seven invariants** in
+  [`permissions.md`](../../docs/design/permissions.md). The conformance suite
   (`src/testing/`) checks what a provider can show with `sh`; its own tests check the rest.
 - **`git.ts`** lists what in a writable gitdir the host's git runs or follows, which every
   provider keeps from an agent.
