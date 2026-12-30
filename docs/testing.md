@@ -70,7 +70,7 @@ runs on a cheap model where one is dependable: codex `gpt-6-luna`, pi
 OpenRouter domain or key reaches a sandbox yet. Claude runs `claude-sonnet-5-6`: on haiku, about one
 eval in four failed on the model's own call rather than awf's (2026-10-01).
 
-What each asserts is in its file's header. Most take names to run fewer, such as
+What each asserts is in its file, in most at the top. Most take names to run fewer, such as
 `bun tests/fork.eval.ts codex 'claude>headless'`, and need `AWF_LIVE_EVAL=1` when run that way.
 
 | Eval | Checks | Agents, time, list price |
@@ -134,7 +134,9 @@ as story 002 did to check accounting against the session files.
 - **Every change:** level 1. The pre-commit hook runs Biome only; run the rest yourself.
 - **Before a story goes to human review, or after upgrading Herdr or a harness CLI:** `bun run
   eval`, all of it. Record the date, outcome and cost in the story.
-- **While working on one area:** the matching eval, from the table. `awf runs`, `awf logs` and the
+- **While working on one area:** the matching eval: `harnesses` for an adapter, liveness or a
+  usage reader; `minimum-review` for panes, the control plane or the result channel; `failed-run` for
+  run lifecycle, cancellation or accounting; `lab-box` for `run-in.ts` or the srt box. `awf runs`, `awf logs` and the
   activity readers have none: run `tests/workflows/quick-check` on the harness you changed, headless
   and in its TUI (`-- pi pi-tui`), and in another shell follow it with the `awf logs` its first line
   names, then `--after {cursor} --wait 90s` as each page says. Pane layout has none either, as its

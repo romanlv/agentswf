@@ -125,7 +125,7 @@ if there is none. A request can't name another directory, and every command it r
 
 ### Several folders, later
 
-One server for several folders is a follow-up, [[serve-several-projects]], to be built alongside a
+One server for several folders is a follow-up, to be built alongside a
 real dashboard. Its shape is settled because this story has to leave room for it: each folder keeps
 this API unchanged under `/{prefix}/api`, served by its own `awf serve` child that a gateway
 proxies to. A `?project=` parameter was rejected: one process can't load two engines, so it would
@@ -222,7 +222,7 @@ is `ok`. A refusal answers its code's status, with the refusal as the body:
 - Reading a log backwards past its last page: `awf logs` pages forward only.
 - Serving a frontend's files (`awf serve --ui {dir}`). The `/api` prefix leaves `/` free for it; it
   is a todo.
-- Several folders behind one server: [[serve-several-projects]].
+- Several folders behind one server.
 - Any address but the loopback, TLS and accounts. The server is local, as the control plane is
   (foundation §10, remote execution).
 - An OpenAPI document, until M1 shows it can be made without hand upkeep.

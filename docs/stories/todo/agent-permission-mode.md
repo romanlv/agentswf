@@ -69,12 +69,6 @@ unwatched: the rule holds whether or not anyone watches.
 
 What it leaves is a dialog awf can't answer beforehand. Reported 2026-12:
 
-- **A retry meets the same dialog.** A turn that ends at a dialog is `blocked`, with the dialog's
-  question as its reason (138d0b7c). The dialog stays on the screen and the agent stays open: only
-  `timed-out` and `failed` close it (`packages/engine/src/workflow-runner.ts:3917`). The engine does
-  not retry a `blocked` turn; the workflow or the next tick does, into the same dialog. Proposed: a
-  turn sent to an agent still at its dialog ends `blocked` at once with the same question, and
-  nothing is pasted into the dialog. awf never answers or dismisses one.
 - **`awf park` on a pane at a dialog** fails its compaction in 0 s, as reported; the code agrees
   (`park` makes each agent's `onTimeout` due, and a pane compaction settles the agent first,
   `packages/harness/src/adapters/herdr.ts:1745-1753`), not reproduced. "The next attempt fails at
@@ -126,4 +120,3 @@ The same day in a pane, `default` mode:
   classifier; `auto` keeps it. Proposed: awf always passes one, and records it.
 - **Q1.** Deny instead of prompting for every host claude turn, with no per-agent mode option?
   Proposed: yes, once M1 holds.
-- **Q2.** A turn sent to an agent still at its dialog ends `blocked` at once? Proposed: yes.

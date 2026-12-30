@@ -56,5 +56,4 @@ variant had. Workflows read the same with `wf.allowance` (2026-10-26). See the
 - Nothing refuses claude's output if a future `claude -p /usage` went to the model.
 - A step already running is not stopped when a window fills:
   [`live-spend-limits`](todo/live-spend-limits.md).
-- What a percent is worth in dollars: [`plan-percent-value`](todo/plan-percent-value.md). A reason code a
-  workflow can branch on: [`allowance-unknown`](todo/allowance-unknown.md).
+- What a percent is worth in dollars.

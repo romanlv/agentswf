@@ -64,4 +64,3 @@ The interface decisions:
 - Herdr 0.8.2 passes pane environment as command arguments. The return channel does not go there; the
   rest of a run's environment does.
 - Workflow modules are trusted local code and run with the operator's authority.
-- Saying what a live evaluation sends out: [`live-eval-disclosure`](todo/live-eval-disclosure.md).

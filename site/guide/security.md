@@ -119,8 +119,8 @@ awf stops rather than run with less than you asked for, or on a login you didn't
   yours if yours hasn't changed meanwhile. Whether that refresh ever signs out your own codex or pi
   hasn't been measured; if it does, log in again (`codex login`, or `/login` in `pi`).
 - **No per-tool permissions.** You can't yet say which tools an agent may use.
-- **A refused headless claude is found late.** It's refused when it opens, which may be after
-  other agents in the run have already done work.
+- **An agent awf refuses is found late.** One that can't run where the workflow puts it, such as a
+  cursor in a sandbox, is refused when it opens, which may be after other agents have done work.
 - **What a sandboxed agent wrote is yours to review.** A sandbox confines the agent while it runs.
   Review what it wrote in a writable path before you run your own tools there.
 - **Hooks run what the worktree holds.** awf keeps a repository's hooks read-only, but not what

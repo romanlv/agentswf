@@ -9,6 +9,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Fixed
+
+- A turn stopped in a docker sandbox no longer leaves its processes running there. On Docker versions that
+  don't give a `docker exec` a process group of its own, such as 29.10, awf's kill reached none of them until the
+  sandbox closed.
+
 ## 0.6.1 — 2026-12-30
 
 ### Fixed

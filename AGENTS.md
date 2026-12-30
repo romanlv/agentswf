@@ -72,7 +72,8 @@ commit. Suppress a lint rule only at its site, with a `biome-ignore` comment say
 test` runs neither. [`docs/testing.md`](docs/testing.md) says which to run when.
 
 A change someone who runs or writes workflows would notice adds its line under Unreleased in
-`CHANGELOG.md`, in the same commit. A story that changes state updates `docs/stories/README.md`.
+`CHANGELOG.md`, in the same commit. A story that changes state updates `docs/stories/README.md`,
+and `docs/status.md` where it names that story or a gap the story closes.
 
 Comments are sparse: one only for non-obvious intent, a trade-off, or a constraint the code
 cannot express. Never restate the code or narrate a change.

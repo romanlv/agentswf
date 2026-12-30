@@ -30,8 +30,7 @@ Of the stages in `foundation.md` §12, D, 0 and 2 are done. Open:
 - Whether cron or launchd finds a harness's login (049).
 - For an agent that answers people (051): giving up after the fifth failure, a real usage limit, and a
   login that expires mid-turn.
-- A coordinator held by an app or an existing host (032's M2 and M3,
-  [`coordinator-app-trials`](stories/todo/coordinator-app-trials.md)), and `awf logs` page sizes on
+- A coordinator held by an app or an existing host (032's M2 and M3), and `awf logs` page sizes on
   a long run (028's M2).
 
 ## Known gaps

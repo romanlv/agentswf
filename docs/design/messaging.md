@@ -72,7 +72,8 @@ the scope of the route that woke it.
 
 ## Agent CLI
 
-The commands, refusal codes and their order are the [`wfa` reference](../../site/reference/wfa.md)'s.
+The commands and refusal codes are the [`wfa` reference](../../site/reference/wfa.md)'s; the order they
+are checked in is `SEND_CODES` and `REPLY_CODES` in `packages/contract/src/wire.ts`.
 
 - **The quoted heredoc is the form taught.** A backtick in double quotes runs a command, and an
   apostrophe ends single quotes. A flag after the message is refused, since it would be sent as text.

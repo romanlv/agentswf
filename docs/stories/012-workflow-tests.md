@@ -54,7 +54,7 @@ answers, and checks what the workflow did, through the real engine, in milliseco
 
 - The engine's own deadlines on the test's clock: [[workflow-test-virtual-time]]. Timers already run
   on a virtual clock.
-- Generated answers: [[workflow-test-generated-answers]].
+- Generated answers.
 - Faking a turn's duration and cost, sketched as `answer(WORK, value).took("12m").spent({ usd: 0.4 })`.
   Duration needs those deadlines on the test's clock.
 - Replaying a recorded live run as a script; a report of the outcome kinds a workflow's tests never

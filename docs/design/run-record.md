@@ -92,6 +92,8 @@ redo is lost, the old value stands, and the operator issues it again.
   cuts the file back to its last newline, so a torn line never merges with the next, and appends
   `claimed`. The wait is bounded: five minutes, then `SIGTERM`, then `SIGKILL`. A kill mid-close can
   leave panes or sandboxes, which is [[047-reap-crash-leftovers|story 047]]'s to clean.
+- **After an ending, only `session` lines.** Until the next claim, an ended attempt may still append them
+  while it closes its agents, so a session that moved in a compaction or fork at close is resumed.
 - **The fence is there because that `SIGKILL` isn't confirmed.** A line from an earlier attempt after a
   later one's `claimed` is ignored by every reader. One case it can't mend: a process thought killed
   that finishes a short-written line after the claim cut its start leaves a line that isn't JSON, which

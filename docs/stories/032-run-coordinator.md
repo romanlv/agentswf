@@ -77,7 +77,7 @@ Rejected as well:
   again. Days are not measured.
 - **M2. An existing host, Hermes or OpenClaw, drives a run: not run.** Neither was on the machine.
 - **M3. A sample app on the Vercel Chat SDK: not run,** skipped by the operator 2026-10-23, as it
-  needs a real platform's app, tokens and an inbound URL. Both are in [[coordinator-app-trials]].
+  needs a real platform's app, tokens and an inbound URL.
 
 ## Implementation notes
 

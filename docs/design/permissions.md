@@ -24,9 +24,9 @@ implementation of a sandbox: `srt` (Anthropic's sandbox-runtime, on the host) or
 **The workflow restricts itself.** A sandbox makes agents safe from their inputs: a replayed reviewer
 cannot read the answer key, and a coder cannot leak a token to a domain it read about. It does not make
 a stranger's workflow safe to run: the workflow is trusted code, and the operator sets no ceiling on
-what it asks for. Two flags replace a workflow's sandboxes rather than bound them:
-`awf run --sandbox` puts every agent of a run in one of the operator's, and `awf run --in` puts the
-whole run, workflow code included, in one.
+what it asks for. The operator has two
+flags of their own: `awf run --sandbox` puts every agent of a run in one of the operator's, and a workflow
+that opens its own is refused; `awf run --in` puts the whole run, workflow code included, in one.
 
 **A sandbox is three things:** a **reach**, common to every provider (paths, seen at the same path
 inside, and domains beyond the models); an **environment**, the base the agents start from, under a key
