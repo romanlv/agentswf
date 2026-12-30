@@ -13,8 +13,7 @@ left unmined, and delete it here.
 ## The run record and autoresearch
 
 - **Inspect AI**: [docs](https://inspect.aisi.org.uk/), [repo](https://github.com/UKGovernmentBEIS/inspect_ai).
-  Its eval-log format is a run record with outside readers. Its sandbox providers and its
-  solver/scorer split bear on story 004 and story 008.
+  Its eval-log format is a run record with outside readers.
 - **Harbor**: [repo](https://github.com/laude-institute/harbor), from
   [Terminal-Bench](https://www.tbench.ai). It drives Claude Code, Codex and others as installed
   agents in containers, with a trajectory format. It is the `harness` package, built by eval people.
@@ -39,13 +38,6 @@ left unmined, and delete it here.
   The canonical design for deadlines that nested scopes inherit.
 - **Effect**: [site](https://effect.website). Scopes, interruption and retry schedules in
   TypeScript; opencode uses it.
-
-## Sandboxes (story 004)
-
-- **container-use**: [repo](https://github.com/dagger/container-use). One agent per container and
-  branch.
-- **Codex sandbox modes**: [doc](https://github.com/openai/codex/blob/main/docs/sandbox.md). A
-  policy vocabulary users already know.
 
 ## Checkpoints and humans
 

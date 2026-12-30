@@ -11,9 +11,8 @@ depends_on: ["028", "032", "040", "043"]
 
 # Drive awf from a web page: every command as an HTTP endpoint
 
-**How to read this.** Outcome and How it works say what is planned and how you would use it; read
-those two to decide whether it is right. The routes and Proposed design are the rules for whoever
-builds it. Sample output is a sketch.
+Refined 2026-11-25 to 26 and ready to build; nothing is built. Commands have been added since, so first
+settle [what they need](#since-it-was-refined). Sample output is a sketch.
 
 ## Outcome
 
@@ -89,7 +88,7 @@ first. This story teaches the CLI four things:
 imported, so a long-lived server that imported a workflow file would serve its first version
 forever, and a workflow's crash would take the server down. `awf run` and `awf emit` load the
 workflow (emit, to check an event against its schema), so they run as a child `awf` on the server's
-own engine. Every other served command only reads run files or talks to sockets, and runs in
+own engine. Every other command in the table only reads run files or talks to sockets, and runs in
 process: about 5 ms against 75 ms for a new `awf`, which matters for a page that polls.
 
 **Streams are the same documents, one after another.** `GET …/logs` with
@@ -126,7 +125,7 @@ if there is none. A request can't name another directory, and every command it r
 
 ### Several folders, later
 
-One server for several folders is a follow-up, [[serve-several-projects]], to be built alongside a
+One server for several folders is a follow-up, to be built alongside a
 real dashboard. Its shape is settled because this story has to leave room for it: each folder keeps
 this API unchanged under `/{prefix}/api`, served by its own `awf serve` child that a gateway
 proxies to. A `?project=` parameter was rejected: one process can't load two engines, so it would
@@ -215,23 +214,7 @@ is `ok`. A refusal answers its code's status, with the refusal as the body:
 - What a run decided is a value, as in the client: an event the run refused is a `200` whose
   `EmitResultJson` says so.
 
-## Scope
-
-In scope:
-
-- `awf serve`: the server, its token, loopback only, the Host check and CORS.
-- The route table with declared fields, `NOT_SERVED` and the status table, each checked complete at
-  compile time; `GET /api` read off the table.
-- SSE streams for logs and the inbox, resumable by `Last-Event-ID`.
-- In the CLI: `awf run --detach`, `awf run {run} --continue`, `awf emit {run} {event}` for a
-  workflow's own events, `final` on the run head and on each runs-list row, a `logs` wait that ends
-  on its signal, and `--this-project` on every command that finds a run by ref.
-- `agentswf/api`, a new entry built on the contract alone: the document types, the route table and
-  the request types derived from it, so a browser project type-checks with no engine and no Bun
-  types.
-- A guide page on the site, written for the agent that builds the frontend.
-
-Out of scope:
+## Out of scope
 
 - Stopping a run and listing a project's workflow files. A page wants both on day one, but each
   needs a command first (`awf stop` is in [[run-in-background]]). The guide says so, and both todos
@@ -239,7 +222,7 @@ Out of scope:
 - Reading a log backwards past its last page: `awf logs` pages forward only.
 - Serving a frontend's files (`awf serve --ui {dir}`). The `/api` prefix leaves `/` free for it; it
   is a todo.
-- Several folders behind one server: [[serve-several-projects]].
+- Several folders behind one server.
 - Any address but the loopback, TLS and accounts. The server is local, as the control plane is
   (foundation §10, remote execution).
 - An OpenAPI document, until M1 shows it can be made without hand upkeep.
@@ -247,54 +230,56 @@ Out of scope:
 
 ## Context and evidence
 
-Measured 2026-11-25 with a prototype `Bun.serve` that called `runOperatorCli` in process against
-this repository's `.awf/runs`, nearly all of them ended:
+Measured 2026-11-25 with a prototype `Bun.serve` that called `runOperatorCli` in process against this
+repository's `.awf/runs`, nearly all of them ended: `GET /api/runs` answered in about 5 ms end to end,
+where `awf runs --json` as a new process took 70–80 ms. Twenty concurrent requests finished in 33 ms
+with no errors.
 
-- Fact: `GET /api/runs` in process answered in about 5 ms end to end; `awf runs --json` as a new
-  process took 70–80 ms. Twenty concurrent requests finished in 33 ms with no errors.
-- Fact: `runOperatorCli(argv, {cwd, home, stdout, stderr, signal, stdin, environment})`
-  (`packages/engine/src/operator-cli.ts`) takes its I/O from what it is given, falling back to
-  `console.log`, `process.*` and `Bun.stdin` only for a field left out, so the server passes every
-  one. `takeLaunch` deletes `process.env.AWF_LAUNCH` on each call, a no-op after the first. The
-  module-level state, the write queues in `jsonl.ts` and `run-lock.ts`, is safe under concurrent
-  calls.
-- Fact: reading a live attempt checks its process with a synchronous `Bun.spawnSync(["ps", …])`
-  (`runs.ts`, via `probeProcess`). In process, that blocks the server once per live run read: M3.
-- Fact: only `run` (`run-prepare.ts`) and `emit` (`--target` at `emit-command.ts:55`, the ref form
-  at `emit.ts:134`) call `loadWorkflowFile`. Every command imports `workflow-loader.ts` through
-  `refusals.ts`, so a test has to spy on the call, not the module graph.
-- Fact: a missing run is `{"v":2,"code":"no-run",…}` on stdout. `emit` and `wake` exit 1 on
-  `launch-failed` with a result document, not a refusal, and `wake` with nothing due is a `wake`
-  refusal with exit 2. The status has to come from the document.
-- Fact: `awf logs --follow --json` is refused ("--json takes --wait"). `--after {cursor} --wait 5s`
-  on an ended run answers at once with no events and the same cursor. `--wait` waits only while the
-  run is `running`, and `next` is absent on any run that isn't, a parked one included
-  (`logs-command.ts`), so `next` can't tell a stream to end.
-- Fact: `logsCommand` takes no signal and sleeps on its clock; `inboxCommand` takes `signal`.
-- Fact: `reply` and `send` read their text from stdin when none follows `--`.
-- Fact: run ids and workflow names match `^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$`, agent keys
-  `^[a-z0-9][a-z0-9._@-]*$`; neither can begin with `-`. An agent's address in a child call joins
-  keys with `/` (`inbox-command.ts`, `address()`).
-- Fact: an event run, and a run `client().start` makes, start detached through `wake`, whose
-  module-private `detachedLaunch` spawns `awf run {file} --id {id} --continue --run-root …` and
-  passes nothing else. A plain run never runs detached.
-- Fact: each attempt records its `file` in `attempts/{n}.json`. `run.json` has `file` only for event
-  runs and runs started with `args`.
-- Fact: `allowance` and `emit --target` refuse `--cwd` and `--run-root`. For `run` they set where
-  the agents work and where the run is kept; an event run refuses both, and a continue whose `--cwd`
-  differs from the recorded one is `other-args`.
-- Fact: an event run, and a plain run of a workflow that gives `file`, are kept in
-  `projectOf(file)`: the nearest directory at or above the file holding `.awf`, else the file's own
-  (`projects.ts`, `run-prepare.ts`).
-- Fact: hand-over goes by the process's directory, not `--cwd` (`hand-over.ts`). A child whose
-  `AWF_ENGINE` is the realpath of its own `agentswf` folder skips it.
-- Fact: srt denies reading the host home and the run root, and asserts it
-  (`packages/sandbox/src/srt/profile.ts`).
-- Fact: Bun's server closes a connection idle for 10 s by default (`idleTimeout`);
-  `server.timeout(request, 0)` lifts it per request.
-- Constraint: one engine per project (ADR 0015); one process can't load two.
-- Assumption: a browser's `EventSource` can't send `Authorization`, so a stream also takes the token
-  as `?token=`. A `fetch`-based reader can use the header.
+Facts of the code the design stands on:
+
+- `runOperatorCli(argv, {cwd, home, stdout, stderr, signal, stdin, environment})`
+  (`packages/engine/src/operator-cli.ts`) falls back to `console.log`, `process.*` and `Bun.stdin`
+  only for a field left out, so the server passes every one. The write queues in `jsonl.ts` and
+  `run-lock.ts` are safe under concurrent calls.
+- Reading a live attempt checks its process with a synchronous `Bun.spawnSync(["ps", …])`
+  (`probeProcess`, `runs.ts`). In process, that blocks the server once per live run read: M3.
+- Every command imports `workflow-loader.ts` through `refusals.ts`, so a test for "loads no workflow"
+  has to spy on the call to `loadWorkflowFile`, not the module graph.
+- `emit` and `wake` exit 1 on `launch-failed` with a result document, not a refusal, and `wake` with
+  nothing due is a `wake` refusal with exit 2. The status has to come from the document.
+- `awf logs --follow --json` is refused ("--json takes --wait"). `--after {cursor} --wait 5s` on an ended
+  run answers at once with no events and the same cursor. `--wait` waits only while the run is `running`,
+  and `next` is absent on any run that isn't, a parked one included, unless the page stopped before the
+  newest event. So `next` can't tell a stream to end.
+- `logsCommand` takes no signal and sleeps on its clock; `inboxCommand` takes `signal`.
+- `reply` and `send` read their text from stdin when none follows `--`.
+- Run ids and workflow names match `^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$`, agent keys
+  `^[a-z0-9][a-z0-9._@-]*$`; neither can begin with `-`. An agent's address in a child call joins keys
+  with `/` (`inbox-command.ts`, `address()`).
+- An event run, a scheduled run and a run `client().start` makes start detached through `wake`, whose
+  module-private `detachedLaunch` spawns `awf run {file} --id {id} --continue --run-root …` and passes no
+  other option. `awf run` of a plain workflow never detaches.
+- Each attempt records its `file` in `attempts/{n}.json`. `run.json` has `file` only for event runs and
+  runs started with `args`.
+- `allowance` and `emit --target` refuse `--cwd` and `--run-root`. For `run` they set where the agents work
+  and where the run is kept; an event run refuses both, and a continue whose `--cwd` differs from the
+  recorded one is `other-args`.
+- An event run, and a plain run of a workflow that gives `file`, are kept in `projectOf(file)`: the nearest
+  directory at or above the file holding `.awf`, else the file's own (`projects.ts`, `run-prepare.ts`).
+- Hand-over goes by the process's directory, not `--cwd` (`hand-over.ts`). A child whose `AWF_ENGINE` is the
+  realpath of its own `agentswf` folder skips it.
+- srt denies reading the host home and the run root, and asserts it (`packages/sandbox/src/srt/profile.ts`).
+- Bun's server closes a connection idle for 10 s by default (`idleTimeout`); `server.timeout(request, 0)`
+  lifts it per request.
+- A browser's `EventSource` is assumed unable to send `Authorization`, so a stream also takes the token as
+  `?token=`. A `fetch`-based reader can use the header.
+
+### Since it was refined
+
+- `check`, `schedule` and `doctor` joined `COMMANDS`. Each needs a route, or a line in `NOT_SERVED` with
+  its reason; the build fails without one.
+- `check` and `schedule` call `loadWorkflowFile`, which only `run` and `emit` did, so if served they run in
+  a child.
 
 ## Code map
 
@@ -310,7 +295,7 @@ this repository's `.awf/runs`, nearly all of them ended:
 
 ### `packages/engine`
 
-- `src/operator-cli.ts`: `runOperatorCli`, which every in-process route calls. Gains the `serve`
+- `src/operator-cli.ts`: gains the `serve`
   handler and passes `signal` to `logsCommand`.
 - `src/commands.ts`: `serve` joins "This machine" in `COMMANDS`.
 - `src/run-command.ts`, `src/run-prepare.ts`: `--detach`, and `{run} --continue` by ref. With
@@ -352,7 +337,7 @@ this repository's `.awf/runs`, nearly all of them ended:
 
 ### `scripts/check-boundaries.ts`
 
-- An eighth rule: `engine/src/http` does no run-directory I/O and imports nothing of the engine but
+- A new rule: `engine/src/http` does no run-directory I/O and imports nothing of the engine but
   its command entry points (`operator-cli`, `commands`), the contract and itself. A command that
   later grows a typed core its route calls amends the rule by name.
 
@@ -532,56 +517,31 @@ Alternatives rejected:
 
 ## To measure
 
-- M1. Whether a generator such as `ts-json-schema-generator` makes JSON Schemas from the document
+- **M1.** Whether a generator such as `ts-json-schema-generator` makes JSON Schemas from the document
   types in `contract/src/records.ts` unchanged. If it does, `GET /api/openapi.json` is a follow-up
   with no upkeep. Not yet run.
-- M2. Whether an agent builds a working page from the guide page and `GET /api` alone. See
+- **M2.** Whether an agent builds a working page from the guide page and `GET /api` alone. See
   Verification.
-- M3. What `ps` per live run costs a server answering in process, with five live runs and a page
+- **M3.** What `ps` per live run costs a server answering in process, with five live runs and a page
   polling `GET /api/runs` every second. If the event loop stalls, the probe moves to `Bun.spawn`.
-
-## Tasks at a glance
-
-- [ ] 1. The CLI learns what a page needs: `--detach`, continue and emit by ref, `final`,
-  `--this-project`
-- [ ] 2. `awf serve`: the table, statuses, token, Host and CORS, in-process and child dispatch
-- [ ] 3. Streams: logs and the inbox as SSE, resumable, ending on abort
-- [ ] 4. `agentswf/api`, the guide page, help, changelog and status
 
 ## Open questions
 
-None.
+Only [what the new commands need](#since-it-was-refined). Settled:
 
-Settled:
-
-- Q1. **No version in the URL** (2026-11-26): routes are `/api/…`. Each body carries its
+- **Q1. No version in the URL** (2026-11-26): routes are `/api/…`. Each body carries its
   document's `v`, as the CLI's does, and the routes change with the package, as the commands do.
-
-## Task execution rule
-
-Process one task at a time. Every task repeats the checklist shown under its details. Do not begin
-the next task because the current implementation merely compiles: its design must be recorded, its
-diff reviewed by subagents, findings resolved, and focused verification complete.
-
-After all tasks are complete, run story-level verification and request human review of the complete
-deliverable.
 
 ## Task details
 
 ### 1. The CLI learns what a page needs
 
+Settle first the make-and-launch path `--detach` shares with `client().start`.
+
 Outcome: from the CLI, a run of any workflow starts or continues in the background and says where
 it is. A run is continued, or sent one of its workflow's events, by its ref alone, and its head says
 whether anything will go on by itself. `--this-project` keeps any command to the project it is
 given.
-
-Execution:
-
-- [ ] Plan: settle the make-and-launch path `--detach` shares with `client().start`.
-- [ ] Implement: the flags and forms, `RunStartedJson`, `final`, help text.
-- [ ] Review: architecture and scope; correctness and proof.
-- [ ] Resolve: disposition every finding.
-- [ ] Verify: the `Done when` items.
 
 Done when:
 
@@ -608,17 +568,11 @@ Done when:
 
 ### 2. `awf serve`
 
+Write the table and the status map first, and see both fail to compile when incomplete. The new
+boundary rule comes with it.
+
 Outcome: every route in the table answers with its command's document, behind the token, on the
 loopback.
-
-Execution:
-
-- [ ] Plan: write the table and the status map first, and see both fail to compile when
-  incomplete.
-- [ ] Implement: `engine/src/http`, `serve` in `COMMANDS`, rule 8.
-- [ ] Review: architecture and scope; correctness and proof.
-- [ ] Resolve: disposition every finding.
-- [ ] Verify: the `Done when` items.
 
 Done when:
 
@@ -644,14 +598,6 @@ Done when:
 Outcome: a page follows a run's log and an inbox live, and picks up where it left off after a
 dropped connection.
 
-Execution:
-
-- [ ] Plan: settle the loop, the heartbeat and when a stream ends.
-- [ ] Implement: the stream path in `server.ts`, and `signal` into `logsCommand`.
-- [ ] Review: architecture and scope; correctness and proof.
-- [ ] Resolve: disposition every finding.
-- [ ] Verify: the `Done when` items.
-
 Done when:
 
 - A test appends events to a fixture run while a stream is open and receives them in order, each
@@ -665,14 +611,6 @@ Done when:
 ### 4. Types, guide, help, changelog, status
 
 Outcome: an agent given the guide page builds a frontend without reading awf's source.
-
-Execution:
-
-- [ ] Plan: settle the guide's outline and the typecheck fixture.
-- [ ] Implement: the work below.
-- [ ] Review: architecture and scope; correctness and proof.
-- [ ] Resolve: disposition every finding.
-- [ ] Verify: the `Done when` items.
 
 Work:
 
@@ -692,74 +630,10 @@ Done when:
 
 ## Verification
 
-Automated:
-
-- [ ] `src/http/routes.test.ts`, `src/http/server.test.ts`, the task 1 tests
-- [ ] `bun test`
-- [ ] `bunx tsc --noEmit`
-- [ ] `bun run scripts/check-boundaries.ts`
-
-Manual or live evaluation:
-
-- [ ] M2, the outcome itself. Give a fresh codex agent on a cheap model, in an empty folder, only
-  `site/guide/http.md` and the output of `GET /api`. Ask for one HTML file that lists the runs,
-  follows one's log live and answers an open question. Run it against `examples/quick-check` and a
-  workflow with a coordinator. Record what it got wrong and fix the guide or the API, not the
-  agent's page. Cost: one codex session and two cheap runs.
-- [ ] M3, with five live runs.
-
-## Review record
-
-### Refinement, 2026-11-25 to 2026-11-26
-
-Eight rounds of fresh read-only subagents, design and facts against the code; the last found no
-blocking issues. What changed the design:
-
-- **Seam.** Fields declared, not coded; argv between table and command kept internal; status read
-  from the document, not the exit code; `unreachable` kept one 503, as a retry is right for all of
-  it.
-- **CLI first.** Continue and emit by ref, not by a page-supplied file; `--detach` passing the
-  attempt's flags and recording `file` in `run.json` for a retry; `RunStartedJson` a document with
-  the client's outcome words, not new refusal codes; continue-by-ref grammar settled by `--id`;
-  `final` on the head and each list row, since a missing `next` can't end a stream.
-- **Projects.** `serve` takes no `--cwd`, as hand-over goes by the shell's directory; the served
-  project is `projectOf`'s, made when missing; `--this-project` confines refs, and `run` and
-  `emit --target` refuse a workflow kept in another project, so the operator gets the check too;
-  `place` three-valued per route and checked by a test.
-- **Routes.** Agents named in the body, since an address holds `/`; `POST /api/events` for an event
-  that may start a run; `workspace: origin` refused; `tick`, `open -p` and `serve` not served.
-- **Prefix readiness** (several folders weighed both ways): an opaque base URL, relative paths, no
-  `Location` header and no absolute URL.
-- **Browser.** Published types in a pure `agentswf/api`, as `agentswf/client` drags the engine into a
-  browser's type check; `?token=` on streams only, with `Referrer-Policy`; realpath confinement of
-  the file and sandbox spec; Bun's idle timeout lifted per stream; one log stream plus the inbox per
-  page, for the six-connection limit; a `--detach` child never killed on abort.
-
-### Task 1
-
-### Task 2
-
-### Task 3
-
-### Task 4
-
-## Readiness
-
-- [x] Outcome and boundaries are concrete.
-- [x] Relevant implementation, callers, and tests are mapped.
-- [x] Evidence and research support the proposed design.
-- [x] Expensive interface, record-format, and stage-gate decisions are settled.
-- [x] Tasks are ordered, coherent, and independently verifiable.
-- [x] Open questions are resolved or explicitly moved out of scope.
-
-## Implementation notes
-
-## Human review
-
-- [ ] Every task is complete and story-level verification passes.
-- [ ] Set the story status to `awaiting-human-review` and present the outcome, architecture
-  decisions, task-level subagent findings and dispositions, exact verification results, deviations,
-  and remaining risks.
-- [ ] Record the human's explicit approval or requested changes here.
-- [ ] If changes are requested, return to the affected task and repeat its review and verification.
-- [ ] Only after explicit approval, mark the story `done` and update `Stories at a glance`.
+- `bun test`, `bunx tsc --noEmit`, `bun run scripts/check-boundaries.ts`, `bun run check`.
+- **M2, the outcome itself.** Give a fresh codex agent on a cheap model, in an empty folder, only
+  `site/guide/http.md` and the output of `GET /api`. Ask for one HTML file that lists the runs, follows
+  one's log live and answers an open question. Run it against a small plain workflow and one with a
+  coordinator. Record what it got wrong and fix the guide or the API, not the agent's page. Cost: one codex
+  session and two cheap runs.
+- **M3**, with five live runs.

@@ -1,184 +1,115 @@
 # Workflow interface map
 
-This directory designs the interface; it does not specify an implementation.
-
-agents.wf has three distinct interfaces. Keeping them separate makes it clear which capabilities belong
-to workflow code, which belong to the engine, and which are visible to the agent running inside a
-harness.
+How awf's interfaces are shaped and why. What each call does is on the site; these documents hold
+the reasons, the rejected options and what is still open.
 
 | Audience | Interface | Source |
 | --- | --- | --- |
-| Workflow author | Public TypeScript interface | [`packages/contract/src/workflow/`](../../packages/contract/src/workflow/) |
-| Engine and harness adapter | Internal TypeScript interface | [`packages/harness/src/adapter.ts`](../../packages/harness/src/adapter.ts) |
-| Agent inside a session | Prompt, skills, harness tools, the workflow's tools, and `wfa` | Described below |
+| Workflow author | public TypeScript interface | [`packages/contract/src/workflow/`](../../packages/contract/src/workflow/), documented in the [workflow API reference](../../site/reference/workflow-api.md) |
+| Engine and harness adapter | internal TypeScript interface | [`packages/harness/src/adapter.ts`](../../packages/harness/src/adapter.ts) |
+| Agent inside a session | prompt, skills, harness tools, the workflow's tools, and `wfa` | below, and the [`wfa` reference](../../site/reference/wfa.md) |
 
-The scenarios under [`examples/`](../../examples/) use only the public interface. They do not know how
-a terminal session is started or how an answer is collected.
+| Document | Holds |
+| --- | --- |
+| [messaging](messaging.md) | agents, people and code talking inside a run |
+| [composition](composition.md) | participants outside a run, and one workflow calling another (not built) |
+| [runs-and-stages](runs-and-stages.md) | continuing a run from its stages |
+| [run-record](run-record.md) | what a run's folder holds, and how a crash is settled |
+| [schedules-and-timers](schedules-and-timers.md) | why a schedule and a timer are two things |
+| [pane-layout](pane-layout.md) | where a TUI agent's pane goes |
+| [permissions](permissions.md) | what an agent can do to the machine |
+| [evaluation](evaluation.md), [lab-config](lab-config.md) | trying a workflow against cases |
+| [ideas](ideas.md) | raw notes, no decisions |
 
-## Public interface for workflow authors
+## Rules for the author API
 
-What a workflow author sees, `defineWorkflow`, `wf` and the agent ref, is documented once, on the
-site: [workflow API reference](https://agents.wf/reference/workflow-api)
-([`site/reference/workflow-api.md`](../../site/reference/workflow-api.md)). Runtime aliases are
-engine configuration, not workflow definitions: a workflow names an alias and may constrain its
-harness or model, and the resolved harness, model and alias stay fixed for that logical agent.
+One way to do each thing ([story 039](../stories/039-one-way-author-api.md)). The reasons that are
+easy to undo by accident:
+
+- **`run` and `start` stay two calls.** The engine has to know when the turn begins which it is: a
+  started turn is recorded so it survives a crash or a park, and an awaited one isn't.
+- **What may wake a run is declared in `events`**, a participant's messages to the code included
+  (`{key}:reply`), so the definition says it without reading `run`.
+- **No `*:reply` wildcard.** A workflow that declared one and also connected a coordinator for its
+  agents would silently get that coordinator's messages in its code.
+- **No colon in an agent's or participant's key.** `{key}:ended` and `{key}:reply` are awf's own
+  event names, and such a key makes them ambiguous (decided 2026-11-02).
+- **Grouping panes is the workflow's; the workspace and keeping panes are the operator's**, recorded
+  in `run.json` so a run that wakes later keeps them.
+- **A fork can't name a harness or model.** It continues its parent's session on them.
+- **One duration grammar everywhere**, and one bound on a call, `timeout`, which can't reach past the
+  stage, `parallel` or run around it. Records store milliseconds.
+- **One word per state** in `wfa` and `awf`, so a script written against one reads the other.
+- **`agentswf/workflow` exports an explicit list.** Anything exported is API to keep.
 
 ## Internal interface for the engine and adapters
 
-`adapter.ts` is the seam between the workflow engine and a specific agent harness. It is published
-as the `./adapter` subpath rather than through `index.ts`, so a caller reaches it deliberately.
+`adapter.ts` is published as the `./adapter` subpath rather than through `index.ts`, so a caller
+reaches it deliberately. The engine is configured with runtime aliases and exactly one run host, which
+owns placement, inspection, continuation and cleanup. It opens one run through `host.openRun()` and
+each logical agent through the run's `openAgent()`; the host calls an adapter's `activate()`, which
+returns a `HarnessSession`.
 
-The engine is configured with:
-
-- `AgentRuntimeConfig.aliases` — central runtime aliases.
-- `AgentRuntimeConfig.host` — the one run host that owns placement, inspection, continuation, and
-  cleanup for a run.
-
-The engine opens one run through `host.openRun()` and each logical agent through the run's
-`openAgent()`, with the logical key, resolved execution, working directory, instructions, and
-labels. Behind the host, an adapter declares the harnesses it drives and the capabilities it can
-honestly report, and the host calls its `activate()`. The returned `HarnessSession` can report
-status, start turns, compact context, fork, and close. A fork comes back as a `NativeFork`, which
-the engine passes unread to the child's activation as `continues`. A `HarnessTurn` exposes its eventual native
-outcome, continuation delivery, nudge, and release.
-
-| Object | Calls |
-| --- | --- |
-| `AgentRunHostFactory` | `openRun(spec)` |
-| `AgentRunHost` | `openAgent(request)`, `inspect()`, `close(reason?)` |
-| `AgentSessionAdapter` | `activate(request)` — called by the host, not the engine |
-| `HarnessSession` | `status()`, `start(turn, binding)`, `compact(id, prompt, deadline)`, `fork?(deadline)`, `close(reason?)` |
-| `HarnessTurn` | `settled`, `deliver(spec)`, `nudge(spec)`, `release(reason, deadline)` |
-| `OutsideSessionControl` | `status(session)`, `wake(session)` — optional, see below |
-
-The engine, not the adapter, owns logical-agent identity, runtime alias resolution, queue ordering,
-idempotency, global admission, workflow usage collection, and the public `run()` convenience
-operation. The adapter owns translation to native harness commands and reconciliation of terminal
-state with an actual reported result.
+The engine owns logical-agent identity, alias resolution, queue ordering, idempotency, admission,
+usage collection and `run()`. The adapter owns translation to native harness commands, and
+reconciling the terminal's state with a result actually reported. A fork comes back as a
+`NativeFork`, which the engine passes unread to the child's activation as `continues`.
 
 ### Session adapters, not a Herdr dependency
 
-`tui | headless` is an agent's `placement`, which a workflow chooses per agent (story 002): `tui`
-keeps the harness's own TUI, an interactive terminal session; `headless` runs the harness as a process per turn. A TUI
-agent's `layout` and `keepPane` say where its pane appears and whether it stays
-([`pane-layout.md`](pane-layout.md), story 026), in the words every terminal multiplexer shares:
-session, workspace, tab, beside. Those are the only provider details a workflow sees. Which terminal
-host serves a pane, and how, stays behind the run host.
+A workflow chooses an agent's `placement`, `tui` or `headless`, and how its panes are grouped
+([pane-layout](pane-layout.md)), in words every terminal multiplexer shares. Those are the only
+provider details it sees.
 
 Herdr is the first and default terminal host because the experiments exercised its lifecycle and
-liveness behavior. It is not an engine dependency or a workflow capability. Operator configuration
-may install a tmux host instead, and direct-process execution already demonstrates a session
-without a terminal multiplexer. A future adapter may use neither, provided it satisfies the same
-session interface and reports unsupported capabilities honestly.
+liveness. It is not an engine dependency or a workflow capability: direct-process execution already
+runs a session with no multiplexer, and a tmux host would satisfy the same interface, reporting
+unsupported capabilities honestly. Herdr's agent-kind mapping stays in the Herdr implementation.
 
-An adapter that can locate sessions it did not start advertises `outsideWake` and exposes
-`outside`. That is how a session holding an outside participant is woken when `awf inbox` has new
-items for it; it does not deliver anything, and [`composition.md`](composition.md) holds the semantics.
+The configuration admits one run host, which keeps selection outside workflow code: installing both
+Herdr and tmux introduces no second routing language. `placement-host.ts` combines a pane host and a
+headless one into it, each opened when an agent first needs it, and `session-core.ts` holds the
+session lifecycle they share.
 
-The configuration admits exactly one run host. That keeps selection outside workflow code: the
-operator chooses the host, and every logical agent in that run crosses the same interface.
-Installing both Herdr and tmux does not introduce a second routing language; the operator picks
-which one opens the run.
-
-The engine reaches sessions only through the run host; `single-session-host.ts` places one
-`AgentSessionAdapter` behind that seam, and `placement-host.ts` combines a pane host and a headless
-one into the one run host, each opened when an agent first needs it. `session-core.ts` holds the session lifecycle shared
-behind the adapter. The shared harness table supplies provider-neutral interactive
-commands. Herdr's agent-kind mapping stays in the Herdr implementation, where a tmux or raw-PTY
-implementation does not need to know it.
+An adapter that can locate sessions it did not start advertises `outsideWake` and exposes `outside`,
+for waking a session that holds an outside participant. None does yet
+([composition](composition.md)).
 
 ## What an agent inside a session sees
 
 The model does **not** receive `WorkflowContext`, `AgentRef`, runtime aliases, usage records, spend
 information, or another way to control the workflow.
 
-At activation it receives, through harness-specific mechanisms:
+At activation it gets its working directory, the workflow's instructions, its skills, and the native
+tools the adapter grants. Each operation's prompt teaches the result's flags or JSON Schema, the
+messaging routes it has and their purposes, and the workflow's tools it holds. A route granted later
+is announced in the next envelope. A nudge is another prompt in the same operation; a compaction is
+the harness's own command, and the agent answers nothing for it.
 
-- its working directory;
-- the workflow-supplied instructions;
-- the native tools and permissions granted by the harness adapter.
+**The launcher in the prompt is the one channel back.** The engine installs one launcher per agent
+and puts its path in the prompt; the adapter's whole duty is to deliver that prompt and let the agent
+execute the path. A pane's environment and `PATH` are not channels a harness can be relied on to
+deliver, so nothing the return channel needs may depend on one.
 
-For each operation it receives the turn prompt and, for structured work, the required JSON Schema,
-or for a simple one the flags it takes.
-A nudge is another prompt in the same logical operation sequence. A compaction is the harness's
-own command, with the workflow's focus; the agent answers nothing for it.
-Allowed messaging routes and their purposes are taught in its operation prompt, a message
-operation's first turn included; a route granted later is announced in the next envelope.
-The workflow's tools the agent holds are taught in each operation prompt, each with its
-description and its flags or schema.
+**The connection says who, the call id says which.** The launcher holds a socket the engine opened
+for this agent, so an agent cannot answer for another by naming its call. The call id is scoped to
+one operation, so a delayed command from an earlier one cannot answer the next. It is not a secret:
+it travels in the prompt, and a submission naming a call the connecting agent does not own is
+refused. Agents that share a user are not otherwise separated, unless they are in different sandboxes
+([permissions](permissions.md)).
 
-The engine-owned CLI provides result submission, tool calls, route discovery, and messaging:
+**One operation has one final result.** Several questions in one prompt are one schema's fields; if
+the workflow needs answers that settle independently, it queues separate operations. A rejected
+result leaves the slot open for a corrected one; an accepted one closes it atomically. Terminal
+output is never a result.
 
-```sh
-wfa result <call-id> --verdict 'approve'
-wfa result <call-id> <<'WF_JSON'
-{"verdict":"approve"}
-WF_JSON
-
-wfa tool close_item --id 'a1' --status 'done' --why 'Fixed in src/logo.ts'
-
-wfa peers
-wfa send reviewer 'Findings are ready in REVIEW.md'
-wfa send --await-reply reviewer 'Please review the revision'
-wfa reply implementer 'Fixed in src/page.ts'
-```
-
-See [`messaging.md`](messaging.md) for delivery, response, wake-up, and failure semantics.
-See [`composition.md`](composition.md) for child workflow scopes and outside participants.
-
-The model supplies the call id it was given and nothing else. It cannot answer for another agent
-by naming that agent's call: the launcher it runs holds a socket the engine opened for this agent,
-so the engine learns who is answering from the connection rather than from the argument. Agents
-that share a user are not otherwise separated, unless they are in different sandboxes; see
-[`permissions.md`](permissions.md).
-
-| Identifier | Visible to | Purpose |
-| --- | --- | --- |
-| `TurnId` | Workflow and engine | Idempotent queueing of the logical turn |
-| Call id | Agent, adapter and engine | Name the one result slot an invocation answers |
-| Usage operation id | Engine and workflow result | Account for attempts, nudges, and recovery |
-
-The call id is scoped to one operation, not just the logical agent, so a delayed command from an
-earlier operation cannot submit a result for the next queued operation. It is not a secret: it
-travels in the prompt, and a submission naming a call the connecting agent does not own is refused.
-
-A result comes as flags after the call id, read by the engine by the open schema, or as JSON on
-standard input, which `wfa` reads only when nothing follows the call id. Nothing at all is `{}`
-where the schema is an object, and refused, saying to send JSON, where it isn't.
-
-The engine installs one launcher per agent and puts its path in the prompt; the adapter's whole
-duty is to deliver that prompt and let the agent execute the path. A pane's environment and `PATH`
-are not channels a harness can be relied on to deliver, so nothing the return channel needs may
-depend on one. The engine reads what `wfa result` sends, flags or JSON, by the open schema. On rejection it exits
-nonzero with a field-level error; the result slot stays open so the agent can correct the value and
-call it again during the same operation. An accepted value atomically closes the slot. A missing,
-closed, expired, or already-answered call is rejected, as is one belonging to another agent. Normal
-terminal output is not an accepted result.
-
-One operation always has one final result. If its prompt asks several questions, its schema collects
-their answers into one object or array. If the workflow needs independently settling answers, it
-queues separate operations; the engine activates and binds each one in order.
-
-Turn completion and result submission are separate signals. When the harness reports that the
-agent is idle but the result slot has no accepted value, the attempt is `unanswered` and the engine
-reactivates that slot for one standard nudge before prompting the same session to submit the missing
-result, using the same operation binding and schema. A caller can customize that attempt or disable
-it with `nudge: false`. If the nudge also settles without an accepted value, its outcome is
-`unanswered`.
-
-One socket per agent is enough while a session answers one call at a time. A long-lived session
-answering several leans on the pair: the connection proves which agent, the call id proves which
-call.
+**A turn ending and a result arriving are separate signals.** When the harness reports the agent idle
+and the slot has no accepted value, the engine nudges the same session once, on the same operation,
+and only then is the outcome `unanswered`.
 
 ## Capability gap
 
-The interface names an agent's skills, and the run records them, but it does not describe the harness-native tools, shell
-commands, filesystem access, network access, or approval policy available to the model. Those are
-currently adapter launch details. Consequently, this interface can answer which skills an agent
-gets, but it cannot yet provide a complete auditable list of everything that agent may call.
-[`permissions.md`](permissions.md) covers the sandboxes that narrow an agent's files, network and
-environment, which are built, and designs the harness-level rules and tool grants that would close
-the rest.
-
-Messaging is defined by the public `Messaging` interface, the internal `HarnessTurn.deliver` seam,
-and the agent-bound commands documented in [`messaging.md`](messaging.md).
+A run records an agent's skills and its sandbox, but not the harness-native tools, shell commands or
+approval policy the model has: those are the adapter's launch details. So the interface can't yet give
+a complete, auditable list of what an agent may call. [permissions](permissions.md) designs the
+harness-level rules and tool grants that would close that.

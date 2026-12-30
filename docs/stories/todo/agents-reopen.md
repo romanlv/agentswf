@@ -133,7 +133,7 @@ this, since it takes the recorded runtime.
   every `reopen` rejects: the run loses its agents' context. Today it resumes the session the
   operator's kept pane is still running, two writers, which ADR 0008 rules out. Recommended: the
   rule as written, said in the CHANGELOG; the alternative, a kept pane that the next attempt takes
-  back, needs proof its process is gone ([[agent-release]]).
+  back, needs proof its process is gone ([[herdr-pane-settlement]]).
 
 ## Not in this story
 

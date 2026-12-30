@@ -1,8 +1,7 @@
 # Adding a harness
 
 A harness is a terminal coding agent awf drives: claude, codex, pi, cursor, agy. This page is what
-adding one takes. The compiler holds most of it. The rest is measurement, which no type can
-check, and every fact in a harness's file should trace back to one.
+adding one takes. The compiler holds most of it. The rest is measurement, which no type can check.
 
 ## What the compiler holds
 
@@ -17,7 +16,7 @@ will quote.
 | `harness/src/adapters/herdr-startup.ts`, `STARTUP_BLOCKS` | the screens a pane shows before its first prompt, and the keys that answer each. Absent keeps it out of panes |
 | `harness/src/sandbox-needs.ts`, `SANDBOXED` | what it needs in a sandbox: credential files or a token, model domains, config written fresh, the arguments that turn off what reaches past the sandbox, and whether an agent on the host may have a home of its own |
 | `harness/src/capabilities/skills.ts`, `SKILLS` | where its skills go on the host, and the arguments and environment that hold it to them |
-| `engine/src/operator-runtime.ts`, `LOGINS` | the subscription login checked before its first agent opens |
+| `engine/src/host-readiness.ts`, `LOGINS` | the subscription login checked before its first agent opens |
 
 Fields of the spec the engine reads across every harness, so they are required rather than absent:
 `callingSessionEnv` (withheld from every agent), `meteredCredentials` (withheld, and refuse a run),
@@ -85,6 +84,6 @@ Each of these is a live probe, recorded under `experiments/` and cited where it 
   its harnesses.
 - `packages/lab/src/loop/propose.workflow.ts` repeats every harness's effort levels, as it
   may not import the harness package; `tests/effort-levels.test.ts` holds the copy to the harnesses'.
-- Docs: `status.md`, `site/reference/workflow-api.md` (placements, compaction, effort), `foundation.md` §8 (usage),
-  `design/permissions.md` (its permission column), `testing.md`, and a finding for each
-  measurement.
+- Docs: the site's `reference/workflow-api.md` (placements, compaction, effort) and
+  `guide/harnesses.md`, `foundation.md` §8 (usage), `design/permissions.md` (its permission column),
+  `testing.md`, and a finding for each measurement.

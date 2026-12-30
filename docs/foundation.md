@@ -1,12 +1,9 @@
 # Foundation
 
-What this repository is, where it is going, what shape it has, and why — argued against the
-repositories that already solved a version of this problem.
-
-This is the argument, and it changes slowly. What exists right now and what comes next is in
-[`status.md`](status.md); what a user is promised is on [agents.wf](https://agents.wf). Decisions
-taken against this document since are in [`adr/`](adr/README.md). Its history, the migration
-included, is in git.
+Why this repository has the shape it has. This is the original argument, and it changes slowly: weigh
+it, and propose a change where it no longer fits. What is open now is in [`status.md`](status.md),
+what a user is promised is on [agents.wf](https://agents.wf), and decisions taken against this
+document since are in [`adr/`](adr/README.md).
 
 > **Naming** ([ADR 0005](adr/0005-published-as-agentswf.md)). The project is **agents.wf**. Its
 > npm package is `agentswf`, and the repository is `romanlv/agentswf`. The workspace packages are
@@ -21,7 +18,7 @@ included, is in git.
 
 An engine that runs **workflows made of coding agents**. A workflow is ordinary TypeScript: it
 opens agents, gives them work, waits for structured answers, and composes the results. The agents
-are real coding agents — claude, codex, pi, cursor — in their own TUI in a terminal pane, or headless. Herdr is the
+are real coding agents — claude, codex, pi, cursor, agy — in their own TUI in a terminal pane, or headless. Herdr is the
 first pane host; provider-specific launch and continuation stay behind that host. The workflow
 interface selects agent behavior and whether an agent runs in its TUI or headless, not which
 terminal or process topology provides it.
@@ -37,11 +34,9 @@ it is designed. Those cost minutes to fix in a document and months to fix in a s
 
 So completeness is not a goal of this repository, and feature count is not a measure of it. The
 expensive artifacts are the ones that are hard to change once something depends on them: this
-document, the author surface, the record formats, and the stage gates. The implementation behind
-them is the cheap part. Two sections carry more weight than the rest because of that — section 10,
-what is deliberately unbuilt and what would have to happen before it is, and section 12, where every
-stage gate is phrased as something to *prove* rather than something to ship. `AGENTS.md` carries
-this rule into the repository itself, so an agent working here optimizes for the same thing.
+document, the author surface, the record formats and the stage gates. Section 10 says what is
+deliberately unbuilt and what would have to happen first; section 12 phrases each stage gate as
+something to *prove*.
 
 ### Vision
 
@@ -82,7 +77,8 @@ still live. Load-bearing conclusions:
   ([findings](findings/README.md)). **Cost is a first-class domain concern.**
 - Branching a session (fork, `/fork`, `/clear`) re-paid the context almost everywhere in E7.
   Measured again in 2026-10 ([`fork-cache.md`](findings/fork-cache.md)), awf's forks now read
-  their parent's cache in every placement.
+  their parent's cache in every placement, all but agy's
+  ([`antigravity-harness.md`](findings/antigravity-harness.md)).
 - Schema constraints must be in the prompt, not just in the validator: 0/160 first-attempt validity
   without, 80/80 with — headless, one schema. Field-level error text costs 2.00 attempts against
   2.90–4.95 for a bare refusal, worst case 11. The runner sends the schema itself, with the value in
@@ -90,18 +86,10 @@ still live. Load-bearing conclusions:
 - A tool call returning success is not evidence the model received anything. Confirm from the
   transcript.
 
-A review loop outside this repository, written by hand before this one existed, is an independent
-implementation of roughly half of what the harness package provides; story 002 lifted its usage
-reader and price table. It is a reference for whether the seams are in the right place: code that
-solved the same problem without knowing about them.
-
 ## 3. Survey
 
-Six repositories were read — four for structure, two for a specific idea each: `earendil-works/pi`,
-`openclaw/openclaw`, `sst/opencode`, `temporalio/sdk-typescript`, `inngest/inngest-js` and
-`openai/openai-agents-js`. They have their own file, **[`reference.md`](reference.md)**: what was
-taken, what was rejected and why, and what is still unmined. It is a standing input, not a one-time
-justification for a layout.
+The repositories read, what was taken from each, what was rejected and what is still unmined are in
+**[`reference.md`](reference.md)**.
 
 ## 4. What the survey changes
 
@@ -116,11 +104,9 @@ rest as folders.
 
 **Evals do not need an application.** pi's evals are `.eval.ts` files, a reporter, and a summary.
 
-**Conformance tests belong with the contract — but only the pure ones.** Pure adapter-contract
-assertions run against the fake backend and live in `harness/testing`: no credentials, no cost,
-always on. The live matrix depends on installed CLIs, Herdr, credentials and machine state, and it
-spends money: that is an opt-in `*.eval.ts`, not a contract test, and it must not sit beside a
-zero-dependency package.
+**Conformance tests belong with the contract — but only the pure ones.** They run against the fake
+backend in `harness/testing`, free and always on. The live matrix depends on installed CLIs,
+credentials and machine state, and spends money: that is an opt-in `*.eval.ts`.
 
 **No build step.** pi pays for a compiled monorepo with a hand-ordered build chain. bun runs
 TypeScript directly, so packages export `src/index.ts`, and the published packages ship it as is.
@@ -139,62 +125,19 @@ pay per worker in two different currencies depending on how the worker was launc
 
 ### Layout
 
-```
-awf/
-  package.json              # bun workspaces: packages/*, examples, tests/workflows, experiments/*
-  AGENTS.md                 # and one per package directory
-  README.md
-
-  docs/
-    foundation.md           # this file
-    status.md               # what runs today and what is next
-    design/                 # the interface design notes — messaging, composition, the map
-    findings/               # what the measurements settled; raw data in experiments/
-    research/               # background reading behind a design note — input, not evidence
-    reference.md            # surveyed repos: taken, rejected, still unmined
-    adr/                    # decisions taken later
-    stories/                # deliverables, each decomposed into reviewed tasks; todo/ is the inbox
-
-  packages/
-    agentswf/               # the package users install: the `awf` bin and `agentswf/workflow`
-    contract/               # pure: types, schema, record formats, the author surface. no I/O
-    definitions/            # the .md files agents and routers are defined in: read, and checked
-    harness/                # drive a coding agent. adapters, liveness, usage extraction
-    engine/                 # the workflow runtime, run-directory I/O, and local control plane;
-                            # src/agent-cli is the in-session `wfa`, contract plus wire client only
-    sandbox/                # sandboxes a workflow opens: the provider seam and the providers
-    lab/                    # evaluating workflows against known answers; a consumer of the engine
-
-  examples/                 # scenario workflows written against the author surface
-  experiments/              # measurements: _archive/ is E1–E3 and E5, never edited
-  site/                     # agents.wf, standalone
-  scripts/                  # check-boundaries.ts, release, and ad-hoc dev commands
-```
-
-The justification for each package is that something outside it must import it. The in-session
-command, `wfa`, is `engine/src/agent-cli`, held to contract-only by a path rule: the engine was its
-only importer (ADR 0013). `packages/sandbox` came with [[004-sandboxed-agents|story 004]], so that
-neither harness nor engine holds a provider's code.
+`AGENTS.md` lists the packages and folders. The justification for each package is that something
+outside it must import it. The in-session command, `wfa`, is `engine/src/agent-cli`, held to
+contract-only by a path rule: the engine was its only importer (ADR 0013). `packages/sandbox` is one so
+that neither harness nor engine holds a provider's code.
 
 ### The packages
 
-**`agentswf`** — thin: `awf` calls the engine's entry, `agentswf/workflow` re-exports the author
-surface, `agentswf/definitions` the reader of agents' files, and `agentswf/testing` the testing one. It is what a user installs, so its names are the
-public ones.
+**`agentswf`** — thin: it re-exports the other packages. It is what a user installs, so its names are
+the public ones.
 
 **`contract`** — **pure: types and pure functions, no I/O, no runtime-specific APIs.** That is a
 sharper rule than "zero dependencies" and it is mechanically checkable. Formats live here; the code
 that reads and writes them does not.
-
-```
-@agentswf/contract              core types
-@agentswf/contract/schema       validate, describe, formatErrors — pure
-@agentswf/contract/records      run-record formats and their version — not the file I/O
-@agentswf/contract/wire         control-plane messages, with runtime-decodable schemas
-@agentswf/contract/workflow     the workflow types, the engine's view of them
-@agentswf/contract/author       the author surface: what a workflow imports as agentswf/workflow
-@agentswf/contract/participant  what a participant outside the run speaks
-```
 
 The control-plane messages need runtime-decodable schemas, not TypeScript types alone, because
 `wfa` is an untrusted process boundary and a version-skewed or malformed request has to be rejected
@@ -256,10 +199,8 @@ confinement requires agents in separate sandboxes ([[permissions]]). Prompts tha
 delegation are spending guidance, not proof of confinement.
 
 **`engine/src/agent-cli`, `wfa`** — the command the in-session agent runs, through a launcher the
-engine installs per agent: `wfa result`, `wfa waiting`, `wfa tool`, `wfa peers`, `wfa send` and
-`wfa reply`. It *compiles* against `contract` alone and talks to the engine over the local control
-plane described in section 7. It never links the rest of the engine and never touches the run
-directory.
+engine installs per agent. It compiles against `contract` alone, talks to the engine over the local
+control plane of section 7, and never touches the run directory.
 
 **`engine`** — logical-agent identity, alias resolution, queueing, idempotency, `parallel`, stages,
 events and timers, messaging, usage collection, **all run-directory I/O, and the local
@@ -283,28 +224,17 @@ uses the fake alone (ADR 0006).
 sandbox       → contract
 definitions   → contract
 harness       → contract, sandbox
-engine        → contract, sandbox, harness, definitions    (a provider: operator-runtime.ts only;
-                                               the fakes: workflow-testing/ and tests)
-agent-cli     → contract            (engine/src/agent-cli, bundled as `wfa`)
+engine        → contract, sandbox, harness, definitions
+agent-cli     → contract
 agentswf      → contract, engine, definitions
 lab           → contract            (runs `awf run`)
-examples/     → agentswf/workflow, agentswf/definitions   (their tests: agentswf/testing too)
-scripts/*     → any
+examples/     → agentswf/*
 ```
 
 TypeScript will not hold any of these on its own — workspace packages are symlinked into one
-`node_modules`, so anything can import anything and still typecheck. The rules are listed in
-`AGENTS.md` and checked by `scripts/check-boundaries.ts`, which `bun run check` runs. Two carry an
-argument: `engine/src/accounting` stays pure so it can be lifted out whole (section 8), and `lab`
+`node_modules`, so anything can import anything and still typecheck. The rules are
+checked by `scripts/check-boundaries.ts`, which `bun run check` runs. Two carry an argument: `engine/src/accounting` stays pure so it can be lifted out whole (section 8), and `lab`
 reaches the engine only through `awf run`, as any outside caller would (section 7).
-
-### Mechanics
-
-- Each package's `exports` points at TypeScript source; bun runs it, and the published packages
-  ship it. `tsc --noEmit` typechecks, `bun test` at the root runs everything free.
-- Inter-package deps as `workspace:*`, which the release stamps to one version across packages;
-  `typescript` and `@types/bun` pinned once in the root catalog.
-- `*.eval.ts` for anything that spends money, excluded from `bun test`.
 
 ## 7. Where the roadmap lands
 
@@ -316,7 +246,7 @@ nothing; a feature arriving with nowhere to go does.
 | fork | native primitive in `harness`; logical branch creation in `engine` | built: a new agent on a copy of the session ([ADR 0009](adr/0009-a-fork-is-a-new-agent-on-a-copy-of-the-session.md)) |
 | messaging between agents | cross-cutting, over the local control plane | built (story 029); see below |
 | skills and tools | request and report shapes in `contract`; resolution in `harness`; tool calls through the control plane | built: skills as sources ([ADR 0004](adr/0004-skills-are-copied-per-agent.md)), tools the workflow's code handles (story 035) |
-| workflows calling workflows | `engine` | `call` in `contract/workflow` |
+| workflows calling workflows | `engine` | not built; `call` left the surface with story 039 |
 | checkpoints and human approval | an `engine` admission barrier, not a signal | a person answers over routes as a participant (story 032); a barrier that stops dispatch is not built |
 | durable runs and events | `engine`, records in `contract` | built: stages and continue (ADR 0011), events, parking and timers (stories 034, 037) |
 | evals | `*.eval.ts` + a reporter | regression checks, not a system |
@@ -325,20 +255,11 @@ nothing; a feature arriving with nowhere to go does.
 | context usage | `harness`, beside liveness and usage | per-harness reading, same shape as usage ([[context-size]]) |
 | fast typed decisions | questions, answers and the record in `contract`; providers in `engine/src/decisions/` | built: a decision is not an agent, one stateless request recorded and costed apart ([story 006](stories/006-typed-decisions.md)) |
 
-Three of these need more than a table row.
-
 ### Messaging cannot be one package
 
-The feature spans every layer:
-
-- route, envelope and obligation **types** — needed by everything
-- `HarnessTurn.deliver`, presenting a message at the next safe model continuation — **harness**
-- `wfa peers`, `wfa send --await-reply`, `wfa reply` — **engine** (`src/agent-cli`)
-- the obligation state machine: atomic acceptance of a send and its obligation, a request waking
-  an agent that awaits a reply, refusing `wfa result` while a reply is owed — **engine**
-
-The types go in `contract` and the enforcement in `engine`, the way openclaw names
-`gateway-protocol` separately from the gateway.
+It spans every layer: route, envelope and obligation types in `contract`; presenting a message at the
+next safe continuation in `harness`; `wfa peers`, `send` and `reply`, and the obligation state
+machine, in `engine`.
 
 **A dependency rule is not a communication channel.** `wfa` is a separate operating-system
 process. `wfa send --await-reply` has to create its obligation atomically with the message; `wfa
@@ -349,15 +270,14 @@ endpoint it serves and `wfa` calls. Wire messages go in `@agentswf/contract/wire
 `wfa`'s internals, the state and transactions are the engine's. Remote execution later replaces
 the transport without having to invent the boundary.
 
-The run directory does not go away. It stays the durable record an optimiser reads. The socket is
-the control plane; the directory is the record; the engine is the only writer of either.
+The run directory stays the durable record. The socket is the control plane; the directory is the
+record; the engine is the only writer of either.
 
 ### What a hand-run loop needed
 
 Before this engine, a 349-line bash skill ran a two-reviewer feedback loop in Herdr panes, and kept
-a log of what went wrong while running it. That log independently rediscovered most of what this
-engine exists to provide, from the other direction. E1–E7 measured what a harness can be made to
-do; this measured what a real multi-agent loop needs and has to hand-roll.
+a log of what went wrong. E1–E7 measured what a harness can be made to do; this showed what a real
+multi-agent loop has to hand-roll.
 
 | Observed without an engine | What it is in this design |
 | --- | --- |
@@ -373,14 +293,9 @@ do; this measured what a real multi-agent loop needs and has to hand-roll.
 | Only the implementer's adjudication ended a seven-round disagreement | A checkpoint, which is not a signal |
 | A reviewer that ran out of context sits idle with its round lost | Context usage read per agent ([[context-size]]) |
 
-Two rows carry more than the others. The delivery row is a second independent observation of the
-same failure, which moves it from a quirk to a property of the substrate. And the messaging row is a
-*negative* requirement: the skill refused reviewer-to-reviewer routes because there is no arbiter
-and no stopping rule. An ambient message bus would make that refusal inexpressible; granted routes
-make it a design choice.
-
-The engine does not have to beat such a script to be worth building. It has to make the same loop
-something a workflow author writes once.
+The delivery row is a second independent observation of the same failure, so it is a property of the
+substrate, not a quirk. The messaging row is a *negative* requirement: an ambient message bus would
+make refusing a route inexpressible; granted routes make it a design choice.
 
 ### Autoresearch is a consumer of the engine
 
@@ -399,8 +314,8 @@ It is the most demanding consumer, which makes it the useful one to design again
 
 **Everything it varies must be injectable, with workload and provisioning kept distinct.** Harness,
 model, effort, placement, skills and tools are workload parameters. The terminal host,
-authentication route, funding pool and admission are operator provisioning and accounting policy.
-The route and the pool are the operator's; a workflow names none. The alias table and run policy are arguments to the engine, not files
+authentication route, funding pool and admission are operator provisioning and accounting policy;
+a workflow names none of them. The alias table and run policy are arguments to the engine, not files
 it silently loads.
 
 **The engine has a programmatic entry point.** Run a workflow with injected configuration, get a
@@ -413,8 +328,7 @@ them is a breaking change, not an implementation detail ([[run-record|the run's 
 
 ## 8. Telemetry and cost — a package, but not yet
 
-The question is whether usage and cost deserve their own package, given that E3 made cost a
-first-class concern rather than a metric. Splitting the problem into three parts settles it.
+Whether usage and cost deserve a package of their own is settled by splitting the problem in three.
 
 **Extraction is harness-specific, as specific as the flags table.** claude writes usage into a
 transcript JSONL where one API response appears as several rows sharing a `message.id` — E3 found a
@@ -434,14 +348,12 @@ harness. Prices are applied when a run is summarised, so a run can be re-priced 
 different table, and the summary names the table it used. Only extraction sits beside the adapter.
 
 **One cost field cannot say which cost it was.** `reportedCost` is what a harness or provider
-printed (once `charged`, which read as a bill), the list-price `estimate` exists only in the run's
-summary, and `billing` says whether the agent drew on a subscription or was metered (story 002).
-A decision (story 006) is always metered, on the operator's own provider account; its list-price
-estimate sits in the summary apart from the agents'.
+printed, the list-price `estimate` exists only in the run's summary, and `billing` says whether the
+agent drew on a subscription or was metered (story 002). A decision (story 006) is always metered, on
+the operator's own provider account, and its estimate sits apart from the agents'.
 
-What a package boundary buys is control over who may import something. Nothing here needs that:
-the engine and ad-hoc scripts should both be able to ask what a run cost. A boundary would not have
-prevented E3's double-count either — tests did that, and tests do not need a package.
+A package boundary buys control over who may import something. Nothing here needs that, and tests, not
+a boundary, are what prevent a double-count like E3's.
 
 **Where it sits meanwhile.** Session-file readers and billing in `harness/src/usage/`, handed to the
 engine by the run host, because how an agent is launched decides who pays. Reading at run end and
@@ -505,8 +417,6 @@ nothing, until a named trigger fires.
 | Node.js | not supported ([[node-runtime]]) | a consumer that can't run Bun |
 | TUI | not built | — |
 
-The point of the table is that none of these get quietly built because a directory existed.
-
 **The tripwire on `contract`.** It holds schema, record formats, wire messages, the usage record,
 messaging types and the author surface, and subpaths keep that navigable. The signals to split are
 a subpath needing a dependency or a runtime constraint of its own, or
@@ -523,21 +433,17 @@ because that settles through the control plane; a standalone caller either takes
 supplies its own result sink. `contract/schema` with nothing else is "validate a model's JSON and
 tell it what is wrong in words that work".
 
-`harness` has to be importable by something that knows nothing about workflows — an ad-hoc command
-drives one harness, autoresearch drives many — and none of them should boot an engine to do it.
-Stage 1 tests that import deliberately rather than waiting to find out it is awkward.
+`harness` has to be importable by something that knows nothing about workflows, without booting an
+engine.
 
 ## 12. Stages
 
 Each stage is a gate phrased as something to prove. Which are open is in [`status.md`](status.md).
 
-- **Stage D — fix the interface, in place, as design.** Done. Six interface faults were corrected
-  in the author surface before anything was built on it: harness outcomes became harness-local, the
-  replay policy's journal arm came out, checkpoints left signal semantics, fork got no public API
-  until measured, the acceptance gate's contract states atomicity, and every wait resolves a
-  deadline. Unbuilt types have since come out too ([ADR 0001](adr/0001-unbuilt-interface-leaves-the-surface.md)).
-  Result authority rides on a socket per agent, because a bearer token has to be delivered and no
-  harness will promise to deliver one.
+- **Stage D — fix the interface, in place, as design.** Done, before anything was built on it. Result
+  authority rides on a socket per agent, because a bearer token has to be delivered and no harness
+  will promise to deliver one. Unbuilt types have since come out too
+  ([ADR 0001](adr/0001-unbuilt-interface-leaves-the-surface.md)).
 - **Stage 0 — skeleton and move.** Done.
 - **Stage 1 — prove the harness stands alone.** The adapter contract, the shared fake, the
   direct-process and pane adapters and the Herdr run host are tested without the engine. The gate
