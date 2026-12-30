@@ -1,4 +1,4 @@
-import { RECORD_LEADER } from "../groups";
+import { RECORD_LEADER_IN_BOX } from "../groups";
 import { writableIn } from "../resolve";
 import type { ResolvedSandbox } from "../seam";
 
@@ -37,7 +37,7 @@ export function mountArgs(
 
 /**
  * The `docker exec` that runs `argv` for an agent: in its working directory, recording its pid in
- * `pidFile` (the exec'd process leads its own group, as runc makes it a session leader), with its
+ * `pidFile` as the leader of a group of its own, with its
  * variables set by `-e`. A secret passes by name alone, its value in the client's environment, so
  * it never shows in the host's `ps`.
  */
@@ -61,7 +61,7 @@ export function execArgs(options: {
     options.box,
     "sh",
     "-c",
-    RECORD_LEADER,
+    RECORD_LEADER_IN_BOX,
     options.pidFile,
     ...options.argv,
   ];

@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import type { DockerEnvironment } from "@agentswf/contract/workflow";
 import { protectedPaths } from "../git";
-import { KILL_GROUPS, RECORD_LEADER } from "../groups";
+import { KILL_GROUPS, RECORD_LEADER_IN_BOX } from "../groups";
 import { onceUnlessFailed } from "../once";
 import { panePrelude } from "../pane";
 import { contains, deepestRoot } from "../resolve";
@@ -609,7 +609,7 @@ async function startRelay(
     box,
     "sh",
     "-c",
-    RECORD_LEADER,
+    RECORD_LEADER_IN_BOX,
     pidFile,
     "node",
     "-e",

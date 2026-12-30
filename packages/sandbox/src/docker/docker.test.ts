@@ -15,7 +15,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DockerEnvironment } from "@agentswf/contract/workflow";
-import { RECORD_LEADER } from "../groups";
+import { RECORD_LEADER_IN_BOX } from "../groups";
 import type { AgentContext, ResolvedSandbox, SandboxContext } from "../seam";
 import { createDockerProvider, type DockerClient, type DockerResult } from ".";
 import { mountArgs } from "./args";
@@ -401,7 +401,7 @@ describe("the docker provider", () => {
     )!.args;
     expect(reap.slice(0, 2)).toEqual(["exec", box]);
     expect(reap[4]).toContain("kill -9");
-    expect(reap.at(-1)).toBe(command.argv[command.argv.indexOf(RECORD_LEADER) + 1]);
+    expect(reap.at(-1)).toBe(command.argv[command.argv.indexOf(RECORD_LEADER_IN_BOX) + 1]);
     expect(await stat(join(repo, ".git", "commondir")).catch(() => undefined)).toBeUndefined();
     const quarantined = await readdir(join(directory, "quarantine"));
     expect(quarantined).toEqual([expect.stringMatching(/-commondir$/)]);

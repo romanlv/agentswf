@@ -6,6 +6,12 @@ import { join } from "node:path";
 export const RECORD_LEADER = 'mkdir -p "$(dirname "$0")" && echo $$ > "$0" && exec "$@"';
 
 /**
+ * `RECORD_LEADER` for a `docker exec`, which leads a group of its own only on some Docker versions:
+ * where it doesn't, its pid names no group, and killing that would leave its processes running.
+ */
+export const RECORD_LEADER_IN_BOX = `[ "$(cut -d' ' -f5 "/proc/$$/stat")" = "$$" ] || exec setsid sh -c '${RECORD_LEADER}' "$0" "$@"; ${RECORD_LEADER}`;
+
+/**
  * A shell script that kills, where the host's `process.kill` cannot reach, the group each pid file
  * among its arguments names, or each one in a directory among them, and forgets it. A pid that is
  * not a number above 1 is skipped: `kill -9 -1` would take every process of the uid.
