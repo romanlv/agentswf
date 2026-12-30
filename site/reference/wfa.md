@@ -320,8 +320,8 @@ Exits as `wfa send` does.
 | --- | --- |
 | `no-operation` | The agent isn't in a turn. |
 | `none-owed` | That peer asked nothing open, or was answered already; to message it, `wfa send`. |
-| `expired` | The peer stopped waiting, or stopped. |
-| `closed` | The route closed, or with `--await-reply`, the stage or workflow is finishing. |
+| `expired` | The peer stopped waiting, or stopped; or the stage the route was granted in failed. |
+| `closed` | With `--await-reply`, the stage or workflow is finishing. |
 | `too-large` | The reply is over 16 KB. |
 | `already-awaiting`, `unsupported`, `cycle` | As for `wfa send`, only with `--await-reply`. |
 | `limit` | With `--await-reply`, the route has room for the reply but not a question back. |

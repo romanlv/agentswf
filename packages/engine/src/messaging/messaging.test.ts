@@ -1052,7 +1052,7 @@ describe("stages and deadlines", () => {
     expect(messaging.busy(plan)).toBe(true);
   });
 
-  test("a closing route leaves a question already seen owed until answered", async () => {
+  test("a question seen but unanswered as its stage throws fails: its asker is told, its peer owes nothing", async () => {
     const { messaging, open } = setup();
     const plan = messaging.scope("plan");
     messaging.grant({ between: ["reviewer", "implementer"] }, { purpose: PURPOSE, scope: plan });
@@ -1061,8 +1061,15 @@ describe("stages and deadlines", () => {
     await messaging.send("reviewer", { peer: "implementer", text: "q", awaitReply: true });
     messaging.take("op-i", "joins");
     messaging.closeScope(plan);
-    expect(messaging.owing("implementer")).toContain("you owe reviewer a reply");
-    expect(messaging.busy(plan)).toBe(true);
+    expect(messaging.take("op-r", "continues")?.text).toContain(
+      "No reply from implementer: its route closed when stage plan ended.",
+    );
+    expect(await messaging.reply("implementer", { peer: "reviewer", text: "a" })).toMatchObject({
+      code: "expired",
+    });
+    // Owing nothing, it may finish.
+    expect(messaging.checkFinish("implementer", "op-i", "result")).toBeNull();
+    expect(messaging.busy(plan)).toBe(false);
   });
 
   test("an unseen question whose --timeout passes is withdrawn, not route-closed", async () => {

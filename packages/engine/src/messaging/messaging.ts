@@ -485,8 +485,7 @@ export class Messaging {
           `${this.#host.question(request.to)} is not a question open from ${agent}${as.key === undefined ? "" : ` to ${as.key}`}.`,
         );
     }
-    const route = owed.request.route;
-    if (!route.open) return holderRefusal("closed", `the route with ${agent} has closed.`);
+    const { route } = owed.request;
     const bytes = Buffer.byteLength(request.text);
     if (bytes > this.limits.bytes) return tooLarge(bytes, this.limits.bytes);
     owed.state = "replied";
@@ -620,11 +619,23 @@ export class Messaging {
     }
   }
 
-  /** The stage has ended: its routes close, and what they still held is undelivered. */
+  /**
+   * The stage has ended: its routes close, what they still held is undelivered, and a question still
+   * open on one, as when the stage threw, ends unanswered, its asker told.
+   */
   closeScope(scope: Scope): void {
     scope.state = "closed";
     for (const route of this.#openRoutes()) {
       if (route.scope === scope) this.#closeRoute(route, "stage-ended");
+    }
+    for (const owed of this.#obligations) {
+      if (owed.request.route.scope !== scope) continue;
+      this.#end(
+        owed,
+        this.#outside.has(owed.owedBy) ? "cancelled" : "failed",
+        `its route closed when stage ${scope.stage ?? ""} ended`,
+        { tell: true },
+      );
     }
   }
 
@@ -930,12 +941,7 @@ export class Messaging {
           : `${peer} stopped waiting at ${clock(latest.endedAt ?? this.#host.now(), this.#host.now())}. Send it with ${wfa} send ${peer}.`,
       );
     }
-    const route = latest.request.route;
-    if (!route.open)
-      return refuse(
-        "closed",
-        `the route to ${peer} closed${route.scope.stage ? ` when its stage ${route.scope.stage} ended` : ""}.`,
-      );
+    const { route } = latest.request;
     if (request.awaitReply && route.scope.state !== "open") {
       return refuse(
         "closed",

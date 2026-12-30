@@ -67,7 +67,9 @@ with that operation's reason, even if the workflow returned a value. A run whose
 during the drain ends `timed-out`, as it would mid-run. Routes, messages and obligations belong to
 one attempt: nothing is replayed on a continue. A route also closes when either endpoint stops. A
 message admitted on a route but not yet shown when the route closes ends `undelivered`
-(`route-closed`); a reply already admitted is still delivered. A fork inherits no routes and no
+(`route-closed`); a reply already admitted is still delivered. A question seen but unanswered when its
+stage throws ends as the route closes: its asker, if its own operation is outside the stage, is told and
+stops waiting, and a late reply is `expired`. A fork inherits no routes and no
 obligations; it is a new agent ([[0009-a-fork-is-a-new-agent-on-a-copy-of-the-session|ADR 0009]]).
 
 **Waking.** Granting a route authorizes the model work messages on it cause. A message to an idle
@@ -368,13 +370,13 @@ wfa: reply refused (expired): implementer stopped waiting at 14:32 UTC. Send it 
 wfa: reply refused (expired): implementer has stopped ("revision done"); nothing reaches it now.
 ```
 
-A reply needs an open operation (`no-operation`), and travels on a route that is still open
-(`closed`) within the size limit (`too-large`). Both refusals about what is owed are judged against
-the latest request from that peer to this agent in the attempt: with none, or one already answered,
-the reply is `none-owed`; with one that ended unanswered, because the waiter's `--timeout` passed,
-its wait was dropped, it stopped, or the obligation failed after its nudge, it is `expired`. A
-reply's `closed` covers its `--await-reply` after its stage's function returned too; a plain reply
-is still accepted then, since the stage waits for it. It is checked in this order: `no-operation`,
+A reply needs an open operation (`no-operation`) and stays within the size limit (`too-large`).
+Both refusals about what is owed are judged against the latest request from that peer to this agent
+in the attempt: with none, or one already answered, the reply is `none-owed`; with one that ended unanswered, because the waiter's `--timeout` passed,
+its wait was dropped, it stopped, the question's route closed, or the obligation failed after its
+nudge, it is `expired`. A reply is `closed` only with `--await-reply`, after its stage's function
+returned; a plain reply is still accepted then, since the stage waits for it. It is checked in this
+order: `no-operation`,
 `none-owed`, `expired`, `closed`, `too-large`, then, with `--await-reply`, the send's checks from
 `awaiting` on. A reply to a waiter that has stopped or stopped waiting is `expired`, even though its
 route has closed too. A reply with `--await-reply` is also checked as a request (`awaiting`,
@@ -577,8 +579,8 @@ when recorded, so it is never `withdrawn`, and an outside participant is never r
 stops, so it is never `failed`):
 `timeout` is the route's `timeoutMs` or the asker's `--timeout`; `released` is the participant
 released, or the asker stopped; `cancelled` is a deadline the workflow set around the
-asker, or its scope cancelled; `attempt-ended` is the attempt ending, the run stopped or past its
-deadline.
+asker, its scope cancelled, or its route closed by a stage that threw; `attempt-ended` is the
+attempt ending, the run stopped or past its deadline.
 
 ```text
 $ awf inbox investigate/2026-10-22-0915
@@ -676,9 +678,8 @@ this order (`HOLDER_CODES`), is returned:
 | `inbox-full` | the agent has 16 unread messages |
 
 A reply with `--to` and an `--as` other than the participant the question went to is `expired`. As
-with `wfa reply`, a question's own state is checked before its route's, so a `--to` naming a
-question that closed with its route is `expired`, not `closed`. `awf send` is `ended` as soon as the workflow returns, since new
-sends are refused from then on; a reply to a question still open is delivered until the run ends.
+with `wfa reply`, a question that closed with its route is `expired`, never `closed`. `awf send` is
+`ended` as soon as the workflow returns, since new sends are refused from then on; a reply to a question still open is delivered until the run ends.
 
 **How they reach the run.** `awf inbox` reads the run logs. `awf reply` and `awf send` reach a live
 run over a socket it opens in `~/.awf/coordinator/` (`AWF_COORDINATOR_DIR` moves it), named by a
@@ -846,8 +847,9 @@ An outside participant adds to it ([[032-run-coordinator|story 032]]):
 - on `route-opened`, the route's `timeoutMs`; `route-closed` may close it `released`;
 - on `message-sent` from an outside participant, `via` (`terminal`, `command` or `test`) instead of
   `operationId`. A question with no limit has `awaitsReply` with no `until`;
-- `request-ended` gains `cancelled`, a deadline the workflow set around the asker passing or its
-  scope cancelled, and `attempt-ended`; `released` also covers the participant being released. The
+- `request-ended` gains `cancelled`, a deadline the workflow set around the asker passing, its
+  scope cancelled or its route's stage throwing, and `attempt-ended`; `released` also covers the
+  participant being released. The
   runner tells the two apart: the run's own deadline or stop is `attempt-ended`, a nearer deadline
   the workflow set is `cancelled`.
 

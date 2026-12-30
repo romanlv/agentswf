@@ -850,10 +850,11 @@ export type UndeliveredReason = "withdrawn" | "route-closed" | "attempt-ended";
 
 /**
  * How an owed answer ended: answered with `wfa reply` or `awf reply`; failed (its peer stopped,
- * failed, or still owed it after its reminder); the asker's `--timeout` or its route's passed; the
- * asker finished first, before its peer saw the question (`withdrawn`) or after (`released`), or
- * the outside participant it was owed by was released (`released`); a deadline the workflow set
- * around the asker passed, or its scope was cancelled (`cancelled`); or the attempt ended.
+ * failed, or still owed it after its reminder, or its route's stage threw); the asker's `--timeout`
+ * or its route's passed; the asker finished first, before its peer saw the question (`withdrawn`)
+ * or after (`released`), or the outside participant it was owed by was released (`released`); a
+ * deadline the workflow set around the asker passed, its scope was cancelled, or, owed by an outside
+ * participant, its route's stage threw (`cancelled`); or the attempt ended.
  * Tier: public, for reading.
  */
 export type RequestEnd =
