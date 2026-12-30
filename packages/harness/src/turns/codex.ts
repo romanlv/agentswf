@@ -1,5 +1,5 @@
 import { record, text } from "../json";
-import { codexSessionsDirectory } from "../usage/codex";
+import { codexDayDirectories, codexSessionsDirectory } from "../usage/codex";
 import { contentText, type TurnReading, type TurnRecordPlace } from "./record";
 
 /** The text a codex row gives the operator's prompt in, if it is one. */
@@ -55,18 +55,6 @@ export function createCodexTurnReducer(marker: string) {
   };
 }
 
-/** codex's day directories, `YYYY/MM/DD`, from a day before `since` to a day after now. */
-function daysAround(since: number): string[] {
-  const days = new Set<string>();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  for (let at = since - 86_400_000; at <= Date.now() + 86_400_000; at += 3_600_000) {
-    const date = new Date(at);
-    days.add(`${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`);
-    days.add(`${date.getUTCFullYear()}/${pad(date.getUTCMonth() + 1)}/${pad(date.getUTCDate())}`);
-  }
-  return [...days];
-}
-
 /**
  * Where codex writes its rollouts: a directory per day it started a session, so the days around
  * `since`, and the one `session`'s rollout is in, where a resumed session started earlier.
@@ -77,7 +65,7 @@ export function codexTurnPlace(
   sessionFile?: string,
 ): TurnRecordPlace {
   const root = codexSessionsDirectory(home);
-  const days = Number.isFinite(since) ? daysAround(since) : [];
+  const days = codexDayDirectories(since);
   const own = sessionFile?.split("/").slice(0, -1).join("/");
   return {
     root,

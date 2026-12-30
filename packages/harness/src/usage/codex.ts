@@ -73,7 +73,7 @@ export async function findCodexSession(
   // Codex records the directory it runs in as it resolves it.
   const places = new Set([cwd, await realpath(cwd).catch(() => cwd)]);
   let found: { id: string; started: number } | undefined;
-  for (const day of daysSince(since)) {
+  for (const day of codexDayDirectories(since)) {
     for (const name of await entries(join(root, day))) {
       const id = codexRolloutId(name);
       if (!id) continue;
@@ -94,8 +94,11 @@ export async function findCodexSession(
   return found?.id;
 }
 
-/** Codex's day directories, `YYYY/MM/DD`, from `since` to now, in local time and in UTC. */
-function daysSince(since: number): string[] {
+/**
+ * Codex's day directories, `YYYY/MM/DD`, in local time and in UTC, from a day before `since` to a day
+ * after now; none where `since` is not finite.
+ */
+export function codexDayDirectories(since: number): string[] {
   const days = new Set<string>();
   // From -Infinity the hour steps below would never move.
   if (!Number.isFinite(since)) return [];
