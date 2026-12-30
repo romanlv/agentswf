@@ -16,6 +16,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   sandbox closed.
 - An agent that has answered no longer fails its run as `cleanup-unresolved` when synchronous workflow
   code blocks past the time its turn has to end. A turn still going then is stopped, and its answer kept.
+- A headless agent stopped while its launch is still being prepared, as codex's is while the
+  operator's skills are listed, is not launched. Its turn ran on after the run had stopped it, or
+  after its session had closed; a pi or cursor fork could start the same way.
 
 ## 0.6.1 — 2026-12-30
 

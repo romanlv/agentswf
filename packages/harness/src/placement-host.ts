@@ -5,6 +5,7 @@ import type {
   CallingSession,
   HarnessRunSnapshot,
 } from "./adapter";
+import { runHostCleanup } from "./run-host-cleanup";
 import type { SessionAccounting } from "./usage/accounting";
 
 type Side = AgentPlacement | "caller";
@@ -39,8 +40,13 @@ export function createPlacementHostFactory(
     async openRun(spec) {
       const opening = new Map<Side, Promise<AgentRunHost>>();
       const opened: AgentRunHost[] = [];
-      let state: "running" | "closing" | "closed" = "running";
-      let closeAttempt: Promise<void> | undefined;
+      const cleanup = runHostCleanup(async (reason) => {
+        // A side still opening is closed once it is up; one that failed to open holds nothing.
+        const sides = await Promise.allSettled(opening.values());
+        return Promise.allSettled(
+          sides.flatMap((side) => (side.status === "fulfilled" ? [side.value.close(reason)] : [])),
+        );
+      });
       const side = (placement: Side): Promise<AgentRunHost> => {
         let host = opening.get(placement);
         if (!host) {
@@ -57,41 +63,13 @@ export function createPlacementHostFactory(
       };
       const host: AgentRunHost = {
         async openAgent(request) {
-          if (state !== "running") throw new Error("run host is closed");
+          if (cleanup.state !== "running") throw new Error("run host is closed");
           return (await side(sideOf(request.execution))).openAgent(request);
         },
         inspect(): HarnessRunSnapshot {
-          return { state, agents: opened.flatMap((side) => side.inspect().agents) };
+          return { state: cleanup.state, agents: opened.flatMap((side) => side.inspect().agents) };
         },
-        async close(reason) {
-          if (state === "closed") return;
-          closeAttempt ??= (async () => {
-            state = "closing";
-            // A side still opening is closed once it is up; one that failed to open holds nothing.
-            const sides = await Promise.allSettled(opening.values());
-            const settled = await Promise.allSettled(
-              sides.flatMap((side) =>
-                side.status === "fulfilled" ? [side.value.close(reason)] : [],
-              ),
-            );
-            const rejected = settled.filter(
-              (result): result is PromiseRejectedResult => result.status === "rejected",
-            );
-            if (rejected.length > 0) {
-              throw new AggregateError(
-                rejected.map((result) => result.reason),
-                "run host cleanup failed",
-              );
-            }
-            state = "closed";
-          })();
-          try {
-            await closeAttempt;
-          } catch (error) {
-            closeAttempt = undefined;
-            throw error;
-          }
-        },
+        close: cleanup.close,
       };
       return host;
     },

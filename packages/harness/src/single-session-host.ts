@@ -17,6 +17,7 @@ import type {
   HarnessTurn,
   HarnessTurnHooks,
 } from "./adapter";
+import { runHostCleanup } from "./run-host-cleanup";
 import { reasonOf } from "./session-core";
 import type { SessionAccounting } from "./usage/accounting";
 
@@ -35,12 +36,16 @@ export function createSingleSessionHostFactory(
       const sessions = new Map<string, HarnessSession>();
       const snapshots = new Map<string, HarnessAgentSnapshot>();
       const pendingActivations = new Set<Promise<void>>();
-      let state: "running" | "closing" | "closed" = "running";
-      let closeAttempt: Promise<void> | undefined;
+      const cleanup = runHostCleanup((reason) =>
+        Promise.allSettled([
+          ...pendingActivations,
+          ...[...sessions.values()].map((session) => session.close(reason)),
+        ]),
+      );
 
       const host: AgentRunHost = {
         openAgent(request) {
-          if (state !== "running") return Promise.reject(new Error("run host is closed"));
+          if (cleanup.state !== "running") return Promise.reject(new Error("run host is closed"));
           if (snapshots.has(request.key)) {
             return Promise.reject(new Error(`run host already contains agent ${request.key}`));
           }
@@ -48,7 +53,7 @@ export function createSingleSessionHostFactory(
           const activation = (async () => {
             try {
               const session = await adapter.activate(request);
-              if (state !== "running") {
+              if (cleanup.state !== "running") {
                 await session.close("run host closed during activation");
                 throw new Error("run host closed during activation");
               }
@@ -77,36 +82,11 @@ export function createSingleSessionHostFactory(
         },
         inspect() {
           return {
-            state,
+            state: cleanup.state,
             agents: [...snapshots.values()].map((snapshot) => structuredClone(snapshot)),
           };
         },
-        async close(reason) {
-          if (state === "closed") return;
-          closeAttempt ??= (async () => {
-            state = "closing";
-            const settled = await Promise.allSettled([
-              ...pendingActivations,
-              ...[...sessions.values()].map((session) => session.close(reason)),
-            ]);
-            const rejected = settled.filter(
-              (result): result is PromiseRejectedResult => result.status === "rejected",
-            );
-            if (rejected.length > 0) {
-              throw new AggregateError(
-                rejected.map((result) => result.reason),
-                "run host cleanup failed",
-              );
-            }
-            state = "closed";
-          })();
-          try {
-            await closeAttempt;
-          } catch (error) {
-            closeAttempt = undefined;
-            throw error;
-          }
-        },
+        close: cleanup.close,
       };
       return host;
     },

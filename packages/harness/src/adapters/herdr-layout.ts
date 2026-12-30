@@ -1,7 +1,7 @@
 import type { PaneLayout, PaneWorkspace } from "@agentswf/contract/workflow";
 import type { PanePlacement } from "../adapter";
 import { record } from "../json";
-import type { HerdrCommands } from "./herdr";
+import type { HerdrCommands } from "./herdr-commands";
 import { hasHerdrErrorCode, readId, readPaneId } from "./herdr-protocol";
 
 /** Herdr cuts nothing itself; a label longer than this crowds a tab bar or a pane's border. */

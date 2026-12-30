@@ -867,6 +867,89 @@ describe("createHeadlessAdapter", () => {
     expect((await turn.settled).reportedCostsUsd).toEqual([0.042]);
   });
 
+  describe("stopped while it is still preparing its launch", () => {
+    // Codex on the host lists the operator's skills from disk before each launch.
+    const codex: HarnessActivation = {
+      ...activation,
+      execution: { harness: "codex", model: "terra", placement: "headless" },
+      skills: { names: [], directory: "/bundle/skills", ownHome: "/bundle/home", sandboxed: false },
+    };
+    const codexOut = `${JSON.stringify({ type: "thread.started", thread_id: "thread-1" })}\n`;
+
+    test("a turn is not launched once its session has closed, and settles cancelled", async () => {
+      const { run, calls } = stub([codexOut]);
+      const session = await headless(run, {}, codex);
+      const turn = await session.start(turnSpec, firstBinding);
+      await session.close();
+      expect(await turn.settled).toMatchObject({ state: "cancelled" });
+      expect(calls).toHaveLength(0);
+    });
+
+    test("a released turn is cancelled, and the next one starts the session with its instructions", async () => {
+      const { run, calls } = stub([codexOut]);
+      const session = await headless(run, {}, codex);
+      const turn = await session.start(turnSpec, firstBinding);
+      expect(await turn.release("stop", activation.deadline)).toMatchObject({
+        kind: "released",
+        outcome: { state: "cancelled" },
+      });
+      expect(calls).toHaveLength(0);
+      const next = await session.start(
+        { ...turnSpec, id: "turn-2" },
+        { ...firstBinding, operationId: "op-2" },
+      );
+      expect(await next.settled).toMatchObject({ state: "completed" });
+      expect(calls).toHaveLength(1);
+      expect(JSON.stringify(calls[0])).toContain(activation.instructions!);
+    });
+
+    test("a turn carrying a message is not launched either", async () => {
+      const { run, calls } = stub([claudeOut("first"), claudeOut("second")]);
+      const session = await headless(run);
+      const first = await session.start(turnSpec, firstBinding);
+      await first.settled;
+      const delivered = await first.deliver({
+        id: "turn-1:message:1",
+        prompt: "Message from architect",
+        deadline: activation.deadline,
+        authored: {
+          prompt: "review",
+          messages: [{ kind: "message", from: "architect", text: "body", answers: true }],
+        },
+      });
+      await session.close();
+      expect(await delivered.settled).toMatchObject({ state: "cancelled" });
+      expect(calls).toHaveLength(1);
+    });
+
+    test("a fork is not launched once its session has closed", async () => {
+      const home = mkdtempSync(join(tmpdir(), "pi-fork-closed-"));
+      try {
+        mkdirSync(join(home, "sessions", "--repo--"), { recursive: true });
+        const session = JSON.stringify({ type: "session", id: "chosen" });
+        writeFileSync(join(home, "sessions", "--repo--", "2026_chosen.jsonl"), `${session}\n`);
+        const { run, calls } = stub([session]);
+        const agent = await headless(
+          run,
+          { newSessionId: () => "chosen" },
+          {
+            ...activation,
+            home,
+            execution: { harness: "pi", model: "terra", placement: "headless" },
+          },
+        );
+        await (await agent.start(turnSpec, firstBinding)).settled;
+        // pi's own session file is looked for before its fork is launched.
+        const fork = agent.fork!(activation.deadline).catch((error: unknown) => error);
+        await agent.close();
+        expect(await fork).toEqual(new Error("the fork was cancelled"));
+        expect(calls).toHaveLength(1);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe("fork", () => {
     // What `claude -p --resume … --fork-session … ` printed for `/cost` (F7, F9).
     const forked = (sessionId: string, total = 0.123, turns = 0) =>
