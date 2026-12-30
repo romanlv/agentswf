@@ -17,7 +17,8 @@ import { findHarness, HARNESS_NAMES, harnessSpec } from "../spec";
 import type { Harness } from "../types";
 import { createSessionAccounting } from "../usage/accounting";
 import { callingSession } from "./fork";
-import { createHerdrCommands, type HerdrConfig } from "./herdr";
+import type { HerdrConfig } from "./herdr";
+import { createHerdrCommands } from "./herdr-commands";
 import {
   abortableDelay,
   blockedDetail,

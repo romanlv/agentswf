@@ -5,7 +5,6 @@ import { join } from "node:path";
 import type { ProcessInput, ProcessResult, RunProcess } from "../command";
 import { claudeProjectDirectory } from "../usage/claude";
 import type { HerdrConfig } from "./herdr";
-import { createHerdrCommands } from "./herdr";
 import {
   type CallerPane,
   createCallerHostFactory,
@@ -14,6 +13,7 @@ import {
   interruptedAfter,
   startInNewTab,
 } from "./herdr-caller";
+import { createHerdrCommands } from "./herdr-commands";
 
 const CONFIG: HerdrConfig = {
   session: "default",

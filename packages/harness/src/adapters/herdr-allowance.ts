@@ -6,7 +6,8 @@ import { readable } from "../screen";
 import { harnessSpec } from "../spec";
 import type { Harness } from "../types";
 import type { AllowanceRead } from "../usage/allowance";
-import { createHerdrCommands, type HerdrConfig } from "./herdr";
+import type { HerdrConfig } from "./herdr";
+import { createHerdrCommands } from "./herdr-commands";
 import { emptyEnvironmentArgs, readId, readPaneId, safeAgentName } from "./herdr-protocol";
 
 /** Starting the harness and showing its usage took about ten seconds for cursor. */
