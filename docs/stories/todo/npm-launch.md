@@ -10,7 +10,7 @@ depends_on: ["009"]
 
 # Release from CI, and settle what the beta left open
 
-agents.wf is public and published: `agentswf` and `@agentswf/*` at 0.3.0 on npm's `latest`,
+agents.wf is public and published: `agentswf` and `@agentswf/*` on npm's `latest`,
 released by hand with `scripts/release.ts`. What the launch plan of 2026-09-28 still holds open:
 
 - **Trusted publishing.** pi and codex publish from CI on a `v*` tag through npm's OIDC trusted
