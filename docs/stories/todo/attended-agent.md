@@ -30,9 +30,9 @@ missing is the agent being the operator's to talk to while the run drives it.
    same lifecycle; design them together.
    Today an opened agent is treated as the run's alone:
    - any outcome but answered closes its pane, never reopened (`session-core.ts` cancel,
-     `closeAfterFailure` in `workflow-runner.ts`);
+     `closeAfterFailure` in `logical-agent.ts`);
    - an Esc or an unanswered end is nudged after 30 s, pasted into whatever the operator is saying;
-   - the operator keeping it busy past `releaseMs` (30 s) after it answered fails the run
+   - the operator keeping it busy past `releaseMs` (60 s) after it answered fails the run
      `cleanup-unresolved`.
 
    After the run, `awf open` (story 042) recovers the session, so only the lifecycle during the run

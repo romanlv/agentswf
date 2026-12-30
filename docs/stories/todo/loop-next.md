@@ -51,7 +51,6 @@ went with the review kind, and the program and variant steps are the data reposi
 ## Deferred from story 013
 
 - `list loops`, and `show` of a loop's tree.
-- The allowed proposer models live in the CLI, not in the loop's records.
 - The stall round: after two or three tries without `better`, sort the tuning failures by root
   cause; suspect cases go to an audit, not to the proposer.
 - Acceptance that tightens over rounds; a Pareto front of parents; a model × effort staircase per

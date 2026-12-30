@@ -27,8 +27,8 @@ Notes:
   `executionTime`).
 - It needs a quiescence signal, and today's fake turns go over real I/O: the result socket
   (`node:net`) and whatever files a script writes.
-- The engine's timers aren't in one place: `deadlines.ts`, `result-slots.ts`, `run-usage.ts`, 29
-  `Date.now()` calls in `workflow-runner.ts` (2026-11-29), and `session-core`'s `finishGraceMs` in
+- The engine's timers aren't in one place: `deadlines.ts`, `result-slots.ts`, `run-usage.ts`, the
+  `Date.now()` calls in `workflow-runner.ts`, `logical-agent.ts` and `execution-scope.ts`, and `session-core`'s `finishGraceMs` in
   harness. Deadlines are still on the real clock (`deadlines.ts`).
 - Author code already reads the test's clock: `wf.now()` is the virtual clock in a test. So only
   the engine's own deadlines are left to move onto it.

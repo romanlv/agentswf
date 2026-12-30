@@ -42,7 +42,7 @@ pattern matches" (2).
 ## Smaller, same area
 
 A closed session is told only by an error's message, `logical agent is closed`
-(`packages/engine/src/workflow-runner.ts`, five sites), which the library matches exactly. A typed
+(`packages/engine/src/logical-agent.ts`, five sites), which the library matches exactly. A typed
 error or a field would remove that match. `agentswf/testing` has no way to close a session in a test,
 so the library's handling of a closed one is untested; a test needs one to end closed.
 

@@ -43,7 +43,7 @@ So two things are wrong:
    (`--session`, `launcherScript` in `packages/engine/src/agent-launcher.ts`), and it is the main
    source of an agent's sessions for its usage (story 002, ADR 0010). In a fork, on codex, cursor
    and pi, it holds the cache key, which is the parent's, so the engine subtracts a parent's
-   sessions from its fork's (`reportedSessions`, `packages/engine/src/workflow-runner.ts:762-773`).
+   sessions from its fork's (`reportedSessions`, `packages/engine/src/workflow-runner.ts`).
 
 ## The shape
 

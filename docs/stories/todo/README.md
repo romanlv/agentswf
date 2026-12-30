@@ -111,7 +111,6 @@ process liveness without `ps`.
 - [[run-chat]] — a person talks to a run while it works, through a side agent a workflow takes whole.
 - [[test-clock-start]] — a fake outside a workflow test's run can't read its clock.
 - [[linux-host-sandbox]] — a sandbox on the host on Linux, where awf refuses srt (X24).
-- [[split-large-modules]] — the repository's own.
 
 ### P3
 
