@@ -179,6 +179,8 @@ function assertDeadlineValue(deadline: AbsoluteDeadline): void {
   }
 }
 
+export const CLEANUP_GRACE_MILLISECONDS = 5_000;
+
 /**
  * What a harness bounds a run, an agent or a turn by when nothing else does. Workflow code sees no
  * deadline then; a harness needs one, and a timer cannot wait past about 24.8 days.
