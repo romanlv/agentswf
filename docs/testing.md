@@ -1,8 +1,8 @@
 # Testing
 
 How awf is checked, what each level costs, and when to run it. Costs are list-price estimates from
-the run's own accounting. Every live check here runs on subscription logins, headless claude included, and the estimate is
-what the same tokens would cost metered, a proxy for the quota used.
+the run's own accounting: live checks run on subscription logins, and the estimate is what the same
+tokens would cost metered, a proxy for the quota used.
 
 ## Levels
 
@@ -19,40 +19,23 @@ spawn awf, can pass on a busy machine; `bunfig.toml` can't set it.
 No live agent runs. Harnesses are replaced by fakes: `@agentswf/harness/testing` has a fake adapter and a
 fake Herdr CLI, and fake session files stand in for the harnesses' usage logs.
 
-A workflow's own logic is tested beside it, in `workflow.test.ts`, against `agentswf/testing`: each
-agent scripted, the real engine between them, milliseconds a test ([the testing
-API](../site/reference/testing-api.md) says how). Every example has one but
-`refund-desk`, which is checked on cases with real agents. `bun test examples` runs just those. The
-workflows awf's own evals and tests drive are in `tests/workflows/`, most with a test beside them.
-Write one when a workflow gains a branch, a loop or a new outcome to handle, and change the
-workflow's tests with the workflow. The tests in `tests/` check what the engine and `awf run` do
-for a workflow, and `tests/workflow-api-samples.test.ts` runs the API pages' samples with `awf
-test`.
+A workflow's own logic is tested beside it, in `workflow.test.ts`, against `agentswf/testing` ([the
+testing API](../site/reference/testing-api.md)). Every example has one but `refund-desk`, which is
+checked on cases with real agents. Change a workflow's test with the workflow.
 
-Each sandbox provider also has a local test, `packages/sandbox/src/srt/srt.local.test.ts` and
-`packages/sandbox/src/docker/docker.local.test.ts`. It runs the real provider with `sh` standing in
-for each agent, no model: the conformance suite, then what the provider allows and denies. It is
-part of `bun test` and free, and skipped where its provider is not installed; docker's also where
-the daemon does not answer within 5 s or the default image is not built.
+Each sandbox provider has a local test, `srt.local.test.ts` and `docker.local.test.ts` under
+`packages/sandbox/src/`, which runs the real provider with `sh` standing in for each agent. It is
+part of `bun test`, and skipped where its provider is not installed; docker's also where the daemon
+does not answer within 5 s or the default image is not built. A whole run's box (`awf run --in`) has
+`srt/box.local.test.ts`, and the lab's box `packages/lab/src/lab/box.test.ts` and `e2e.test.ts`,
+skipped where `srt` is not on `PATH`; when mise selects a Node without srt, put the Node that has it
+first on `PATH`. Run them after changing `run-in.ts`, the srt box, or the lab's `box.ts`, `trial.ts`
+or `loop-command.ts`.
 
-A whole run's box (`awf run --in`) has its own, `packages/sandbox/src/srt/box.local.test.ts`: a
-real srt box from a spec, checking what it reads and writes and that a harness runs by its name.
-The lab's box has one too, in `packages/lab/src/lab/box.test.ts`: this checkout's
-`awf run --in` with a trial's spec and a loop proposer's, checking what each reads and writes, a
-workspace's key, its other cases, its grading files and a loop's held-out cases among them; and
-`e2e.test.ts` runs a dataset under `sandbox: { by: "lab" }` end to end, its code reached through
-links that lie elsewhere. They are skipped where `srt` is not
-on `PATH`; when mise selects a Node without srt, put the Node that has it first on `PATH`. Run them
-after changing `run-in.ts`, the srt box, `box.ts`, `trial.ts`'s box or `loop-command.ts`'s
-proposer.
-
-Property tests, in `tests/properties/`, check a rule on generated values, a thousand or more a test,
-fewer where each takes files or a shell, with [fast-check](https://fast-check.dev). They suit code
-with a rule that must hold for any input or any order: stages over a run's attempts, records and
-session files read as they grow, what an agent sends, totals. `property(name, arbitrary, holds)` in
-`property.ts` runs one, its seed fixed, so `bun test` checks the same values every time. `bun run
-test:properties` tries others: a new seed and ten times the runs. Run it after changing what one
-covers, and repeat a failure with the seed it prints. When adding one:
+Property tests, in `tests/properties/`, check a rule that must hold for any input or any order, on
+generated values, with [fast-check](https://fast-check.dev). `bun test` checks the same values every
+time; `bun run test:properties` takes a new seed and ten times the runs. Run it after changing what
+one covers, and repeat a failure with the seed it prints. When adding one:
 
 - Take the rule from the docs, not from the code, and generate only what a caller can give. A failure
   is as often the property's fault as the code's.
@@ -60,21 +43,14 @@ covers, and repeat a failure with the seed it prints. When adding one:
 - A bug it finds that a person would meet also gets an example test beside the code, which says what
   happened.
 
-The harness CLIs have a test of their own, apart from `bun test`, which starts no harness: `bun run
-test:harness` runs the `*.harness.ts` files. `tests/scripted-model.harness.ts` is a real `awf run`
-of one headless agent on pi, codex and claude, each CLI pointed at a scripted model in place of its
-provider, which `packages/harness/src/testing/scripted-model.ts` serves over Chat Completions,
-Responses and Anthropic Messages. The scripted model calls each CLI's own shell tool to run the `wfa
-result` the prompt names, and answers the second turn only from the session's history, so the test
-reads what each CLI really does: its flags, its output, its resume, its session files and usage, and
-awf's login checks, which a dummy login in a throwaway home passes. It fails where a CLI is not
-installed. CI runs it on the versions `.github/workflows/test.yml` pins; bump them when a harness is
-upgraded. Cursor has no setting for another endpoint, and a TUI agent needs Herdr, so neither is
-covered.
-
-`tests/schedules.harness.ts` runs schedules the same way, on pi alone: `awf schedule add`, then
-`awf tick` from a bare environment until a scheduled start and a `wf.every` have come. It takes
-about 70 s, as the shortest timetable is a minute.
+The harness CLIs have a test of their own, `bun run test:harness`. `tests/scripted-model.harness.ts`
+is a real `awf run` of one headless agent on pi, codex and claude, each CLI pointed at a scripted
+model in place of its provider: it checks what each CLI really does, its flags, output, resume,
+session files, usage and awf's login checks. It fails where a CLI is not installed. CI runs it on the
+versions `.github/workflows/test.yml` pins; bump them when a harness is upgraded. Cursor has no
+setting for another endpoint, and a TUI agent needs Herdr, so neither is covered.
+`tests/schedules.harness.ts` runs `awf schedule add` and `awf tick` the same way, on pi alone; it
+takes about 70 s, as the shortest timetable is a minute.
 
 The fakes encode what the real CLIs do today. They go stale silently; the harness CLI test catches
 what the CLIs change in how they run, and the live levels what the models do.
@@ -86,168 +62,48 @@ bun run eval                        # all of them, four at a time; time and cost
 bun run eval harnesses failed-run   # only the ones named
 ```
 
-`*.eval.ts` files under `tests/` start live agents, assert what they did, and print what they
-cost. `bun test` does not collect them. `bun run eval` is the consent to spend: it sets
-`AWF_LIVE_EVAL=1`, which each eval requires, runs four evals at a time (`--jobs n` changes it),
-prints each one's output in one block when it ends, and ends with each eval's time and cost and
-the total. An eval checks that the pieces connect, not how well a model reasons: each gives its
-agents the smallest task that exercises its path, and checks the result in code.
-Each runs on a cheap model where a cheap one is dependable — codex `gpt-6-luna`, pi
-`openrouter/deepseek/deepseek-v4.1-flash-1017` on pi's own OpenRouter login, sandboxed pi
-`openai-codex/gpt-6.1-terra` as no OpenRouter domain or key reaches a sandbox yet — because an
-eval checks the machinery, not the quality of the answer. Claude runs `claude-sonnet-5-6`: on haiku, about one eval in four failed on the model's
-own call rather than awf's (a sandbox probe refused as an injection, a `wf result` command
-printed instead of run, a skill listed but not used), 2026-10-01.
+`*.eval.ts` files under `tests/` start live agents and assert what they did. `bun run eval` is the
+consent to spend: it sets `AWF_LIVE_EVAL=1`, which each eval requires, and runs four at a time
+(`--jobs n` changes it). An eval checks that the pieces connect, not how well a model reasons. Each
+runs on a cheap model where one is dependable: codex `gpt-6-luna`, pi
+`openrouter/deepseek/deepseek-v4.1-flash-1017`, sandboxed pi `openai-codex/gpt-6.1-terra`, as no
+OpenRouter domain or key reaches a sandbox yet. Claude runs `claude-sonnet-5-6`: on haiku, about one
+eval in four failed on the model's own call rather than awf's (2026-10-01).
 
-What they cover between them:
+What each asserts is in its file's header. Most take names to run fewer, such as
+`bun tests/fork.eval.ts codex 'claude>headless'`, and need `AWF_LIVE_EVAL=1` when run that way.
 
-- `turn-liveness` — story 021's cooperative `wfa waiting` path through `awf run`, repeated check-ins,
-  final answer and a dependent operation in one Claude TUI agent. `bun run eval turn-liveness` runs
-  the host case. With explicit live opt-in, `AWF_LIVE_EVAL=1 bun tests/turn-liveness.eval.ts {mode}`
-  selects `host`, `srt`, `silent`, `timeout`, `cancel` or `lost-route`. Each invocation has a five-minute outer
-  deadline; initial cost guidance is under $1 list price per scenario, not a measured suite total.
-  Host/SRT acceptance, failure cases and the final offline suite passed; Cursor-dependent full
-  live matrices remain blocked by authentication. Exact results are in
-  [[021-implementation-proof]].
-  Inspect native receipt evidence and persisted waiting events, not merely agent prose or exit code.
+| Eval | Checks | Agents, time, list price |
+| --- | --- | --- |
+| `harnesses` | quick-check on every harness, with a follow-up in the same session, its usage and billing | 9, ~40 s, ~$0.26 |
+| `turn-liveness` | `wfa waiting`, repeated check-ins and release in a claude TUI agent; modes `host`, `srt`, `silent`, `timeout`, `cancel`, `lost-route` | 1–3 min each, under $1 each; host and srt together ~$0.23 |
+| `messaging` | `wfa send --await-reply` wakes an idle agent and resumes the asker, on every harness | 10 each way, ~25 s, ~$0.35 |
+| `tools` | workflow tools from the lesson alone, on every harness; `slow` outlasts a harness's shell limit | 9, ~1 min, ~$0.28; `slow` 3 more, ~3 min |
+| `client` | `agentswf/client` from a program that pins its own `agentswf`, and the hand-over from the global `awf` | 4 turns, ~1 min, under $0.01 each |
+| `coordinator` | agents report to and ask a coordinator; `--late` answers past the asker's deadline | ~$0.10 |
+| `compaction` | native compaction with a focus on every harness; a headless cursor refuses | 10, ~60 s, ~$0.85 |
+| `fork` | forks on every harness, across placements and after a compaction, reading the parent's cache | 44, ~2 min, ~$2.25 |
+| `fan-out` | twelve codex, six claude and four cursor panes prompted together, twice | 22, ~1 min, ~$0.65 |
+| `effort` | effort and `set` on every harness that takes one, against what the harness itself logged | 8, ~1 min, ~$0.95 |
+| `open` | `awf open` reopens a session's copy and the session itself: headless codex, pi, cursor, agy | 4, cents |
+| `calling-session` | `awf run --here` from each harness's session. Must run inside Herdr; outside it skips | 5 sessions, ~40 s, ~$0.09 |
+| `minimum-review` | two reviewers in parallel in one Herdr workspace; `--dry-run` runs only its preflight, free | 2, ~20 s, ~$0.04 |
+| `failed-run` | a crashed and a cancelled run keep their agents' spend in `out.json` | 2 runs, ~20 s, under $0.01 |
+| `decisions` | `examples/triage` on Jev through OpenRouter. Skips without `OPENROUTER_API_KEY` | no agent, ~1 s, ~$0.0001 |
+| `sandbox-srt`, `sandbox-docker` | headless agents against canaries the host planted. codex runs on gpt-6.1-terra: luna and gpt-6.2-sol declined the probe's commands | 3, ~40 s, ~$0.10–0.16 |
+| `sandbox-panes-srt`, `sandbox-panes-docker` | the same probe in terminal panes | 3, ~50 s, ~$0.12–0.16 |
+| `skills` | each agent uses its own probe skill and sees no other. Needs srt, and `CURSOR_API_KEY` for the sandboxed cursor | 6, ~40 s, ~$0.08 |
+| `run-sandbox`, `run-sandbox-docker` | `awf run --sandbox` holds agents that name no sandbox | 3; srt ~1 min, ~$0.05–0.17; docker ~1½ min, ~$0.12–0.16 |
+| `lab-cases` | an awf-lab case whose agent calls a tool with a mocked module. Needs srt and `CLAUDE_CODE_OAUTH_TOKEN` | 1, ~10 s, ~$0.002 |
+| `lab-box` | the same case with its whole trial in awf-lab's box. Needs srt and a codex login | 1, ~10 s, under $0.01 |
 
-- `harnesses` — quick-check across every harness headless and claude, pi, cursor and agy in a
-  Herdr pane, through `awf run`. Every answer must be right, each including a follow-up in the same
-  session, and every agent's spend known and billed to its subscription, but cursor's: its billing
-  is unknown, and a pane's cursor prints no usage. 9 agents, ~40 s, ~$0.26.
-- `messaging` — story 029's delivery, with `--await-reply` turned on for what it tests: an asker
-  asks a keeper that has never run for a codeword only it knows, the question wakes the keeper,
-  and its answer resumes the asker's same call. Headless on claude, codex, pi, cursor and agy, and in their
-  TUI: a claude TUI asker waiting for a claude TUI keeper, and a codex, pi, cursor or agy TUI
-  keeper asked from headless. Every asker must return the codeword, every keeper be woken by the
-  question, the asker run one operation, and each delivery be `observed` where evidence exists (a
-  headless session's record, a claude TUI agent's receipt), `unconfirmed` where it cannot (cursor's
-  store, a codex, pi, cursor or agy TUI agent). `bun tests/messaging.eval.ts codex-tui` runs one;
-  with no names, the five headless ones. 10 agents each way, ~25 s, ~$0.35.
-- `tools` — story 035's tools, from the lesson alone, on every harness headless and in its
-  TUI: each agent lists the open items, a tool with no input, labels one, a
-  tool taught as JSON, and closes both with flags, one reason holding `'` and `$HOME`, which must
-  arrive word for word; then answers with flags. It prints each agent's refused and failed calls
-  and rejected results. `bun tests/tools.eval.ts slow` makes the no-input tool take 15 s on codex
-  40 s on cursor and 15 s on agy, past the time each lets a shell command run, and its handler must
-  run once, with no refusal. 9 agents, ~1 min; all but pi came to ~$0.28 at list prices; `slow` 3
-  more, ~3 min.
-- `client` — story 040's `agentswf/client`, from a program in a project that pins its own
-  `agentswf`, a copy at another version than the global `awf`: an event starts a run, which parks,
-  and a second wakes it to completion with its `source`; a plain run started with args completes,
-  `prepare` never run; a detached run's agent asks a person, the question shows in `inbox()`, and
-  `awf reply`, typed to the global `awf` and handed over, answers it. Codex `gpt-6-luna`, headless;
-  4 turns, under $0.01 each by awf's records, ~1 min.
-- `coordinator` — story 032's coordinator: each investigator reports to it and asks it for a
-  codeword, the answer comes through the run's holder as an app's would, and the asker goes on in
-  the same call. Claude and codex headless. `bun tests/coordinator.eval.ts --late` gives each
-  operation 60 s and answers after 90 s, so it passes only if waiting doesn't count. ~$0.10 at
-  list prices.
-- `compaction` — native compaction (stories 015, 019) on every harness in their TUI and headless: each
-  compacts with a focus naming a codename it was never told, then must recall it and what it noted
-  before. A headless cursor, which has none, must refuse, saying why. `bun
-  tests/compaction.eval.ts pi pi-tui` runs only those. 10 agents, ~60 s, ~$0.85 at list prices.
-- `fork` — forks (story 016) on every harness, in their TUI and headless, across a placement change
-  and after a compaction: each worker notes a codename, is forked, then notes a release. Each fork
-  must answer the codename through its own channel and not know the release, and its first turn
-  must read at least half its prompt from the cache, except a TUI cursor, which prints no
-  usage, and agy, whose fork misses its parent's cache. `bun tests/fork.eval.ts codex
-  'claude>headless'` runs only those cases. 44 agents, ~2 min, ~$2.25 at list prices.
-- `fan-out` — many TUI agents at once (story concurrent-agents): twelve codex, six claude and
-  four cursor panes prompted together, twice each, the second turn needing the first's context.
-  Every answer must be right and the run end with nothing left unresolved, claude's and codex's
-  turns read from their own session files. `bun tests/fan-out.eval.ts codex=4` runs fewer. 22
-  agents, ~1 min, ~$0.65 at list prices.
-- `effort` — effort and `set` (story 020) on claude, codex, pi and agy, in their TUI and headless:
-  each agent opens at `low`, is set to `high`, then to another model, a turn between each. Its
-  record must say so, and so must what the harness itself logged it ran at: claude's transcript,
-  codex's rollout, agy's transcript, pi's shell; its last turn must still know the word its first
-  was told. 8 agents, ~1 min, ~$0.95 at list prices.
-- `calling-session` — `awf run --here` (story 014) from a claude, codex, pi, cursor and agy session,
-  each started in a Herdr tab and told to run the command; codex under its workspace-write sandbox
-  with local sockets allowed. Each run, in a tab of its own, drives its session through three steps;
-  the eval presses Esc a few seconds into the second, a long essay. The first number must come back
-  at the third, the interrupted step must be `cancelled` (`unanswered` for cursor, whose interrupt
-  cannot be read), and each session's spend known, cursor's apart. Must run inside Herdr; outside it
-  skips. 5 sessions, ~40 s, ~$0.09.
-- `minimum-review` — two reviewers in parallel in one Herdr workspace, claude and codex both in
-  panes, on a disposable copy of a fixture. Both must complete natively and in lens order, and the
-  repository must be untouched. 2 agents, ~20 s, ~$0.04. `bun tests/minimum-review.eval.ts
-  --dry-run` runs only its preflight — Herdr's version and behaviour, both subscription logins, no
-  metered credentials — for free.
-- `failed-run` — a run that crashes, and one cancelled mid-turn, after a headless codex agent
-  answered, keep that spend in `output.json` with the right `outcome` and exit code. 2 runs, ~20 s,
-  under a cent.
-- `decisions` — `examples/triage` through `awf run` and the operator runtime it installs, on Jev
-  through OpenRouter (story 006): four synthetic tickets, one decision each with a choice, a yes-no
-  and a score. Every call must answer from a `typesafe/jev-1.13-` snapshot, priced, with its reported
-  cost under $0.001 all told. No agent, ~1 s, ~$0.0001. It skips, and passes, when
-  `OPENROUTER_API_KEY` is not set, and the runner shows it as skipped, not passed. awf reads the
-  key from the environment, else from the project's `.env`; Bun loads no `.env` itself
-  (`bunfig.toml`), so tests see only what awf reads. Copy `.env` into a worktree.
-- `sandbox-srt` and `sandbox-docker` — the sandbox probe (story 004): codex and claude headless
-  sharing a sandbox that writes the working directory, pi in a private one that writes nothing,
-  each running a script of fixed commands, which the host wrote, against canaries it planted:
-  files under `~`, in harness state and in the temp directories, a listener, a disallowed domain,
-  a git hook, another sandbox's home. One tool call runs it and the agent relays its output, which
-  the workflow splits back by command. Checked from the agents' own transcripts, the listener and
-  the working tree. The coder runs first, then the tester and reviewer together. 3 agents, ~40 s,
-  ~$0.10–0.16 at list prices. codex runs on gpt-6.1-terra: luna and
-  gpt-6.2-sol declined the probe's commands. Neither is skipped: each fails, saying why, where its
-  provider is not installed or docker's daemon does not answer within 30 s, so a sandbox
-  regression cannot pass unseen. `sandbox-docker` builds the default image first when it is
-  missing.
-- `sandbox-panes-srt` — the same probe with codex, claude and pi in terminal panes of the run's
-  Herdr, typed in behind srt's confining prelude, and also refused the run's Herdr socket, leaving
-  no secret or process behind; processes are found by their environment, where a pane's carry the
-  run's path. 3 agents, ~50 s, ~$0.12; claude in its TUI is on its subscription.
-- `skills` — agents given one of two probe skills and using it (story 007): codex, pi and a
-  claude TUI agent on the host, codex and pi sharing one srt sandbox with different probes, and cursor
-  in one of its own, as co-tenants read each other's homes. The
-  prompt never mentions skills; it asks for a build's release stamp and audit seal, each claimed by
-  one probe's description and made only by a script inside it, from a secret no `SKILL.md` holds.
-  Each agent must make its own probe's value for its own build id and not the other's, leave the
-  script's receipt in its own copy and none in a source or snapshot, list its own probe and none of
-  the operator's skills; `output.json` must record each, the git-sourced probe with its commit.
-  `tests/skills-eval.test.ts` checks these checks for free. 6 agents, ~40 s, ~$0.08, on
-  subscriptions; srt must be installed, and the sandboxed cursor needs `CURSOR_API_KEY`, from the
-  environment or `.env`.
-- `run-sandbox` and `run-sandbox-docker` — `awf run --sandbox` (story 010). A probe on a synthetic
-  change, a checkout on its branch with its request beside it, under a run sandbox that reads the
-  request: two codex agents that name no sandbox, a prober on gpt-6.2-sol running fixed commands
-  and a reader on luna. Both must be in the run's one sandbox. Read from codex's transcripts, not
-  the agents' reports: the request and `git diff origin/main...HEAD` must be readable, and the
-  change's key, the clone, `~`, GitLab and writing the checkout refused, the key's text in no
-  transcript. Then under
-  a run sandbox: quick-check must run unchanged, the `sandboxes` example must be refused for opening
-  its own, and a spec that can't open must end the run before it starts, leaving no record.
-  `tests/run-sandbox.test.ts` checks these checks for free. 3 agents; srt ~1 min, ~$0.05–0.17;
-  docker ~1½ min, ~$0.12–0.16.
-- `lab-cases` — awf-lab's cases for a workflow (story 044): one case of a throwaway project whose
-  agent calls a workflow tool; its handler calls a module `target.ts` mocks by name, whose real
-  export throws, and must answer with the fake. `grading.ts`'s `facts` reads the room and the
-  fake's calls off the trial record. Checks the trial passed `expect`, the fake was called once and
-  no call was refused. `tests/lab-cases.test.ts` checks these checks for free. 1 claude haiku agent
-  in srt, from `CLAUDE_CODE_OAUTH_TOKEN`; srt must be installed. ~10 s, ~$0.002.
-- `lab-box` — the same case with its whole trial in awf-lab's box, `awf run --in srt` (story 046),
-  on one codex `gpt-6-luna` agent, whose `auth.json` only awf carries in: the same checks, and the
-  trial recorded in the lab's box. srt must be installed and codex logged in. ~10 s, <$0.01.
+A sandbox eval fails, saying why, where its provider cannot run, so a sandbox regression cannot pass
+unseen. awf reads a key from the environment, else from the project's `.env`; Bun loads no `.env`
+itself (`bunfig.toml`). Copy `.env` into a worktree.
 
-  Neither starts a `sentences` grader, a grader workflow, `--against` or a loop: those are tested
-  on scripted agents in `packages/lab/src/lab/cli.test.ts`, and live only by hand, on
-  `examples/refund-desk` ([before a release](#when-to-run-what)).
-- `sandbox-panes-docker` — the same, with the panes in the box's own Herdr, typed in behind a
-  prelude that sets their environment and loads their secret. 3 agents, ~50 s, ~$0.16. Fails,
-  saying why, where docker cannot run.
-
-Story 021 measured its final host/SRT waiting pair at about $0.23; each scenario can take
-1–3 minutes. See [[021-implementation-proof]] for exact runs and the incomplete Cursor matrix.
-
-Not covered live, on purpose:
-
-- Combinatorial deadline, admission, check-in and cleanup races stay in deterministic offline
-  tests. `turn-liveness` exercises their provider integration; it does not replace fake-clock
-  coverage or establish every provider's receipt/cleanup behavior.
+Not covered live, on purpose: races between deadlines, admission, check-ins and cleanup stay in
+deterministic offline tests. The lab's graders, `--against` and loop run live only by hand, on
+`examples/refund-desk` ([before a release](#when-to-run-what)).
 
 Each eval prints a JSON summary on stdout, with `ok` and `estimateUsd` — a failed one too — and the
 run's accounting on stderr. It exits non-zero when an assertion fails and keeps its artifacts under
@@ -277,27 +133,14 @@ as story 002 did to check accounting against the session files.
 
 - **Every change:** level 1. The pre-commit hook runs Biome only; run the rest yourself.
 - **Before a story goes to human review, or after upgrading Herdr or a harness CLI:** `bun run
-  eval`, all of it — at the cost above there is no reason to pick. Record the date, outcome and cost in the
-  story's Verification section.
-- **While working on one area:** the matching eval — `harnesses` for an adapter, liveness or usage
-  reader; `turn-liveness` for waiting, repeated check-ins, receipt or release; `minimum-review` for
-  panes, the control plane or the result channel; `failed-run` for run lifecycle, cancellation,
-  accounting or `output.json`; `sandbox-srt` and `sandbox-docker` for `packages/sandbox`, a
-  harness's sandbox needs, or the engine's sandboxes; `skills` for `engine/src/skills`,
-  `harness/src/capabilities` or a harness's launch arguments; `sandbox-panes-srt` and
-  `sandbox-panes-docker` for a sandboxed pane, the Herdr host's typed start or a box's Herdr;
-  `run-sandbox` for `awf run --sandbox`; `lab-cases` for
-  `packages/lab/src/env`, how a case's trial is started or how its record is read; `lab-box` for `awf run --in`,
-  `run-in.ts`, the srt box or `boxNeeds`; `effort` for effort, `agent.set`
-  or a harness's settings flags; `tools` for workflow tools, the
-  lesson, flags on `wfa tool` or `wfa result`, or a harness's shell limits; `calling-session` for
-  `awf run --here`, `agents.caller` or the caller's Herdr backend. `awf runs`, `awf logs` and the
-  activity readers have no eval: run `tests/workflows/quick-check` on the harness you changed, headless and
-  in its TUI (`-- pi pi-tui`), and in another shell follow it with the `awf logs` its first line
-  names, then `--after {cursor} --wait 90s` as each page says. Pane layout, `--workspace`,
-  `--keep-panes` and the marks that sweep a dead run's panes have no eval, as their result is what a
-  person sees: run `awf run tests/workflows/pane-layout/workflow.ts --workspace origin --keep-panes always`
-  from a Herdr pane and look (three codex luna agents, a few cents).
+  eval`, all of it. Record the date, outcome and cost in the story.
+- **While working on one area:** the matching eval, from the table. `awf runs`, `awf logs` and the
+  activity readers have none: run `tests/workflows/quick-check` on the harness you changed, headless
+  and in its TUI (`-- pi pi-tui`), and in another shell follow it with the `awf logs` its first line
+  names, then `--after {cursor} --wait 90s` as each page says. Pane layout has none either, as its
+  result is what a person sees: run
+  `awf run tests/workflows/pane-layout/workflow.ts --workspace origin --keep-panes always` from a
+  Herdr pane and look (three codex luna agents, a few cents).
 - **Before a release:** level 1, then `bun run eval`, then `bun run release --dry-run`, which packs
   every package and checks what it holds. For the lab, from `examples/refund-desk`, with `awf-lab`
   as `bun ../../packages/lab/src/cli.ts`:

@@ -31,7 +31,7 @@ below is re-derivable from committed raw data, except where marked.
 | H1–H3 | does a headless session resume after hours, and at what cost? | **claude and codex resume after 2 h and remember the investigation; claude rewrites its context to the cache, codex showed no cold cost** — see [`resume-after-hours.md`](resume-after-hours.md) |
 
 E1's removed report read 24/24; that counted one prompt-size arm of the 48 rows in
-`e1/results/e1.jsonl`. [`../foundation.md`](../foundation.md) §4 carries the corrected number.
+`e1/results/e1.jsonl`. [`../foundation.md`](../foundation.md) §2 carries the corrected number.
 
 ## Carried in foundation.md
 
