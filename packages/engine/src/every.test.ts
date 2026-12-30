@@ -179,6 +179,33 @@ describe("wf.every", () => {
     const both = await testWorkflow(two, {});
     expect(() => both.value).toThrow("one timetable under a branch's name");
 
+    const refused = defineWorkflow({
+      meta: { name: "refused", description: "refused selects leave their names" },
+      file: import.meta.path,
+      events: { "refused.stop": Stop },
+      async run(wf) {
+        const hourly = () => wf.every({ every: "1h" });
+        const daily = () => wf.every({ every: "1d" });
+        const refusal = async (branches: Parameters<typeof wf.select>[0]) => {
+          try {
+            for await (const _ of wf.select(branches)) break;
+          } catch (error) {
+            return String(error);
+          }
+          return "";
+        };
+        const wrong = await refusal({ tick: hourly(), bad: 5 as never });
+        for await (const _ of wf.select({ tick: daily() })) break;
+        const conflicting = await refusal({ other: hourly(), tick: hourly() });
+        for await (const _ of wf.select({ other: daily() })) break;
+        return [wrong, conflicting];
+      },
+    });
+    expect((await testWorkflow(refused, {})).value).toEqual([
+      expect.stringContaining("bad"),
+      expect.stringContaining("select's tick"),
+    ]);
+
     const raced = defineWorkflow({
       meta: { name: "raced", description: "a race on wf.every" },
       file: import.meta.path,

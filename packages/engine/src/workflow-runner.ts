@@ -1340,14 +1340,20 @@ class WorkflowOwner {
     return { name: "at:due", from: branch, ...(due === undefined ? {} : { due }) };
   }
 
-  /** Refuses a second timetable under a branch's name, by which the lines know a `wf.every`. */
-  #keepTimetable(branch: string, schedule: Schedule | undefined): void {
-    const key = timetableKey(schedule);
-    if ((this.#repeated.get(branch) ?? key) !== key)
-      throw new Error(
-        `select's ${branch}: wf.every has one timetable under a branch's name; name the other branch something else`,
-      );
-    this.#repeated.set(branch, key);
+  /**
+   * Refuses a second timetable under a branch's name, by which the lines know a `wf.every`. Keeps none
+   * unless all are right: a refused select leaves its names to a later one.
+   */
+  #keepTimetables(timed: ReadonlyMap<string, TimedSource>): void {
+    const keys = [...timed].flatMap(([branch, source]) =>
+      source.kind === "every" ? [[branch, timetableKey(source.schedule)] as const] : [],
+    );
+    for (const [branch, key] of keys)
+      if ((this.#repeated.get(branch) ?? key) !== key)
+        throw new Error(
+          `select's ${branch}: wf.every has one timetable under a branch's name; name the other branch something else`,
+        );
+    for (const [branch, key] of keys) this.#repeated.set(branch, key);
   }
 
   /** Checks a wait may begin here: one at a time, outside a tool's handler, in an open scope. */
@@ -1485,8 +1491,6 @@ class WorkflowOwner {
         return found ? [[branch, found] as const] : [];
       }),
     );
-    for (const [branch, source] of timed)
-      if (source.kind === "every") this.#keepTimetable(branch, source.schedule);
     const pairs = given.map(
       ([branch, source]) =>
         [
@@ -1497,6 +1501,7 @@ class WorkflowOwner {
         ] as const,
     );
     this.#checkSources("select", pairs);
+    this.#keepTimetables(timed);
     const fixed = pairs.map(([, take]) => take);
     // Read at each pass of the wait: a time follows the state, or its timetable, as it moves.
     const moving = (state: WaitState): WaitTake[] =>

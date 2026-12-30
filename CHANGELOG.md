@@ -22,6 +22,7 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - `agent.compact()` works as the first operation of a pane agent that continues a session: one an
   earlier attempt left, or a fork. It failed at once with "there is nothing to compact before the
   first turn". `agentswf/testing` allows it too.
+- A `wf.select` that is refused no longer keeps the names of its `wf.every` branches from a later one.
 
 ## 0.6.1 — 2026-12-30
 
