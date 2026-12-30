@@ -276,6 +276,7 @@ one, or the `--timeout`, whichever is sooner. An agent that finds the answer its
 | claude | yes | yes, where the pane confirms delivery; not a sandboxed claude TUI agent without a run-local home |
 | codex | yes | no |
 | pi | yes | no |
+| agy | yes | no |
 | cursor | no | no |
 
 Elsewhere it is refused `unsupported`, and the agent sends without waiting and says where the

@@ -143,8 +143,6 @@ A runtime for a small job:
   cache, which costs a tenth of fresh input or less. A [fork](/guide/agents#compact-switch-fork)
   starts from its parent's cache too. Switching an agent's model loses it. A session grown long
   can be compacted.
-- **claude in its TUI**, the default, stays on your plan; headless claude is per token
-  ([why](/guide/harnesses#subscription-and-metered)).
 - **A decision instead of an agent.** A closed question about some text, such as which team owns
   a ticket, is a [decision](/guide/decisions): no agent starts, and it answers in about 200 ms.
   It bills your OpenRouter account per token, though far less than an agent's turn.

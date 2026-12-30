@@ -14,8 +14,7 @@ and an event waits, and once the harness exits a run with events is woken for it
 --session opens another session in the agent's place: a copy an earlier awf open made, as it is;
 or one of the agent's earlier sessions, as its latest would be.
 -p asks one question headless and prints the answer; the text is its argument, or stdin without
-one. It runs as the agent's turns ran, without prompts, in its sandbox when it had one; on
-claude, billed per token headless, it is refused unless the agent ran metered.
+one. It runs as the agent's turns ran, without prompts, in its sandbox when it had one.
 As the harness exits, awf prints the command that opens the same session again.
 
 With --json, -p prints {"v": 1, "session", "forkedFrom"?, "reply", "again"}, or a refusal whose
