@@ -13,6 +13,10 @@ export function resolveExecution(
   aliases: RuntimeAliases,
 ): AgentExecution {
   if (typeof selection === "string") return resolveAlias(selection, aliases);
+  if (typeof selection !== "object" || selection === null)
+    throw new Error(
+      `not a runtime: ${JSON.stringify(selection)}; use an alias's name, { harness, model } or { alias }`,
+    );
   if ("alias" in selection) {
     const resolved = resolveAlias(selection.alias, aliases);
     for (const field of ["harness", "model"] as const) {

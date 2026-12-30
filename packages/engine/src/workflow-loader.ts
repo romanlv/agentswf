@@ -88,7 +88,12 @@ export async function loadWorkflowFile(
 
 /** A file that doesn't parse says where; Bun gives each error's position apart from its message. */
 function loadProblem(error: unknown): string {
-  if (error instanceof AggregateError) return error.errors.map(loadProblem).join("\n");
+  if (error instanceof AggregateError) {
+    const each = error.errors.map(loadProblem);
+    // Bun's own message only counts parse errors; one a workflow threw may say what they don't.
+    const parsing = each.length > 0 && error.errors.every((one) => one?.position);
+    return (parsing || !error.message ? each : [error.message, ...each]).join("\n");
+  }
   const at = (error as { position?: { file: string; line: number; column: number } | null } | null)
     ?.position;
   return at ? `${at.file}:${at.line}:${at.column}: ${messageOf(error)}` : messageOf(error);

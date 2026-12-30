@@ -15,7 +15,7 @@ export function readSkillSources(skills: unknown): SkillSource[] {
         `skill ${JSON.stringify(skill)}: name a source, { path } or { repo, skill, ref? }`,
       );
     }
-    const source = skill as Record<string, unknown> | null;
+    const source = typeof skill === "object" ? (skill as Record<string, unknown> | null) : null;
     if (source && "path" in source && !("repo" in source) && !("skill" in source)) {
       return { path: absoluteSkillPath(source.path) };
     }

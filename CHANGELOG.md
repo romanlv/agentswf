@@ -23,6 +23,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   earlier attempt left, or a fork. It failed at once with "there is nothing to compact before the
   first turn". `agentswf/testing` allows it too.
 - A `wf.select` that is refused no longer keeps the names of its `wf.every` branches from a later one.
+- A workflow file that throws an `AggregateError` is reported with that error's own message, and a
+  `runtime` or a skill that isn't one says what it may be.
 
 ## 0.6.1 — 2026-12-30
 

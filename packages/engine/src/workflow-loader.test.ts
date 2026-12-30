@@ -6,6 +6,7 @@ import * as workflowSurface from "@agentswf/contract/workflow";
 import * as typebox from "typebox";
 import * as typeboxValue from "typebox/value";
 import { loadWorkflowFile } from "./workflow-loader";
+import { testWorkflow } from "./workflow-testing";
 
 const folders: string[] = [];
 
@@ -76,4 +77,43 @@ test("a semver meta.version loads", async () => {
     };`,
   );
   expect((await loadWorkflowFile("x.js", folder)).workflow.meta.version).toBe("1.2.0-rc.1");
+});
+
+test("an AggregateError a workflow file throws keeps its own message; Bun's, a count, is left out", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "awf-aggregate-"));
+  folders.push(folder);
+  const refusal = async (name: string, text: string) => {
+    await writeFile(join(folder, name), text);
+    return loadWorkflowFile(name, folder).then(
+      () => "loaded",
+      (error: Error) => error.message,
+    );
+  };
+  expect(await refusal("none.js", 'throw new AggregateError([], "no key is set");')).toBe(
+    "no key is set",
+  );
+  expect(
+    await refusal("one.js", 'throw new AggregateError([new Error("A is missing")], "no key");'),
+  ).toBe("no key\nA is missing");
+  const twice = await refusal("twice.js", "const a = 1;\nconst a = 2;\nconst a = 3;\n");
+  expect(twice.split("\n")).toEqual([
+    expect.stringContaining("twice.js:2:7: "),
+    expect.stringContaining("twice.js:3:7: "),
+  ]);
+});
+
+test.each([
+  [{ runtime: 5 }, "not a runtime: 5; use"],
+  [{ runtime: null }, "not a runtime: null; use"],
+  [{ runtime: "claude", skills: [5] }, "not a skill source: 5; use"],
+])("an agent opened with %j is refused, saying what it may be", async (wrong, reason) => {
+  const opening = workflowSurface.defineWorkflow({
+    meta: { name: "opening", description: "opens an agent wrongly" },
+    async run(wf) {
+      await wf.agents.open({ key: "a", ...wrong } as never);
+      return null;
+    },
+  });
+  const run = await testWorkflow(opening, {});
+  expect(() => run.value).toThrow(reason);
 });
