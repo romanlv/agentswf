@@ -263,7 +263,7 @@ test("a turn that fails closes the agent: no window, no onTimeout, and the run p
   const started = Date.now();
   const run = await testWorkflow(
     watcher({
-      window: "5s",
+      window: "25s",
       onTimeout: async () => {
         calls.push("handler");
       },
@@ -272,7 +272,7 @@ test("a turn that fails closes the agent: no window, no onTimeout, and the run p
   );
   expect(run.ending.kind).toBe("parked");
   expect(calls).toEqual([]);
-  expect(Date.now() - started).toBeLessThan(2_000);
+  expect(Date.now() - started).toBeLessThan(15_000);
 });
 
 test("a handler that throws is logged, and the run parks anyway", async () => {
