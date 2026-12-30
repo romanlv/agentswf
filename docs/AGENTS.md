@@ -1,4 +1,3 @@
-
-- use wiki style links `[[link]]`
-- Outside fenced code blocks, placeholders should be written as {var},  xml tags break preview in Obsidian
-- use comments are usually inside %% comment %% , they should be replaced when addressed
+- Link between docs with `[[wikilinks]]` or relative Markdown links; both are used here.
+- Outside code, write placeholders as {var}: a `<var>` breaks the Obsidian preview.
+- The owner's comments sit inside `%% … %%`. Replace each once it is addressed.
