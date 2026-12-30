@@ -6,7 +6,7 @@ status: active
 
 # Todo
 
-This directory is the inbox for possible stories discovered while refining or implementing another
+This directory holds possible stories discovered while refining or implementing another
 story. Todo items are not approved scope and are not ready for implementation.
 
 Use a descriptive filename; numbering is assigned only when an item is promoted to a refined story.
@@ -112,20 +112,16 @@ process liveness without `ps`.
 - [[top-to-bottom-workflows]] — an event workflow is written in the order its work happens.
 - [[run-chat]] — a person talks to a run while it works, through a side agent a workflow takes whole.
 - [[test-clock-start]] — a fake outside a workflow test's run can't read its clock.
-- [[coordinator-app-trials]] — an app and an existing host drive a run as its coordinator.
 - [[linux-host-sandbox]] — a sandbox on the host on Linux, where awf refuses srt (X24).
 - [[split-large-modules]] — the repository's own.
 
 ### P3
 
 - [[comparison-efficiency]], [[loop-next]] — the loop's next version, when it runs again.
-- [[live-spend-limits]], [[plan-percent-value]] — what spend records enforce and are worth.
-- [[serve-several-projects]] — one server, and `awf runs`, across projects.
+- [[live-spend-limits]] — a run stops at a spend threshold.
 - [[run-move]] — a project's runs move to another folder or host; waits on storage beyond local
   files.
-- [[workflow-in-sandbox]], [[sandbox-host-protection]], [[srt-install-check]] — containment's
-  edge cases.
+- [[workflow-in-sandbox]], [[sandbox-host-protection]] — containment's edge cases.
 - [[npm-launch]], [[scrub-private-references]], [[node-runtime]] — the launch.
-- [[workflow-test-generated-answers]], [[workflow-test-virtual-time]].
-- [[lab-case-groups]] — data that cases of several datasets share.
+- [[workflow-test-virtual-time]] — the engine's own deadlines run on a test's clock.
 - [[testing-crash-timing]] — small, from a library built on awf.
