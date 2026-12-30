@@ -163,9 +163,8 @@ folder are not.
   An agent without a sandbox runs as the same user with `awf` on its path, and can do anything a
   holder can; a workflow that needs the guarantee sandboxes its agents.
 
-A question that closed with its route is `expired`. One case doesn't hold to that yet: a stage that
-throws leaves a question asked from outside it listed as open, and its reply is refused `closed`
-([[question-of-a-thrown-stage]]).
+A question that closed with its route, as when its stage throws, is `expired`: its asker is told and stops
+waiting.
 
 ### Operator authority
 

@@ -19,11 +19,38 @@ afterAll(() => {
   rmSync(coordinators, { recursive: true, force: true });
 });
 
-/**
- * A project whose workflow connects `keys` and lets the investigator ask the first; it returns once
- * `release` resolves, with what the investigator's answer said.
- */
-function project(keys = ["coordinator"]) {
+/** The investigator may ask each key for the whole run, which returns what the answer said. */
+const ASKS = `
+  const investigator = await workflow.agents.open({ key: "investigator", runtime: "claude" });
+  const connected = [];
+  for (const key of keys) connected.push(await workflow.participants.connect({ key }));
+  for (const coordinator of connected)
+    await workflow.messages.allow({ between: [investigator, coordinator], purpose: "Ask." });
+  const { outcome } = await investigator.run({ prompt: "Ask." });
+  return outcome.kind === "answered" ? outcome.value : outcome.kind;`;
+
+/** The investigator runs outside the stage it may ask in, which throws once the test writes `throw`. */
+const STAGE_THROWS = `
+  const written = async (name) => {
+    while (!(await Bun.file(import.meta.dir + "/" + name).exists())) await Bun.sleep(10);
+  };
+  const investigator = await workflow.agents.open({ key: "investigator", runtime: "claude" });
+  const coordinator = await workflow.participants.connect({ key: keys[0] });
+  const granted = Promise.withResolvers();
+  const stage = workflow.stage("triage", async () => {
+    await workflow.messages.allow({ from: investigator, to: coordinator, purpose: "Ask." });
+    granted.resolve();
+    await written("throw");
+    throw new Error("triage broke");
+  }).catch((error) => error.message);
+  await granted.promise;
+  const { outcome } = await investigator.run({ prompt: "Ask." });
+  await stage;
+  await written("return");
+  return outcome.value;`;
+
+/** A project whose workflow does `run`, its investigator asking the first of `keys`. */
+function project(keys = ["coordinator"], run = ASKS) {
   const cwd = runDirs.tempRunDir();
   const home = runDirs.tempRunDir();
   const module = `
@@ -31,14 +58,8 @@ function project(keys = ["coordinator"]) {
       kind: "awf.workflow/v1",
       meta: { name: "investigate", description: "asks a coordinator" },
       async run(workflow) {
-        const investigator = await workflow.agents.open({ key: "investigator", runtime: "claude" });
         const keys = ${JSON.stringify(keys)};
-        const connected = [];
-        for (const key of keys) connected.push(await workflow.participants.connect({ key }));
-        for (const coordinator of connected)
-          await workflow.messages.allow({ between: [investigator, coordinator], purpose: "Ask." });
-        const { outcome } = await investigator.run({ prompt: "Ask." });
-        return outcome.kind === "answered" ? outcome.value : outcome.kind;
+        ${run}
       },
       prepare() { return null; },
     };`;
@@ -52,7 +73,11 @@ function project(keys = ["coordinator"]) {
             `${JSON.stringify({ version: WIRE_VERSION, command: "send", peer: keys[0], text: "Merge or keep two?", awaitReply: true })}\n`,
           );
         } else if (turn.kind === "deliver") {
-          await submit(turn.binding!, turn.prompt.includes("Keep two.") ? "kept" : "other");
+          await submit(
+            turn.binding!,
+            turn.prompt.match(/No reply from .*/)?.[0] ??
+              (turn.prompt.includes("Keep two.") ? "kept" : "other"),
+          );
         }
       },
     }),
@@ -122,6 +147,30 @@ describe("awf reply and awf send", () => {
     expect(answered[0]).toMatchObject({ via: "command" });
     // The run has ended: both commands say so.
     expect(JSON.parse((await reply("Late.")).stdout)).toMatchObject({ code: "ended" });
+  });
+
+  test("a question whose stage throws expires, its asker told, and a late reply is refused", async () => {
+    const { cwd, awf, write } = project(["coordinator"], STAGE_THROWS);
+    await write("flow.js");
+    const running = awf(["run", "--json", "flow.js"]);
+    const question = await openQuestion(awf);
+    await Bun.write(join(cwd, "throw"), "");
+    const expired = async () =>
+      (await awf(["inbox", question.ref, "--json"])).stdout
+        .split("\n")
+        .map((line) => JSON.parse(line) as InboxItemJson)
+        .find((item) => item.kind === "expired");
+    for (let tries = 0; tries < 200 && !(await expired()); tries += 1) await Bun.sleep(20);
+    expect(await expired()).toMatchObject({ id: question.id, reason: "cancelled" });
+    expect((await awf(["inbox", "--open", "--json"])).stdout).toBe("");
+    for (const to of [[], ["--to", question.id]]) {
+      const late = await awf(["reply", question.ref, "investigator", ...to, "Late.", "--json"]);
+      expect(JSON.parse(late.stdout)).toMatchObject({ code: "expired" });
+    }
+    await Bun.write(join(cwd, "return"), "");
+    expect(JSON.parse((await running).stdout).value).toBe(
+      "No reply from coordinator: its route closed when stage triage ended.",
+    );
   });
 
   test("refusals: no such run, an unknown agent, two coordinators and no --as, text from stdin", async () => {

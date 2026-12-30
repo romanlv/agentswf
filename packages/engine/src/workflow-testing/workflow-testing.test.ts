@@ -734,6 +734,19 @@ describe("testWorkflow", () => {
     });
   });
 
+  test("a process held up for longer than stall has not stalled", async () => {
+    const run = await runTest(solo(), {
+      stall: "0.2s",
+      agents: {
+        solo: answer(() => {
+          Bun.sleepSync(300);
+          return "ok";
+        }),
+      },
+    });
+    expect(run.ending.kind).toBe("completed");
+  });
+
   test("reading the value of a run whose workflow threw throws, with the throw as the cause", async () => {
     const run = await runTest(
       workflowOf<null, null>(async () => {

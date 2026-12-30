@@ -236,8 +236,6 @@ class Attempt {
   }
 
   async #endStage(throws: boolean): Promise<void> {
-    // `docs/stories/todo/question-of-a-thrown-stage.md`: a question to the lead outlives its thrown stage, and can't be answered.
-    await this.#leadAnswers();
     const stage = this.#stage;
     if (!throws) {
       this.messaging.finishing(stage);
@@ -246,6 +244,11 @@ class Attempt {
     } else
       for (const key of AGENTS) if (this.messaging.current(key)?.scope === stage) this.#stop(key);
     this.messaging.closeScope(stage);
+    for (const { message, awaitsReply } of this.sent())
+      if (awaitsReply && !this.#routeOf.get(message)?.open)
+        expect(this.#ends("request-ended", message), "a question outlives its route").toHaveLength(
+          1,
+        );
     this.#stage = this.messaging.scope("stage");
   }
 
