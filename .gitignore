@@ -21,3 +21,10 @@ docs/.obsidian/workspace*.json
 .cases/
 
 **/syncthing-folder-*
+
+/video/*
+.DS_Store
+
+# Personal application blurb, kept local
+/docs/pitch.md
+patches/
