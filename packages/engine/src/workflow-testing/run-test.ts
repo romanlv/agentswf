@@ -391,6 +391,12 @@ const TEST_WINDOW_MS = 100;
 /** Well within `stall`, so a run about to park on a slow machine is not taken for a stalled one. */
 const WAIT_POLL_MS = 100;
 
+/**
+ * `stall` is counted in this many timers, one after another: a process a loaded machine didn't run
+ * for seconds was held up, not stalled, and loses one of them.
+ */
+const STALL_TICKS = 20;
+
 const WAITED_OUT = "the test ended the attempt: everything left waited on a participant";
 
 /**
@@ -520,9 +526,9 @@ export async function runTest<Result extends JsonValue>(
   let stall: ReturnType<typeof setTimeout> | undefined;
   /** The test ended the attempt: everything left waited on a coordinator's script. */
   let waitedOut = false;
-  const arm = (ms: number) => {
+  const arm = (ms: number, ticks = STALL_TICKS) => {
     clearTimeout(stall);
-    stall = setTimeout(stalled, ms);
+    stall = setTimeout(() => (ticks > 1 ? arm(ms, ticks - 1) : stalled()), ms / STALL_TICKS);
   };
   const stalled = () => {
     const open = coordinators.open();
@@ -690,7 +696,9 @@ export async function runTest<Result extends JsonValue>(
     });
     const result = await runWorkflow(watched, args, {
       runRoot,
-      livenessPolicy: { quietMs: 1, responseMs: 500, deliveryMs: 500, releaseMs: 1000 },
+      // A scripted turn always ends, so its release is given what a live one's is: `stall` is what
+      // ends a run that hangs.
+      livenessPolicy: { quietMs: 1, responseMs: 500, deliveryMs: 500, releaseMs: 60_000 },
       waitPollMs: WAIT_POLL_MS,
       // A workflow's own default hour would stall its test; one it gives is kept.
       defaultWindowMs: TEST_WINDOW_MS,

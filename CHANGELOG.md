@@ -14,6 +14,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - A question still unanswered when the stage that allowed its route throws ends there, and its asker is
   told. A person's stayed in `awf inbox` though `awf reply` refused it as `closed`, its asker waiting until the
   attempt ended; an agent was told to reply, and refused. A late reply is refused as `expired`.
+- In `agentswf/testing`, a loaded machine that holds the test up for a second or more no longer fails the run
+  with `cleanup-unresolved`, or calls it stalled.
 
 ## 0.6.1 — 2026-12-30
 
