@@ -25,8 +25,8 @@ Whether another awf process lives is read one way everywhere, from a lock that p
 from `ps`. So the engine inside `awf run --in srt`, where `ps` is refused, reads it as the host
 does.
 
-It matters now: the aim (todo README, 2026-11-02) is a run that parks with no process left, and
-cleanup today runs only in the dying process. A dead awf's leftovers are the P0.
+It is the P0: the aim is a run that parks with no process left, and cleanup today runs only in the
+dying process. Nothing here is built; the questions below are the owner's.
 
 ## How it works
 
@@ -68,24 +68,7 @@ path a record names. A group is killed only when its leader is gone or is still 
 started it (below); a path is removed only under awf's own prefixes. Anything the sweep cannot
 tell is left, and said.
 
-## Scope
-
-In scope:
-
-- The owner record, version 1, its lock, and its reader and writer; `owner` on an attempt.
-- What each owner kind writes: `awf run` (by hand, detached by `awf emit` or `awf tick`, and the
-  awf inside a box), `awf tick`, `awf open`, `awf test` and a workflow's tests, the lab.
-- One sweep, at the start of every command that writes a record, on `--continue` of any run, and
-  in `awf tick`; it replaces `stopCrashed`.
-- One reading of liveness for attempts, run locks and `awf open`'s claim, `--here`'s caller
-  marks and Herdr workspace marks; `ps` leaves the engine but `groups.ts`'s leader check.
-- `awf tick`'s reap of an ended attempt still alive and of one past its deadline; a default
-  deadline for a woken attempt.
-- What leaves a sandbox's process group (`setsid`), and the conformance cases that prove each
-  provider ends it.
-- `awf run` refusing, first thing, inside codex's sandbox.
-
-Out of scope:
+## Out of scope
 
 - Ending an owner that is alive: the lab's `awf run` children run on when the lab dies, as owners
   of their own; a box's inner run finishes before its box is swept (Q2).
@@ -95,53 +78,53 @@ Out of scope:
   run ([[stopped-run-recovery]]).
 - A limit on live runs or agents ([[concurrent-agents]]).
 - Containing an agent that hides on purpose (a cleared environment, a double fork into another
-  uid): security edge cases wait (todo README, Priorities).
+  uid): security edge cases wait.
 
 ## Context and evidence
 
 What the cleanup audit (2026-10-29) reproduced or counted, checked against the code 2026-11-29:
 
-- Fact: every harness command runs in a session of its own (`harness/src/command.ts`,
+- Every harness command runs in a session of its own (`harness/src/command.ts`,
   `runProcess`, `detached: true`, so `setsid`). Its group is killed when the command ends, and by a
   `process.on("exit")` hook over the in-memory `running` set, which `SIGKILL` skips. `SIGTERM` and
   `SIGHUP` skip it too in a caller without awf's signal handlers (`cancelOnSignals` in
   `engine/src/operator-cli.ts` serves `awf` alone; `bun test`, the lab and scripts have none). The
   audit found a harness group under PID 1 after each.
-- Fact: `stopCrashed` (`engine/src/stop-crashed.ts`) kills only the dead attempt's own group and
+- `stopCrashed` (`engine/src/stop-crashed.ts`) kills only the dead attempt's own group and
   sweeps its Herdr session, and runs only when an event run is continued (`operator-cli.ts`, the
   continue path). Its own comment says a harness's orphaned group isn't reached.
-- Fact: srt's `release` and `close` kill the groups named in pid files under the sandbox's
+- Srt's `release` and `close` kill the groups named in pid files under the sandbox's
   directory, `pids/{agent}/` (`sandbox/src/srt/index.ts`, `LaunchedGroups` in `groups.ts`), and
   remove its short directories in `/private/tmp/awf-doors-*`. After `SIGKILL` of awf nothing reads
   them; `killAll()` by hand ended srt's `cli.js` and the agent under it.
-- Fact: a docker box ends itself at its deadline plus 10 minutes (`EXPIRY_GRACE_SECONDS`), its
+- A docker box ends itself at its deadline plus 10 minutes (`EXPIRY_GRACE_SECONDS`), its
   network at the next docker open (`sweepExpired`). A run with no `--timeout` gives a sandbox the
   harness bound, 7 days (`harnessDeadline`, `engine/src/deadlines.ts`), so a crashed run's box
   lives a week.
-- Fact: the result control plane makes `{CONTROL_PLANE_ROOT}/awf-doors-*` and only `close()`
+- The result control plane makes `{CONTROL_PLANE_ROOT}/awf-doors-*` and only `close()`
   removes it (`engine/src/control-plane.ts`); the audit counted 267 in `/tmp` on one machine.
   `awf open` makes `awf-open-*`, a workflow's tests `awf-test-*`, the lab `awf-lab-*`.
-- Fact: `awf test` spawns `bun test` as a plain child, not detached, and kills it at its own exit
+- `awf test` spawns `bun test` as a plain child, not detached, and kills it at its own exit
   (`engine/src/test-command.ts`); a `SIGKILL` leaves it, and what the tests started.
-- Fact: `awf run --in` makes `~/.awf/boxes/{uuid}` (a home holding copied logins) and
+- `awf run --in` makes `~/.awf/boxes/{uuid}` (a home holding copied logins) and
   `/private/tmp/awf-box-*`, removed by `finish()` once the box exits (`engine/src/run-in.ts`). The
   box is the outer awf's child, not detached, so the run inside outlives an outer `SIGKILL`. The
   inner awf's `HOME` is the box's home, which goes with the box; each continue of a boxed run is a
   new box.
-- Fact: even a clean release misses a process that calls `setsid`. The audit ran "fork and exit;
+- Even a clean release misses a process that calls `setsid`. The audit ran "fork and exit;
   setsid; exec sleep" in an srt sandbox; after `release()` and `close()` the `sleep` ran on under
   PID 1. Orphaned codex app-server daemons were found on the same machine. The conformance suite's
   `pgrep` checks use only a `sleep &` that stays in the group.
-- Fact: liveness is pid plus `ps -o lstart=` in four records, and `unknown` (no `ps`) reads four
+- Liveness is pid plus `ps -o lstart=` in four records, and `unknown` (no `ps`) reads four
   ways: not alive in `sameProcess` (`runs.ts`), alive in `gone` (`run-lock.ts`), running and
   unchecked in `statusOf` (`run-state.ts`), unknown in the workspace marks' `liveness`. In
   `awf run --in srt` every check of another process is `unknown`, so a continue there claims beside
   a live attempt, and a lock a killed holder left is waited on 120 s and refused.
-- Fact: a woken attempt is `awf run --continue` started detached by `wake.ts`, with no
+- A woken attempt is `awf run --continue` started detached by `wake.ts`, with no
   `--timeout`, so no deadline; a body that blocks the event loop never fires its own timers, and
   `awf tick` answers a live run with `nudgeLive: false` and leaves it. `previousGone` stops a live
   previous attempt after five minutes, but only when a new attempt is claimed.
-- Measured: `experiments/liveness/` (2026-10-07, macOS 26 and Linux in `oven/bun:1`; sqlite on
+- Measured with `experiments/liveness/` (2026-10-07, macOS 26 and Linux in `oven/bun:1`; sqlite on
   macOS 2026-11-29). A Unix socket reads a `SIGSTOP`ped holder as dead after 128 checks on macOS
   (`kern.ipc.somaxconn`), and a refused connect cannot tell a reused pid from a stopped one. A lock
   reads every case right: `flock` through `bun:ffi` on both systems, and an exclusive `bun:sqlite`
@@ -153,8 +136,7 @@ What the cleanup audit (2026-10-29) reproduced or counted, checked against the c
   (task 9).
 - Constraint: foundation §10, "crash recovery": built when "the record each owner writes as it
   launches is designed". This story is that design.
-- Constraint: boundary 4: `sandbox` imports contract only; boundary 5: the lab imports contract
-  only. The record's type is contract's, pure; each writer does its own I/O.
+- Constraint: `sandbox` and the lab import contract only (`scripts/check-boundaries.ts`). The record's type is contract's, pure; each writer does its own I/O.
 - Constraint: ADR 0015: a project's runs run on its own engine, so engines of several versions
   read one `~/.awf/owners`.
 
@@ -168,7 +150,8 @@ What the cleanup audit (2026-10-29) reproduced or counted, checked against the c
   `claimAttempt`, `previousGone`; `run-state.ts` — `statusOf`; `run-lock.ts` — `Holder`, `gone`;
   `here.ts` — `claimCaller`; `herdr-workspace-marks.ts` — `WorkspaceMark` (to v3), `liveness`;
   `herdr-run-session.ts` — the mark sweep, without starting a server; `wake.ts` — the launch's
-  default `--timeout`; `tick-command.ts` — the sweep and reap; `stop-crashed.ts` — removed.
+  default `--timeout`; `tick-command.ts` and
+  `tick-wakes.ts` — the sweep and reap; `stop-crashed.ts` — removed.
 - `packages/engine/src/control-plane.ts`, `run-in.ts`, `open-command.ts`, `test-command.ts`,
   `workflow-testing/run-test.ts` — record what each makes.
 - `packages/harness/src/command.ts` — `runProcess` reports each group it starts and ends to a
@@ -245,6 +228,9 @@ What the cleanup audit (2026-10-29) reproduced or counted, checked against the c
   file system) reads live: what waits on it waits, and is said.
 
 ### What each owner writes
+
+Commands added since this was drafted aren't placed yet: `awf schedule run` and `awf tick`'s
+`awf schedule fire` children, which launch runs detached, and `awf wake`.
 
 | Owner | Writes, besides itself |
 | --- | --- |
@@ -360,21 +346,6 @@ Alternatives rejected:
 - **Sweeping `/tmp/awf-*` by age, with no record** — cannot tell a live run's directory from a
   dead one's.
 
-## Tasks at a glance
-
-- [ ] 1. The owner record and its lock; `awf run` records its directories; the sweep removes a
-  dead owner's.
-- [ ] 2. Harness groups and `awf test`'s `bun test`, recorded and swept.
-- [ ] 3. Sandboxes and boxes: the provider's `sweep(left)`, srt, docker, a box's own owners and
-  logins.
-- [ ] 4. One reading of liveness: attempts, locks, caller and workspace marks name owners;
-  `--continue` sweeps; `stopCrashed` and `ps` leave the engine.
-- [ ] 5. Every owner kind: `awf tick`, `awf open`, a workflow's tests, the lab.
-- [ ] 6. `awf tick` reaps an ended or overdue attempt; a woken attempt gets a deadline.
-- [ ] 7. What leaves a sandbox's group: the marker, and the conformance cases.
-- [ ] 8. `awf run` refuses inside codex's sandbox (independent).
-- [ ] 9. Docs: `run-record.md`, foundation §10, the ADR, status, CHANGELOG.
-
 ## Open questions
 
 ### 1. The record and its lock
@@ -400,7 +371,7 @@ Alternatives rejected:
 
 ### 5. The lab
 
-- **Q4.** The lab writes its own record with a second writer (boundary 5 keeps it off the
+- **Q4.** The lab writes its own record with a second writer (the import rules keep it off the
   engine's), for what is only `awf-lab-*` directories? Recommended: yes, as decided, with the
   format and its check in contract so both writers are held to one type; the alternative is the
   lab clearing its own directories at its next start, with no record.
@@ -436,10 +407,9 @@ Alternatives rejected:
 - **M6.** `awf run` in codex's sandbox with task 8's refusal: codex asks to escalate, and the run
   then passes, with no `EPERM`.
 
-## Task details
+## Tasks
 
-Every task runs the template's five steps (plan, implement, review by two subagents, resolve,
-verify) before the next begins.
+In this order; task 8 is independent.
 
 ### 1. The owner record and its lock
 
@@ -529,41 +499,10 @@ Done when: every link resolves and no doc says `processStart`.
 
 ## Verification
 
-Automated:
-
-- [ ] Each task's focused tests, above.
-- [ ] `bun test`, `bunx tsc --noEmit`, `bun run scripts/check-boundaries.ts`, `bun run check`.
-- [ ] The srt and docker local tests and `box.local.test.ts` (free, no model).
-
-Manual or live evaluation (cheap models, cents):
-
-- [ ] One claude haiku headless turn, its `awf run` `SIGKILL`ed mid-turn: after the next `awf run`
-  starts, `pgrep` finds no claude of that run.
-- [ ] One codex turn in srt whose app-server daemon `setsid`s: after release, none is left.
-- [ ] M4 on a real run, `--in srt`, with one claude turn.
-
-## Review record
-
-None yet.
-
-## Readiness
-
-- [ ] Outcome and boundaries are concrete.
-- [x] Relevant implementation, callers, and tests are mapped.
-- [ ] Evidence and research support the proposed design. (M1, M2, M3.)
-- [ ] Expensive interface, record-format, and stage-gate decisions are settled. (The record, Q1,
-  Q3; the seam's `sweep`.)
-- [x] Tasks are ordered, coherent, and independently verifiable.
-- [ ] Open questions are resolved or explicitly moved out of scope.
-
-## Implementation notes
-
-## Human review
-
-- [ ] Every task is complete and story-level verification passes.
-- [ ] Set the story status to `awaiting-human-review` and present the outcome, architecture
-  decisions, task-level subagent findings and dispositions, exact verification results, deviations,
-  and remaining risks.
-- [ ] Record the human's explicit approval or requested changes here.
-- [ ] If changes are requested, return to the affected task and repeat its review and verification.
-- [ ] Only after explicit approval, mark the story `done` and update `Stories at a glance`.
+- `bun test`, `bunx tsc --noEmit`, `bun run scripts/check-boundaries.ts`, `bun run check`; the srt and
+  docker local tests and `box.local.test.ts` (free, no model).
+- Live, on cheap models, for cents:
+  - One claude haiku headless turn, its `awf run` `SIGKILL`ed mid-turn: after the next `awf run` starts,
+    `pgrep` finds no claude of that run.
+  - One codex turn in srt whose app-server daemon `setsid`s: after release, none is left.
+  - M4 on a real run, `--in srt`, with one claude turn.

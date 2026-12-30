@@ -64,5 +64,5 @@ same; only a harness that will not settle is given up.
 
 - Reopening or moving a session still needs an identity observer and its own release proof
   ([[herdr-pane-settlement]]). Native-turn release does not establish that detached processes
-  or external jobs stopped. Story 021's measured support is recorded in [[021-implementation-proof]].
+  or external jobs stopped. Story 021's measured support is recorded in [[turn-liveness-and-limits]].
 - What an operator typing into a driven pane mid-turn does to settlement. Not measured.
