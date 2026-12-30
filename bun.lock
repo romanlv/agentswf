@@ -26,7 +26,7 @@
     },
     "packages/agentswf": {
       "name": "agentswf",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "bin": {
         "awf": "./src/awf.ts",
       },
@@ -38,11 +38,11 @@
     },
     "packages/contract": {
       "name": "@agentswf/contract",
-      "version": "0.6.0",
+      "version": "0.6.1",
     },
     "packages/definitions": {
       "name": "@agentswf/definitions",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "dependencies": {
         "@agentswf/contract": "workspace:*",
         "typebox": "^1.3.34",
@@ -51,7 +51,7 @@
     },
     "packages/engine": {
       "name": "@agentswf/engine",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "dependencies": {
         "@agentswf/contract": "workspace:*",
         "@agentswf/definitions": "workspace:*",
@@ -62,7 +62,7 @@
     },
     "packages/harness": {
       "name": "@agentswf/harness",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "dependencies": {
         "@agentswf/contract": "workspace:*",
         "@agentswf/sandbox": "workspace:*",
@@ -70,7 +70,7 @@
     },
     "packages/lab": {
       "name": "@agentswf/lab",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "bin": {
         "awf-lab": "./src/cli.ts",
       },
@@ -88,7 +88,7 @@
     },
     "packages/sandbox": {
       "name": "@agentswf/sandbox",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "dependencies": {
         "@agentswf/contract": "workspace:*",
       },

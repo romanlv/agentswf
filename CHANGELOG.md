@@ -9,6 +9,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+## 0.6.1 — 2026-12-30
+
 ### Fixed
 
 - A continue no longer forgets an earlier redo. After `--from-stage plan`, when that attempt and the
