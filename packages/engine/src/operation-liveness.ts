@@ -682,12 +682,14 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
             { unixMilliseconds: until },
             { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: until + stopMs } },
           ),
-          until + stopMs,
+          until,
+          false,
+          stopMs,
         );
       }
       beginAnswerRelease();
       return answerRelease
-        ? bounded(answerRelease, answerReleaseDeadline! + stopMs, true)
+        ? bounded(answerRelease, answerReleaseDeadline!, true, stopMs)
         : undefined;
     }
     return bounded(held.release(reason, { unixMilliseconds: until }), until);
@@ -719,14 +721,25 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
           : now(),
     };
   }
+  /**
+   * `afterMs` is waited once `until` is seen to pass, as the harness times its stop: code that froze
+   * the loop past both leaves the stop its whole time, and can postpone the end only once.
+   */
   async function bounded<T>(
     promise: Promise<T>,
     until: number,
     interruptOnStop = false,
+    afterMs = 0,
   ): Promise<T | undefined> {
-    let cancel = () => {};
+    const cancels: (() => void)[] = [];
     const expired = new Promise<undefined>((resolve) => {
-      cancel = schedule(until, () => resolve(undefined));
+      const expire = () => resolve(undefined);
+      cancels.push(
+        schedule(until, () => {
+          if (afterMs > 0) cancels.push(schedule(now() + afterMs, expire));
+          else expire();
+        }),
+      );
     });
     try {
       return await Promise.race([
@@ -735,7 +748,7 @@ export async function superviseOperation(options: Options): Promise<SupervisedOu
         ...(interruptOnStop ? [stopped.promise.then(() => undefined)] : []),
       ]);
     } finally {
-      cancel();
+      for (const cancel of cancels) cancel();
     }
   }
 }

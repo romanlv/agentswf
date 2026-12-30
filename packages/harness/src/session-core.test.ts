@@ -331,6 +331,44 @@ test("a stop that is not confirmed in time, or only stops watching, quarantines"
   expect(watching.stops).toHaveLength(0);
 });
 
+/** Holds the event loop, as synchronous workflow code does. */
+function freeze(milliseconds: number) {
+  const until = Date.now() + milliseconds;
+  while (Date.now() < until);
+}
+
+test("an answered turn is stopped and released after a freeze past its whole stop window", async () => {
+  const backend = lingering();
+  const { session, turn } = await backend.open();
+  const at = Date.now();
+  const releasing = turn.release(
+    "admitted",
+    { unixMilliseconds: at + 20 },
+    { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: at + 520 } },
+  );
+  freeze(700);
+  expect(await releasing).toMatchObject({ kind: "released", stopped: true });
+  expect(backend.stops).toHaveLength(1);
+  expect(await session.status()).toEqual({ state: "idle" });
+});
+
+test("a stop never confirmed after a freeze quarantines once its window has run", async () => {
+  const backend = lingering({ endsOnStop: false });
+  const { session, turn } = await backend.open();
+  const at = Date.now();
+  const releasing = turn.release(
+    "admitted",
+    { unixMilliseconds: at + 20 },
+    { answered: true, awaitCompletion: true, stopBy: { unixMilliseconds: at + 120 } },
+  );
+  freeze(200);
+  const resumed = Date.now();
+  expect(await releasing).toMatchObject({ kind: "quarantined" });
+  expect(Date.now() - resumed).toBeGreaterThanOrEqual(95);
+  expect(backend.stops).toHaveLength(1);
+  expect((await session.status()).state).toBe("quarantined");
+});
+
 test("fresh answered observation outlives an expired prompt observer", async () => {
   let clock = 10;
   const original = deferred<{

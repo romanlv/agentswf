@@ -372,9 +372,39 @@ test("an answered turn whose stop is never confirmed still fails", async () => {
   s.receive(0);
   await s.answer();
   await flush();
-  await s.advance(49);
+  await s.advance(25);
+  await s.advance(24);
   expect(s.events).not.toContain("terminal");
   await s.advance(1);
+  expect(await s.run).toMatchObject({ kind: "failed", reason: "cleanup-unresolved" });
+});
+test("an answer whose release and stop came due in one freeze is kept once the stop confirms", async () => {
+  const stopping = Promise.withResolvers<HarnessReleaseDisposition>();
+  const s = setup({ release: () => stopping.promise });
+  await flush();
+  s.receive(0);
+  await s.answer();
+  await flush();
+  // One step past both the release (25) and its stop (50): no timer ran in between.
+  await s.advance(60);
+  await s.advance(24);
+  stopping.resolve({
+    kind: "released",
+    stopped: true,
+    outcome: { ...completed, state: "cancelled" },
+  });
+  expect(await s.run).toMatchObject({ kind: "answered", cleanupUnresolved: false });
+});
+test("a workflow that keeps freezing the loop gets a stuck release one stop window, not more", async () => {
+  const s = setup({ release: () => new Promise(() => {}) });
+  await flush();
+  s.receive(0);
+  await s.answer();
+  await flush();
+  await s.advance(60);
+  expect(s.events).not.toContain("terminal");
+  await s.advance(60);
+  expect(s.events).toContain("terminal");
   expect(await s.run).toMatchObject({ kind: "failed", reason: "cleanup-unresolved" });
 });
 test("late receipt cannot re-arm the response timer after a newer waiting declaration", async () => {

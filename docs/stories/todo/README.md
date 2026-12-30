@@ -103,8 +103,6 @@ process liveness without `ps`.
 - [[events-so-far]] — a workflow reads the events that have arrived, without waiting.
 - [[repeating-stages]] — a stage repeats in a run that loops for weeks; may be [[workflow-state]]'s.
 - [[lab-report-ops]] — the report shows what each agent in a trial answered.
-- [[release-after-frozen-loop]] — an answered agent's release survives workflow code that blocked
-  the event loop.
 - [[finished-runs-build-up]] — awf deletes no run, and schedules make many.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
 - [[context-size]], [[agent-identity]], [[attended-agent]].

@@ -192,7 +192,9 @@ type HarnessReleaseOptions = {
   awaitCompletion?: true;
   /**
    * With `awaitCompletion`: a turn still going at the release deadline is stopped, where the host
-   * may stop it, and released as `stopped` once that is confirmed by this time.
+   * may stop it, and released as `stopped` once that is confirmed by this time. Its distance from
+   * the release deadline is what the stop is given, from when the host sees that deadline pass: a
+   * frozen event loop moves both.
    */
   stopBy?: AbsoluteDeadline;
   /**

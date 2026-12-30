@@ -14,6 +14,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - A turn stopped in a docker sandbox no longer leaves its processes running there. On Docker versions that
   don't give a `docker exec` a process group of its own, such as 29.10, awf's kill reached none of them until the
   sandbox closed.
+- An agent that has answered no longer fails its run as `cleanup-unresolved` when synchronous workflow
+  code blocks past the time its turn has to end. A turn still going then is stopped, and its answer kept.
 
 ## 0.6.1 — 2026-12-30
 
