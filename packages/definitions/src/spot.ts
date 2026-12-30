@@ -2,9 +2,9 @@
 // make of a text that was meant as it stands.
 import {
   type Document,
-  isCollection,
   isMap,
   isScalar,
+  isSeq,
   LineCounter,
   type Node,
   type Pair,
@@ -62,10 +62,7 @@ export class Spot<T = unknown> implements AnySpot {
 
   /** The key it is under, told at the key's own line. */
   get key(): Named {
-    const map = this.parent ? this.parent.#node : undefined;
-    const pairs = isMap(map) ? (map.items as Pair<Node>[]) : [];
-    const written = pairs.find(({ key }) => isScalar(key) && key.value === this.name)?.key;
-    const line = this.front.lineOf(written) ?? this.line;
+    const line = this.front.lineOf(this.#pair?.key) ?? this.line;
     return {
       value: String(this.name),
       line,
@@ -115,7 +112,10 @@ export class Spot<T = unknown> implements AnySpot {
       text,
       tell(problem, written) {
         // YAML may fold a text's lines, so what is wrong is looked for rather than counted to.
-        const at = lines.findIndex((each, index) => index >= start - 1 && each.includes(written));
+        const at = lines.findIndex(
+          (each, index) =>
+            index >= start - 1 && each.replaceAll(`\\${written}`, "").includes(written),
+        );
         report.tell(at < 0 ? start : at + 1, problem);
       },
     };
@@ -125,7 +125,14 @@ export class Spot<T = unknown> implements AnySpot {
   get #node(): unknown {
     if (!this.parent) return this.front.yaml.contents;
     const inside = this.parent.#node;
-    return isCollection(inside) ? inside.get(this.name, true) : undefined;
+    return isSeq(inside) ? inside.get(this.name, true) : this.#pair?.value;
+  }
+
+  /** Found by its key as text, as `value` has it: YAML reads `404` as a number and `true` as a boolean. */
+  get #pair(): Pair<Node> | undefined {
+    const map = this.parent ? this.parent.#node : undefined;
+    const pairs = isMap(map) ? (map.items as Pair<Node>[]) : [];
+    return pairs.find(({ key }) => isScalar(key) && String(key.value) === this.name);
   }
 }
 

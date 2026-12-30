@@ -25,6 +25,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - A `wf.select` that is refused no longer keeps the names of its `wf.every` branches from a later one.
 - A workflow file that throws an `AggregateError` is reported with that error's own message, and a
   `runtime` or a skill that isn't one says what it may be.
+- What is wrong in a definition's file is told at its own line for a router's event named like a number or
+  a boolean, such as `404:`, and for a placeholder with an escaped one of the same name above it.
 
 ## 0.6.1 — 2026-12-30
 

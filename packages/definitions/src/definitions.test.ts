@@ -293,6 +293,12 @@ describe("an agent's file", () => {
     expect(problems(() => tester(shared))).toEqual([]);
   });
 
+  test("a wrong placeholder is told at its own line, not at an escaped one's above it", () => {
+    expect(wrong("Someone asks:\n      {text}", "Write \\{txet}, not:\n      {txet}")).toEqual([
+      expect.stringMatching(/^13: unknown placeholder "txet"/),
+    ]);
+  });
+
   test("a code block inside a list, and one that is only indented text", () => {
     const listed = "1. Run:\n\n    ```sh\n    ## not a section\n    ```\n\nTest {case.title}";
     expect(wrong("Test {case.title}", listed)).toEqual([]);
@@ -541,6 +547,19 @@ describe("a router's file", () => {
       type: "yes-no",
       instructions: "Does the message ask how the testing is going?",
     });
+  });
+
+  test("what is wrong with an event YAML reads as a number or a boolean is told at its line", () => {
+    const text =
+      "---\non: x\nmodel: jev\nconfidence: 0.5\nemits:\n  lost: Is {text} lost?\n  404: Is {txet} lost?\n  true:\n    question: Is {txet} so?\n---\n{text}\n";
+    const input = Type.Object({ text: Type.String() });
+    const told = (emits: string[]) =>
+      problems(() => readRouter(write(text), { on: "x", input, emits }));
+    expect(told(["lost", "404", "true"])).toEqual([
+      expect.stringMatching(/^7: unknown placeholder/),
+      expect.stringMatching(/^9: unknown placeholder/),
+    ]);
+    expect(told(["lost", "true"])).toContainEqual(expect.stringMatching(/^7: unknown event "404"/));
   });
 
   test("a model that fails isn't one that is unsure", async () => {
