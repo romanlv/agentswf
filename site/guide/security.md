@@ -78,10 +78,15 @@ has no per-tool permission rules yet, and each harness starts so that it works u
 
 | Harness | Outside a sandbox | Inside a sandbox |
 | --- | --- | --- |
-| claude | `--allowed-tools Bash`: any shell command without asking; its other tools follow your permission settings, and headless, with no one to ask, are denied | permission prompts off |
+| claude | `--permission-mode auto`, whatever your own settings: claude's checks allow or refuse each call, and one that would ask you is refused | permission prompts off |
 | codex | `--sandbox danger-full-access --ask-for-approval never` in its TUI; `sandbox_mode="danger-full-access"` headless | the same, with its apps and plugins off |
 | cursor | `--force --trust` in its TUI; `--force` headless | the same, with its own sandbox off |
 | pi | every tool; pi has no permission system | the same, with its extensions off |
+
+Starting a workflow in a folder counts as trusting it: a claude TUI agent isn't asked whether to, so the
+folder's own hooks run, as they do headless. awf saves no trust in your claude config. MCP servers in the
+project's `.mcp.json` stay off for a TUI agent until you've approved them in claude yourself. When you
+take over a session with [`awf open`](/guide/following-runs#awf-open-ask-an-agent-why), claude asks you as usual.
 
 Inside a sandbox web search is off too, unless the spec asks for it
 ([Sandboxes](/guide/sandboxes#inside-a-sandbox)).

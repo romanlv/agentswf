@@ -8,11 +8,10 @@ import type {
   SessionCopy,
   SessionSettings,
 } from "../adapter";
-import { skillsLaunch } from "../capabilities/skills";
+import { agentLaunch } from "../capabilities/agent-launch";
 import { type RunProcess, runProcess, withholding } from "../command";
 import { failedOnLogin, thisTurn } from "../harnesses/login";
 import { launchSettings } from "../harnesses/shared";
-import { launchArgs } from "../sandbox-needs";
 import { readable } from "../screen";
 import {
   type ActivatedSessionBackend,
@@ -381,17 +380,17 @@ export function createHerdrRunHostFactory(
             deadline: { unixMilliseconds: number },
             signal: AbortSignal,
           ): Promise<NativeFork> => {
-            const skills = request.skills ? await skillsLaunch(harness, request.skills) : undefined;
+            const { args, env } = await agentLaunch(harness, request, "headless");
             const plan = await spec.forkSession!(sessionRef, randomUUID(), {
               ...settings,
               sessionHint: sessionRef,
               ...(request.home ? { home: request.home } : {}),
-              launchArgs: launchArgs(harness, request, skills),
+              launchArgs: args,
             });
             return runForkPlan(
               harness,
               plan,
-              { cwd: request.cwd, env: { ...skills?.env }, deadline, signal },
+              { cwd: request.cwd, env, deadline, signal },
               request.occupant ? run : forkRun,
               request.occupant,
             );
@@ -415,7 +414,7 @@ export function createHerdrRunHostFactory(
           // a terminal of its own.
           let typed = false;
           const placing = await layoutFor(terminal, request.cwd);
-          const skills = request.skills ? await skillsLaunch(harness, request.skills) : undefined;
+          const added = await agentLaunch(harness, request, "tui");
           const paneRequest = (
             deadline: { unixMilliseconds: number },
             signal?: AbortSignal,
@@ -426,7 +425,7 @@ export function createHerdrRunHostFactory(
             ...(request.front ? { front: true as const } : {}),
             ...(request.fallbackWorkspace ? { fallbackWorkspace: request.fallbackWorkspace } : {}),
             cwd: request.cwd,
-            ...(skills ? { env: skills.env } : {}),
+            ...(Object.keys(added.env).length > 0 ? { env: added.env } : {}),
             deadlineUnixMs: deadline.unixMilliseconds,
             ...(signal ? { signal } : {}),
           });
@@ -1148,11 +1147,10 @@ export function createHerdrRunHostFactory(
               `${runSpec.runId}:${request.key}:${operationId}${launches > 1 ? `:${launches}` : ""}`,
             );
             current = { operationId, paneId, agentName };
-            const args = launchArgs(harness, request, skills);
             // A new session named at launch can be read while its first turn runs.
             const launch = resume
-              ? spec.interactiveResume!(resume, settings, args)
-              : spec.interactive(settings, args, randomUUID());
+              ? spec.interactiveResume!(resume, settings, added.args)
+              : spec.interactive(settings, added.args, randomUUID());
             if (terminal && typed) terminal = await request.occupant!.pane!();
             typed = true;
             const started = terminal

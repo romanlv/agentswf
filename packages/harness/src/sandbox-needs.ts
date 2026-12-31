@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { HarnessSandboxNeeds } from "@agentswf/sandbox";
-import { CLAUDE_SESSION_SETTINGS } from "./harnesses/claude-settings";
+import { CLAUDE_DENIES, CLAUDE_SESSION_SETTINGS } from "./harnesses/claude-settings";
 import { harnessSpec } from "./spec";
 import { harnessState, homeEnv } from "./state";
 import { type Absent, type Harness, isAbsent } from "./types";
@@ -79,7 +79,7 @@ const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
     // A built-in safety check still asks in bypass mode (a dangerous rm, a command it can't
     // parse), and the pane blocks on its dialog; denied at once, the agent rewrites the command.
     // Not in the home's settings, which a person's resume reads too: any source's true wins.
-    agentArgs: ["--settings", JSON.stringify({ permissions: { denyInsteadOfPrompting: true } })],
+    agentArgs: ["--settings", JSON.stringify(CLAUDE_DENIES)],
     // One argument for the list, and never last: the flag takes every argument up to the next.
     // WebFetch was not measured past the allowlist; it goes with search until it is.
     webSearch: ["--disallowed-tools", "WebSearch,WebFetch"],
@@ -93,7 +93,8 @@ const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
     // A CLAUDE.md importing a file outside the folder asks too, once the sandbox reads that file,
     // and the typed prompt answers no: the spec's reads already decided what it may import.
     // Its permission prompts are off, as the sandbox answers what they would ask (permissions.md),
-    // in this home's user settings, which only a sandboxed claude reads. The `--settings` a launch
+    // in this home's user settings, which only a sandboxed claude reads, with auto mode off: a pane
+    // in bypass mode is offered it as the default, and waits (2.1.351). The `--settings` a launch
     // gives is here too, for a launch that misses the flag. Its commits and
     // pull requests carry no Claude attribution: the host's home, where the operator sets it, is absent.
     defaults: (cwd) => [
@@ -116,7 +117,7 @@ const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
         name: "settings.json",
         contents: `${JSON.stringify({
           skipDangerousModePermissionPrompt: true,
-          permissions: { defaultMode: "bypassPermissions" },
+          permissions: { defaultMode: "bypassPermissions", disableAutoMode: "disable" },
           ...CLAUDE_SESSION_SETTINGS,
           attribution: { commit: "", pr: "", sessionUrl: false },
         })}\n`,
@@ -312,21 +313,6 @@ export function sandboxedOperatorArgs(harness: string, webSearch: boolean): read
 
 function sharedArgs(needs: SandboxedHarness, webSearch: boolean): readonly string[] {
   return webSearch || isAbsent(needs.webSearch) ? needs.args : [...needs.webSearch, ...needs.args];
-}
-
-/**
- * The arguments an agent's harness is launched with: its sandbox's, where it has one or runs in its
- * run's box, then its skills'.
- */
-export function launchArgs(
-  harness: string,
-  agent: { occupant?: unknown; boxed?: boolean; webSearch?: boolean },
-  skills?: { args: readonly string[] },
-): string[] {
-  return [
-    ...(agent.occupant || agent.boxed ? sandboxedArgs(harness, agent.webSearch === true) : []),
-    ...(skills?.args ?? []),
-  ];
 }
 
 /**

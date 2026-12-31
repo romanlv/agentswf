@@ -58,4 +58,4 @@ context window may be smaller than the session already is.
 - A claude `settings.json` `env` block, or a pane's shell rc files, could still set
   `CLAUDE_CODE_EFFORT_LEVEL`; not measured.
 - `claude --resume` of a long session may show a prompt the startup screens don't answer; unchecked.
-- Permission mode, the next setting `set` could take: [[agent-permission-mode]].
+- Permission mode, the next setting `set` could take: fixed per harness instead ([[permissions#Nobody asks a human]]).

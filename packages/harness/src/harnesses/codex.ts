@@ -286,6 +286,8 @@ const CODEX = {
 } satisfies HarnessDefinition;
 
 export const codex = defineHarness(CODEX, {
+  hostLaunch:
+    "its launch never asks (`--ask-for-approval never`), and the folder's trust is answered in its pane",
   heldPrompt: "codex's prompt was never seen held after its paste",
   launchModel: "codex names a model as it logs it",
   paneReady: "Herdr's idle has followed its screen, in a sandbox too",

@@ -9,12 +9,11 @@ import type {
   SessionCopy,
   SessionSettings,
 } from "../adapter";
-import { skillsLaunch } from "../capabilities/skills";
+import { agentLaunch } from "../capabilities/agent-launch";
 import { type RunProcess, runProcess } from "../command";
 import { failedOnLogin } from "../harnesses/login";
 import { launchSettings } from "../harnesses/shared";
 import { headlessRefusal } from "../refusals";
-import { launchArgs } from "../sandbox-needs";
 import {
   activeOperation,
   createSessionAdapter,
@@ -81,10 +80,9 @@ export function createHeadlessAdapter(
       let settings = launchSettings(request.execution);
       /** Every turn, a resumed one too: none of them remembers the last one's arguments. */
       const launchContext = async () => {
-        const skills = request.skills ? await skillsLaunch(harness, request.skills) : undefined;
-        const args = launchArgs(harness, request, skills);
+        const { args, env } = await agentLaunch(harness, request, "headless");
         return {
-          env: { ...skills?.env },
+          env,
           context: {
             ...settings,
             sessionHint: identity.sessionId,

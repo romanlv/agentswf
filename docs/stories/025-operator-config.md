@@ -73,7 +73,7 @@ for the committed file under Later; nothing a repository writes is read until th
 | From | Key | Could a repository set it? | Scope |
 | --- | --- | --- | --- |
 | [[run-through-sleep]] | keep the machine awake | yes | run |
-| [[agent-permission-mode]] | an agent's permission mode | no: grants | attempt |
+| [[permissions#Nobody asks a human]] | an agent's permission mode | no: grants | attempt |
 | [[agent-own-config]] | a host agent on the operator's harness setup or a clean one | no: grants | run or agent |
 | [[live-spend-limits]] | a spend threshold | lowering only | attempt |
 | messaging limits ([`messaging.md`](../design/messaging.md)) | how much agents may send | lowering only | attempt |

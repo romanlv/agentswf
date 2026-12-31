@@ -8,3 +8,9 @@ export const CLAUDE_SESSION_SETTINGS = {
   crossSessionInbound: "refuse",
   skillOverrides: { "auto-mode-setup": "off" },
 } as const;
+
+/**
+ * Nobody answers an agent's prompt: a call that would ask is denied, and the turn goes on. Only for
+ * an agent's turns, never a person's resume.
+ */
+export const CLAUDE_DENIES = { permissions: { denyInsteadOfPrompting: true } } as const;

@@ -67,6 +67,15 @@ export type TurnContext = LaunchSettings & {
   home?: string;
 };
 
+/** Where an agent outside any sandbox or box is launched. */
+export type HostLaunchPlace = {
+  cwd: string;
+  placement: "tui" | "headless";
+  environment: Readonly<Record<string, string | undefined>>;
+};
+
+export type HostLaunch = { args: string[]; env: Record<string, string> };
+
 export type HarnessSpec = {
   /** The variable the harness sets in its agent's shell to name the native session. */
   sessionEnv?: string;
@@ -121,6 +130,11 @@ export type HarnessSpec = {
     settings?: LaunchSettings,
     launchArgs?: readonly string[],
   ): TurnPlan;
+  /**
+   * What an agent's launch outside a sandbox or a box adds so that nothing waits on a person,
+   * where the launch itself does not say it all.
+   */
+  hostLaunch?(place: HostLaunchPlace): Promise<HostLaunch>;
   /** A one-shot, non-interactive run of `prompt`. */
   headlessTurn(prompt: string, context: TurnContext): TurnPlan;
   /**

@@ -482,9 +482,14 @@ describe("createHerdrRunHostFactory", () => {
       "correctness",
       "maintainability",
     ]);
-    // With nothing to withhold there is nothing to set: the return channel needs no environment,
-    // and `herdr-contract.test.ts` holds the case where credentials do have to be repeated.
-    expect(tabs.every((call) => !call.argv.includes("--env"))).toBe(true);
+    // The return channel needs no environment, and `herdr-contract.test.ts` holds the case where
+    // credentials do have to be repeated: only claude's folder trust is set, on its own pane.
+    const envOf = (label: string) =>
+      tabs
+        .find((call) => call.argv.includes(label))!
+        .argv.filter((_, at, all) => all[at - 1] === "--env");
+    expect(envOf("correctness")).toEqual(["CLAUDE_CODE_SANDBOXED=1"]);
+    expect(envOf("maintainability")).toEqual([]);
     expect(starts.map((call) => call.argv[call.argv.indexOf("--kind") + 1]).sort()).toEqual([
       "claude",
       "codex",
@@ -1692,11 +1697,7 @@ describe("createHerdrRunHostFactory", () => {
     await (
       await session.start({ id: "one", prompt: "review", deadline: deadline() }, binding("op-1"))
     ).settled;
-    expect(argv(calls, "agent start").slice(-8)).toEqual([
-      "--model",
-      "opus",
-      "--settings",
-      '{"crossSessionInbound":"refuse","skillOverrides":{"auto-mode-setup":"off"}}',
+    expect(argv(calls, "agent start").slice(-4)).toEqual([
       "--setting-sources",
       "project,local",
       "--add-dir",
@@ -2121,17 +2122,6 @@ describe("createHerdrRunHostFactory", () => {
 
   test("accepts only recognized workspace trust gates when explicitly enabled", async () => {
     for (const [harness, screen, keys] of [
-      [
-        "claude",
-        "Quick safety check: Is this a project you created or one you trust?\nYes, I trust this folder",
-        ["down", "enter"],
-      ],
-      [
-        "claude",
-        " Trust this folder?\n\n /private/tmp/x\n\n Files here can run code without asking.\n\n" +
-          " ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel",
-        ["down", "enter"],
-      ],
       ["codex", "Do you trust the contents of this directory?\n1. Yes, continue", ["enter"]],
       [
         "codex",
@@ -2139,12 +2129,6 @@ describe("createHerdrRunHostFactory", () => {
         ["enter"],
       ],
       // Herdr renders the block into the pane's width, which a narrow terminal makes short.
-      [
-        "claude",
-        " Quick safety check: Is this a project you created or one you\n trust? (Like your own" +
-          " code, a well-known open source project)\n\n ❯ No, exit\n   Yes, I trust this folder",
-        ["down", "enter"],
-      ],
       [
         "codex",
         "  Do you trust the contents of this\n  directory? Working with untrusted\n  contents" +
@@ -2176,6 +2160,48 @@ describe("createHerdrRunHostFactory", () => {
       expect(argv(calls, "agent wait")).toContain("idle");
       expect(calls.filter((call) => verb(call) === "agent start")).toHaveLength(1);
       await host.close();
+    }
+  });
+
+  test("a question that is the operator's to answer stops the start, named, with no key pressed", async () => {
+    for (const [screen, named] of [
+      [
+        " Trust this folder?\n\n /private/tmp/x\n\n Files here can run code without asking.\n\n" +
+          " ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel",
+        "trust this folder",
+      ],
+      [
+        " Quick safety check: Is this a project you created or one you\n trust? (Like your own" +
+          " code, a well-known open source project)\n\n ❯ No, exit\n   Yes, I trust this folder",
+        "trust this folder",
+      ],
+      [
+        " New MCP server found in this project: x\n\n   Use this MCP server\n" +
+          " ❯ Continue without using this MCP server",
+        "MCP servers",
+      ],
+      [
+        " 2 new MCP servers found in this project\n Select any you wish to enable.\n ❯ [✔] x\n   [✔] y",
+        "MCP servers",
+      ],
+    ] as const) {
+      // Herdr can call the pane blocked, or ready with the question on it.
+      for (const blocked of [true, false]) {
+        const { run: baseRun, calls } = hostStub();
+        const run: RunProcess = async (input) => {
+          if (verb(input) === "agent start" && blocked) return notReady("blocked");
+          if (verb(input) === "agent read") return screenResult(screen);
+          return baseRun(input);
+        };
+        const { host, turn } = await paneTurn(run, { config: { acceptWorkspaceTrust: true } });
+        await expect(turn.settled).resolves.toMatchObject({
+          state: "failed",
+          detail: expect.stringContaining(named),
+        });
+        expect(calls.map(verb)).not.toContain("agent send-keys");
+        expect(calls.map(verb)).not.toContain("agent prompt");
+        await host.close();
+      }
     }
   });
 
@@ -2280,14 +2306,15 @@ describe("createHerdrRunHostFactory", () => {
       }
       if (verb(input) === "agent read" && !trustAccepted) {
         calls.push(input);
-        return screenResult(
-          "Quick safety check: Is this a project you created or one you trust?\nYes, I trust this folder",
-        );
+        return screenResult("Do you trust the contents of this directory?\n1. Yes, continue");
       }
       if (verb(input) === "agent send-keys") trustAccepted = true;
       return baseRun(input);
     };
-    const { host, turn } = await paneTurn(run, { config: { acceptWorkspaceTrust: true } });
+    const { host, turn } = await paneTurn(run, {
+      config: { acceptWorkspaceTrust: true },
+      execution: { harness: "codex", model: "gpt-5" },
+    });
     await expect(turn.settled).resolves.toMatchObject({ state: "completed" });
 
     const waits = calls.filter(

@@ -20,6 +20,7 @@ export {
   startInNewTab,
 } from "./adapters/herdr-caller";
 export { readAllowance } from "./allowance";
+export { agentLaunch } from "./capabilities/agent-launch";
 export * from "./capabilities/skills";
 export * from "./command";
 export { loginFailure } from "./harnesses/login";
@@ -30,7 +31,6 @@ export {
   boxNeeds,
   type HarnessHomes,
   OPERATOR_HOMES,
-  sandboxedArgs,
   sandboxedOperatorArgs,
 } from "./sandbox-needs";
 export { createSingleSessionHostFactory } from "./single-session-host";

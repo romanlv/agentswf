@@ -79,9 +79,6 @@ process liveness without `ps`.
 
 ### P1
 
-- [[agent-permission-mode]] — a host agent never prompts a person; its mode is fixed and recorded.
-- [[claude-workspace-trust]] — what awf does at claude's trust prompt, which today writes trust
-  into the operator's own config, and at the auto mode prompt after it.
 - [[agents-reopen]] — an agent from an earlier attempt is reopened, or the workflow is told it can't be.
 - [[read-folders]] — an agent reads folders beside its own.
 - [[stopped-run-recovery]] — a stop names each agent's `awf open`, and can keep its agent open for

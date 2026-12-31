@@ -184,6 +184,7 @@ function cursorCompactionFocus(focus: string): string {
 }
 
 export const cursor = defineHarness(CURSOR, {
+  hostLaunch: "its launch never asks: `--force`, and `--trust` in its TUI",
   turnRecord:
     "cursor keeps a chat in a SQLite store.db, not read as it runs; its hooks load only from the operator's or the project's files",
   activityRow:

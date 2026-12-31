@@ -25,4 +25,6 @@ export type SessionRead = {
    * never reports a turn open, since a cut-off turn would never close.
    */
   open: boolean;
+  /** The permission mode each prompt ran in, oldest first, where the harness logs one. */
+  modes?: { at: string; mode: string }[];
 };

@@ -202,6 +202,8 @@ const AGY = {
 } satisfies HarnessDefinition;
 
 export const antigravity = defineHarness(AGY, {
+  hostLaunch:
+    "its launch never asks (`--dangerously-skip-permissions`), and the folder's trust is answered in its pane",
   heldPrompt: "agy's prompt was never seen held after its paste",
   promptLead: "agy acts on a prompt Herdr pastes, with no words of the operator's beside it",
   launchModel: "agy logs the model it ran, its effort in the id, which `--model` takes as it is",
