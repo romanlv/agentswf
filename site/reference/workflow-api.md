@@ -1044,6 +1044,9 @@ awf. The guide says when to use it: [State](/guide/events#state).
 
   A run that fails, is stopped, or parks at a `race` or `sleep` with an event in hand does as one that
   dies, and one that returns saves neither.
+- **Set beside a handler**, as an agent's [`onTimeout`](#keepalive) may while the handler sleeps, a
+  change goes with the event in hand, and goes back with it. `onTimeout` isn't called again for a turn
+  that isn't run again, so don't count on what it sets there.
 - **It throws** in a stage, in a tool's handler and in `wf.at`'s `read`; and in a workflow without
   `events`.
 - `--from-stage` leaves state as it is.

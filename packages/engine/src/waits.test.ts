@@ -529,6 +529,41 @@ describe("state whose line fails to be written", () => {
     expect([...after.saved]).toEqual([["s", { n: 0 }]]);
   });
 
+  test("once a wait that saves a change failed, a retried one never acknowledges the event without it", async () => {
+    const runDir = await withEvents("a");
+    const { box, writer } = await failingWaits(runDir);
+    const state = box.state.open("s", S, allowed);
+    await box.receive(undefined);
+    state.set((s) => {
+      s.n = 1;
+    });
+    writer.failing = (line) => line.kind === "wait";
+    await expect(box.receive(undefined)).rejects.toThrow("disk full");
+    writer.failing = () => false;
+    await expect(box.commitState()).rejects.toThrow("disk full");
+    await expect(box.receive(undefined)).rejects.toThrow("disk full");
+    expect((await stateOf(runDir)).held).toEqual(["a"]);
+  });
+
+  test("a commitState that failed as the loop asked for the next isn't passed by the wait", async () => {
+    const runDir = await withEvents("a");
+    const { box, writer } = await failingWaits(runDir);
+    const state = box.state.open("s", S, allowed);
+    await box.receive(undefined);
+    state.set((s) => {
+      s.n = 1;
+    });
+    await box.flush();
+    writer.failing = (line) => line.kind === "state";
+    const next = box.receive(undefined);
+    // The wait has passed its flush, and not yet written its line.
+    await Promise.resolve();
+    const committed = box.commitState();
+    await expect(committed).rejects.toThrow("disk full");
+    await expect(next).rejects.toThrow("disk full");
+    expect((await stateOf(runDir)).held).toEqual(["a"]);
+  });
+
   test("a change that wasn't written fails the next wait", async () => {
     const runDir = await withEvents("a");
     const { box, writer } = await failingWaits(runDir);
@@ -605,6 +640,44 @@ test("a change made as the run parks is on disk before it is parked, and one aft
   await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
   expect(atPark).toEqual({ n: 1 });
   expect(() => set(2)).toThrow("the attempt has ended");
+});
+
+test("a time set as the run parks is waited for, never parked past", async () => {
+  const runDir = runDirs.tempRunDir();
+  let onPark = (): void => undefined;
+  const box = new RunWaits({
+    runDir,
+    lines: await claimRunLines(runDir, 1, at),
+    locked: (work) => {
+      onPark();
+      return work();
+    },
+    parking: { ...NO_WINDOW, idle: () => true, park: async () => undefined },
+  });
+  const state = box.state.open("s", { due: null as string | null }, () => undefined);
+  const due = new Date(Date.now() + 86_400_000).toISOString();
+  onPark = () => {
+    onPark = () => undefined;
+    state.set((s) => {
+      s.due = due;
+    });
+  };
+  const next = box.select(
+    () => [{ name: "at:due", from: "nudge", ...(state.value.due ? { due: state.value.due } : {}) }],
+    undefined,
+  );
+  await expect(next).rejects.toMatchObject({ wait: { until: due } });
+  expect((await stateOf(runDir)).lastWait?.takes).toMatchObject([{ due }]);
+});
+
+test("a timer's line comes before a line appended after it is set", async () => {
+  const runDir = runDirs.tempRunDir();
+  const lines = await claimRunLines(runDir, 1, at);
+  const box = new RunWaits({ runDir, lines, locked: (work) => work() });
+  box.setTimer("first", Date.now(), "0m");
+  box.setTimer("second", Date.now(), "0m");
+  await lines.append({ kind: "wait", attempt: 1, at });
+  expect(await kinds(runDir)).toEqual(["claimed", "timer", "timer", "wait"]);
 });
 
 test("a change made as the loop asks for the next goes with the event's line or behind it", async () => {

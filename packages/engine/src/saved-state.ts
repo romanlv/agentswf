@@ -64,10 +64,12 @@ export class SavedState {
     const state = [...this.#unsaved].map((name) => ({ name, value: this.#valueOf(name) }));
     this.#unsaved.clear();
     this.#inHand = undefined;
-    const written = this.options.lines.append(lineOf(state.length > 0 ? state : undefined));
+    const line = lineOf(state.length > 0 ? state : undefined);
+    const kept = this.#values.size > 0;
+    const written = this.options.lines.append(line, kept ? this.#handled : undefined);
     this.#handled = written;
     // Unwritten, what is in memory is ahead of the record for good: every later wait fails too.
-    if (this.#values.size > 0) this.options.keep(written);
+    if (kept) this.options.keep(written);
     return written;
   }
 

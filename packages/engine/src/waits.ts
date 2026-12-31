@@ -483,7 +483,15 @@ export class RunWaits {
     this.#keep(this.#append(line));
   }
 
+  /** How many timer and state lines are being written. */
+  #writing = 0;
+
   #keep(written: Promise<void>): void {
+    this.#writing++;
+    const settled = () => {
+      this.#writing--;
+    };
+    written.then(settled, settled);
     this.#writes = Promise.all([this.#writes, written]).then(() => undefined);
     // Its failure is the next wait's, which awaits it.
     this.#writes.catch(() => undefined);
@@ -709,10 +717,13 @@ export class RunWaits {
           const parked = await this.options.locked(async () => {
             const now = this.#now();
             if (hasWork(await readWaits(runDir, now), takes)) return false;
-            // On disk before another process reads it.
             await this.flush();
-            // Code beside this wait may have begun a stage or a turn since it was found idle.
-            if (!parking.idle()) return false;
+            const last = await this.#state();
+            // Code beside this wait may have begun a stage or a turn since it was found idle, or
+            // changed the state: that is on disk, and its time waited for, before another process
+            // takes the run. Nothing is awaited from here to the ending.
+            if (!parking.idle() || this.#writing > 0) return false;
+            if (read && JSON.stringify([...read(last)]) !== JSON.stringify(takes)) return false;
             this.state.end();
             await parking.park(wait);
             return true;

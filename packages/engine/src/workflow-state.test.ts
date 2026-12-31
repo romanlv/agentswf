@@ -11,6 +11,7 @@ import {
 import { createSingleSessionHostFactory } from "@agentswf/harness";
 import { createFakeAdapter } from "@agentswf/harness/testing";
 import { OPERATOR_ALIASES } from "./operator-aliases";
+import { readRunLines } from "./run-lines";
 import { createRun } from "./runs";
 import { claimLines, createTempRunDirs, future } from "./testing";
 import { runWorkflow } from "./workflow-runner";
@@ -86,6 +87,70 @@ describe("when a change is saved", () => {
       { kind: "state", state: [{ name: "seen", value: { ids: [] } }] },
       { kind: "wait", acks: ["a"], state: [{ name: "seen", value: { ids: ["a"] } }] },
     ]);
+  });
+
+  test("a first value given in a handler, at once, though its event comes again", async () => {
+    const run = await running(
+      looping(async (wf) => {
+        await wf.receive();
+        wf.state("late", { n: 0 });
+        await wf.stage("after", async () => {});
+        await wf.receive();
+        return null;
+      }),
+      sent("a"),
+    );
+    const kinds = run.run.map((line) => line.kind);
+    expect(kinds.slice(0, 5)).toEqual(["claimed", "wait", "took", "state", "stage"]);
+  });
+
+  test("a time read from state is in hand as an event is", async () => {
+    const run = await running(
+      looping(async (wf) => {
+        const s = wf.state("s", { sent: 0, next: wf.after("1h").toISOString() as string | null });
+        for await (const _ of wf.select({
+          due: wf.at(() => (s.value.next === null ? null : new Date(s.value.next))),
+        }))
+          s.set((d) => {
+            d.sent++;
+            d.next = null;
+          });
+        return null;
+      }),
+      [],
+    );
+    expect(run.run.filter((line) => line.kind === "state")).toHaveLength(1);
+    expect(run.run.findLast((line) => line.kind === "wait" && line.acks)).toMatchObject({
+      state: [{ name: "s", value: { sent: 1, next: null } }],
+    });
+  });
+
+  test("code left running when the body returns changes nothing", async () => {
+    let accepted = 0;
+    const ended = Promise.withResolvers<string>();
+    const run = await running(
+      looping(async (wf) => {
+        const n = wf.state("n", { n: 0 });
+        void (async () => {
+          for (;;) {
+            try {
+              n.set((s) => {
+                s.n = accepted + 1;
+              });
+              accepted++;
+            } catch (error) {
+              return ended.resolve(String(error));
+            }
+            await new Promise(setImmediate);
+          }
+        })();
+        await wf.commitState();
+        return null;
+      }),
+      [],
+    );
+    expect(await ended.promise).toContain("the attempt has ended");
+    expect(run.saved).toEqual({ n: { n: accepted } });
   });
 
   test("with nothing in hand, at once, before the line of a stage after it", async () => {
@@ -270,33 +335,62 @@ describe("when a change is saved", () => {
   });
 });
 
-test("a run whose last change can't be written fails, rather than complete without it", async () => {
-  const runRoot = runDirs.tempRunDir();
-  const workflow = looping(async (wf) => {
-    wf.state("n", { n: 0 }).set((s) => {
-      s.n = 7;
+describe("a change made as the run ends", () => {
+  /** A run that sets `n` to 7 and then ends as `end` does, each of its lines written by `write`. */
+  async function ending(
+    end: () => null,
+    write: (line: RunLine, append: () => Promise<void>) => Promise<void>,
+  ) {
+    const runRoot = runDirs.tempRunDir();
+    const workflow = looping(async (wf) => {
+      wf.state("n", { n: 0 }).set((s) => {
+        s.n = 7;
+      });
+      return end();
     });
-    return null;
+    const run = await createRun(runRoot, {
+      workflow: "looping",
+      argv: [],
+      cwd: runRoot,
+      sandbox: null,
+    });
+    const { lines, ops } = await claimLines(run.dir, 1);
+    const append: typeof lines.append = (line, after) =>
+      write(line, () => lines.append(line, after));
+    const adapter = createFakeAdapter({ harnesses: ["codex"], script: () => ({}) });
+    const ended = runWorkflow(workflow, null, {
+      runRoot,
+      run: { dir: run.dir, id: run.record.id, lines: { ...lines, append }, ops, events: true },
+      runtime: { aliases: OPERATOR_ALIASES, host: createSingleSessionHostFactory(adapter) },
+      deadline: future(),
+    });
+    return { ended, dir: run.dir };
+  }
+
+  test("fails a run that returns when it can't be written, rather than complete without it", async () => {
+    const { ended } = await ending(
+      () => null,
+      async (line, append) => {
+        if (JSON.stringify(line).includes('"n":7')) throw new Error("disk full");
+        await append();
+      },
+    );
+    await expect(ended).rejects.toThrow("disk full");
   });
-  const run = await createRun(runRoot, {
-    workflow: "looping",
-    argv: [],
-    cwd: runRoot,
-    sandbox: null,
+
+  test("is on disk before a failed attempt ends", async () => {
+    const { ended, dir } = await ending(
+      () => {
+        throw new Error("broke");
+      },
+      async (_, append) => {
+        await Bun.sleep(300);
+        await append();
+      },
+    );
+    await expect(ended).rejects.toThrow("broke");
+    expect({ ...(await readRunLines(dir)).view.state }).toEqual({ n: { n: 7 } });
   });
-  const { lines, ops } = await claimLines(run.dir, 1);
-  const append: typeof lines.append = async (line, after) => {
-    if (JSON.stringify(line).includes('"n":7')) throw new Error("disk full");
-    await lines.append(line, after);
-  };
-  const adapter = createFakeAdapter({ harnesses: ["codex"], script: () => ({}) });
-  const ended = runWorkflow(workflow, null, {
-    runRoot,
-    run: { dir: run.dir, id: run.record.id, lines: { ...lines, append }, ops, events: true },
-    runtime: { aliases: OPERATOR_ALIASES, host: createSingleSessionHostFactory(adapter) },
-    deadline: future(),
-  });
-  await expect(ended).rejects.toThrow("disk full");
 });
 
 describe("the value", () => {
@@ -468,6 +562,13 @@ describe("a run killed at any line", () => {
     const workflow = looping(async (wf) => {
       const seen = wf.state("seen", { ids: [] as string[] });
       const jobs = wf.state("jobs", { todo: [] as string[], done: [] as string[] });
+      const beside = wf.state("beside", { steps: [] as number[] });
+      void (async () => {
+        for (let n = beside.value.steps.length + 1; n <= 6; n++) {
+          await Bun.sleep(1);
+          beside.set((s) => s.steps.push(n));
+        }
+      })().catch(() => undefined);
       const work = async () => {
         for (const id of jobs.value.todo) {
           await wf.stage(`job-${id}`, { result: TRUE }, async () => true);
@@ -495,26 +596,32 @@ describe("a run killed at any line", () => {
       for await (const { go } of wf.select({ go: wf.signal("go") })) await handle([go.id]);
       return null;
     });
-    const jobs = ids.filter((id) => plans.get(id)!.job);
-    return { workflow, saved: { seen: { ids: [...ids] }, jobs: { todo: [], done: jobs } } };
+    const done = ids.filter((id) => plans.get(id)!.job);
+    /** What it saved, once the steps beside its loop, which a park cuts off, are seen to be in order. */
+    const savedBy = ({ saved: { beside, ...saved } }: TestRun<unknown>) => {
+      const { steps } = beside as { steps: number[] };
+      expect(steps).toEqual(steps.map((_, index) => index + 1));
+      return saved;
+    };
+    return { workflow, savedBy, saved: { seen: { ids: [...ids] }, jobs: { todo: [], done } } };
   }
 
   test.each([1, 2, 3, 4])(
     "loses no event's change and applies none twice, seed %d",
     async (seed) => {
       const ids = ["a", "b", "c", "d"];
-      const { workflow, saved } = randomWorkflow(seed, ids);
+      const { workflow, saved, savedBy } = randomWorkflow(seed, ids);
       const random = randomOf(seed + 100);
       const whole = await running(workflow, sent(...ids));
-      expect(whole.saved).toEqual(saved);
+      expect(savedBy(whole)).toEqual(saved);
       await Promise.all(
         whole.run.map(async (_, at) => {
           const once = await running(workflow, sent(...ids), whole.run.slice(0, at + 1));
-          expect({ at, saved: once.saved }).toEqual({ at, saved });
+          expect({ at, saved: savedBy(once) }).toEqual({ at, saved });
           // And killed again, anywhere in the attempt that went on.
           const second = at + 1 + Math.floor(random() * (once.run.length - at));
           const twice = await running(workflow, sent(...ids), once.run.slice(0, second));
-          expect({ at, second, saved: twice.saved }).toEqual({ at, second, saved });
+          expect({ at, second, saved: savedBy(twice) }).toEqual({ at, second, saved });
           const done = stagesDone(twice.run);
           expect(done).toHaveLength(new Set(done).size);
         }),

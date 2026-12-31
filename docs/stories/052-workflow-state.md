@@ -180,6 +180,10 @@ takes no more events, and `--continue --from-stage` gets that event back, with t
 and so reaches the last handler's stages. So `saved` on a completed run lacks that handler's changes,
 unless it called `commitState()`.
 
+**A set beside a handler** goes back with the event in hand too. An agent's `onTimeout`, called while the
+handler sleeps, isn't called again for a finished turn, so what it set there is lost. It is documented, not
+refused: with nothing in hand, the usual case, it is saved at once.
+
 **The record.** The `wait` line carries `state` with its `acks`, as 041 designed. What is saved at once,
 and `commitState()`, write a new kind, each with the whole value of what changed:
 
