@@ -2,7 +2,7 @@
 id: "052"
 title: "A workflow keeps state the engine saves"
 type: story
-status: in-progress
+status: awaiting-human-review
 depends_on: ["034", "037", "041"]
 ---
 
@@ -216,8 +216,8 @@ Rejected:
 - [x] 1. The ADR, and the `state` line in the contract and `foldWaits` — done when a run cut at any line
   has both or neither of an event and its state.
 - [x] 2. `wf.state`, `set` and `commitState` — done when each row of the table, a race inside a handler, a
-  return (and a redo of the last handler's stage after it), a `set` beside the loop and a park before the first `set` each have a test, and the rerun case
-  runs one pass.
+  return (and a redo of the last handler's stage after it), a `set` beside the loop and a park before the
+  first `set` each have a test, and the rerun case runs one pass.
 - [x] 3. `saved` in `awf runs --json` and `agentswf/testing`.
 - [x] 4. The examples, the site and the changelog — done when nudges has no `Ledger`, and `examples/qa` has
   a test that a retest survives a crash.
@@ -239,6 +239,14 @@ None open. Decided by the owner, 2026-12-31:
 
 ## Verification
 
-`bun run check` and `bun run test`, with a random-run test that kills an event workflow at any line and
-checks that no event's change is lost or applied twice. A live run with real agents,
-killed in a handler and continued, was asked for by the owner (under $10).
+- **Killed at any line:** random workflows, continued from every line of their record and then killed and
+  continued again, end with each event's change applied once. The rerun case runs one pass from every line.
+- **Bugs put in on purpose:** 20 one-line faults in the code, each failing at least one test.
+- **Two reviews**, one for correctness and one for the surface and docs. They found a time set by code beside
+  the loop just as the run parks, which was saved and never waited for, and a `commitState()` whose write
+  failed while the next wait's didn't. Both are fixed and tested.
+- **Live, 2026-12-31,** codex `gpt-6-luna` and claude haiku: a run killed with `kill -9` in an agent's turn
+  before `commitState()` went back and took the event again; killed in a turn after it, it kept the state
+  and went on from there. Two notes gave two lines, over five attempts, for about $0.01 at list prices. The nudges
+  example, parked until the time in its state, was woken by `awf tick`, killed in its first nudge and
+  continued by the next tick, and sent each nudge once.

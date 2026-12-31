@@ -44,7 +44,7 @@ those.
 - [048 — agy, Google's Antigravity CLI, as a harness](048-antigravity-harness.md) — `awaiting-human-review`
 - [050 — An agent is defined in a file a person can read](050-agent-definitions.md) — `awaiting-human-review`
 - [051 — A workflow's agent answers the people who write to its run](051-answer-people.md) — `in-progress`
-- [052 — A workflow keeps state the engine saves](052-workflow-state.md) — `in-progress`
+- [052 — A workflow keeps state the engine saves](052-workflow-state.md) — `awaiting-human-review`
 
 ## Done
 
