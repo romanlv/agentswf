@@ -26,6 +26,17 @@ export type ReachInput = {
 /** Harnesses that keep their web tools whatever a sandbox says. */
 const KEEPS_WEB = new Set(["cursor"]);
 
+/** What each agent whose harness keeps its web tools does against a `sandbox.network` without them. */
+export function keptWeb(agents: readonly OpenedAgent[], webSearch: boolean): string[] {
+  if (webSearch) return [];
+  return agents
+    .filter((a) => KEEPS_WEB.has(a.harness))
+    .map(
+      (a) =>
+        `agent ${a.agent} runs ${a.harness}, which keeps its web tools, and sandbox.network.webSearch doesn't allow web search`,
+    );
+}
+
 /**
  * Whether `domain` is within `allowed`: the same name, or `*.x` covering `a.x` and `*.a.x`, never
  * `x` itself.
@@ -79,18 +90,12 @@ export function checkReach({ opened, named, sandboxes, network: allowed }: Reach
       );
     }
     const webSearch = sandbox.spec.webSearch === true;
-    if (!allowed.webSearch) {
-      if (webSearch) {
-        problems.push(
-          `sandbox ${sandbox.key} keeps web search, which sandbox.network.webSearch doesn't allow`,
-        );
-      }
-      for (const agent of admitted.filter((a) => KEEPS_WEB.has(a.harness))) {
-        problems.push(
-          `agent ${agent.agent} runs ${agent.harness}, which keeps its web tools, and sandbox.network.webSearch doesn't allow web search`,
-        );
-      }
+    if (webSearch && !allowed.webSearch) {
+      problems.push(
+        `sandbox ${sandbox.key} keeps web search, which sandbox.network.webSearch doesn't allow`,
+      );
     }
+    problems.push(...keptWeb(admitted, allowed.webSearch));
     const own = [...(sandbox.spec.sockets ?? [])];
     sockets.push(...own);
     const outside = own.filter((socket) => !socketCovered(allowed.sockets, socket));

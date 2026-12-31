@@ -331,11 +331,15 @@ fail alike.
 | `read` | folders the box reads besides your code, read-only, each a path relative to `target.ts`, such as `"../../../other-checkout"`; only with `by: "lab"`. The box hides keys and secrets in each as in your code: [what it hides](#box-read) |
 | `network.agents` | domains an agent's own commands may reach besides its model |
 | `network.code` | hosts the workflow's own code may `fetch` unfaked |
-| `network.webSearch` | `true` keeps the agents' web search |
+| `network.webSearch` | `true` keeps the agents' web search. cursor keeps its web tools whatever this says, so without it a trial that runs a cursor agent errors |
 | `network.sockets` | host unix sockets an agent may connect to, each a socket or a folder of them |
 
 Everything is closed unless listed, so a trial that reaches further errors as the dataset's.
 Under `by: "workflow"`, a trial whose agents ran with no sandbox errors too.
+
+The trial record's `reach` holds what each sandbox was set to allow, not what its agents did:
+`webSearch: false` there means their web search was turned off, not that their tool calls were
+checked. The record keeps no tool calls.
 
 ## The trial record {#trial-record}
 
