@@ -672,6 +672,7 @@ export class RunWaits {
         // Before the read too: what is appended after the read changes it, nudged or not.
         let size = await sizeOf(runDir);
         let state = await this.#state();
+        const { changes } = this.state;
         if (read) {
           // A time moved while it waited, by an agent's onTimeout or a parallel branch: a parked
           // run's `until`, and its wake, read the last wait line.
@@ -718,12 +719,13 @@ export class RunWaits {
             const now = this.#now();
             if (hasWork(await readWaits(runDir, now), takes)) return false;
             await this.flush();
-            const last = await this.#state();
             // Code beside this wait may have begun a stage or a turn since it was found idle, or
             // changed the state: that is on disk, and its time waited for, before another process
             // takes the run. Nothing is awaited from here to the ending.
             if (!parking.idle() || this.#writing > 0) return false;
-            if (read && JSON.stringify([...read(last)]) !== JSON.stringify(takes)) return false;
+            const changed = this.state.changes !== changes;
+            if (changed && read && JSON.stringify([...read(state)]) !== JSON.stringify(takes))
+              return false;
             this.state.end();
             await parking.park(wait);
             return true;

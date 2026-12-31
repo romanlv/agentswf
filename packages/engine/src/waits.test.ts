@@ -606,41 +606,54 @@ test("a change beside a wait wakes it to read its time again", async () => {
   expect(await next).toMatchObject({ from: "nudge", at });
 });
 
-test("a change made as the run parks is on disk before it is parked, and one after is refused", async () => {
-  const runDir = runDirs.tempRunDir();
-  const lines = await claimRunLines(runDir, 1, at);
-  let atPark: unknown;
-  let set = (_n: number): void => undefined;
-  const box = new RunWaits({
-    runDir,
-    lines: {
-      attempt: 1,
-      append: async (line, after) => {
-        if (line.kind === "state") await Bun.sleep(50);
-        await lines.append(line, after);
+test.each(["as it takes the lock", "as it is last found idle"])(
+  "a change made as the run parks, %s, is on disk before it is parked, and one after is refused",
+  async (when) => {
+    const runDir = runDirs.tempRunDir();
+    const lines = await claimRunLines(runDir, 1, at);
+    let atPark: unknown;
+    let locked = false;
+    let sets = 0;
+    let set = (_n: number): void => undefined;
+    const box = new RunWaits({
+      runDir,
+      lines: {
+        attempt: 1,
+        append: async (line, after) => {
+          if (line.kind === "state") await Bun.sleep(50);
+          await lines.append(line, after);
+        },
       },
-    },
-    locked: (work) => {
-      set(1);
-      return work();
-    },
-    parking: {
-      ...NO_WINDOW,
-      idle: () => true,
-      park: async () => {
-        atPark = (await stateOf(runDir)).saved.get("s");
+      locked: (work) => {
+        locked = true;
+        if (when === "as it takes the lock") set(1);
+        return work();
       },
-    },
-  });
-  const state = box.state.open("s", { n: 0 }, () => undefined);
-  set = (n) =>
-    state.set((s) => {
-      s.n = n;
+      parking: {
+        ...NO_WINDOW,
+        idle: () => {
+          if (locked && when === "as it is last found idle") {
+            locked = false;
+            if (sets++ === 0) set(1);
+          }
+          return true;
+        },
+        park: async () => {
+          atPark = (await stateOf(runDir)).saved.get("s");
+        },
+      },
     });
-  await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
-  expect(atPark).toEqual({ n: 1 });
-  expect(() => set(2)).toThrow("the attempt has ended");
-});
+    const state = box.state.open("s", { n: 0 }, () => undefined);
+    set = (n) =>
+      state.set((s) => {
+        s.n = n;
+      });
+    await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
+    expect(atPark).toEqual({ n: 1 });
+    expect(() => set(2)).toThrow("the attempt has ended");
+    await expect(box.commitState()).rejects.toThrow("the attempt has ended");
+  },
+);
 
 test("a time set as the run parks is waited for, never parked past", async () => {
   const runDir = runDirs.tempRunDir();
@@ -668,6 +681,23 @@ test("a time set as the run parks is waited for, never parked past", async () =>
   );
   await expect(next).rejects.toMatchObject({ wait: { until: due } });
   expect((await stateOf(runDir)).lastWait?.takes).toMatchObject([{ due }]);
+});
+
+test("a time that moves with every read, against the rules, still lets the run park", async () => {
+  const runDir = runDirs.tempRunDir();
+  const box = new RunWaits({
+    runDir,
+    lines: await claimRunLines(runDir, 1, at),
+    locked: (work) => work(),
+    parking: { ...NO_WINDOW, idle: () => true, park: async () => undefined },
+  });
+  let reads = 0;
+  const next = box.select(() => {
+    const due = new Date(Date.now() + 86_400_000 + reads++).toISOString();
+    return [{ name: "at:due", from: "nudge", due }];
+  }, undefined);
+  await expect(next).rejects.toBeInstanceOf(RunParked);
+  expect(reads).toBeLessThan(5);
 });
 
 test("a timer's line comes before a line appended after it is set", async () => {

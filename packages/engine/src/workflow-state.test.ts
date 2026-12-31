@@ -141,7 +141,7 @@ describe("when a change is saved", () => {
             } catch (error) {
               return ended.resolve(String(error));
             }
-            await new Promise(setImmediate);
+            await Bun.sleep(5);
           }
         })();
         await wf.commitState();

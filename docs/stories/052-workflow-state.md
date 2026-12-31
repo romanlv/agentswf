@@ -241,7 +241,7 @@ None open. Decided by the owner, 2026-12-31:
 
 - **Killed at any line:** random workflows, continued from every line of their record and then killed and
   continued again, end with each event's change applied once. The rerun case runs one pass from every line.
-- **Bugs put in on purpose:** 20 one-line faults in the code, each failing at least one test.
+- **Bugs put in on purpose:** over twenty one-line faults in the code, each failing at least one test.
 - **Two reviews**, one for correctness and one for the surface and docs. They found a time set by code beside
   the loop just as the run parks, which was saved and never waited for, and a `commitState()` whose write
   failed while the next wait's didn't. Both are fixed and tested.

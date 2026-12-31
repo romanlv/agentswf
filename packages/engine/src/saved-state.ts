@@ -33,6 +33,8 @@ export class SavedState {
   /** The last line that recorded events handled. If its write fails, no later change is written. */
   #handled: Promise<void> | undefined;
   #ended = false;
+  /** How many times a value was set: a wait that read one tells whether it moved since. */
+  changes = 0;
 
   constructor(
     private readonly options: {
@@ -121,6 +123,7 @@ export class SavedState {
           `state ${name}'s change removes ${gone}, which its first value has and would bring back; set it to null`,
         );
       this.#values.set(name, frozenCopy(draft) as JsonObject);
+      this.changes++;
       if (this.#inHand) this.#unsaved.add(name);
       else this.#write([name]);
     };
