@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TrialLine } from "../format/trial-file";
 import { blame } from "./blame";
+import { boxReach } from "./box";
 import { checkReach, covers, type ReachInput } from "./reach";
 import { ENGINE_HOSTS } from "./trial-settings";
 
@@ -92,6 +93,20 @@ describe("checkReach", () => {
 });
 
 const ending = { stderr: "", loginRefused: false };
+
+test("the lab's box: a cursor agent in it counts as web search", () => {
+  const spec = { srt: {}, read: [], write: ["."], hide: [], network: [], webSearch: false };
+  const opened = [
+    { agent: "a", harness: "claude" },
+    { agent: "c", harness: "cursor" },
+  ];
+  expect(boxReach(spec, opened)).toMatchObject({
+    ok: false,
+    problems: [expect.stringContaining("agent c runs cursor, which keeps its web tools")],
+  });
+  expect(boxReach({ ...spec, webSearch: true }, opened)).toMatchObject({ ok: true, problems: [] });
+  expect(boxReach(spec, opened.slice(0, 1))).toMatchObject({ ok: true, problems: [] });
+});
 
 describe("blame", () => {
   test("an error or a timeout is the workflow's only in the body", () => {

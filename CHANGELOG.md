@@ -19,6 +19,8 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Fixed
 
+- An `awf-lab` trial in the lab's box that runs a cursor agent errors unless `sandbox.network.webSearch` is
+  `true`. cursor keeps its web tools in any sandbox, and the trial record said web search was off.
 - A turn stopped in a docker sandbox no longer leaves its processes running there. On Docker versions that
   don't give a `docker exec` a process group of its own, such as 29.10, awf's kill reached none of them until the
   sandbox closed.

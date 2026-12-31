@@ -12,6 +12,7 @@ import type { ResolvedNetwork } from "../format/settings";
 import { KEY_FILE } from "./dataset";
 import { CONFIG_FILE, TARGET_FILE } from "./eval-files";
 import { gitEnv, gitTop } from "./git";
+import { keptWeb, type OpenedAgent, type Reach } from "./reach";
 import { Refusal } from "./refusal";
 import { type CaseWorkspace, ignored, inside, recordsFolders } from "./workspace";
 
@@ -421,11 +422,15 @@ export function hiddenAround(dir: string, keep: readonly string[]): string[] {
 
 const realOf = (path: string) => (existsSync(path) ? realpathSync(path) : path);
 
-/** The trial's reach under the box: the box itself, which every agent ran in. */
-export function boxReach(spec: BoxSpec, agents: readonly string[]) {
+/**
+ * The trial's reach under the box: the box itself, which every agent ran in. Its walls hold the
+ * network, but not web tools a harness keeps, which run on its provider's servers.
+ */
+export function boxReach(spec: BoxSpec, opened: readonly OpenedAgent[]): Reach {
+  const problems = keptWeb(opened, spec.webSearch);
   return {
-    ok: true,
-    problems: [],
+    ok: problems.length === 0,
+    problems,
     sockets: [],
     sandboxes: [
       {
@@ -433,7 +438,7 @@ export function boxReach(spec: BoxSpec, agents: readonly string[]) {
         provider: "srt",
         network: spec.network,
         webSearch: spec.webSearch,
-        agents: [...agents],
+        agents: opened.map((a) => a.agent),
       },
     ],
   };

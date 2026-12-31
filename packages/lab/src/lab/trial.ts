@@ -223,7 +223,7 @@ export async function runTrial(
       ? (boxedDir ?? findRunDir(storeRuns, id))
       : (run?.artifacts ?? findRunDir(runRoot, id));
     const reach = box
-      ? boxReach(box, runDir ? readAgents(runDir).opened.map((a) => a.agent) : [])
+      ? boxReach(box, runDir ? readAgents(runDir).opened : [])
       : runDir
         ? checkReach({
             ...readAgents(runDir),
