@@ -9,6 +9,14 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Added
+
+- `agent.fresh` is true while an agent's session is new and has had no turn. A workflow that opens an
+  earlier attempt's agent again can now tell when it got one that remembers nothing, as after a crash, for a
+  mistyped key, or in any continue of a run without events, and skip the question or tell it more
+  ([agent.fresh](https://agents.wf/reference/workflow-api#agent-fresh)). A run with events also logs when
+  an agent an earlier attempt ran starts a new session.
+
 ### Fixed
 
 - A turn stopped in a docker sandbox no longer leaves its processes running there. On Docker versions that

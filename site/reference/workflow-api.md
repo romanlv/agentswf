@@ -37,6 +37,7 @@ Agents defined in `.md` files are read by [`agentswf/definitions`](/reference/de
 | [`agent.set({ model?, effort?, timeout? })`](#agent-set) | an outcome; later turns run at these |
 | [`agent.fork({ key, runtime?, instructions?, pane?, tools?, timeout? })`](#agent-fork) | a new agent on a copy of this one's session |
 | [`agent.execution`](#agent-execution) | the agent's harness, model, effort and placement now |
+| [`agent.fresh`](#agent-fresh) | `true` while the agent remembers nothing: a new session, no turn yet |
 | [`agent.close(reason?)`](#agent-close) | `true` once closed; `false` if it was already closed |
 | [`wf.agents.caller({ key })`](#agents-caller) | the session `awf run --here` was typed in, or `null` |
 | [`wf.agents.forkCaller({ key, runtime?, instructions?, pane?, timeout? })`](#agents-forkcaller) | a new agent on a copy of the session `awf run` was started from, or `null` |
@@ -340,6 +341,19 @@ being told again, and reads that context from the provider's cache
 The agent's settings now: `harness`, `model`, `effort?`, `placement?`, `alias?` when
 it was opened through one, and `caller: true` for the calling session, whose `model` is `""`. As it
 was opened, then as the last answered `set` left them.
+
+### agent.fresh {#agent-fresh}
+
+<<< @/../examples/site/reference/workflow-api.ts#fresh
+
+`true` while the agent's session is new and no turn has reached it, so it remembers nothing. Check
+it before a turn that relies on what an agent did in an earlier attempt: `open` returns a new agent
+where there is no session to resume, and never fails for it.
+
+- **`true`**: a key opened for the first time, a mistyped one included; and one an earlier attempt
+  ran, in a run without events, after a crash, on another harness, or with skills or a sandbox.
+- **`false`**: from its first turn on, whichever `open` returned it; and always for a fork, or a
+  session an event run resumed. A `set` is not a turn.
 
 ### Where panes go {#where-panes-go}
 

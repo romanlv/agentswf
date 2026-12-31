@@ -106,6 +106,7 @@ function keyProblem(key: string): string | undefined {
  */
 export class OpIds {
   readonly #last = new Map<string, number>();
+  readonly #earlier: EarlierOps;
   readonly #agents = new Set<string>();
   readonly #decisions = new Set<string>();
 
@@ -114,10 +115,16 @@ export class OpIds {
     readonly attempt: number,
     earlier: EarlierOps,
   ) {
+    this.#earlier = earlier;
     for (const [key, { last, of }] of earlier) {
       this.#last.set(key, last);
       if (of) (of === "decision" ? this.#decisions : this.#agents).add(key);
     }
+  }
+
+  /** Whether an earlier attempt drew an operation for the key. */
+  ranEarlier(key: string): boolean {
+    return this.#earlier.has(key);
   }
 
   /** Refuses a key that isn't a name, or that the other kind already holds in the run. */

@@ -554,6 +554,12 @@ export interface CallerRef extends PeerRef, Source<Taken<AgentEnded>> {
 /** An agent the run opened or forked. */
 export interface AgentRef extends CallerRef {
   /**
+   * True while its session is new and no turn has reached it, so it remembers nothing: opened for
+   * the first time, or opened again where the session an earlier attempt left isn't resumed. False
+   * from its first turn on, and always for a fork or a resumed session.
+   */
+  readonly fresh: boolean;
+  /**
    * Runs the harness's own compaction after earlier operations. An answer means it compacted, and
    * is its summary where the harness exposes one, else `""`; any other outcome leaves the prior
    * context available.

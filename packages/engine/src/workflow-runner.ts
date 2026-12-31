@@ -916,6 +916,8 @@ type AgentOpening = {
   execution: AgentExecution;
   deadline: AbsoluteDeadline | undefined;
   sessions: AgentSessions;
+  /** Its session holds turns as it opens. */
+  remembers: boolean;
   ledger: AgentLedger;
   /** Its skills' sources, resolved when it opens; absent when it has the operator's. */
   skills?: SkillSource[];
@@ -2137,6 +2139,12 @@ class WorkflowOwner {
           ? `agent ${spec.key} has skills or a sandbox, whose home is made anew; it starts a new session`
           : `agent ${spec.key} now runs ${execution.harness}, not the ${found.harness} its session was kept on; it starts a new session`,
       );
+    else if (!found && this.options.eventWaits && this.options.ops.ranEarlier(spec.key))
+      this.options.onLog?.(
+        this.options.keptSessions
+          ? `agent ${spec.key} starts a new session: none was recorded for it`
+          : `agent ${spec.key} starts a new session: the attempt before this one crashed, and its session isn't resumed`,
+      );
     // Opened before the session so registration below stays synchronous: two concurrent `agent()`
     // calls for one key must not each build an agent.
     const sessions: AgentSessions = { launcher: new Set(), forks: [] };
@@ -2151,6 +2159,7 @@ class WorkflowOwner {
       execution,
       deadline: effectiveDeadline,
       sessions,
+      remembers: kept !== undefined,
       ledger: this.options.ledger.agent(accounted),
       ...(identity.skills ? { skills: identity.skills } : {}),
       activation: (cwd, seated, skills, home) => ({
@@ -2313,7 +2322,7 @@ class WorkflowOwner {
           execution,
         });
         sessions.harness = session;
-        return this.logicalAgent(key, execution, session, channel.endpoint, launcher, ledger);
+        return this.logicalAgent(key, execution, session, channel.endpoint, launcher, ledger, true);
       } catch (error) {
         await channel.close().catch(() => undefined);
         throw error;
@@ -2387,7 +2396,7 @@ class WorkflowOwner {
    * agent before it holds anything, then its channel and session together.
    */
   private openHostAgent(
-    { spec, execution, sessions, ledger, activation, layoutFallback }: AgentOpening,
+    { spec, execution, sessions, remembers, ledger, activation, layoutFallback }: AgentOpening,
     cwd: string,
     accounted: AccountedAgent,
     placed: Promise<PlacedSkills | undefined>,
@@ -2445,6 +2454,7 @@ class WorkflowOwner {
           channel.endpoint,
           launcher,
           ledger,
+          remembers,
           writeBack ? { writeBack } : undefined,
         );
       });
@@ -2515,6 +2525,7 @@ class WorkflowOwner {
       execution,
       deadline,
       sessions,
+      remembers,
       ledger,
       activation,
       skills: sources,
@@ -2586,6 +2597,7 @@ class WorkflowOwner {
         channel.endpoint,
         launcher,
         ledger,
+        remembers,
         seated,
       );
     });
@@ -2599,6 +2611,7 @@ class WorkflowOwner {
     endpoint: string,
     launcher: string,
     ledger: AgentLedger,
+    remembers: boolean,
     seated?: Pick<SeatedAgent, "writeBack">,
   ): LogicalAgent {
     const agent = new LogicalAgent({
@@ -2609,6 +2622,7 @@ class WorkflowOwner {
       messageOwner: (scope) => this.#messageOwner(scope),
       execution,
       session,
+      remembers,
       slots: this.options.slots,
       ops: this.options.ops,
       endpoint,
@@ -2801,6 +2815,7 @@ class WorkflowOwner {
       execution,
       deadline,
       sessions,
+      remembers: true,
       ledger: this.options.ledger.agent(accounted),
       ...(sources ? { skills: sources } : {}),
       ...(sandboxed && copy ? { carried: { parent: parentKey, forked, copy } } : {}),

@@ -134,6 +134,8 @@ export class LogicalAgent implements AgentRef {
       ): { stage?: ExecutionScope; adopt(operation: Promise<unknown>): void } | undefined;
       execution: AgentExecution;
       session: HarnessSession;
+      /** Its session held turns when it opened: a kept one, a fork's copy or the operator's. */
+      remembers: boolean;
       slots: ResultSlotRegistry;
       /** Numbers its operations, `{key}.{n}`. */
       ops: OpIds;
@@ -200,6 +202,10 @@ export class LogicalAgent implements AgentRef {
 
   get execution(): AgentExecution {
     return this.#execution;
+  }
+
+  get fresh(): boolean {
+    return !this.options.remembers && !this.#hasRun;
   }
 
   get launcher(): string {

@@ -310,6 +310,15 @@ export const waits = defineWorkflow({
   events: { "dd.closed": CLOSED, "approver:reply": ParticipantReply },
   async run(wf) {
     const kase = openCase(wf.runId);
+    // #region fresh
+    const finder = await wf.agents.open({ key: "finder", runtime: "claude" });
+    await finder.run({
+      prompt: finder.fresh
+        ? `Someone found this problem: ${kase.pending()}. Is it fixed?`
+        : "Is the problem you found fixed?",
+    });
+    // #endregion fresh
+
     // #region keepalive
     const investigator = await wf.agents.open({
       key: "investigator",
