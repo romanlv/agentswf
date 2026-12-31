@@ -307,6 +307,8 @@ export interface HarnessActivation {
    * whatever it would on its own.
    */
   skills?: AgentSkills;
+  /** The path of this agent's own `wfa`, as its prompts name it. */
+  wfa?: string;
   /**
    * The forked session this agent continues instead of starting one. An adapter that cannot
    * continue one, or one forked by another harness, refuses the agent.

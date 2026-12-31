@@ -19,15 +19,20 @@ const REFUSED_CALLS =
  * in for the folder's trust, for this process alone: answered in the pane, claude would write it
  * into the operator's own config. A refused MCP server would be written into the repository's
  * settings the same way, so those nobody has decided on are named here instead.
+ *
+ * Auto mode ignores the launch's `--allowed-tools Bash` and has a model check most commands, so the
+ * agent's own `wfa` is allowed by its exact path: a wildcard before it is not honoured, and no rule
+ * matches a heredoc, so a JSON answer still waits on that check (claude 2.1.358).
  */
 export async function claudeHostLaunch({
   cwd,
+  wfa,
   placement,
   environment,
 }: HostLaunchPlace): Promise<HostLaunch> {
   const undecided = placement === "tui" ? await undecidedMcpServers(cwd, environment) : [];
   const settings = {
-    ...CLAUDE_DENIES,
+    permissions: { ...CLAUDE_DENIES.permissions, ...(wfa ? { allow: [`Bash(${wfa} *)`] } : {}) },
     ...(undecided.length > 0 ? { disabledMcpjsonServers: undecided } : {}),
   };
   return {

@@ -70,6 +70,8 @@ export type TurnContext = LaunchSettings & {
 /** Where an agent outside any sandbox or box is launched. */
 export type HostLaunchPlace = {
   cwd: string;
+  /** The path of the agent's own `wfa`, where it has one. */
+  wfa?: string;
   placement: "tui" | "headless";
   environment: Readonly<Record<string, string | undefined>>;
 };

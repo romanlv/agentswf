@@ -78,6 +78,7 @@ As the workflow enters each stage, the continue decides:
   `run.jsonl`; nothing is deleted.
 - **Agents start fresh.** A continue opens its agents anew, and they remember nothing of the
   stages it reused. That is why the `review` prompt names the commit and the branch.
+  [`agent.fresh`](/reference/workflow-api#agent-fresh) tells your code so.
 
 The progress view marks each reused stage `↺`, with the attempt that ran it, and its age once it
 is over an hour old, so a stale record doesn't slip past you.

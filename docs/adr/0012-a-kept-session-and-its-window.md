@@ -13,7 +13,8 @@ resume authority", and its §10 row on agent retention; ADR 0008, one pane per a
   latest one (`keptSessionsOf`), without its instructions again, and a pane agent's pane opens at its
   first turn of the attempt. An agent with skills or a sandbox, whose home is made anew, or one the
   code now opens on another harness, starts afresh. A continue after a crash opens agents on new
-  sessions (034's Q17). So for these runs, and only these, a native session reference is resume
+  sessions (034's Q17). Which of the two an agent got is
+  `agent.fresh`: a workflow is told, and `open` doesn't refuse. So for these runs, and only these, a native session reference is resume
   authority, read from the engine's own records.
 - **A pane is the attempt's.** ADR 0008's one pane for every operation holds per attempt: parking
   ends the attempt and closes every pane, and the next attempt's first turn opens a new one on the

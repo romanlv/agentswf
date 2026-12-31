@@ -26,13 +26,14 @@ const settingsOf = (argv: readonly string[]) => {
 };
 const launch = (
   placement: "tui" | "headless",
-  agent: { occupant?: unknown; boxed?: boolean } = {},
+  agent: { occupant?: unknown; boxed?: boolean; wfa?: string } = {},
 ) => agentLaunch("claude", { cwd, ...agent }, placement, environment);
 
 test("a host claude runs in auto mode and denies what would ask, whatever the operator's settings", async () => {
   const claude = HARNESSES.claude;
-  const pane = (await launch("tui")).args;
-  const headless = { model: "m", sessionHint: "s", launchArgs: (await launch("headless")).args };
+  const pane = (await launch("tui", { wfa: "/doors/a/wfa" })).args;
+  const launchArgs = (await launch("headless", { wfa: "/doors/a/wfa" })).args;
+  const headless = { model: "m", sessionHint: "s", launchArgs };
   for (const { argv } of [
     claude.interactive({ model: "m" }, pane, "s"),
     claude.interactiveResume!("s", { model: "m" }, pane),
@@ -41,7 +42,7 @@ test("a host claude runs in auto mode and denies what would ask, whatever the op
   ]) {
     expect(argv[argv.indexOf("--permission-mode") + 1]).toBe("auto");
     expect(settingsOf(argv)).toMatchObject({
-      permissions: { denyInsteadOfPrompting: true },
+      permissions: { denyInsteadOfPrompting: true, allow: ["Bash(/doors/a/wfa *)"] },
       crossSessionInbound: "refuse",
     });
     expect(argv).toContain("--append-system-prompt");

@@ -238,6 +238,12 @@ fetch, which auto mode allowed (claude 2.1.358, 2026-12-30). A model or an accou
 left in manual mode, which awf says after the run. Each operation in `output.json` records the mode it
 ran in, `permissionMode`.
 
+Auto mode drops the launch's `--allowed-tools Bash` and has a model check most commands, so each
+agent's own `wfa` is allowed by its path, and an answer given in flags doesn't wait on that check. An
+answer in JSON still does: no rule matches a heredoc. Behind a gateway set in the operator's claude
+settings the check may not run at all, and every command that needs it is refused; claude 2.1.358 then
+ends a headless turn with exit 1, saying so (2026-12-31).
+
 ### Nobody asks a human
 
 There is no person at the pane, and a prompt is a stalled turn. Human approval is a checkpoint that

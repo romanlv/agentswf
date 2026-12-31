@@ -112,6 +112,8 @@ export class LogicalAgent implements AgentRef {
   #queued = 0;
   /** An operation of its own has been delivered: a message to it continues its session. */
   #hasRun = false;
+  /** A turn, not only a compaction, has been delivered. */
+  #hasTurn = false;
   /** Supervisors of its open operation, woken when something arrives for it. */
   readonly #watchers = new Set<() => void>();
   /** When its last turn this attempt that opens a window ended. */
@@ -134,6 +136,8 @@ export class LogicalAgent implements AgentRef {
       ): { stage?: ExecutionScope; adopt(operation: Promise<unknown>): void } | undefined;
       execution: AgentExecution;
       session: HarnessSession;
+      /** Its session held turns when it opened: a kept one, a fork's copy or the operator's. */
+      remembers: boolean;
       slots: ResultSlotRegistry;
       /** Numbers its operations, `{key}.{n}`. */
       ops: OpIds;
@@ -200,6 +204,10 @@ export class LogicalAgent implements AgentRef {
 
   get execution(): AgentExecution {
     return this.#execution;
+  }
+
+  get fresh(): boolean {
+    return !this.options.remembers && !this.#hasTurn;
   }
 
   get launcher(): string {
@@ -633,6 +641,7 @@ export class LogicalAgent implements AgentRef {
       delivered: (at: number) => {
         deliveredAt = at;
         this.#hasRun = true;
+        if (of !== "compact") this.#hasTurn = true;
         this.#lastOperation = operationId;
         this.options.events.event({ kind: "operation-started", ...fields() }, at);
       },

@@ -79,7 +79,7 @@ process liveness without `ps`.
 
 ### P1
 
-- [[agents-reopen]] — an agent from an earlier attempt is reopened, or the workflow is told it can't be.
+- [[session-second-writer]] — only a session that exists, and that nothing else is writing, is resumed.
 - [[read-folders]] — an agent reads folders beside its own.
 - [[stopped-run-recovery]] — a stop names each agent's `awf open`, and can keep its agent open for
   a person to finish the step.

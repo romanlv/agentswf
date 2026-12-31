@@ -27,7 +27,8 @@ The first `ci.failed` for `212` starts the run `ci-fix/212`. Its `receive` retur
 fixer pushes a fix, and the next `receive` finds nothing waiting, so the run parks. The next
 `ci.failed` continues it: the code runs from the top, and `receive` returns the new event. The
 fixer reopens on the session it had, so it remembers its earlier fixes, though nothing in your code's
-variables survives. A `pr.closed` returns from `run`, which ends the run for good.
+variables survives. After a crash it starts a new session instead, and
+[`agent.fresh`](/reference/workflow-api#agent-fresh) is true. A `pr.closed` returns from `run`, which ends the run for good.
 
 The sample is checked and tested:
 [`examples/site/guide/events.ts`](https://github.com/romanlv/agentswf/blob/main/examples/site/guide/events.ts)

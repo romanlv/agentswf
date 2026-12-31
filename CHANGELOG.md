@@ -9,6 +9,14 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ## Unreleased
 
+### Added
+
+- `agent.fresh` is true while an agent's session is new and has had no turn. A workflow that opens an
+  earlier attempt's agent again can now tell when it got one that remembers nothing, as after a crash, for a
+  mistyped key, or in any continue of a run without events, and skip the question or tell it more
+  ([agent.fresh](https://agents.wf/reference/workflow-api#agent-fresh)). A run with events also logs when
+  an agent an earlier attempt ran starts a new session.
+
 ### Changed
 
 - A claude agent outside a sandbox always runs in claude's auto mode, where it took the default from
@@ -19,6 +27,9 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 - awf no longer answers claude's folder trust question, which saved trust in your own claude config: a
   TUI agent isn't asked. MCP servers in a project's `.mcp.json` that you haven't decided on are off for a
   TUI agent, where claude's question about them held up its start.
+- A claude agent whose own settings send its requests through a gateway may have most commands refused:
+  claude's auto mode needs a check the gateway may not pass on. A result returned in flags still arrives;
+  one returned as JSON is refused with the rest.
 
 ### Fixed
 

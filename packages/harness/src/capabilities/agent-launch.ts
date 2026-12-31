@@ -18,15 +18,21 @@ export async function agentLaunch(
     boxed?: boolean;
     webSearch?: boolean;
     skills?: AgentSkills;
+    wfa?: string;
   },
   placement: "tui" | "headless",
   environment: Environment = process.env,
 ): Promise<{ args: string[]; env: Record<string, string> }> {
-  const { cwd } = agent;
+  const { cwd, wfa } = agent;
   const held = agent.occupant !== undefined || agent.boxed === true;
   const host = held
     ? undefined
-    : await harnessSpec(harness).hostLaunch?.({ cwd, placement, environment });
+    : await harnessSpec(harness).hostLaunch?.({
+        cwd,
+        ...(wfa ? { wfa } : {}),
+        placement,
+        environment,
+      });
   const skills = agent.skills && (await skillsLaunch(harness, agent.skills, environment));
   return {
     args: [
