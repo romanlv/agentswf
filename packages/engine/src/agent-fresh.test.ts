@@ -1,4 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { RunLine } from "@agentswf/contract/records";
 import { createSingleSessionHostFactory } from "@agentswf/harness";
 import { createFakeAdapter } from "@agentswf/harness/testing";
@@ -35,6 +37,17 @@ test("an agent is fresh until its first turn, whichever open returned it, and a 
     { agents: { lens: answer("seen") } },
   );
   expect(run.value).toEqual([true, true, false, false]);
+});
+
+test("a compaction with nothing to compact leaves an agent fresh", async () => {
+  const run = await runTest(
+    workflowOf(async (wf) => {
+      const agent = await wf.agents.open({ key: "lens", runtime: "claude" });
+      const { kind } = await agent.compact({ prompt: "Keep the plan." });
+      return { kind, fresh: agent.fresh };
+    }),
+  );
+  expect(run.value).toEqual({ kind: "failed", fresh: true });
 });
 
 test("a fork knows what its parent knew, so it is never fresh", async () => {
@@ -85,6 +98,7 @@ test("an event run's agent is fresh only where no session was kept for its key a
 test("after a crash an event run's agent is fresh, and the run's log says it starts anew", async () => {
   const seen: boolean[] = [];
   const workflow = caseRun(async (wf) => {
+    await (await wf.agents.open({ key: "mute", runtime: "codex" })).run({ prompt: "Look." });
     const lens = await wf.agents.open({ key: "lens", runtime: "codex" });
     seen.push(lens.fresh);
     await lens.run({ prompt: "Look." });
@@ -125,8 +139,16 @@ test("after a crash an event run's agent is fresh, and the run's log says it sta
     return logs.filter((line) => line.includes("new session"));
   };
   expect(await attempt(1, true)).toEqual([]);
-  expect(await attempt(2, true)).toEqual([]);
+  const recorded = join(run.dir, "run.jsonl");
+  const lines = (await readFile(recorded, "utf8")).split("\n");
+  const unnamed = lines.filter((line) => !/"kind":"session".*"agent":"mute"/.test(line));
+  expect(unnamed.length).toBeLessThan(lines.length);
+  await writeFile(recorded, unnamed.join("\n"));
+  expect(await attempt(2, true)).toEqual([
+    "agent mute starts a new session: none was recorded for it",
+  ]);
   expect(await attempt(3, false)).toEqual([
+    "agent mute starts a new session: the attempt before this one crashed, and its session isn't resumed",
     "agent lens starts a new session: the attempt before this one crashed, and its session isn't resumed",
   ]);
   expect(seen).toEqual([true, false, true]);

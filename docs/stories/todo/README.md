@@ -82,7 +82,7 @@ process liveness without `ps`.
 - [[agent-permission-mode]] — a host agent never prompts a person; its mode is fixed and recorded.
 - [[claude-workspace-trust]] — what awf does at claude's trust prompt, which today writes trust
   into the operator's own config, and at the auto mode prompt after it.
-- [[session-second-writer]] — a session a crashed attempt or a kept pane may still be writing isn't resumed.
+- [[session-second-writer]] — only a session that exists, and that nothing else is writing, is resumed.
 - [[read-folders]] — an agent reads folders beside its own.
 - [[stopped-run-recovery]] — a stop names each agent's `awf open`, and can keep its agent open for
   a person to finish the step.
