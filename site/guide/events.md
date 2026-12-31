@@ -138,14 +138,7 @@ Both samples are checked and tested, in
 A run remembers things between events with `wf.state`: a name and a first value. awf saves it, so
 the run has it after a park, a crash or a restart.
 
-```ts
-const tests = wf.state("tests", { round: 0 });
-
-tests.value.round; // read
-tests.set((s) => {
-  s.round += 1; // change
-});
-```
+<<< @/../examples/site/reference/workflow-api.ts#state
 
 A change made while handling an event is saved together with the note that the event is handled,
 when the loop asks for the next. If the run dies before that, the state goes back to what it was, the

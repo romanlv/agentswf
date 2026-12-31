@@ -122,8 +122,9 @@ export function unfenced(lines: readonly RunLine[]): RunLine[] {
 /**
  * What the waits see: `in.jsonl`'s events, the turns' ends and the timers due by `now`, merged, and
  * what the `wait`, `took` and `race` lines did with them. A wait outside a stage and a race
- * acknowledges its `acks` and ends the held batch; a `state` line acknowledges its `acks`, which leave it; a `took` in a stage, and a race, acknowledge
- * their own, which the stage or race holds. A cancelled timer counts as acknowledged.
+ * acknowledges its `acks` and ends the held batch; a `state` line acknowledges its `acks` and takes
+ * them out of the held batch; a `took` in a stage, and a race, acknowledge their own, which the stage
+ * or race holds. A cancelled timer counts as acknowledged.
  */
 export function foldWaits(given: {
   lines: readonly RunLine[];

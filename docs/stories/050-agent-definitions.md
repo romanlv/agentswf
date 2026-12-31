@@ -87,7 +87,7 @@ Settled in the plan's review:
   a `.md` isn't looked into.
 - **awf-lab's own frontmatter reader** (`packages/lab/src/format/key.ts`). Two are one too many in time, but the
   lab imports contract only.
-- **A known limit of `examples/qa`:** a round someone asked for is lost if the process dies in the middle of it.
-  The first round isn't ([[052-workflow-state]]).
+- **A round someone asked `examples/qa` for** was lost if the process died in the middle of it, until
+  [[052-workflow-state]].
 - Workflows written top to bottom over stages known by their inputs: [[top-to-bottom-workflows]]. Talking to
   a run through a side agent: [[run-chat]].

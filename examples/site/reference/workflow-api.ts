@@ -281,7 +281,7 @@ export const ddCase = defineWorkflow({
   },
   starts: ["dd.changes"], // the events that may start one; absent, any
   async run(wf) {
-    const kase = openCase(wf.runId); // state lives in files, not variables
+    const kase = openCase(wf.runId); // its own files; wf.state is simpler
     const investigator = await wf.agents.open({ key: "investigator", runtime: "claude" });
     for (;;) {
       const events = await wf.receive({ label: `${kase.unseen()} unseen` });
@@ -383,8 +383,10 @@ export const waits = defineWorkflow({
       nudge: wf.at(() => new Date(asked.value.next)), // a Date, or null for never
     })) {
       if (next.reply) break;
-      await nudge();
+      const n = asked.value.nudges + 1;
+      await wf.stage(`nudge-${n}`, nudge);
       asked.set((s) => {
+        s.nudges = n;
         s.next = wf.after("4h").toISOString(); // moves the branch
       });
     }

@@ -30,7 +30,7 @@ export class SavedState {
   /** The names changed with an event in hand. */
   readonly #unsaved = new Set<string>();
   #inHand: readonly string[] | undefined;
-  /** The last line that recorded events handled: a change after it is not written if it wasn't. */
+  /** The last line that recorded events handled. If its write fails, no later change is written. */
   #handled: Promise<void> | undefined;
   #ended = false;
 

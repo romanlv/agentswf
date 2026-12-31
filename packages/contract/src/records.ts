@@ -523,7 +523,7 @@ export type RunLine = {
   /** A timer as first called; cancelled, the same line again with `cancelled`. */
   | { kind: "timer"; name: string; due: string; when: string; cancelled?: true }
   /**
-   * What a wait returned, held until a later wait acknowledges it. `stage`, a wait in a stage, is
+   * What a wait returned, held until a later wait or `state` line acknowledges it. `stage`, a wait in a stage, is
    * written only before 0.1.0-beta.6.
    */
   | { kind: "took"; took: Taken[]; stage?: string }

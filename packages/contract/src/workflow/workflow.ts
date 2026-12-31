@@ -178,8 +178,9 @@ export interface WorkflowContext<Events extends EventSchemas = any> {
 
   /**
    * A loop over the events `branches` take, one at a time, each under its branch's name, until the
-   * loop returns or breaks. An event is acknowledged when the loop asks for the next; after a crash,
-   * the one taken and not acknowledged comes back once. What no branch names stays for a later wait.
+   * loop returns or breaks. An event is acknowledged when the loop asks for the next, or at
+   * `commitState()`; after a crash, the one taken and not acknowledged comes back once. What no
+   * branch names stays for a later wait.
    */
   select<B extends Branches>(branches: Checked<B>, options?: WaitOptions): AsyncIterable<Next<B>>;
 

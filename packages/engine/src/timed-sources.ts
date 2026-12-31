@@ -18,7 +18,7 @@ function issue(timed: TimedSource): object {
 export function timeRead(read: () => Date | null): TimeRead {
   if (typeof read !== "function")
     throw new Error(
-      "wf.at takes a function that reads a Date or null from the run's state, as () => ledger.nextNudge()",
+      "wf.at takes a function that reads a Date or null from the run's state, as () => new Date(asked.value.next)",
     );
   return issue({ kind: "at", read }) as TimeRead;
 }

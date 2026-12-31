@@ -81,7 +81,7 @@ The layout is [[run-record]], the decision
   as a turn ends. The run's figures treat it as unknown.
 - **Two stages shown wrong after a redo**, neither run wrong: one dropped from the code before the redo
   stage stays listed; one first run before the redo stage, in an attempt that reused it, is left out.
-- **State**: `run.jsonl` has the `state` field, and nothing writes it yet ([[052-workflow-state]]).
+- **State**: `run.jsonl` had the `state` field, which [[052-workflow-state]] writes.
 - **`returns` and the first-wait rule** stay as story 037 built them.
 - **A flaky test**, "a nudged operation is timed from first delivery through natural answer release":
   2 failures in 120 runs of `workflow-runner.test.ts`. The test assumes two clock reads fall in the

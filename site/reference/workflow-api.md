@@ -951,8 +951,8 @@ one at a time, as `{ key, [key]: … }`, until the loop returns or breaks.
 | --- | --- |
 | `branches` | Required, at least one, none named `key`. Each is a [source](#waiting-on-time) or a [`wf.at`](#at). |
 | `options.label` | A string, or a function asked at each wait: what `awf runs` shows. |
- An event is acknowledged
-when the loop asks for the next; after a crash, the one taken and not acknowledged comes back once.
+
+An event is acknowledged when the loop asks for the next, or at [`wf.commitState()`](#commit-state); after a crash, the one taken and not acknowledged comes back once.
 What no branch names stays for a later wait. A branch is a source, not a duration: a timer in a loop is `wf.timer()`'s. It throws in a stage or a tool's
 handler.
 

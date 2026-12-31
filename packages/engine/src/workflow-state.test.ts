@@ -447,8 +447,9 @@ describe("a run killed at any line", () => {
   }
 
   /**
-   * Records each event once, one at a time or, for an even seed, by the batch. An event may ask for a job, done after the event is finished with, by what
-   * the state says; it may do a stage or pause first, or commit with no job to do.
+   * Records each event once, one at a time or, for an even seed, by the batch. An event may ask for a
+   * job, done after the event is finished with, by what the state says; it may do a stage or pause
+   * first, or commit with no job to do.
    */
   function randomWorkflow(seed: number, ids: readonly string[]) {
     const random = randomOf(seed);

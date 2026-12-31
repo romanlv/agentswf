@@ -35,9 +35,10 @@ export default defineWorkflow({
       if (!checks.value.wanted) return;
       const round = checks.value.round + 1;
       await wf.stage(`checks-${round}`, async () => {
-        await checker.run({
+        const { outcome } = await checker.run({
           prompt: `Run the project's checks, round ${round}.`,
         });
+        if (!outcome.answered) wf.stop(outcome.reason); // still wanted: a continue runs it again
       });
       checks.set((s) => {
         s.round = round;

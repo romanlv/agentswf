@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answer, testWorkflow } from "agentswf/testing";
+import { answer, noAnswer, testWorkflow } from "agentswf/testing";
 import checks from "./state";
 
 const asked = { name: "checks.asked" as const, data: { by: "sam" } };
@@ -27,4 +27,18 @@ test("killed at any point, a request is still one round", async () => {
     });
     expect(again.saved).toEqual(whole.saved);
   }
+});
+
+test("a round whose checker fails is still wanted, and the continue runs it", async () => {
+  const run = await testWorkflow(checks, {
+    event: asked,
+    agents: { checker: noAnswer.failed("it crashed") },
+  });
+  expect(run.ending).toMatchObject({ kind: "stopped", stage: "checks-1" });
+  expect(run.saved).toEqual({ checks: { round: 0, wanted: true } });
+  const again = await testWorkflow(checks, {
+    agents,
+    earlier: { events: run.events, run: run.run },
+  });
+  expect(again.saved).toEqual({ checks: { round: 1, wanted: false } });
 });

@@ -25,4 +25,4 @@ comes again and is applied twice. One line can't be cut in two.
 - State and the outside world are still two things: a stage's name keeps what was done outside from
   being done again when state goes back.
 - Each save writes the whole value, so a run that saves a large state often has a large record: 500
-  saves of 72 KB make 31 MB, read in about 30 ms.
+  saves of a real ledger, 62 KB as a line, make 31 MB, read in about 30 ms.

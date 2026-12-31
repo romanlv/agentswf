@@ -80,8 +80,9 @@ redo is lost, the old value stands, and the operator issues it again.
 - **Held** is the one batch a wait returned and no later wait has acknowledged. An attempt's first
   `receive` or `select` hands it back; a first `select` that doesn't take the held event waits, and its
   line carries `returns`: the batch goes back unacknowledged.
-- **State and the acks that changed it are one line**, the acknowledging `wait`: both or neither after
-  a crash. State saved elsewhere goes on a `stage` line, and only when nothing is held.
+- **State and the acks that changed it are one line**, the acknowledging `wait` or `commitState()`'s
+  `state` line: both or neither after a crash. State changed with nothing in hand is a `state` line at
+  once ([ADR 0019](../adr/0019-the-engine-keeps-a-workflows-state.md)).
 - **What a wait can take** is a merge of `in.jsonl`, `turn-ended` lines and due timers, ordered by
   time. For equal times a timer comes before a turn's end, before an event; a time read from state
   comes after every ready event.
@@ -165,7 +166,7 @@ fallback where no such root is configured.
   to find a stage's value, and the log is the file that grows, written best effort.
 - **The run's lines and the events in one file**, for one total order: the run would need the lock for
   every line it writes, and a sender could stall it. The order between them is the waits' merge.
-- **A `save` line of its own** for acks and state: a crash between two lines splits what must be one.
+- **State on a line apart from the acks** it goes with: a crash between two lines splits what must be one.
 - **Keeping `stages/` as a view** for `ls`: a second copy of every value.
 - **Values in files of their own**, referenced from a line: smaller lines, but two writes per stage and
   an orphan per crash, for runs with tens of stages.

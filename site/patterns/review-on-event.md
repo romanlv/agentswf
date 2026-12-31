@@ -77,7 +77,8 @@ process and runs no turn.
 - **State is what the next event brings.** When the run parks, its variables go with the
   process, and the next event runs the code from the top. Nothing here needs to outlive a park:
   the run only parks once the newest head is reviewed, and the next push carries its own head.
-  A workflow whose state does outlive a park keeps it in files or stages.
+  A workflow whose state does outlive a park keeps it in
+  [`wf.state`](/guide/events#state).
 
 ## Catches
 
