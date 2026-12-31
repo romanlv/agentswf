@@ -2394,7 +2394,7 @@ class WorkflowOwner {
 
   /**
    * An agent on the host: its skills placed first, since a source that will not resolve refuses the
-   * agent before it holds anything, then its channel and `wfa`, which its launch names, then its session.
+   * agent before it holds anything, then its channel and session together.
    */
   private openHostAgent(
     { spec, execution, sessions, remembers, ledger, activation, layoutFallback }: AgentOpening,
@@ -2420,20 +2420,37 @@ class WorkflowOwner {
         findHarness(execution.harness)?.sessionEnv,
       ),
     }));
+    // Awaited by a launch that names it, and below once the session exists; a failure before then is
+    // reported through `state`.
+    const wfa = reachable.then(({ launcher }) => launcher);
+    wfa.catch(() => undefined);
     // An open socket authorizes an agent until something closes it, so every failure path does.
     const closeChannel = () => opened.then((channel) => channel.close()).catch(() => undefined);
-    const state = (async () => {
-      try {
-        const { channel, launcher } = await reachable;
-        const skills = await placed;
+    const state = placed
+      .then(async (skills) => {
         const fallback = await layoutFallback;
-        const session = await this.options.host.openAgent({
+        return this.options.host.openAgent({
           ...activation(cwd, undefined, skills?.given, skills?.given.ownHome),
-          wfa: launcher,
+          wfa,
           ...(fallback === undefined ? {} : { layoutFallback: fallback }),
         });
+      })
+      .catch(async (error: unknown) => {
+        await closeChannel();
+        throw error;
+      })
+      .then(async (session) => {
         sessions.harness = session;
-        const writeBack = skills?.writeBack;
+        let channel: ResultChannel;
+        let launcher: string;
+        try {
+          ({ channel, launcher } = await reachable);
+        } catch (error) {
+          // A session with no way to answer is no agent at all; neither half outlives the other.
+          await Promise.allSettled([session.close(messageOf(error)), closeChannel()]);
+          throw error;
+        }
+        const writeBack = (await placed)?.writeBack;
         return this.logicalAgent(
           spec.key,
           execution,
@@ -2444,11 +2461,7 @@ class WorkflowOwner {
           remembers,
           writeBack ? { writeBack } : undefined,
         );
-      } catch (error) {
-        await closeChannel();
-        throw error;
-      }
-    })();
+      });
     return { state, channel: opened };
   }
 

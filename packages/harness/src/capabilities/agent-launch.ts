@@ -1,3 +1,4 @@
+import type { HostLaunch } from "../harnesses/define";
 import { sandboxedArgs } from "../sandbox-needs";
 import { harnessSpec } from "../spec";
 import type { Harness } from "../types";
@@ -18,21 +19,19 @@ export async function agentLaunch(
     boxed?: boolean;
     webSearch?: boolean;
     skills?: AgentSkills;
-    wfa?: string;
+    wfa?: string | Promise<string>;
   },
   placement: "tui" | "headless",
   environment: Environment = process.env,
 ): Promise<{ args: string[]; env: Record<string, string> }> {
-  const { cwd, wfa } = agent;
+  const { cwd } = agent;
   const held = agent.occupant !== undefined || agent.boxed === true;
-  const host = held
-    ? undefined
-    : await harnessSpec(harness).hostLaunch?.({
-        cwd,
-        ...(wfa ? { wfa } : {}),
-        placement,
-        environment,
-      });
+  const hostLaunch = held ? undefined : harnessSpec(harness).hostLaunch;
+  let host: HostLaunch | undefined;
+  if (hostLaunch) {
+    const wfa = await agent.wfa;
+    host = await hostLaunch({ cwd, ...(wfa ? { wfa } : {}), placement, environment });
+  }
   const skills = agent.skills && (await skillsLaunch(harness, agent.skills, environment));
   return {
     args: [

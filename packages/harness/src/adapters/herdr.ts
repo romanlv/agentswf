@@ -299,6 +299,8 @@ export function createHerdrRunHostFactory(
           return origin;
         },
       });
+      /** Settles once every agent opened so far has asked for its pane. */
+      let panesAsked: Promise<unknown> = Promise.resolve();
       // A sandbox's own Herdr, by its key: opened at its first TUI agent, closed with the run.
       // A box's Herdr holds no host credential, so its panes need no variables emptied.
       const boxes = new Map<string, Promise<{ screen: PaneScreen; layout: PaneLayoutHost }>>();
@@ -414,8 +416,10 @@ export function createHerdrRunHostFactory(
           // a terminal of its own.
           let typed = false;
           const placing = await layoutFor(terminal, request.cwd);
-          const added = await agentLaunch(harness, request, "tui");
+          const launching = agentLaunch(harness, request, "tui");
+          launching.catch(() => undefined);
           const paneRequest = (
+            { env }: Awaited<typeof launching>,
             deadline: { unixMilliseconds: number },
             signal?: AbortSignal,
           ): PaneRequest => ({
@@ -425,17 +429,24 @@ export function createHerdrRunHostFactory(
             ...(request.front ? { front: true as const } : {}),
             ...(request.fallbackWorkspace ? { fallbackWorkspace: request.fallbackWorkspace } : {}),
             cwd: request.cwd,
-            ...(Object.keys(added.env).length > 0 ? { env: added.env } : {}),
+            ...(Object.keys(env).length > 0 ? { env } : {}),
             deadlineUnixMs: deadline.unixMilliseconds,
             ...(signal ? { signal } : {}),
           });
+          const asked = panesAsked.then(async () => {
+            const added = await launching;
+            const placed = request.paneAtFirstTurn
+              ? undefined
+              : placing.place(paneRequest(added, request.deadline));
+            return { added, placed };
+          });
+          panesAsked = asked.catch(() => undefined);
+          const { added, placed } = await asked;
           /**
            * Its pane, placed now so the workflow's order is the screen's, and any agent open is
            * there to split, or at its first turn where the activation says; absent once closed.
            */
-          let pane: PlacedPane | undefined = request.paneAtFirstTurn
-            ? undefined
-            : await placing.place(paneRequest(request.deadline));
+          let pane: PlacedPane | undefined = await placed;
           // The session its pane is in, which a pane placed again may change.
           let commands = pane?.screen.commands;
           const screen = () => {
@@ -1128,7 +1139,7 @@ export function createHerdrRunHostFactory(
             // A first start that failed closed its pane; one never started may be placed again.
             if (!pane) {
               try {
-                pane = await placing.place(paneRequest(deadline, signal));
+                pane = await placing.place(paneRequest(added, deadline, signal));
                 placement = pane.report;
                 commands = pane.screen.commands;
               } catch (error) {
@@ -1261,7 +1272,7 @@ export function createHerdrRunHostFactory(
               dropTurn();
               // In the old pane's place, which closes with the harness in it.
               try {
-                pane = await placing.replace(old, paneRequest(deadline, signal));
+                pane = await placing.replace(old, paneRequest(added, deadline, signal));
               } catch (error) {
                 // One whose old pane would not close keeps it, for close to try again.
                 pane = placing.paneOf(request.key);
