@@ -92,6 +92,7 @@ What each asserts is in its file, in most at the top. Most take names to run few
 | `decisions` | `examples/triage` on Jev through OpenRouter. Skips without `OPENROUTER_API_KEY` | no agent, ~1 s, ~$0.0001 |
 | `sandbox-srt`, `sandbox-docker` | headless agents against canaries the host planted. codex runs on gpt-6.1-terra: luna and gpt-6.2-sol declined the probe's commands | 3, ~40 s, ~$0.10–0.16 |
 | `sandbox-panes-srt`, `sandbox-panes-docker` | the same probe in terminal panes | 3, ~50 s, ~$0.12–0.16 |
+| `sandbox-agy` | agy in srt, headless and in a pane, signs in and has no web search. Needs srt | 2, ~40 s, on its plan |
 | `skills` | each agent uses its own probe skill and sees no other. Needs srt, and `CURSOR_API_KEY` for the sandboxed cursor | 6, ~40 s, ~$0.08 |
 | `run-sandbox`, `run-sandbox-docker` | `awf run --sandbox` holds agents that name no sandbox | 3; srt ~1 min, ~$0.05–0.17; docker ~1½ min, ~$0.12–0.16 |
 | `lab-cases` | an awf-lab case whose agent calls a tool with a mocked module. Needs srt and `CLAUDE_CODE_OAUTH_TOKEN` | 1, ~10 s, ~$0.002 |

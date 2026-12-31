@@ -2195,7 +2195,7 @@ describe("runWorkflow", () => {
       const agent = await openReviewer(context, "terminal");
       const first = agent.run({
         prompt: "Wait.",
-        timeout: "0.02s",
+        timeout: "0.5s",
       });
       const second = agent.run({ prompt: "Do not dispatch.", timeout: "60s" });
       return outcomesOf([first, second]);

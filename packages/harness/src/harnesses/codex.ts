@@ -259,6 +259,7 @@ const CODEX = {
   },
   readSessionUsage: (sessions, _cwd, home) =>
     readCodexUsage(sessions, codexSessionsDirectory(home)),
+  carriesSession: true,
   sessionFiles: (home, session) => codexSessionFiles(home, session),
   activityRow: codexActivity,
   turnRecord: {

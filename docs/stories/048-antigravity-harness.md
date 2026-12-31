@@ -19,9 +19,11 @@ measured on agy 1.5.32, 2026-12-16; the measurements are
 
 - **The harness is `agy`** in workflows and on the command line, as its command and Herdr's kind are;
   inside the code its files and functions say `antigravity`. Settled 2026-12-17.
-- **Skills and sandboxes are refused.** Its Google login is in the macOS keychain, which a home of its
-  own loses, and no plan token stands in; `GEMINI_API_KEY` would bill per token. Without a home of its
-  own, the operator's skills under `~/.gemini/config` can't be shut out.
+- **Skills are refused.** Without a home of its own, the operator's skills under `~/.gemini/config`
+  can't be shut out, and a sandbox's home was not measured with skills.
+- **A sandbox holds agy since 2026-12-31** (A19–A21): agy 1.6 keeps its login in a file too, which is
+  copied in. The owner accepted that under srt it can reach the host's localhost, agy alone. A whole
+  run's box refuses it, as the box is one profile for everything in it.
 - **`meteredCredentials` is empty.** A Google login ignores `GEMINI_API_KEY`, and withholding it from
   every harness would take pi's Gemini login.
 - **The trust screen is answered Yes,** as claude's and codex's are, which saves the directory as

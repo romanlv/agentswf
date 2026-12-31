@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { count, type Row, text } from "../json";
-import { harnessState } from "../state";
+import { agyState, harnessState } from "../state";
 import { entries, jsonRows, ownFiles, safeId } from "./files";
 import type { SessionRead, UsageRecord } from "./records";
 
@@ -29,7 +29,7 @@ export async function readAntigravityUsage(
   for (const id of sessions) {
     if (!safeId(id) || seen.has(id)) continue;
     seen.add(id);
-    const rows = await jsonRows(join(home, antigravityTranscript(id)));
+    const rows = await jsonRows(join(agyState(home), antigravityTranscript(id)));
     if (rows.length === 0) continue;
     found = true;
     records.push(...antigravityRecords(id, rows));
@@ -64,8 +64,8 @@ export function antigravityRecords(id: string, rows: readonly Row[]): UsageRecor
 
 /**
  * Conversation `id`'s transcript, relative to `home`, alone: every file under its `brain` directory
- * names it, and would be read as its activity, the transcript's copies among them. agy has no home
- * but the operator's, so nothing carries a conversation into another.
+ * names it, and would be read as its activity, the transcript's copies among them. It is not all a
+ * conversation is made of, so none is carried into another home (`carriesSession`).
  */
 export async function antigravitySessionFiles(
   home: string,
@@ -74,8 +74,23 @@ export async function antigravitySessionFiles(
   if (!safeId(id)) return undefined;
   const transcript = antigravityTranscript(id);
   const brain = join("brain", id);
-  const files = await ownFiles(home, join(home, brain));
-  return files.includes(relative(brain, transcript)) ? [transcript] : undefined;
+  const state = agyState(home);
+  const files = await ownFiles(home, join(state, brain));
+  return files.includes(relative(brain, transcript))
+    ? [join(relative(home, state), transcript)]
+    : undefined;
+}
+
+/** Every conversation in an agent's own home, by when each started: its own before its subagents'. */
+export async function antigravityHomeSessions(home: string): Promise<string[]> {
+  const found: { id: string; at: string }[] = [];
+  for (const id of await entries(join(agyState(home), "brain"))) {
+    const [file] = (await antigravitySessionFiles(home, id)) ?? [];
+    if (!file) continue;
+    const [first] = await jsonRows(join(home, file));
+    found.push({ id, at: text(first?.created_at) ?? "" });
+  }
+  return found.sort((a, b) => a.at.localeCompare(b.at)).map(({ id }) => id);
 }
 
 /**
@@ -89,9 +104,10 @@ export async function findAntigravityConversation(
   home = harnessState().agy,
 ): Promise<string | undefined> {
   let found: { id: string; at: string } | undefined;
-  for (const id of await entries(join(home, "brain"))) {
+  const state = agyState(home);
+  for (const id of await entries(join(state, "brain"))) {
     if (!safeId(id)) continue;
-    const file = join(home, antigravityTranscript(id));
+    const file = join(state, antigravityTranscript(id));
     const changed = await stat(file).catch(() => undefined);
     if (!changed || changed.mtimeMs < since) continue;
     const prompt = (await jsonRows(file)).find(

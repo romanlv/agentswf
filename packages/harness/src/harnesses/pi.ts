@@ -161,6 +161,7 @@ const PI = {
   },
   readCompactSummary: (session) => readPiCompactSummary(session),
   readSessionUsage: (sessions, _cwd, home) => readPiUsage(sessions, home),
+  carriesSession: true,
   sessionFiles: (home, session) => piSessionFiles(home, session),
   activityRow: piActivity,
   // pi logs the provider apart from the model, and names a model `provider/model`.

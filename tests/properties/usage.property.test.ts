@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as fc from "fast-check";
 import { createTempRunDirs } from "../../packages/engine/src/testing";
+import { AGY_STATE } from "../../packages/harness/src/state";
 import {
   antigravityTranscript,
   readAntigravityUsage,
@@ -157,7 +158,7 @@ const harnesses: Record<string, Harness> = {
   },
   agy: {
     files: (requests) => ({
-      [antigravityTranscript(SESSION)]: requests.map((request, n) => ({
+      [join(AGY_STATE, antigravityTranscript(SESSION))]: requests.map((request, n) => ({
         step_index: n,
         created_at: at,
         ...(n % 2 === 0 ? { model: "gemini" } : {}),

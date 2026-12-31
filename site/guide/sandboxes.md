@@ -92,6 +92,8 @@ reviews, or two attempts at the same task you want to compare.
 - **No web search** unless `webSearch: true`. claude's and codex's search runs on the model
   provider's servers, past any `network` rule, so it could carry what the agent read out of the
   sandbox. claude's `WebFetch` goes with it. cursor keeps its web tools either way, and pi has none.
+- **agy can reach your localhost** under srt: it needs local ports to start, and srt opens both
+  together, for that agent alone.
 - **git works.** An agent in a writable worktree can commit, but can't change its hooks or config,
   which your git runs later.
 - **Logins** work differently inside a sandbox for some harnesses; [Install](/guide/install#each-harness)

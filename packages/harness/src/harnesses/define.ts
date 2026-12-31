@@ -165,6 +165,11 @@ export type HarnessSpec = {
    * home is not its parent's. Undefined where the session cannot be found there.
    */
   sessionFiles?(home: string, session: string, cwd: string): Promise<string[] | undefined>;
+  /**
+   * `sessionFiles` is all a session is made of, so they carry it into another home. Absent, a fork
+   * whose home is not its parent's is refused.
+   */
+  carriesSession?: true;
   /** What a row of those files says the agent did; absent where they cannot be read as it works. */
   activityRow?(row: Row): ActivityLine;
   /**

@@ -5,12 +5,14 @@ import type { AgentContext, ResolvedSandbox, RunBoxContext, SandboxContext } fro
 /** srt's settings file, as much of it as a sandbox uses. */
 export type SrtSettings = {
   enableWeakerNetworkIsolation: true;
-  /** A pane's only: zsh cannot take the terminal without it, and nothing is detected (H6). */
+  /** A pane's, whose zsh cannot take the terminal without it (H6), and an agent's with `localPorts`. */
   allowPty?: true;
   network: {
     allowedDomains: string[];
     deniedDomains: string[];
     allowUnixSockets: string[];
+    /** An agent's with `localPorts` alone: it reaches the host's loopback too. */
+    allowLocalBinding?: true;
   };
   filesystem: {
     denyRead: string[];
@@ -50,7 +52,8 @@ export const DENIED = [
 /**
  * A sandbox's base: reach and the toolchain readable, `write`, homes and its temp writable, and
  * nothing of the network but `network`. `enableWeakerNetworkIsolation` is the one trustd lookup
- * codex's TLS needs (Task 0); `allowLocalBinding` stays off.
+ * codex's TLS needs (Task 0); `allowLocalBinding` stays off, but for an agent whose harness
+ * needs it.
  */
 export function baseProfile(
   spec: ResolvedSandbox<unknown>,
@@ -118,8 +121,10 @@ export function agentProfile(
   const launcherDirectory = dirname(agent.door.launcher);
   return {
     ...base,
+    ...(agent.harness.localPorts ? { allowPty: true } : {}),
     network: {
       ...base.network,
+      ...(agent.harness.localPorts ? { allowLocalBinding: true } : {}),
       allowedDomains: unique([...base.network.allowedDomains, ...agent.harness.domains]),
       allowUnixSockets: unique([
         ...base.network.allowUnixSockets,
