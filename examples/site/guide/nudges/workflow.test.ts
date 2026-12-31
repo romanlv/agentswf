@@ -56,7 +56,7 @@ describe("nudges", () => {
     expect(nudgedAt(run)).toEqual([0, 24]);
   });
 
-  test("it parks until the next nudge the ledger holds", async () => {
+  test("it parks until the next nudge its state holds", async () => {
     const run = await testWorkflow(nudges, {
       id: "q1",
       event: asked,
@@ -68,5 +68,25 @@ describe("nudges", () => {
       label: "awaiting an answer, 0 nudged",
       until: expect.any(String),
     });
+    const until = run.ending.kind === "parked" ? run.ending.until : undefined;
+    expect(run.saved).toEqual({
+      nudging: { sent: 0, next: until as string },
+    });
+  });
+
+  test("woken after two nudges, it goes on from there", async () => {
+    const run = await testWorkflow(nudges, {
+      id: "q1",
+      event: asked,
+      agents: { writer },
+      maxTimers: 2,
+    });
+    const woken = await testWorkflow(nudges, {
+      id: "q1",
+      agents: { writer },
+      earlier: { events: run.events, run: run.run },
+    });
+    expect(woken.value).toEqual({ answer: null, nudges: 3 });
+    expect(woken.turnsOf("writer")).toHaveLength(1);
   });
 });

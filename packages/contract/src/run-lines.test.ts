@@ -97,7 +97,8 @@ describe("readRun", () => {
         claimed(1),
         { kind: "race", attempt: 1, at, name: "r", branch: "a", took: [] },
         { kind: "timer", attempt: 1, at, name: "t", due: at, when: "1h" },
-        stage(1, "build", "succeeded", { state: [{ name: "n", value: 1 }] }),
+        stage(1, "build"),
+        { kind: "state", attempt: 1, at, state: [{ name: "n", value: 1 }] },
         claimed(2),
         stage(2, "build", "succeeded", { redo: true }),
       ]);
@@ -111,12 +112,15 @@ describe("readRun", () => {
     test("each name takes its latest entry; a name not given keeps its value", () => {
       const lines: RunLine[] = [
         claimed(1),
-        stage(1, "plan", "succeeded", {
+        {
+          kind: "state",
+          attempt: 1,
+          at,
           state: [
             { name: "seen", value: 1 },
             { name: "mode", value: "fast" },
           ],
-        }),
+        },
         { kind: "wait", attempt: 1, at, state: [{ name: "seen", value: 2 }] },
         stage(1, "build"),
         { kind: "wait", attempt: 1, at },
@@ -124,10 +128,10 @@ describe("readRun", () => {
       expect({ ...readRun(lines).state }).toEqual({ seen: 2, mode: "fast" });
     });
 
-    test("state saved on a stage line survives a later attempt's stateless wait", () => {
+    test("saved state survives a later attempt's stateless wait", () => {
       const view = readRun([
         claimed(1),
-        stage(1, "plan", "succeeded", { state: [{ name: "cursor", value: 7 }] }),
+        { kind: "state", attempt: 1, at, state: [{ name: "cursor", value: 7 }], acks: ["a"] },
         claimed(2),
         { kind: "wait", attempt: 2, at, label: "next" },
       ]);
@@ -355,6 +359,11 @@ describe("readRun", () => {
         "malformed state",
         { kind: "wait", attempt: 1, at, state: { n: 1 } },
         "line 2: wait with malformed state",
+      ],
+      [
+        "a state line without its state",
+        { kind: "state", attempt: 1, at, acks: ["a"] },
+        "line 2: state without state",
       ],
       [
         "an unknown outcome",

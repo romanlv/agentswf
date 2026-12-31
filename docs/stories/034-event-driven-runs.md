@@ -43,7 +43,7 @@ Later stories changed parts of it:
 - **Q8. `awf tick` wakes its own project's runs**, and `--all` every project's (changed 2026-10-26,
   task 12). A tick that reached every project let a test in a scratch folder wake real runs, and one
   folder gone failed every tick on the machine.
-- **Q9. A wake doesn't replay the loop.** State lives in files or a stage, never in a variable. The
+- **Q9. A wake doesn't replay the loop.** State lives in files or a stage, never in a variable (or in `wf.state`, [ADR 0019](../adr/0019-the-engine-keeps-a-workflows-state.md)). The
   first draft replayed each wait by its recorded events, with a name per round. Plain code in the old
   rounds then read today's files, so it would start real turns about weeks-old events, and the record
   grew every round.

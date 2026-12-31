@@ -19,7 +19,8 @@ export function runLinesFile(runDir: string): string {
 /** Appends one attempt's lines to `run.jsonl`, in call order, each whole and synced. */
 export type RunLines = {
   readonly attempt: number;
-  append(line: RunLine): Promise<void>;
+  /** With `after`, an earlier line's write: not written when that failed. */
+  append(line: RunLine, after?: Promise<void>): Promise<void>;
 };
 
 /** Attempt `attempt`'s writer: made only by its claim, so nothing appends before the fence. */
@@ -27,13 +28,16 @@ function runLines(runDir: string, attempt: number): RunLines {
   const path = runLinesFile(runDir);
   return {
     attempt,
-    append(line) {
+    append(line, after) {
       if (line.attempt !== attempt) {
         return Promise.reject(
           new Error(`attempt ${attempt} cannot append a line of attempt ${line.attempt}`),
         );
       }
-      return queued(path, () => appendSynced(path, `${JSON.stringify(line)}\n`));
+      return queued(path, async () => {
+        await after;
+        await appendSynced(path, `${JSON.stringify(line)}\n`);
+      });
     },
   };
 }

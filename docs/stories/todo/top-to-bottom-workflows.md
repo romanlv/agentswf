@@ -30,6 +30,6 @@ input, so what depends on it is done again, and an agent's turn the call no long
   mistake in React's `useEffect`. Can Biome, which this repository uses, see where a variable comes from,
   or does it take ESLint?
 
-Notes: [[workflow-state]], [[repeating-stages]] and [[runtime-agent-keys]] are the engine's side of what
+Notes: [[052-workflow-state]] and [[runtime-agent-keys]] are the engine's side of what
 this had to work around. [[reconciled-runs]] was set aside for asking too much of an author; this asks
 less, and should be held against its hazards.

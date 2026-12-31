@@ -56,6 +56,8 @@ export type RunView = {
   /** The attempt shown: the last. */
   attempt?: ClaimedAttempt;
   stages: StageView[];
+  /** Each `wf.state`'s saved value, by name; absent with none. */
+  saved?: Record<string, JsonValue>;
   /** Why the stages show no values: `run.jsonl` didn't read. */
   unread?: string;
   /** The stage running now, or the one the attempt ended in. */
@@ -150,7 +152,7 @@ export async function viewRun(status: RunStatus, live?: LiveSpend): Promise<RunV
       }
     }
   }
-  const unread = await withLines(stages, run.dir, attempt?.attempt);
+  const { saved, unread } = await withLines(stages, run.dir, attempt?.attempt);
   const stage = currentStage(status, read.log.lines);
   // A run whose process is gone left what it was doing undone.
   if (status.state === "interrupted") {
@@ -200,6 +202,7 @@ export async function viewRun(status: RunStatus, live?: LiveSpend): Promise<RunV
     status,
     ...(attempt ? { attempt } : {}),
     stages: stages.map(({ started: _started, ...each }) => each),
+    ...(saved === undefined ? {} : { saved }),
     ...(unread === undefined ? {} : { unread }),
     ...(stage === undefined ? {} : { stage }),
     agents: [...agents.values()],
@@ -216,21 +219,22 @@ export async function viewRun(status: RunStatus, live?: LiveSpend): Promise<RunV
  * Each stage's outcome and value from `run.jsonl`. One that ran or was given takes its own line, of
  * attempt `attempt` with its name and `started`, ties by the order entered; a reused one takes the
  * line it reused, its stage's settled one. A stage running, or one the plan stopped, has no line,
- * and keeps what the log says.
+ * and keeps what the log says. Beside them, the state saved, or why the lines weren't read.
  */
 async function withLines(
   stages: (StageView & { started?: string })[],
   runDir: string,
   attempt: number | undefined,
-): Promise<string | undefined> {
+): Promise<{ saved?: Record<string, JsonValue>; unread?: string }> {
   let view: Awaited<ReturnType<typeof readRunLines>>["view"];
   try {
     ({ view } = await readRunLines(runDir));
   } catch (error) {
     // A run whose lines can't be read still shows its story from the log, and says what it lacks.
-    return `run.jsonl could not be read, so stages show no values: ${messageOf(error)}`;
+    return { unread: `run.jsonl could not be read, so stages show no values: ${messageOf(error)}` };
   }
-  if (attempt === undefined) return undefined;
+  const state = Object.keys(view.state).length > 0 ? { saved: { ...view.state } } : {};
+  if (attempt === undefined) return state;
   const taken = new Set<unknown>();
   for (const entry of stages) {
     const stage = view.stages[entry.stage];
@@ -251,7 +255,7 @@ async function withLines(
     entry.endedAt ??= Date.parse(line.at);
     if (line.value !== undefined) entry.value = line.value;
   }
-  return undefined;
+  return state;
 }
 
 /** The latest phase a call's liveness file holds, which is diagnostics, best effort. */

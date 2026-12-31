@@ -938,3 +938,15 @@ test("a run is found by its ref from anywhere: here first, then in each project 
     "dd-case/kombo",
   ]);
 });
+
+test("--json gives each state the run saved, its credentials masked", async () => {
+  const cwd = runDirs.tempRunDir();
+  const run = await makeRun(cwd, "dd-case", "kept", [
+    { started: T(2), ended: T(3), outcome: "parked" },
+  ]);
+  await writeJson(join(run.dir, "run.json"), { ...run.record, events: true });
+  settle(run, { kind: "state", state: [{ name: "qa", value: { round: 1, apiKey: "k-1234" } }] });
+  settle(run, { kind: "wait", state: [{ name: "qa", value: { round: 2, apiKey: "k-1234" } }] });
+  const json = JSON.parse((await awfRuns(cwd, "dd-case/kept", "--json")).stdout) as RunJson;
+  expect(json.saved).toEqual({ qa: { round: 2, apiKey: "***" } });
+});

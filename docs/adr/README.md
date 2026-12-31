@@ -36,3 +36,4 @@ One file per decision: what was decided, what it replaces, and what evidence mov
 - [0017](0017-agents-defined-in-files.md) — agents are defined in files, read by a package of its own
 - [0018](0018-a-workflow-starts-on-a-schedule.md) — a workflow starts on a schedule from a list awf
   keeps
+- [0019](0019-the-engine-keeps-a-workflows-state.md) — the engine keeps an event workflow's state

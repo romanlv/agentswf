@@ -406,6 +406,7 @@ function runJson(view: RunView, place: ReadPlace, now: number): RunJson {
       ...(endedAt ? { ended: new Date(endedAt).toISOString() } : {}),
       ...(value === undefined ? {} : { value: masked(value) as JsonValue }),
     })),
+    ...(view.saved ? { saved: masked(view.saved) as Record<string, JsonValue> } : {}),
     agents: view.agents.map((agent) => ({
       key: agent.key,
       ...(agent.harness ? { harness: agent.harness } : {}),

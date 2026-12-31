@@ -290,6 +290,31 @@ describe("an operator's park", () => {
   });
 });
 
+describe("a state line", () => {
+  const took: RunLine = { kind: "took", attempt: 1, at, took: [{ id: "a" }, { id: "b" }] };
+  const state = (value: number, acks?: string[]): RunLine => ({
+    kind: "state",
+    attempt: 1,
+    at,
+    state: [{ name: "n", value }],
+    ...(acks ? { acks } : {}),
+  });
+  const events = [event("a"), event("b")];
+
+  test("acknowledges its acks with the state it saves, and leaves the rest of the batch held", () => {
+    const all = fold([took, state(1, ["a", "b"])], events);
+    expect(all.held).toBeUndefined();
+    expect(all.unacknowledged).toEqual([]);
+    expect(all.saved.get("n")).toBe(1);
+    expect(fold([took, state(1, ["a"])], events).held).toEqual(["b"]);
+  });
+
+  test("without acks leaves the batch held, and a stale writer's saves nothing", () => {
+    expect(fold([took, state(1)], events).held).toEqual(["a", "b"]);
+    expect(fold([claimed(2), state(1)]).saved.size).toBe(0);
+  });
+});
+
 describe("the fence and turns", () => {
   test("a line of an attempt before the latest claim is ignored", () => {
     const lines: RunLine[] = [

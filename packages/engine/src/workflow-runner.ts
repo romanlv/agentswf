@@ -64,6 +64,7 @@ import {
   type SkillSource,
   type StageOptions,
   type StageSummary,
+  type State,
   type Timer,
   type WaitOptions,
   type When,
@@ -720,6 +721,7 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
             // Its value waits for the message operations its routes outside any stage opened.
             definition.run(owner.context, args).then(async (returned) => {
               await owner.settleMessages();
+              await waits.flush();
               return returned;
             }),
             fatal.promise,
@@ -745,6 +747,7 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
       if (passed && !signal.aborted && stages.isOwnStop(error))
         failure = new DeadlineExceededError(deadline);
     }
+    waits.state.end();
     if (eventWaits && !eventWaits.parked)
       await owner.endStartedTurns(failed ? "the workflow failed" : "the workflow returned");
     // Once `parked` is written, the attempt is parked, whatever the code did after.
@@ -790,6 +793,9 @@ export async function startWorkflow<Args extends JsonValue, Result extends JsonV
     // A session that moved as its agent closed is recorded before the attempt ends.
     owner.recordSessions();
     await sessionLines.flushed();
+    await waits
+      .flush()
+      .catch((error) => warn(`awf: a timer or state was not written: ${messageOf(error)}`));
     await stages
       .close()
       .catch((error) => warn(`awf: a stage's line was not written: ${messageOf(error)}`));
@@ -1224,6 +1230,14 @@ class WorkflowOwner {
       select: ((branches: Branches, selectOptions?: WaitOptions) =>
         this.select(options.waits, branches, selectOptions)) as WorkflowContext["select"],
       timer: (name: string, when: When) => this.timer(options.waits, name, when),
+      state: <T extends object>(name: string, initial: T): State<T> => {
+        this.#assertStateHere("wf.state()");
+        return options.waits.state.open(name, initial, (what) => this.#assertStateHere(what));
+      },
+      commitState: async () => {
+        this.#assertStateHere("wf.commitState()");
+        await options.waits.commitState();
+      },
       at: (read: () => Date | null) => timeRead(read),
       every: (schedule: Schedule | undefined) => {
         if (!options.eventWaits)
@@ -1303,6 +1317,24 @@ class WorkflowOwner {
           `select's ${branch}: wf.every has one timetable under a branch's name; name the other branch something else`,
         );
     for (const [branch, key] of keys) this.#repeated.set(branch, key);
+  }
+
+  /**
+   * Refuses `what`, which reads or changes the run's state, in a stage, a tool's handler or a time's
+   * read: a stage reused, or a turn already recorded, doesn't run again, so a change made in one and
+   * rolled back would be lost for good.
+   */
+  #assertStateHere(what: string): void {
+    if (this.#closed || this.#cleanupFailures.length) throw new Error("workflow context is closed");
+    if (!this.options.eventWaits)
+      throw new Error(
+        `${what} needs a workflow that declares events; one without keeps what it did in its stages`,
+      );
+    if (this.#reading) throw new Error(`${what} is refused in wf.at's read, which only reads`);
+    const instead = "return the value from it, and set it after";
+    if (inToolHandler()) throw new Error(`${what} is refused in a tool's handler: ${instead}`);
+    const stage = scopes.getStore()?.stage;
+    if (stage !== undefined) throw new Error(`${what} is refused in stage ${stage}: ${instead}`);
   }
 
   /** Checks a wait may begin here: one at a time, outside a tool's handler, in an open scope. */

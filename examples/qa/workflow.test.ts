@@ -224,6 +224,23 @@ describe("talking with the team", () => {
     expect(run.turnsOf("planner")).toHaveLength(1);
   });
 
+  test("a request to test again survives a crash before its testers are done", async () => {
+    const { agents } = workers();
+    const again = says("reporter#1", "fixed, try again");
+    const whole = await testing(agents, { decisions: { message: request }, events: [again] });
+    const taken = whole.run.findIndex((line) => line.kind === "wait" && line.state);
+    const { order, agents: others } = workers();
+    const run = await testWorkflow(qa, {
+      id: "212",
+      agents: others,
+      participants: team,
+      earlier: { events: whole.events, run: whole.run.slice(0, taken + 1) },
+    });
+    expect(order.filter((each) => each.startsWith("tested"))).toHaveLength(2);
+    expect(order.filter((each) => each === "report").length).toBeGreaterThan(0);
+    expect(run.saved).toEqual({ todo: { rounds: [] } });
+  });
+
   test("a request during a round waits for it, and the run still answers", async () => {
     const { order, agents } = workers((_, asked) => asked);
     const run = await testing(agents, {

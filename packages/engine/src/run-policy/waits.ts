@@ -88,6 +88,8 @@ export type WaitState = {
   /** What each race took, by its name: the branch that won and the event. */
   races: ReadonlyMap<string, { branch: string; ids: string[] }>;
   repeats: Repeats;
+  /** Each state's saved value, by name. */
+  saved: ReadonlyMap<string, JsonValue>;
   /** The event that created the run. */
   started?: WaitEvent;
   /** The clock it was folded at, which says which timers are due. */
@@ -120,7 +122,7 @@ export function unfenced(lines: readonly RunLine[]): RunLine[] {
 /**
  * What the waits see: `in.jsonl`'s events, the turns' ends and the timers due by `now`, merged, and
  * what the `wait`, `took` and `race` lines did with them. A wait outside a stage and a race
- * acknowledges its `acks` and ends the held batch; a `took` in a stage, and a race, acknowledge
+ * acknowledges its `acks` and ends the held batch; a `state` line acknowledges its `acks`, which leave it; a `took` in a stage, and a race, acknowledge
  * their own, which the stage or race holds. A cancelled timer counts as acknowledged.
  */
 export function foldWaits(given: {
@@ -167,6 +169,7 @@ export function foldWaits(given: {
   const timers = new Map<string, TimerState>();
   const turns: TurnStartedLine[] = [];
   const repeats = new Map<string, RepeatState>();
+  const saved = new Map<string, JsonValue>();
   let held: string[] | undefined;
   let heldTakes: WaitTake[] | undefined;
   let lastWait: (WaitLine & { waiting: boolean }) | undefined;
@@ -225,6 +228,7 @@ export function foldWaits(given: {
           if (line.returns) answers.giveBack(held ?? []);
           held = undefined;
         }
+        for (const { name, value } of line.state ?? []) saved.set(name, value);
         lastWait = { ...line, waiting: true };
         foldTimetables(repeats, line.takes ?? [], line.at);
         break;
@@ -244,6 +248,14 @@ export function foldWaits(given: {
         if (lastWait) lastWait.waiting = false;
         for (const id of taken) acknowledged.add(id);
         if (!races.has(line.name)) races.set(line.name, { branch: line.branch, ids: taken });
+        break;
+      }
+      case "state": {
+        const done = new Set(line.acks);
+        for (const id of done) acknowledged.add(id);
+        const left = held?.filter((id) => !done.has(id)) ?? [];
+        held = left.length > 0 ? left : undefined;
+        for (const { name, value } of line.state) saved.set(name, value);
         break;
       }
       case "answering":
@@ -314,6 +326,7 @@ export function foldWaits(given: {
     timers,
     races,
     repeats,
+    saved,
     ...(started ? { started } : {}),
     now,
     ids,

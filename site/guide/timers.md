@@ -88,20 +88,20 @@ The whole workflow and its test are in
 
 ### Keep the time in state, with wf.at
 
-For a time that moves all the time, keep it where the run keeps its state, and let a `select`
-read it. `wf.at(read)` is a branch due at whatever `read` returns: a `Date`, or `null` for none.
+For a time that moves all the time, keep it in the run's [state](/guide/events#state), and let a
+`select` read it. `wf.at(read)` is a branch due at whatever `read` returns: a `Date`, or `null` for none.
 It is asked at every wait, so when the code changes the time, the branch follows.
 
 Here a question waits for an engineer's answer, nudging every four hours. A reply of "later"
-moves the next nudge a day out, and an answer clears it:
+moves the next nudge a day out:
 
 <<< @/../examples/site/guide/nudges/workflow.ts#select
 
-The ledger is a small JSON file under the run's working directory, holding the next nudge's time
-and the count. Nothing is named per move, and there is no stale timer to cancel or ignore.
+`nudging` holds the next nudge's time and the count, and awf saves it. Nothing is named per move, and
+there is no stale timer to cancel or ignore.
 
-- **`read` reads state that outlives the process:** a file, or what is rebuilt from one. A parked
-  run wakes in a new process and asks again. A variable starts over on every wake.
+- **`read` reads what outlives the process:** `wf.state`, or a file. A parked run wakes in a new
+  process and asks again. A variable starts over on every wake.
 - **`read` is cheap and synchronous.** `wf.now()` and `wf.after()` throw inside it, as does
   returning anything but a `Date` or `null`.
 - **`wf.after(duration)`** is now plus a duration: the time to store, where the code sets it.
@@ -118,7 +118,7 @@ The example and its test are in
 | | Cancel and make the next | `wf.at` |
 | --- | --- | --- |
 | The time moves | now and then | on every event, or often |
-| Where the time lives | the run's record, under a name per move | your state: a file |
+| Where the time lives | the run's record, under a name per move | the run's state |
 | The wait | `race`, `select` or `receive` | `select` only |
 
 ## A time that repeats

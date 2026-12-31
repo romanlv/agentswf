@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises";
-import type { RunLine, Taken, WaitingJson, WaitTake } from "@agentswf/contract/records";
+import type { RunLine, Saved, Taken, WaitingJson, WaitTake } from "@agentswf/contract/records";
 import type {
   AgentExecution,
   JsonValue,
@@ -36,6 +36,7 @@ import {
   type WaitEvent,
   type WaitState,
 } from "./run-policy/waits";
+import { SavedState } from "./saved-state";
 
 type LineOf<K extends RunLine["kind"]> = Extract<RunLine, { kind: K }>;
 export type AnsweredLine = LineOf<"answered">;
@@ -151,6 +152,8 @@ export class RunWaits {
   /** This attempt's turns begun, and those whose end is written: only this attempt writes either. */
   readonly #begun = new Set<string>();
   readonly #ended = new Set<string>();
+  /** What `wf.state` keeps. */
+  readonly state: SavedState;
 
   constructor(
     private readonly options: {
@@ -168,6 +171,12 @@ export class RunWaits {
   ) {
     // A run nobody races, such as a test's, leaves no rejection unhandled.
     this.#parked.promise.catch(() => undefined);
+    this.state = new SavedState({
+      lines: options.lines,
+      at: () => this.#at(),
+      keep: (written) => this.#keep(written),
+      changed: () => this.nudge(),
+    });
   }
 
   #now(): number {
@@ -251,7 +260,7 @@ export class RunWaits {
    * is the lines' to say.
    */
   readonly #timers = new Map<string, TimerState>();
-  /** Timer lines not yet written: each wait, and `flush`, waits for them. */
+  /** Timer and state lines not yet written: each wait, and `flush`, waits for them. */
   #writes: Promise<void> = Promise.resolve();
 
   /** Each agent's turn an earlier attempt started whose end no wait took, once `open` has read it. */
@@ -264,6 +273,7 @@ export class RunWaits {
     if (state.started) this.started = eventOf(state.started);
     this.restored = restoredTurns(state);
     this.#unanswered = state.unanswered;
+    this.state.load(state.saved);
   }
 
   /** As the lines had it when this attempt last changed it or took one: `retryAt` answers at once. */
@@ -470,13 +480,22 @@ export class RunWaits {
   }
 
   #queue(line: RunLine): void {
-    const written = this.#writes.then(() => this.#append(line));
-    // Its failure is the next wait's, which awaits it.
-    written.catch(() => undefined);
-    this.#writes = written;
+    this.#keep(this.#append(line));
   }
 
-  /** Writes the timer lines set and not yet written. */
+  #keep(written: Promise<void>): void {
+    this.#writes = Promise.all([this.#writes, written]).then(() => undefined);
+    // Its failure is the next wait's, which awaits it.
+    this.#writes.catch(() => undefined);
+  }
+
+  /** Records what is in hand as handled, with every change to state; resolves once it is on disk. */
+  async commitState(): Promise<void> {
+    this.state.commit();
+    await this.flush();
+  }
+
+  /** Waits for the timer and state lines not yet written; fails once one of them has. */
   async flush(): Promise<void> {
     await this.#writes;
   }
@@ -495,7 +514,7 @@ export class RunWaits {
       this.#first = false;
       const state = await this.#state();
       const held = firstReceive(state);
-      if (held) return this.#events(state, held);
+      if (held) return this.#inHand(this.#events(state, held));
     }
     return this.#wait({ ...(label === undefined ? {} : { label }), take: "all" }, signal);
   }
@@ -516,7 +535,11 @@ export class RunWaits {
     if (this.#first) {
       this.#first = false;
       const held = firstSelect(opening!, first);
-      if ("event" in held) return eventOf(held.event);
+      if ("event" in held) {
+        const event = eventOf(held.event);
+        this.#inHand([event]);
+        return event;
+      }
       returns = held.returns;
     }
     const [event] = await this.#wait(
@@ -591,7 +614,7 @@ export class RunWaits {
     // Outside a race, the wait acknowledges the held batch, unless it hands it back.
     const loop = race === undefined;
     /** The wait's line: the first carries what it acknowledges, or `returns`; one rewritten neither. */
-    const waitLine = (first: { acks?: string[] } | undefined): RunLine => ({
+    const waitLine = (first: { acks?: string[]; state?: Saved } | undefined): RunLine => ({
       kind: "wait",
       attempt: this.#attempt,
       at: this.#at(),
@@ -599,13 +622,17 @@ export class RunWaits {
       ...(takes === undefined ? {} : { takes }),
       ...(race === undefined ? {} : { race: race.name }),
       ...(first?.acks ? { acks: first.acks } : {}),
+      ...(first?.state ? { state: first.state } : {}),
       ...(first && returns ? { returns: true as const } : {}),
     });
     // What it acknowledges is read and written in one step, ordered with every took this attempt
     // writes: a wait beside it, in a parallel branch, can't hold a batch in between.
     await this.#serial(async () => {
       const acks = loop && !returns ? acksOf(await this.#state()) : undefined;
-      await this.#append(waitLine(acks ? { acks } : {}));
+      const first = acks ? { acks } : {};
+      if (loop)
+        await this.state.handle((state) => waitLine({ ...first, ...(state ? { state } : {}) }));
+      else await this.#append(waitLine(first));
     });
     /**
      * Takes what is ready now, read again on the chain every take is written on: a wait beside it,
@@ -621,6 +648,10 @@ export class RunWaits {
         await this.#took(events, race);
         return events;
       });
+    const returned = (taken: readonly WaitEvent[]) => {
+      const events = taken.map(eventOf);
+      return loop ? this.#inHand(events) : events;
+    };
     for (;;) {
       signal?.throwIfAborted();
       // Armed before reading, so a nudge between the read and the wait is not lost.
@@ -648,13 +679,13 @@ export class RunWaits {
         if (state.parks.has(this.#attempt)) this.options.parking?.closeWindows?.();
         if (readyFor(state, takes).length > 0) {
           const events = await took();
-          if (events) return events.map(eventOf);
+          if (events) return returned(events);
           continue;
         }
         const time = pendingTimes(state, takes)[0];
         if (time && Date.parse(time.due) <= this.#now()) {
           const taken = await this.#takeTime(time, takes, read);
-          if (taken) return [eventOf(taken)];
+          if (taken) return returned([taken]);
           continue;
         }
         const next = nextTimer(state, takes);
@@ -678,8 +709,11 @@ export class RunWaits {
           const parked = await this.options.locked(async () => {
             const now = this.#now();
             if (hasWork(await readWaits(runDir, now), takes)) return false;
+            // On disk before another process reads it.
+            await this.flush();
             // Code beside this wait may have begun a stage or a turn since it was found idle.
             if (!parking.idle()) return false;
+            this.state.end();
             await parking.park(wait);
             return true;
           });
@@ -821,6 +855,12 @@ export class RunWaits {
       clearInterval(poll);
       if (onAbort) signal?.removeEventListener("abort", onAbort);
     }
+  }
+
+  /** `events`, which the loop's code now handles. */
+  #inHand(events: WorkflowEvent<string, JsonValue>[]): WorkflowEvent<string, JsonValue>[] {
+    this.state.take(events.map(({ id }) => id));
+    return events;
   }
 
   #events(state: WaitState, ids: readonly string[]): WorkflowEvent<string, JsonValue>[] {

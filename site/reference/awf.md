@@ -198,7 +198,8 @@ In `awf runs {run}`, and its `--json`, an agent's state is one word, the one `wf
 | `interrupted` | was in a turn when the run's process went (version 1 said `was working`) |
 
 A stage's state is `running`, `interrupted`, `reused`, `provided`, or how it ended: `succeeded`,
-`stopped` or `failed`.
+`stopped` or `failed`. `--json` has the run's [state](/reference/workflow-api#state) as `saved`, masked
+as stage values are: a field named like a credential, `pass` or `token`, reads `***`.
 
 ### awf logs {#logs}
 

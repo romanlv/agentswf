@@ -129,7 +129,7 @@ export type EarlierAttempt = {
   events?: readonly EventLine[];
   /**
    * What the run settled, its `run.jsonl` lines, in order, after `stages`: its timers, what its
-   * waits and races took, and the turns it began, as `run.run` gives them.
+   * waits and races took, the turns it began and the state it saved, as `run.run` gives them.
    */
   run?: readonly RunLine[];
 };
@@ -474,6 +474,8 @@ export type TestRun<Result> = {
   timers: { name: string; due: string; state: "fired" | "cancelled" | "pending" }[];
   /** The events senders gave the run, its `in.jsonl` as the run left it, in order. */
   events: EventLine[];
+  /** Each `wf.state`'s value by name, as the run's record has it: what the next attempt starts with. */
+  saved: Readonly<Record<string, JsonValue>>;
   /**
    * What the run settled, its `run.jsonl` as the run left it, in order: each attempt's `claimed`,
    * and its stages, timers, sessions, what its waits and races took, and the turns it began.
@@ -861,6 +863,7 @@ export async function runTest<Result extends JsonValue>(
     emits,
     events: inLines,
     run: runLines,
+    saved: { ...readRun(runLines).state },
     turnsOf: (agent) => host.turns.filter((turn) => turn.agent === agent),
     compactions: host.compactions,
     compactionsOf: (agent) => host.compactions.filter((compaction) => compaction.agent === agent),

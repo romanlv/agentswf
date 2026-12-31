@@ -57,8 +57,8 @@ Self-documenting and self-cleaning; maybe some kind of skills for now.
 
 ## Events and state
 
-- **State storage connectors.** State lives in files in a fixed format; connectors could store it
-  anywhere ([[workflow-state]]).
+- **State storage connectors.** State lives in the run's record ([[052-workflow-state]]) or in files;
+  connectors could store it anywhere.
 - **A workflow as a state machine or graph.**
 - From LangGraph and Mastra, read against the event-driven style comparison
   ([`workflow-styles.md`](../research/workflow-styles.md), 2026-10-24):

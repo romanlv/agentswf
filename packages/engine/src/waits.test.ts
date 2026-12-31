@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import type { EventLine, RunLine } from "@agentswf/contract/records";
 import { timerEventId } from "./event-ids";
 import { appendIn } from "./in-lines";
@@ -479,4 +479,159 @@ test("a turn's end wakes every wait idle at once, not only the last to start", a
   expect((await first).from).toBe("a");
   // Woken by the nudge, not found by the poll a second later.
   expect(Date.now() - started).toBeLessThan(500);
+});
+
+describe("state whose line fails to be written", () => {
+  const S = { n: 0 };
+  const allowed = () => undefined;
+
+  /** Waits whose writer fails the lines `failing` picks, once it is set. */
+  async function failingWaits(runDir: string) {
+    const lines = await claimRunLines(runDir, 1, at);
+    const { append } = lines;
+    const writer = { failing: (_: RunLine) => false };
+    const box = new RunWaits({
+      runDir,
+      lines: {
+        attempt: 1,
+        append: (line, after) => {
+          if (!writer.failing(line)) return append(line, after);
+          const full = Promise.reject(new Error("disk full"));
+          full.catch(() => undefined);
+          return append(line, full);
+        },
+      },
+      locked: (work) => work(),
+    });
+    await box.open();
+    return { box, writer, lines };
+  }
+
+  test("a change after a wait that wasn't recorded isn't written, so state never passes its event", async () => {
+    const runDir = await withEvents("a", "b");
+    const { box, writer, lines } = await failingWaits(runDir);
+    const state = box.state.open("s", S, allowed);
+    expect((await box.select([{ name: "dd.changes" }], undefined)).id).toBe("a");
+    state.set((s) => {
+      s.n = 1;
+    });
+    writer.failing = (line) => line.kind === "wait";
+    const next = box.select([{ name: "dd.changes" }], undefined);
+    await expect(next).rejects.toThrow("disk full");
+    state.set((s) => {
+      s.n = 2;
+    });
+    await expect(box.flush()).rejects.toThrow("disk full");
+    // Lines are written in turn, so what the change wrote, if anything, is there once this one is.
+    await lines.append({ kind: "state", attempt: 1, at, state: [] });
+    const after = await stateOf(runDir);
+    expect(after.held).toEqual(["a"]);
+    expect([...after.saved]).toEqual([["s", { n: 0 }]]);
+  });
+
+  test("a change that wasn't written fails the next wait", async () => {
+    const runDir = await withEvents("a");
+    const { box, writer } = await failingWaits(runDir);
+    const state = box.state.open("s", S, allowed);
+    writer.failing = (line) => line.kind === "state";
+    state.set((s) => {
+      s.n = 1;
+    });
+    await expect(box.receive(undefined)).rejects.toThrow("disk full");
+  });
+
+  test("commitState fails when its line isn't written, with no state too", async () => {
+    const runDir = await withEvents("a");
+    const { box, writer } = await failingWaits(runDir);
+    await box.receive(undefined);
+    writer.failing = (line) => line.kind === "state";
+    await expect(box.commitState()).rejects.toThrow("disk full");
+    expect((await stateOf(runDir)).held).toEqual(["a"]);
+  });
+});
+
+test("a change beside a wait wakes it to read its time again", async () => {
+  const runDir = runDirs.tempRunDir();
+  const box = new RunWaits({
+    runDir,
+    lines: await claimRunLines(runDir, 1, at),
+    locked: (work) => work(),
+    // Never looks by itself.
+    pollMs: 60_000,
+  });
+  const state = box.state.open("s", { due: null as string | null }, () => undefined);
+  const next = box.select(() => {
+    const { due } = state.value;
+    return [{ name: "at:due", from: "nudge", ...(due === null ? {} : { due }) }];
+  }, undefined);
+  await Bun.sleep(50);
+  state.set((s) => {
+    s.due = at;
+  });
+  expect(await next).toMatchObject({ from: "nudge", at });
+});
+
+test("a change made as the run parks is on disk before it is parked, and one after is refused", async () => {
+  const runDir = runDirs.tempRunDir();
+  const lines = await claimRunLines(runDir, 1, at);
+  let atPark: unknown;
+  let set = (_n: number): void => undefined;
+  const box = new RunWaits({
+    runDir,
+    lines: {
+      attempt: 1,
+      append: async (line, after) => {
+        if (line.kind === "state") await Bun.sleep(50);
+        await lines.append(line, after);
+      },
+    },
+    locked: (work) => {
+      set(1);
+      return work();
+    },
+    parking: {
+      ...NO_WINDOW,
+      idle: () => true,
+      park: async () => {
+        atPark = (await stateOf(runDir)).saved.get("s");
+      },
+    },
+  });
+  const state = box.state.open("s", { n: 0 }, () => undefined);
+  set = (n) =>
+    state.set((s) => {
+      s.n = n;
+    });
+  await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
+  expect(atPark).toEqual({ n: 1 });
+  expect(() => set(2)).toThrow("the attempt has ended");
+});
+
+test("a change made as the loop asks for the next goes with the event's line or behind it", async () => {
+  const runDir = await withEvents("a");
+  const box = await waitsOf(runDir);
+  await box.open();
+  const state = box.state.open("s", { n: 0 }, () => undefined);
+  await box.receive(undefined);
+  const stop = new AbortController();
+  const next = box.receive(undefined, stop.signal);
+  for (let n = 1; n <= 40; n++) {
+    state.set((s) => {
+      s.n = n;
+    });
+    await Bun.sleep(0);
+  }
+  await box.flush();
+  stop.abort(new Error("enough"));
+  await expect(next).rejects.toThrow("enough");
+  const { lines } = await readRunLines(runDir);
+  const acked = lines.findIndex((line) => line.kind === "wait" && line.acks);
+  const saves = lines.flatMap((line, index) =>
+    line.kind === "state" || line.kind === "wait"
+      ? (line.state ?? []).map(({ value }) => ({ index, n: (value as { n: number }).n }))
+      : [],
+  );
+  expect(saves.filter(({ index }) => index < acked)).toMatchObject([{ n: 0 }]);
+  expect(saves.map(({ n }) => n)).toEqual(saves.map(({ n }) => n).toSorted((a, b) => a - b));
+  expect(saves.at(-1)?.n).toBe(40);
 });

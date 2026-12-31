@@ -301,7 +301,6 @@ export const ddCase = defineWorkflow({
 declare const REMINDER: string;
 declare function isApproval(text: string): boolean;
 declare function release(ticket: string): Promise<void>;
-declare const ledger: { nextNudge(): Date | null; answered(): void };
 declare function nudge(): Promise<void>;
 
 export const waits = defineWorkflow({
@@ -369,13 +368,25 @@ export const waits = defineWorkflow({
     }
     // #endregion select
 
+    // #region state
+    const asked = wf.state("asked", { nudges: 0, next: wf.after("4h").toISOString() });
+    asked.value.nudges; // read
+    asked.set((s) => {
+      s.nudges += 1; // change
+    });
+    await wf.commitState(); // done with the event in hand: both are saved now
+    // #endregion state
+
     // #region at
     for await (const next of wf.select({
       reply: replies,
-      nudge: wf.at(() => ledger.nextNudge()), // Date | null, from the ledger's file
+      nudge: wf.at(() => new Date(asked.value.next)), // a Date, or null for never
     })) {
-      if (next.nudge) await nudge(); // which puts ledger's nextNudge off, or clears it
-      if (next.reply) ledger.answered(); // nextNudge = null: no more nudges
+      if (next.reply) break;
+      await nudge();
+      asked.set((s) => {
+        s.next = wf.after("4h").toISOString(); // moves the branch
+      });
     }
     // #endregion at
     return "done";
