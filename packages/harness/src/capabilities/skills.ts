@@ -98,10 +98,10 @@ const SKILLS: Readonly<Record<Harness, SkillsSupport | Absent>> = {
     launch: () => ({ args: [], env: {} }),
   },
   // It reads its working directory's `.agents/skills` up to the repository's root, and
-  // `HOME/.gemini/config`'s, which nothing but `HOME` turns off (agy 1.5.32).
+  // `HOME/.gemini/config`'s, which nothing but `HOME` turns off (agy 1.5.32). A sandbox moves it, but was not measured with skills.
   agy: {
     absent:
-      "agy reads the operator's skills under HOME/.gemini/config, which only a home of its own shuts out, and that home loses its keychain login",
+      "agy reads the operator's skills under HOME/.gemini/config, which only a home of its own shuts out, and awf gives it none for skills",
   },
 };
 

@@ -223,6 +223,12 @@ export type HarnessSandboxNeeds = {
    */
   sharedWrites?: readonly string[];
   /**
+   * It opens a local port to start, and a terminal for each shell command, as agy does. srt then lets
+   * this agent alone bind local ports, and with them connect to anything listening on the host's
+   * loopback: srt has no narrower switch. A docker box's loopback is its own.
+   */
+  localPorts?: true;
+  /**
    * The executable's name: `launch` receives it as `argv[0]`. Docker finds it on the image's `PATH`.
    */
   command: string;

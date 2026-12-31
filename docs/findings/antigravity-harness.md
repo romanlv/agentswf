@@ -1,4 +1,4 @@
-# agy, Google's Antigravity CLI, as a harness, A1–A18
+# agy, Google's Antigravity CLI, as a harness, A1–A21
 
 What `agy` does that a harness definition rests on, measured 2026-12-16 on agy 1.5.32 (Google
 login, Google AI Pro plan), Herdr 0.9.5, mostly on `gemini-4-neon-low`. The definition is
@@ -26,6 +26,9 @@ probes, are under `packages/harness/src/usage/fixtures/antigravity-1.5.32/` and
 | A16 | a missing login | headless exits 1, `Error: authentication required. Run 'agy' to log in, then retry.` on stderr; the TUI opens on `Welcome to the Antigravity CLI. You are currently not signed in.` A refused login was not captured: no made-up one can be put in the keychain |
 | A17 | what in a project does it run? | hooks (`hooks.json`) and plugins, which carry their own hooks and MCP servers, from a customization root: `.agents`, `.agent`, `_agents` or `_agent` (its built-in `agy-customizations` docs). A sandbox's protected paths now cover them |
 | A18 | is the session Herdr's integration reports a pane's own? | **not always**: its `antigravity-cli` hook (v4, a `PreInvocation` hook in `~/.gemini/config/hooks.json`) reports each invocation's conversation. A turn that used a subagent reported the parent, the subagent twice, then the parent. A subagent's conversation opens on a system message, not the prompt, and answers its parent by `send_message`, later. awf finds a pane's conversation by its prompt's marker, among those whose prompt is the operator's (`USER_EXPLICIT`) |
+| A19 | does it run in a sandbox? (agy 1.6.7, srt 0.0.80, 2026-12-31) | **yes, headless and in a pane.** Its login is also in `antigravity-oauth-token` in its state, and a copy of that alone signs in under a moved `HOME`; this changes A7. It binds a local port at start, `--no-server` or not, and opens a terminal per shell command, so srt needs `allowLocalBinding`, which also opens the host's loopback, and `allowPty`. It exits where `www.googleapis.com` is closed. A pane opens on a first-run setup until `cache/onboarding.json` says it is complete |
+| A20 | what turns its web search off? (1.6.7) | **an agent whose `tools` leave it out**, by `--agent`: asked to search, it had no such tool. A `permissions.deny` of `search_web(*)` did not: the search ran |
+| A21 | what shows that search was off? (1.6.7) | the transcript's `tool_calls`. The stream's `init.tools` lists `search_web` whatever the agent has |
 
 ## The evals, live on 2026-12-16
 

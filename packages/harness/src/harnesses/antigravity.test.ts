@@ -1,12 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { antigravityActivity } from "../activity/rows";
 import { jsonLines, parseRow } from "../json";
 import { HARNESSES } from "../spec";
 import { antigravityAllowance } from "../usage/allowance";
 import {
+  antigravityHomeSessions,
   antigravityRecords,
   antigravitySessionFiles,
   antigravityTranscript,
@@ -23,11 +24,12 @@ const fixture = (name: string) => readFile(join(fixtures, name), "utf8");
 const homes: string[] = [];
 afterAll(() => Promise.all(homes.map((home) => rm(home, { recursive: true, force: true }))));
 
-/** A home holding each conversation's transcript, and a database beside it. */
+/** The operator's agy state holding each conversation's transcript, and a database beside it. */
 async function homeWith(conversations: Record<string, string>): Promise<string> {
-  const home = await mkdtemp(join(tmpdir(), "awf-antigravity-"));
-  homes.push(home);
-  await mkdir(join(home, "conversations"));
+  const root = await mkdtemp(join(tmpdir(), "awf-antigravity-"));
+  homes.push(root);
+  const home = join(root, ".gemini", "antigravity-cli");
+  await mkdir(join(home, "conversations"), { recursive: true });
   for (const [id, transcript] of Object.entries(conversations)) {
     const file = join(home, antigravityTranscript(id));
     await mkdir(join(file, ".."), { recursive: true });
@@ -190,6 +192,30 @@ test("a subagent quoting the prompt later is not the pane's conversation", async
     c: prompt("SYSTEM", "2026-12-17T04:00:00Z"),
   });
   expect(await findAntigravityConversation("op-7", 0, home)).toBe("b");
+});
+
+test("a sandboxed agy's own home is its HOME: its state is read under it, its first conversation first", async () => {
+  const own = await mkdtemp(join(tmpdir(), "awf-antigravity-own-"));
+  const state = join(own, ".gemini", "antigravity-cli");
+  for (const [id, at] of [
+    ["sub", "2026-12-16T10:00:09Z"],
+    ["main", "2026-12-16T10:00:01Z"],
+  ] as const) {
+    const file = join(state, antigravityTranscript(id));
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      `${JSON.stringify({ type: "USER_INPUT", source: "USER_EXPLICIT", content: `op-${id}`, created_at: at })}\n`,
+    );
+  }
+  expect(await antigravityHomeSessions(own)).toEqual(["main", "sub"]);
+  expect(await findAntigravityConversation("op-main", 0, own)).toBe("main");
+  expect(await antigravitySessionFiles(own, "main")).toEqual([
+    join(".gemini", "antigravity-cli", antigravityTranscript("main")),
+  ]);
+  // The operator's home is the state directory itself.
+  expect(await antigravitySessionFiles(state, "main")).toEqual([antigravityTranscript("main")]);
+  await rm(own, { recursive: true, force: true });
 });
 
 test("agy's activity: the prompt unwrapped, calls by what they act on, results, compaction", async () => {

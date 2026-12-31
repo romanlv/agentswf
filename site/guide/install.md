@@ -63,7 +63,8 @@ pi needs a login for openai-codex: run `pi`, then /login (pi said: No API key fo
 ```
 
 claude and cursor keep their logins in the macOS keychain, which a sandbox can't reach, so a
-sandboxed agent of theirs reads a token from awf's environment instead.
+sandboxed agent of theirs reads a token from awf's environment instead. A sandboxed agy gets a copy
+of the login agy keeps in `~/.gemini/antigravity-cli/antigravity-oauth-token`.
 
 ## Sandboxes
 

@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import type { HarnessSandboxNeeds } from "@agentswf/sandbox";
 import { CLAUDE_DENIES, CLAUDE_SESSION_SETTINGS } from "./harnesses/claude-settings";
 import { harnessSpec } from "./spec";
-import { harnessState, homeEnv } from "./state";
+import { AGY_STATE, harnessState, homeEnv } from "./state";
 import { type Absent, type Harness, isAbsent } from "./types";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -13,9 +13,10 @@ type Environment = Readonly<Record<string, string | undefined>>;
 type SandboxedHarness = {
   /**
    * Credential files copied from the operator's state into the home, each with the fields a
-   * refresh rewrites: nothing else of it may change for the copy to be written back.
+   * refresh rewrites: nothing else of it may change for the copy to be written back. `to` is its
+   * place in the home where the home is not laid out as the state is.
    */
-  seed: readonly { file: string; refreshes: readonly string[] }[];
+  seed: readonly { file: string; to?: string; refreshes: readonly string[] }[];
   /** A credential the operator's environment holds for a login no copied file carries. */
   token?: { env: string; from: string };
   domains(model: string | undefined): readonly string[];
@@ -43,6 +44,10 @@ type SandboxedHarness = {
   shortDirectory?: string;
   /** Host directories it writes outside its home, shared; see the seam. */
   sharedWrites?(): string[];
+  /** It starts only where it can open a local port, and its shell only with a terminal; see the seam. */
+  localPorts?: true;
+  /** Why a whole run's box does not carry its login; absent, it does. */
+  box?: Absent;
   /** What its executable needs beside itself, where `installReads` cannot tell. */
   reads?(executable: string): string[] | undefined;
 };
@@ -65,6 +70,33 @@ const PI_PROVIDER_DOMAINS: Readonly<Record<string, readonly string[]>> = {
   anthropic: ["api.anthropic.com", "console.anthropic.com", "platform.claude.com"],
   openai: ["api.openai.com"],
 };
+
+/** Where agy's requests go, its model calls and its token's refresh (agy 1.6.7). */
+const GOOGLE = [
+  "cloudcode-pa.googleapis.com",
+  "daily-cloudcode-pa.googleapis.com",
+  "oauth2.googleapis.com",
+  // Each start reads the account there, and fails without it.
+  "www.googleapis.com",
+] as const;
+
+const AGY_LOGIN = "antigravity-oauth-token";
+
+/** agy's default agent less its web tools, and less subagents, which would have them. */
+const AGY_NO_WEB = "awf-no-web";
+const AGY_NO_WEB_AGENT = `---
+name: ${AGY_NO_WEB}
+description: The default agent without web tools.
+tools:
+  - read_file
+  - edit_file
+  - write_file
+  - run_command
+  - manage_task
+mainAgent: true
+subagent: false
+---
+`;
 
 const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
   claude: {
@@ -230,8 +262,49 @@ const SANDBOXED: Readonly<Record<Harness, SandboxedHarness | Absent>> = {
     },
   },
   agy: {
-    absent:
-      "agy keeps its Google login in the macOS keychain, which a home of its own does not reach, and takes no plan token in its stead; a Gemini API key would bill per token (agy 1.5.32)",
+    // Its login is in the keychain and, since 1.6, in this file too, which it reads where a moved
+    // `HOME` hides the keychain (agy 1.6.7, A19).
+    seed: [
+      {
+        file: AGY_LOGIN,
+        to: join(AGY_STATE, AGY_LOGIN),
+        refreshes: [
+          "token.access_token",
+          "token.refresh_token",
+          "token.expiry",
+          "token.expires_in",
+        ],
+      },
+    ],
+    domains: () => GOOGLE,
+    env: (home) => ({ HOME: home }),
+    // A pane asks whether it may trust the folder; its own sandbox would nest in awf's, and `auto`
+    // mode turns that on for a person's resume.
+    defaults: (cwd) => [
+      {
+        name: join(AGY_STATE, "settings.json"),
+        contents: `${JSON.stringify({ trustedWorkspaces: [cwd], enableTerminalSandbox: false, agentMode: "" })}\n`,
+      },
+      // Without it a pane opens on a first-run setup, and takes no prompt.
+      {
+        name: join(AGY_STATE, "cache", "onboarding.json"),
+        contents: `${JSON.stringify({ consumerOnboardingComplete: true, onboardingComplete: true })}\n`,
+      },
+      { name: join(".gemini", "config", "agents", `${AGY_NO_WEB}.md`), contents: AGY_NO_WEB_AGENT },
+    ],
+    args: [],
+    // No flag or permission rule turns its search off: a denied `search_web` still ran. An agent
+    // whose tools leave it out has none (A20).
+    webSearch: ["--agent", AGY_NO_WEB],
+    localPorts: true,
+    box: {
+      absent:
+        "agy needs local ports, which a box would open to everything in it; run it in a sandbox the workflow opens",
+    },
+    reads: () => [],
+    hostHome: {
+      absent: "agy's home is HOME, which on the host is git's and every tool's home too",
+    },
   },
 };
 
@@ -270,9 +343,9 @@ function ownHome(
   const state = harnessState(environment)[harness];
   return {
     env: sandboxed.env?.(home) ?? homeEnv(harness, home),
-    seed: sandboxed.seed.map(({ file, refreshes }) => ({
+    seed: sandboxed.seed.map(({ file, to, refreshes }) => ({
       from: join(state, file),
-      to: join(home, file),
+      to: join(home, to ?? file),
       refreshes,
     })),
     defaults: (cwd) =>
@@ -343,6 +416,7 @@ export async function sandboxNeeds(
     domains,
     ...(needs.shortDirectory ? { shortDirectory: needs.shortDirectory } : {}),
     ...(needs.sharedWrites ? { sharedWrites: needs.sharedWrites() } : {}),
+    ...(needs.localPorts ? { localPorts: true as const } : {}),
     command,
     executable,
     reads: needs.reads?.(executable) ?? (await installReads(executable, environment)),
@@ -363,6 +437,7 @@ export async function boxNeeds(
 ): Promise<HarnessSandboxNeeds | Absent> {
   const needs = sandboxed(harness);
   if (isAbsent(needs)) return needs;
+  if (needs.box) return needs.box;
   const tokenValue = needs.token ? environment[needs.token.env]?.trim() : undefined;
   if (needs.token && !tokenValue) {
     return {
@@ -471,6 +546,7 @@ export const SCRIPTED_HOMES: HarnessHomes = {
       domains: needs.domains(model),
       ...(needs.shortDirectory ? { shortDirectory: needs.shortDirectory } : {}),
       ...(needs.sharedWrites ? { sharedWrites: needs.sharedWrites() } : {}),
+      ...(needs.localPorts ? { localPorts: true as const } : {}),
       command,
       executable: join("/scripted", command),
       reads: [],

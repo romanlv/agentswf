@@ -539,13 +539,18 @@ An inline spec on `open` takes the same fields but `key` and `cwd`, and is alway
 
 - **Web search runs on the model provider's servers**, past any `network` rule, so with
   `webSearch: true` it can carry out what the agents read. claude's `WebFetch` goes with it.
-  cursor keeps its web tools either way, and pi has none.
+  cursor keeps its web tools either way, and pi has none. With search off, agy can't start
+  subagents of its own either.
 - **Agents sharing a sandbox can read each other's files**, their homes and skills included.
   Under docker they share one container; under srt each agent is wrapped on its own, and they meet
   only in the writable paths.
 - **Logins:** claude needs `CLAUDE_CODE_OAUTH_TOKEN` and cursor `CURSOR_API_KEY` in your
-  environment, as their logins live in the keychain; codex and pi copy theirs in. agy has no
-  token to stand in for its keychain login, so a sandboxed agy is refused.
+  environment, as their logins live in the keychain; codex, pi and agy copy
+  theirs in.
+- **agy opens local ports under srt.** It doesn't start without them, and srt can't open them without
+  also letting that agent connect to anything listening on your machine's localhost, such as a dev
+  server or a database. The other agents in the sandbox can't. `awf run --in` would open them to
+  the whole run, so an agy agent is refused there, and in `awf-lab`'s box.
 - **git works.** A writable worktree can commit, but its hooks and config can't be changed from
   inside.
 - **`awf run --sandbox box.json`** puts every agent of the run in one sandbox instead; a workflow

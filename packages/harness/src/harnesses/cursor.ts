@@ -150,6 +150,7 @@ const CURSOR = {
   keepTurnUsage: (stdout, session, { model, home }) =>
     keepCursorTurnUsage(stdout, session, model, home),
   readSessionUsage: (sessions, _cwd, home) => readCursorUsage(sessions, home),
+  carriesSession: true,
   sessionFiles: (home, session) => cursorSessionFiles(home, session),
   homeSessions: (home) => cursorHomeSessions(home),
   findSession: async (_marker, since, _cwd, home) =>

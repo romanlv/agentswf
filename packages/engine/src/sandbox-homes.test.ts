@@ -163,11 +163,21 @@ test("a home admitted again gets its credential refreshed, replacing a link the 
   await writeFile(copy, '{"account":"a1","refresh":"three"}');
   await refreshed.writeBack();
   expect(await readFile(operator, "utf8")).toBe('{"account":"a1","refresh":"three"}');
-  // Only a file at the home's top.
-  const nested = { seed: [{ from: operator, to: join(home, "sub", "auth.json"), refreshes: [] }] };
-  await expect(
-    refreshHome(home, nested as unknown as HarnessSandboxNeeds, new Map()),
-  ).rejects.toThrow("is not at the top of the agent's home");
+  // One deeper in the home, as agy's is, is refreshed too, but never through a folder left as a link.
+  const nested = {
+    seed: [{ from: operator, to: join(home, "sub", "auth.json"), refreshes: [] }],
+  } as unknown as HarnessSandboxNeeds;
+  await mkdir(join(home, "sub"));
+  await refreshHome(home, nested, new Map());
+  expect(await readFile(join(home, "sub", "auth.json"), "utf8")).toContain("three");
+  await rm(join(home, "sub"), { recursive: true });
+  const elsewhere = join(root, "elsewhere");
+  await mkdir(elsewhere);
+  await symlink(elsewhere, join(home, "sub"));
+  await expect(refreshHome(home, nested, new Map())).rejects.toThrow(
+    "is not a folder of the agent's home",
+  );
+  expect(await readdir(elsewhere)).toEqual([]);
 });
 
 test("a file in a folder named `..x` is in the home; one outside it is refused", async () => {

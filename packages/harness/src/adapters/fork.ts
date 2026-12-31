@@ -158,7 +158,13 @@ export async function copySession(
   cwd: string,
   into: SessionCopy,
 ): Promise<NativeFork> {
-  const files = await harnessSpec(harness).sessionFiles?.(home, session, cwd);
+  const spec = harnessSpec(harness);
+  if (!spec.carriesSession) {
+    throw new Error(
+      `${harness} cannot fork a session into or out of a sandbox: ${spec.absent.carriesSession}`,
+    );
+  }
+  const files = await spec.sessionFiles?.(home, session, cwd);
   if (!files?.length) throw new Error(`${harness} found no session ${session} to fork`);
   for (const file of files) {
     if (isAbsolute(file) || file.split(sep).includes("..")) {

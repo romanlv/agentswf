@@ -253,6 +253,7 @@ const CLAUDE = {
   readCompactSummary: (sessionId, cwd) => readClaudeCompactSummary(sessionId, cwd),
   readSessionUsage: (sessions, cwd, home) =>
     readClaudeUsage(sessions, cwd, claudeProjectsDirectory(home)),
+  carriesSession: true,
   sessionFiles: (home, session, cwd) => claudeSessionFiles(home, session, cwd),
   activityRow: claudeActivity,
   heldPrompt: heldInInput,

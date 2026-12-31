@@ -246,6 +246,35 @@ describe("sandboxNeeds", () => {
     );
   });
 
+  test("agy: a HOME of its own holding its login file, local ports, and no web tools by its agent", async () => {
+    await executable(join(root, "bin", "agy"));
+    const needs = await sandboxNeeds("agy", agentHome, "gemini-4-neon", environment);
+    const state = join(".gemini", "antigravity-cli");
+    expect(needs).toMatchObject({
+      env: { HOME: agentHome },
+      seed: [
+        {
+          from: join(home, state, "antigravity-oauth-token"),
+          to: join(agentHome, state, "antigravity-oauth-token"),
+        },
+      ],
+      secrets: {},
+      localPorts: true,
+      executable: join(root, "bin", "agy"),
+      reads: [],
+    });
+    const [flag, name] = sandboxedArgs("agy", false);
+    expect(flag).toBe("--agent");
+    const agent = needs.defaults("/repo").find(({ path }) => path.endsWith(`/agents/${name}.md`));
+    expect(agent?.contents).toContain("run_command");
+    expect(agent?.contents).not.toMatch(/search_web|read_url|browser|subagent$/m);
+    expect(sandboxedArgs("agy", true)).toEqual([]);
+    // A box is one profile for everything in it: agy's local ports would be every agent's.
+    expect(await boxNeeds("agy", join(root, "box", "home"), environment)).toMatchObject({
+      absent: expect.stringContaining("local ports"),
+    });
+  });
+
   test("refuses a harness not on PATH, and claude without its token", async () => {
     await expect(
       sandboxNeeds("codex", agentHome, undefined, { ...environment, PATH: "/nowhere" }),
@@ -259,7 +288,7 @@ describe("sandboxNeeds", () => {
   });
 
   test("each turn plan puts the real flags where nothing swallows them or what follows", () => {
-    for (const harness of ["claude", "codex", "pi", "cursor"] as const) {
+    for (const harness of ["claude", "codex", "pi", "cursor", "agy"] as const) {
       const spec = HARNESSES[harness];
       // claude's own `--settings` joins awf's one, wherever that stands.
       const args = sandboxedArgs(harness, false).filter(

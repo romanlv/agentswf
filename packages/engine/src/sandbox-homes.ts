@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "@agentswf/contract";
@@ -103,12 +113,16 @@ export async function refreshHome(
     } catch {
       throw new Error(`cannot refresh ${to}: ${from} is missing; log the harness in first`);
     }
-    // Only a file at the home's top, which the engine made: never through a directory the agent
-    // made. Written as a new file and renamed over whatever is there, so a link, hard or soft, or
+    // Only in a folder of the home itself: one the agent left as a link, or under one, leads
+    // elsewhere. No agent runs here now to swap it after. Written as a new file and renamed over whatever is there, so a link, hard or soft, or
     // a FIFO the agent left in its place is replaced, never written through or waited on.
-    if (dirname(to) !== home)
-      throw new Error(`${to} is not at the top of the agent's home ${home}`);
-    const fresh = join(home, `.awf-${randomUUID()}.tmp`);
+    const folder = dirname(to);
+    const real = await realpath(folder).catch(() => undefined);
+    if (!isInside(home, to) || real !== join(await realpath(home), relative(home, folder)))
+      throw new Error(
+        `${folder} is not a folder of the agent's home ${home}: it was moved or linked`,
+      );
+    const fresh = join(folder, `.awf-${randomUUID()}.tmp`);
     const handle = await open(
       fresh,
       constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,

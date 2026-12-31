@@ -3,6 +3,7 @@ import { jsonLines, parseRow, type Row, record, text } from "../json";
 import { harnessState } from "../state";
 import { readAntigravityAllowance } from "../usage/allowance";
 import {
+  antigravityHomeSessions,
   antigravitySessionFiles,
   findAntigravityConversation,
   readAntigravityCompactSummary,
@@ -194,6 +195,7 @@ const AGY = {
   readCompactSummary: (session) => readAntigravityCompactSummary(session),
   readSessionUsage: (sessions, _cwd, home) => readAntigravityUsage(sessions, home),
   sessionFiles: (home, session) => antigravitySessionFiles(home, session),
+  homeSessions: (home) => antigravityHomeSessions(home),
   activityRow: antigravityActivity,
   findSession: (marker, since, _cwd, home) =>
     findAntigravityConversation(marker, since, home ?? harnessState().agy),
@@ -204,6 +206,7 @@ const AGY = {
 export const antigravity = defineHarness(AGY, {
   hostLaunch:
     "its launch never asks (`--dangerously-skip-permissions`), and the folder's trust is answered in its pane",
+  carriesSession: "agy keeps a conversation in a database beside its transcript",
   heldPrompt: "agy's prompt was never seen held after its paste",
   promptLead: "agy acts on a prompt Herdr pastes, with no words of the operator's beside it",
   launchModel: "agy logs the model it ran, its effort in the id, which `--model` takes as it is",
@@ -212,7 +215,6 @@ export const antigravity = defineHarness(AGY, {
   readCostTotal: "agy prints no dollars; its tokens are priced from its transcript",
   allowancePane: "`agy usage --json` reads its quota with no pane",
   localSockets: "only codex's own sandbox was found blocking local sockets (E8)",
-  homeSessions: "agy has no home of its own to read: it runs in no sandbox",
   turnRecord:
     "agy's transcript has no row that ends a turn, and a new conversation's is in a directory of its own, named only once it starts",
 });

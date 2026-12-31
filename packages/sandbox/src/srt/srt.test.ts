@@ -68,6 +68,15 @@ const PROTECTED = ["/Users/op/repo/.git", "/Users/op/other/.git"].flatMap((gitdi
 );
 
 describe("srt profiles", () => {
+  test("local ports and a terminal open for an agent whose harness needs them, and no other", () => {
+    const base = baseProfile(spec, context, host, `${context.directory}/tmp`, PROTECTED);
+    const harness = { ...agent.harness, localPorts: true as const };
+    const opened = agentProfile(base, { ...agent, harness });
+    expect([opened.network.allowLocalBinding, opened.allowPty]).toEqual([true, true]);
+    const other = agentProfile(base, agent);
+    expect([other.network.allowLocalBinding, other.allowPty]).toEqual([undefined, undefined]);
+  });
+
   test("the base: reach readable, write and homes writable, the run root and ~ denied", () => {
     expect(baseProfile(spec, context, host, `${context.directory}/tmp`, PROTECTED)).toEqual({
       enableWeakerNetworkIsolation: true,

@@ -211,7 +211,7 @@ harness level. Readers must not switch exhaustively over `provider`, which grows
 ## Rules
 
 **Refuse, never downgrade.** A spec a provider cannot hold, one that is not installed, a pane in a
-sandbox that hosts none, a harness with no sandbox needs, such as agy: each fails the agent's open,
+sandbox that hosts none, a harness that a whole run's box cannot hold, such as agy: each fails the agent's open,
 before its channel opens, and names the cause. A silent downgrade is the one outcome nobody can audit,
 and a workflow written against one can never be made strict later.
 

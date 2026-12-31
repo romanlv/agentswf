@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { type Absent, type Harness, isAbsent } from "./types";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -16,6 +16,9 @@ export const HOME_ENV = {
   },
 } as const satisfies Record<Harness, string | Absent>;
 
+/** Where agy keeps its state, from `HOME`. */
+export const AGY_STATE = join(".gemini", "antigravity-cli");
+
 /**
  * Where each harness keeps its state when its variable is unset. cursor's is its config directory,
  * which holds its chats; much else of it stays under `HOME/.cursor` whatever moves this.
@@ -28,8 +31,16 @@ const DEFAULT_STATE: Record<Harness, (home: string, environment: Environment) =>
     environment.XDG_CONFIG_HOME?.trim()
       ? join(environment.XDG_CONFIG_HOME, "cursor")
       : join(home, ".cursor"),
-  agy: (home) => join(home, ".gemini", "antigravity-cli"),
+  agy: (home) => join(home, AGY_STATE),
 };
+
+/**
+ * agy's state in `home`: the operator's is its state directory itself, as `harnessState` has it,
+ * while an agent's own is its whole `HOME`, the only thing that moves agy's state.
+ */
+export function agyState(home: string): string {
+  return home.endsWith(`${sep}${AGY_STATE}`) ? home : join(home, AGY_STATE);
+}
 
 /** The operator's own state directory for each harness, where its environment moved it or not. */
 export function harnessState(

@@ -16,6 +16,10 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   mistyped key, or in any continue of a run without events, and skip the question or tell it more
   ([agent.fresh](https://agents.wf/reference/workflow-api#agent-fresh)). A run with events also logs when
   an agent an earlier attempt ran starts a new session.
+- An agy agent runs in a sandbox, headless or in its TUI, on a copy of its Google login, with web search off
+  unless `webSearch` is `true`. Under srt that agent, and no other, can open local ports and connect to
+  whatever listens on your machine's localhost, as agy doesn't start without them. It is still refused in a whole run's
+  box, `awf run --in` and `awf-lab`'s ([sandboxes](https://agents.wf/reference/workflow-api#sandboxes)).
 
 ### Changed
 
