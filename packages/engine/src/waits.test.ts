@@ -255,6 +255,7 @@ test("with nothing to take and nothing running, the wait parks: its ending writt
 test("while a turn runs, the wait doesn't park, and parks once it has ended", async () => {
   const runDir = runDirs.tempRunDir();
   let busy = true;
+  const started = Date.now();
   setTimeout(() => {
     busy = false;
   }, 50);
@@ -264,7 +265,6 @@ test("while a turn runs, the wait doesn't park, and parks once it has ended", as
     locked: (work) => work(),
     parking: { ...NO_WINDOW, idle: () => !busy, park: async () => undefined },
   });
-  const started = Date.now();
   await expect(box.receive(undefined)).rejects.toBeInstanceOf(RunParked);
   expect(Date.now() - started).toBeGreaterThanOrEqual(40);
 });
