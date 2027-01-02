@@ -48,4 +48,6 @@ Not measured: whether `--add-dir` changes what Bash may do in the folder.
 - **Q3.** The lab's box refuses a read folder in no git repository, since nothing there says which
   files are secrets. Too strict for a notes folder?
 
-Notes: the prompt itself, and what a turn does when nobody answers, is [[agent-permission-mode]].
+Notes: since claude always runs in auto mode on the host, such a read is allowed or refused by its
+checks, never asked about ([[permissions#Nobody asks a human]]). Allowed in the one measurement,
+2026-12-30.

@@ -228,13 +228,38 @@ result delivery instead of permission prompts, and nothing holds the agent.
 A sandboxed claude's are off by `permissions.defaultMode: "bypassPermissions"` in its home's
 `settings.json`, which a repository's own settings cannot set (Claude Code 2.1.257 on). A repository's
 settings that name another mode turn the prompts back on. claude's auto mode is not used there: its
-classifier would stand in for the sandbox it runs in, at a call on every shell command. A host claude on
-sonnet does start in it ([[agent-permission-mode]]).
+classifier would stand in for the sandbox it runs in, at a call on every shell command. It is turned off
+there too (`permissions.disableAutoMode`), as a TUI in bypass mode is otherwise offered it, and waits.
+
+A host claude always runs in auto mode, `--permission-mode auto`. With none passed it took the
+operator's own default, so one workflow could edit files on one machine and not on another.
+`acceptEdits` is the other mode that can work unasked; it refused a read outside the project and a web
+fetch, which auto mode allowed (claude 2.1.358, 2026-12-30). A model or an account without auto mode is
+left in manual mode, which awf says after the run. Each operation in `output.json` records the mode it
+ran in, `permissionMode`.
+
+Auto mode drops the launch's `--allowed-tools Bash` and has a model check most commands, so each
+agent's own `wfa` is allowed by its path, and an answer given in flags doesn't wait on that check. An
+answer in JSON still does: no rule matches a heredoc. Behind a gateway set in the operator's claude
+settings the check may not run at all, and every command that needs it is refused; claude 2.1.358 then
+ends a headless turn with exit 1, saying so (2026-12-31).
 
 ### Nobody asks a human
 
 There is no person at the pane, and a prompt is a stalled turn. Human approval is a checkpoint that
-stops dispatch, not a per-session permission field.
+stops dispatch, not a per-session permission field. So every claude awf drives denies what would ask
+(`permissions.denyInsteadOfPrompting`), and only a person's `awf open` prompts.
+
+A TUI also asks before its first prompt. claude saves the answer to its folder question in the
+operator's config, and a refused MCP server in the repository's settings, so awf answers neither:
+
+- **The folder's trust.** Starting a workflow in a folder says it is trusted, and headless claude does
+  not ask. `CLAUDE_CODE_SANDBOXED=1` in the pane skips the question for that process and saves nothing.
+  It is not in claude's own docs, and it says "sandboxed" of an agent that is not.
+- **The project's MCP servers.** Those in `.mcp.json` that no settings file enables or refuses are
+  turned off for the launch, by name.
+
+If claude asks either all the same, the agent's start fails, naming the question.
 
 ### What an agent can't widen
 
@@ -263,7 +288,7 @@ git directory, what the host's git runs or follows is kept from the agent (`prot
 - **The unsandboxed child's environment variables as an allowlist** instead of a denylist.
 - **What a sandbox can't protect by paths:** [[sandbox-host-protection]].
 - **The whole workflow in docker or on a remote machine:** [[workflow-in-sandbox]].
-- **The harness level, and `use` for tools and MCP servers:** [[agent-permission-mode]] first.
+- **The harness level, and `use` for tools and MCP servers.**
 
 ## Deliberately not built
 

@@ -308,6 +308,11 @@ export interface HarnessActivation {
    */
   skills?: AgentSkills;
   /**
+   * The path of this agent's own `wfa`, as its prompts name it: a promise while it is being written,
+   * so that agents are still opened in the workflow's order.
+   */
+  wfa?: string | Promise<string>;
+  /**
    * The forked session this agent continues instead of starting one. An adapter that cannot
    * continue one, or one forked by another harness, refuses the agent.
    */

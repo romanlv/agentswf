@@ -3,7 +3,8 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { boxNeeds, hostHome, launchArgs, sandboxedArgs, sandboxNeeds } from "./sandbox-needs";
+import { agentLaunch } from "./capabilities/agent-launch";
+import { boxNeeds, hostHome, sandboxedArgs, sandboxNeeds } from "./sandbox-needs";
 import { HARNESSES } from "./spec";
 
 // A host laid out as this one is: claude a single binary, codex a release tree inside its state,
@@ -67,7 +68,7 @@ describe("sandboxNeeds", () => {
     expect(settings?.path).toBe(join(agentHome, "settings.json"));
     expect(JSON.parse(settings!.contents)).toEqual({
       skipDangerousModePermissionPrompt: true,
-      permissions: { defaultMode: "bypassPermissions" },
+      permissions: { defaultMode: "bypassPermissions", disableAutoMode: "disable" },
       crossSessionInbound: "refuse",
       skillOverrides: { "auto-mode-setup": "off" },
       attribution: { commit: "", pr: "", sessionUrl: false },
@@ -446,11 +447,13 @@ describe("boxNeeds: a harness in a whole run's box", () => {
     });
   });
 
-  test("an agent in a box is launched as a sandboxed one: its web tools off unless kept", () => {
-    expect(launchArgs("codex", { boxed: true })).toEqual([...sandboxedArgs("codex", false)]);
-    expect(launchArgs("codex", { boxed: true, webSearch: true })).toEqual([
+  test("an agent in a box is launched as a sandboxed one: its web tools off unless kept", async () => {
+    const argsOf = async (agent: { boxed?: boolean; webSearch?: boolean }) =>
+      (await agentLaunch("codex", { cwd: "/repo", ...agent }, "headless")).args;
+    expect(await argsOf({ boxed: true })).toEqual([...sandboxedArgs("codex", false)]);
+    expect(await argsOf({ boxed: true, webSearch: true })).toEqual([
       ...sandboxedArgs("codex", true),
     ]);
-    expect(launchArgs("codex", {})).toEqual([]);
+    expect(await argsOf({})).toEqual([]);
   });
 });

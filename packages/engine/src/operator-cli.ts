@@ -75,6 +75,7 @@ import {
   workspaceLabel,
 } from "./run-prepare";
 import { findRun } from "./run-state";
+import { manualModeNote } from "./run-usage";
 import { type Attempt, createRun, discardRun, endAttempt, type Run, RunRefused } from "./runs";
 import { RUNS_V, runsCommand } from "./runs-command";
 import { SCHEDULE_V, scheduleCommand } from "./schedule-command";
@@ -899,6 +900,8 @@ async function runAttempt(
 
   let end = decideEnding(finished, deadline, goOn);
   progress.stop(end.settled ? stageFigures(end.settled.accounting) : undefined);
+  const manual = manualModeNote(end.settled?.usage ?? []);
+  if (manual) stderr(manual);
   let kept: Kept;
   let cleanupAlso: string | undefined;
   if (end.ending.kind === "completed") {

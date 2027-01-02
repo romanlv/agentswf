@@ -1823,8 +1823,10 @@ describe("createHeadlessAdapter", () => {
 
   test("close aborts and waits for the active child", async () => {
     let aborted = false;
+    const running = Promise.withResolvers<void>();
     const run: RunProcess = async (input) =>
-      new Promise((resolve) =>
+      new Promise((resolve) => {
+        running.resolve();
         input.signal?.addEventListener(
           "abort",
           () => {
@@ -1838,10 +1840,11 @@ describe("createHeadlessAdapter", () => {
             });
           },
           { once: true },
-        ),
-      );
+        );
+      });
     const session = await headless(run);
     const turn = await session.start(turnSpec, firstBinding);
+    await running.promise;
 
     await session.close();
 

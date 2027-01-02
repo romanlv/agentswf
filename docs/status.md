@@ -39,7 +39,7 @@ Of the stages in `foundation.md` §12, D, 0 and 2 are done. Open:
   asks of it (X24, [`linux-host-sandbox`](stories/todo/linux-host-sandbox.md)).
 - An agent opened without a sandbox runs with the operator's authority, and a sandboxed one still
   spends the operator's login, which a refresh in its copy may rotate (X13). The harness-level
-  permissions are designed, not built, but for a sandboxed claude's prompts, which are off
+  permissions are designed, not built, but for claude's prompts: off in a sandbox, refused outside one
   ([`design/permissions.md`](design/permissions.md)).
 - Nothing limits how many agents run at once, and E4 has not measured how many hold. `awf-lab run --concurrency` runs trials in parallel
   on the operator's say-so (`concurrency` in the local file).

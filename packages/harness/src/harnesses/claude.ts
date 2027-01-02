@@ -18,6 +18,7 @@ import {
   readClaudeUsage,
 } from "../usage/claude";
 import { ownFiles } from "../usage/files";
+import { claudeHostLaunch } from "./claude-host";
 import { CLAUDE_SESSION_SETTINGS } from "./claude-settings";
 import {
   defineHarness,
@@ -144,6 +145,7 @@ const CLAUDE = {
   interactiveResume: (sessionId, settings, launchArgs) =>
     resuming(claudeInteractive(settings, launchArgs), "--resume", sessionId),
   operatorResume: claudeOperatorResume,
+  hostLaunch: claudeHostLaunch,
   // The session is named at launch, so its file can be read while the first turn runs; the id
   // printed by `--output-format json` confirms it.
   headlessTurn: (prompt, { sessionHint, launchArgs = [], ...settings }) => ({

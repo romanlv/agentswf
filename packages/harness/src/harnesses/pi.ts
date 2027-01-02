@@ -179,6 +179,7 @@ const PI = {
 } satisfies HarnessDefinition;
 
 export const pi = defineHarness(PI, {
+  hostLaunch: "pi has no permission system and asks nothing as it starts",
   heldPrompt: "pi's prompt was never seen held after its paste",
   turnRecord: "Herdr's pi state is pi's own extension reporting its turns, not its screen",
   paneReady: "Herdr's idle has followed its screen, in a sandbox too",

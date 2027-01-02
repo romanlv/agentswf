@@ -93,6 +93,23 @@ describe("claude sessions", () => {
     });
   });
 
+  test("the permission mode each of the session's own prompts ran in, oldest first", async () => {
+    const prompt = (timestamp: string, permissionMode: string, isSidechain = false) =>
+      JSON.stringify({ type: "user", timestamp, permissionMode, isSidechain });
+    const root = projects({
+      [`${PROJECT}/${SESSION}.jsonl`]: [
+        JSON.stringify({ type: "permission-mode", permissionMode: "auto" }),
+        prompt("2026-12-30T10:00:00.000Z", "auto"),
+        prompt("2026-12-30T10:01:00.000Z", "plan", true),
+        prompt("2026-12-30T10:05:00.000Z", "default"),
+      ],
+    });
+    expect((await readClaude([SESSION], CWD, root))?.modes).toEqual([
+      { at: "2026-12-30T10:00:00.000Z", mode: "auto" },
+      { at: "2026-12-30T10:05:00.000Z", mode: "default" },
+    ]);
+  });
+
   type Row = {
     requestId?: string;
     model?: string;

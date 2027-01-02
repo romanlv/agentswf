@@ -16,14 +16,28 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
   mistyped key, or in any continue of a run without events, and skip the question or tell it more
   ([agent.fresh](https://agents.wf/reference/workflow-api#agent-fresh)). A run with events also logs when
   an agent an earlier attempt ran starts a new session.
-
 - An agy agent runs in a sandbox, headless or in its TUI, on a copy of its Google login, with web search off
   unless `webSearch` is `true`. Under srt that agent, and no other, can open local ports and connect to
   whatever listens on your machine's localhost, as agy doesn't start without them. It is still refused in a whole run's
   box, `awf run --in` and `awf-lab`'s ([sandboxes](https://agents.wf/reference/workflow-api#sandboxes)).
 
+### Changed
+
+- A claude agent outside a sandbox always runs in claude's auto mode, where it took the default from
+  your own claude settings, so the same workflow could edit files on one machine and not on another. A
+  call that would ask for permission is refused and the turn goes on, where a TUI agent stopped at the
+  question. awf says when claude left auto mode, as it does for a model or an account without it, and each
+  turn in `output.json` has its `permissionMode`. `awf open` still asks you.
+- awf no longer answers claude's folder trust question, which saved trust in your own claude config: a
+  TUI agent isn't asked. MCP servers in a project's `.mcp.json` that you haven't decided on are off for a
+  TUI agent, where claude's question about them held up its start.
+- A claude agent whose own settings send its requests through a gateway may have most commands refused:
+  claude's auto mode needs a check the gateway may not pass on. A result returned in flags still arrives;
+  one returned as JSON is refused with the rest.
+
 ### Fixed
 
+- A sandboxed claude TUI agent no longer stops at "Make auto mode your default permission mode?".
 - An `awf-lab` trial in the lab's box that runs a cursor agent errors unless `sandbox.network.webSearch` is
   `true`. cursor keeps its web tools in any sandbox, and the trial record said web search was off.
 - A turn stopped in a docker sandbox no longer leaves its processes running there. On Docker versions that

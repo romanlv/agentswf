@@ -76,6 +76,7 @@ What each asserts is in its file, in most at the top. Most take names to run few
 | Eval | Checks | Agents, time, list price |
 | --- | --- | --- |
 | `harnesses` | quick-check on every harness, with a follow-up in the same session, its usage and billing | 9, ~40 s, ~$0.26 |
+| `host-permissions` | a claude TUI and a headless agent on the host, in a new repository with an MCP server: no question stops them, both edit, in auto mode, and no trust is saved | 2, ~30 s |
 | `turn-liveness` | `wfa waiting`, repeated check-ins and release in a claude TUI agent; modes `host`, `srt`, `silent`, `timeout`, `cancel`, `lost-route` | 1–3 min each, under $1 each; host and srt together ~$0.23 |
 | `messaging` | `wfa send --await-reply` wakes an idle agent and resumes the asker, on every harness | 10 each way, ~25 s, ~$0.35 |
 | `tools` | workflow tools from the lesson alone, on every harness; `slow` outlasts a harness's shell limit | 9, ~1 min, ~$0.28; `slow` 3 more, ~3 min |

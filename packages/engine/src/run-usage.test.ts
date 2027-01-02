@@ -13,7 +13,7 @@ import {
   createFakeCallingSession,
   type FakeAdapterTurnContext,
 } from "@agentswf/harness/testing";
-import { createRunLedger } from "./run-usage";
+import { createRunLedger, manualModeNote } from "./run-usage";
 import { createTempRunDirs, future, runNew, startNew, submit } from "./testing";
 import type { RunnableWorkflow } from "./workflow-runner";
 import { WorkflowCancelledError, WorkflowRunError } from "./workflow-runner";
@@ -633,6 +633,43 @@ describe("usage read when the run ends", () => {
       [{ model: "model-a", delegated: false, tokens: tokens(5) }],
       [],
     ]);
+  });
+
+  test("each operation records the permission mode it ran in, and one off auto is told", async () => {
+    const files = sessionFiles();
+    const modes: { at: string; mode: string }[] = [];
+    const accounting = files.accounting();
+    const adapter = createFakeAdapter({
+      script: (context) => ({
+        sessionRef: "s-moded",
+        act: async () => {
+          modes.push({ at: new Date().toISOString(), mode: modes.length ? "default" : "auto" });
+          files.log("s-moded", 1);
+          await submit(context.binding!, { answer: "ok" });
+          await Bun.sleep(5);
+        },
+      }),
+    });
+    const result = await run(
+      adapter,
+      {
+        ...accounting,
+        read: async (...args) => {
+          const read = await accounting.read(...args);
+          return read && { ...read, modes };
+        },
+      },
+      async (context) => {
+        const agent = await open(context, "editor");
+        await agent.run({ prompt: "Go.", schema: ANSWER });
+        await Bun.sleep(5);
+        await agent.run({ prompt: "Again.", schema: ANSWER });
+        return null;
+      },
+    );
+    expect(result.usage.map((usage) => usage.permissionMode)).toEqual(["auto", "default"]);
+    expect(manualModeNote(result.usage)).toContain("editor in manual mode");
+    expect(manualModeNote(result.usage.slice(0, 1))).toBeUndefined();
   });
 
   test("a harness's own dollar figure is kept as its reported cost only when billing is per token", async () => {

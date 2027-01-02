@@ -11,6 +11,7 @@ import type {
 } from "@agentswf/contract/records";
 import {
   type AgentSkills,
+  agentLaunch,
   findHarness,
   forkRecordedSession,
   HARNESSES,
@@ -20,7 +21,6 @@ import {
   type RunProcess,
   runAttached,
   runProcess,
-  sandboxedArgs,
   sandboxedOperatorArgs,
   skillsLaunch,
 } from "@agentswf/harness";
@@ -177,16 +177,21 @@ export async function openCommand(
       ...skills?.env,
     };
     const webSearch = where.sandbox?.spec.webSearch === true;
-    const launchArgs = (person: boolean) => [
-      ...(where.sandbox
-        ? (person ? sandboxedOperatorArgs : sandboxedArgs)(where.harness, webSearch)
-        : []),
-      ...(skills?.args ?? []),
-    ];
+    const agents = await agentLaunch(
+      where.harness,
+      {
+        cwd: where.cwd,
+        webSearch,
+        ...(where.sandbox ? { occupant: where.sandbox } : {}),
+        ...(where.skills ? { skills: where.skills } : {}),
+      },
+      "headless",
+      environment,
+    );
     const turnContext = (sessionHint: string) => ({
       ...settings,
       sessionHint,
-      launchArgs: launchArgs(false),
+      launchArgs: agents.args,
       ...(where.home ? { home: where.home } : {}),
     });
     const hostRun = context.run ?? runProcess;
@@ -406,7 +411,10 @@ export async function openCommand(
           `interrupted before the TUI opened; open it again: ${again}`,
           "internal-error",
         );
-      const plan = spec.operatorResume!(session, settings, launchArgs(true));
+      const plan = spec.operatorResume!(session, settings, [
+        ...(where.sandbox ? sandboxedOperatorArgs(where.harness, webSearch) : []),
+        ...(skills?.args ?? []),
+      ]);
       const attach =
         context.attach ?? ((input) => runAttached(input, input.exact ? {} : environment));
       let code: number;

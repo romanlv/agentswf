@@ -330,11 +330,16 @@ export function createFakeHerdr(options: FakeHerdrOptions = {}): FakeHerdr {
         const paneId = readOption(argv, "--pane") ?? "";
         const pane = panes.get(paneId);
         if (!pane) return fail("pane_not_found", `pane ${paneId} not found`);
+        const kind = readOption(argv, "--kind") ?? "claude";
         const agent: FakeAgent = {
           name: target,
-          kind: readOption(argv, "--kind") ?? "claude",
+          kind,
           paneId,
-          blocks: [...startupBlocks],
+          // claude told so in its environment asks about no folder.
+          blocks: startupBlocks.filter(
+            (block) =>
+              !(kind === "claude" && block === "trust" && pane.env.CLAUDE_CODE_SANDBOXED === "1"),
+          ),
           ranInstaller: false,
           delivered: [],
           discarded: [],

@@ -191,6 +191,11 @@ export type SettledOperation = OperationRecord & {
   spend?: ModelSpend[];
   /** The cost its harness printed, kept only where `billing` is `metered`; not a bill. */
   reportedCost?: Money;
+  /**
+   * The permission mode its harness logged it in, in the harness's words, such as claude's `auto`.
+   * Absent where the harness logs none.
+   */
+  permissionMode?: string;
 };
 
 /**

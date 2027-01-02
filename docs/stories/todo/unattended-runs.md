@@ -20,7 +20,7 @@ it once.
 Notes:
 
 - The prompts nobody answers, the other half of this todo until 2026-12-04, are
-  [[agent-permission-mode]]: its rule holds whether or not a run is watched.
+  built ([[permissions#Nobody asks a human]]): the rule holds whether or not a run is watched.
 - A run launched by a wake already knows it (`Launched`,
   `packages/engine/src/login-environment.ts:12-17`), which may be all the mark Q1 needs.
 - Related: [[attended-agent]], the opposite case.

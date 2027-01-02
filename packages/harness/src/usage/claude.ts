@@ -48,8 +48,12 @@ export async function readClaudeUsage(
   if (files.length === 0) return undefined;
 
   const requests = new Map<string, { record: UsageRecord; file: string }>();
+  const modes = new Map<string, string>();
   for (const file of new Set(files)) {
     for (const row of await jsonRows(file)) {
+      const mode = text(row.permissionMode);
+      const prompted = text(row.timestamp);
+      if (mode && prompted && row.isSidechain !== true) modes.set(prompted, mode);
       const read = readRecord(row);
       if (!read) continue;
       const seen = requests.get(read.key);
@@ -71,7 +75,11 @@ export async function readClaudeUsage(
   }
   // Claude writes nothing once its pane or process is gone: an answered agent's session ends on
   // its `wfa result` call for good. There is no turn left to wait for.
-  return { records: [...requests.values()].map(({ record }) => record), open: false };
+  return {
+    records: [...requests.values()].map(({ record }) => record),
+    open: false,
+    ...(modes.size > 0 ? { modes: [...modes].sort().map(([at, mode]) => ({ at, mode })) } : {}),
+  };
 }
 
 function readRecord(row: Row): UsageRecord | undefined {

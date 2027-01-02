@@ -56,21 +56,23 @@ async function reviewOnce(
 }
 
 describe("the run host against a Herdr that behaves like 0.8.2", () => {
-  test.each(["claude", "codex"] as const)(
-    "answers a startup trust block that the pane's width has wrapped (%s)",
-    async (harness) => {
-      // In a narrow terminal the block's sentences break mid-phrase. Matching the raw screen misses
-      // it and the agent never starts.
-      const { agent, outcome } = await reviewOnce(
-        createFakeHerdr({ rootColumns: 60 }),
-        {},
-        harness,
-      );
+  test("answers a startup trust block that the pane's width has wrapped", async () => {
+    // In a narrow terminal the block's sentences break mid-phrase. Matching the raw screen misses
+    // it and the agent never starts.
+    const herdr = createFakeHerdr({ rootColumns: 60 });
+    const { agent, outcome } = await reviewOnce(herdr, {}, "codex");
 
-      expect(outcome).toMatchObject({ state: "completed" });
-      expect(agent.delivered).toHaveLength(1);
-    },
-  );
+    expect(outcome).toMatchObject({ state: "completed" });
+    expect(agent.delivered).toHaveLength(1);
+  });
+
+  test("a claude pane is never asked about its folder, so nothing is written to its config", async () => {
+    const herdr = createFakeHerdr({ startupBlocks: ["trust"] });
+    const { outcome } = await reviewOnce(herdr, {}, "claude");
+
+    expect(outcome).toMatchObject({ state: "completed" });
+    expect(herdr.calls.some((call) => call.argv.includes("send-keys"))).toBe(false);
+  });
 
   test("starts pi, which raises no startup block, and prompts it once it is ready", async () => {
     const { agent, outcome } = await reviewOnce(createFakeHerdr({ startupBlocks: [] }), {}, "pi");
@@ -154,9 +156,13 @@ describe("the run host against a Herdr that behaves like 0.8.2", () => {
   test("does not submit a prompt before the agent it just trusted accepts input", async () => {
     // Herdr reports the agent ready as soon as its block is answered; the UI is not there yet, and
     // a prompt submitted into that window is typed and discarded with no record.
-    const { agent, outcome } = await reviewOnce(createFakeHerdr({ inputReadyAfterMs: 60 }), {
-      trustSettleMs: 150,
-    });
+    const { agent, outcome } = await reviewOnce(
+      createFakeHerdr({ inputReadyAfterMs: 60 }),
+      {
+        trustSettleMs: 150,
+      },
+      "codex",
+    );
 
     expect(outcome).toMatchObject({ state: "completed" });
     expect(agent.discarded).toEqual([]);

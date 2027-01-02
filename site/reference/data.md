@@ -368,7 +368,7 @@ the attempt ran with. A run that failed or was cancelled once its agents started
 | `stages` | each stage it entered, `ran` or `reused`, with its outcome, the attempt that ran it, its time and its summary |
 | `report` | the workflow's report, when it wrote one |
 | `accounting` | time, tokens and estimated cost: totals, `byStage`, `byModel`, `byAgent`, the price table (`basis`), billing, and the models it has no price for ([Cost](/guide/cost)) |
-| `usage` | every turn, with its agent, settings, times, sessions, billing and tokens by model |
+| `usage` | every turn, with its agent, settings, times, sessions, billing and tokens by model; for claude, the `permissionMode` it ran in |
 | `artifacts` | the run's folder |
 | `sandboxes` | each sandbox the run opened, with its spec, provider and the agents in it |
 | `skills` | the skills each agent was given, with their source, commit and digest |

@@ -62,6 +62,9 @@ export async function answerStartupBlocks(
 
     const block = startupBlock(kind, screen, answered);
     if (!block) break;
+    if ("stop" in block) {
+      return { ok: false, error: block.stop, timedOut: false, cancelled: false };
+    }
 
     const inactiveAfterRead = trustHandshakeInactive(deadlineUnixMs, signal);
     if (inactiveAfterRead) return inactiveAfterRead;
@@ -149,8 +152,16 @@ function trustHandshakeInactive(
 type StartupBlockSpec = {
   id: string;
   phrases: readonly string[];
-  keys: readonly string[];
-};
+} & (
+  | { keys: readonly string[] }
+  /** Its answer would be saved as the operator's own, so the start stops, saying this. */
+  | { stop: string }
+);
+
+const CLAUDE_TRUST =
+  "claude asks whether to trust this folder, though awf launched it not to; run `claude` in the folder once and answer it";
+const CLAUDE_MCP =
+  "claude asks about the MCP servers in the project's .mcp.json; run `claude` in the folder once and answer it";
 
 /**
  * Each harness's startup blocks, or why it cannot run in a pane: a harness whose blocks were never
@@ -158,19 +169,17 @@ type StartupBlockSpec = {
  */
 export const STARTUP_BLOCKS: Readonly<Record<Harness, readonly StartupBlockSpec[] | Absent>> = {
   claude: [
+    // Two wordings each: 2.1.354 changed the trust one, and several servers are asked about at once.
+    { id: "claude-trust", phrases: ["Yes, I trust this folder"], stop: CLAUDE_TRUST },
     {
-      id: "claude-trust",
-      phrases: [
-        "Quick safety check: Is this a project you created or one you trust?",
-        "Yes, I trust this folder",
-      ],
-      keys: ["down", "enter"],
+      id: "claude-mcp-server",
+      phrases: ["New MCP server found in this project"],
+      stop: CLAUDE_MCP,
     },
     {
-      // claude 2.1.354 reworded its trust block: the cursor still starts on the option above.
-      id: "claude-trust-folder",
-      phrases: ["Trust this folder?", "❯ No, exit", "Yes, I trust this folder"],
-      keys: ["down", "enter"],
+      id: "claude-mcp-servers",
+      phrases: ["new MCP servers found in this project"],
+      stop: CLAUDE_MCP,
     },
     {
       // The skills folder awf passes with `--add-dir`, asked about since claude 2.1.354.

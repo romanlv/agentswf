@@ -258,6 +258,7 @@ async function settleUsage(
   return operations.map((operation) => {
     const { billing, shares } = settledAgents.get(operation.agent)!;
     const { costs } = operation;
+    const permissionMode = modeOf(operation, reads.get(operation.agent)?.modes);
     const reportedCost = billing === "metered" && costs.length > 0 ? sum(costs) : undefined;
     return {
       ...withSessions(operation),
@@ -266,6 +267,7 @@ async function settleUsage(
       ...(reportedCost === undefined
         ? {}
         : { reportedCost: { amount: reportedCost, currency: "USD" } }),
+      ...(permissionMode === undefined ? {} : { permissionMode }),
     };
   });
 }
@@ -352,6 +354,30 @@ function share(
     shares.set(owner, [...(shares.get(owner) ?? []), record]);
   }
   return shares;
+}
+
+/**
+ * What to tell the operator of agents claude moved off the auto mode awf launched them in, as for a
+ * model or an account without it; undefined where none was.
+ */
+export function manualModeNote(usage: readonly SettledOperation[]): string | undefined {
+  const agents = new Set(
+    usage
+      .filter(({ execution, permissionMode }) => !execution.caller && permissionMode === "default")
+      .map(({ agent }) => agent),
+  );
+  if (agents.size === 0) return undefined;
+  return `awf: claude ran ${[...agents].join(", ")} in manual mode, not auto, so it refused their file edits; check that the model and the account have auto mode`;
+}
+
+/**
+ * The mode of the last prompt logged by the time the operation settled: its own, which its harness
+ * may log a moment before the delivery is recorded.
+ */
+function modeOf({ usage }: Settled, modes: SessionRead["modes"] = []): string | undefined {
+  if (usage.deliveredAt === undefined) return undefined;
+  const until = usage.settledAt ? Date.parse(usage.settledAt) : Number.POSITIVE_INFINITY;
+  return modes.findLast(({ at }) => Date.parse(at) <= until)?.mode;
 }
 
 function recordOf(

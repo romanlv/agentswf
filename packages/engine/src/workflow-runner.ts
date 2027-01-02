@@ -2319,6 +2319,7 @@ class WorkflowOwner {
           key,
           deadline: harnessDeadline(this.options.deadline),
           cwd: found.cwd,
+          wfa: launcher,
           execution,
         });
         sessions.harness = session;
@@ -2419,8 +2420,10 @@ class WorkflowOwner {
         findHarness(execution.harness)?.sessionEnv,
       ),
     }));
-    // Read below only once the session exists; a failure before then is reported through `state`.
-    reachable.catch(() => undefined);
+    // Awaited by a launch that names it, and below once the session exists; a failure before then is
+    // reported through `state`.
+    const wfa = reachable.then(({ launcher }) => launcher);
+    wfa.catch(() => undefined);
     // An open socket authorizes an agent until something closes it, so every failure path does.
     const closeChannel = () => opened.then((channel) => channel.close()).catch(() => undefined);
     const state = placed
@@ -2428,6 +2431,7 @@ class WorkflowOwner {
         const fallback = await layoutFallback;
         return this.options.host.openAgent({
           ...activation(cwd, undefined, skills?.given, skills?.given.ownHome),
+          wfa,
           ...(fallback === undefined ? {} : { layoutFallback: fallback }),
         });
       })

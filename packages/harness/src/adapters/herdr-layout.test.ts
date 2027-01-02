@@ -35,7 +35,12 @@ function open(
   host: AgentRunHost,
   key: string,
   layout?: PaneLayout,
-  extra: { layoutFallback?: string; front?: true; fallbackWorkspace?: PaneWorkspace } = {},
+  extra: {
+    layoutFallback?: string;
+    front?: true;
+    fallbackWorkspace?: PaneWorkspace;
+    wfa?: Promise<string>;
+  } = {},
 ) {
   return host.openAgent({
     key,
@@ -67,6 +72,29 @@ describe("pane layout in the run's Herdr", () => {
     expect(paneOf(herdr, "lead")).toBeDefined();
     await host.close();
     expect(herdr.openWorkspaces()).toEqual([]);
+  });
+
+  test("agents opened together are placed in that order, though the first's launch is ready last", async () => {
+    const herdr = createFakeHerdr({ startupBlocks: [] });
+    const host = await openRun(herdr);
+    const slow = Bun.sleep(30).then(() => "/doors/a/wfa");
+    const unwritten = Bun.sleep(10).then((): string => {
+      throw new Error("no wfa");
+    });
+    const [first, failed, last] = await Promise.allSettled([
+      open(host, "first", undefined, { wfa: slow }),
+      open(host, "failed", undefined, { wfa: unwritten }),
+      open(host, "last"),
+    ]);
+    expect([first.status, failed.status, last.status]).toEqual([
+      "fulfilled",
+      "rejected",
+      "fulfilled",
+    ]);
+    expect(
+      calls(herdr, "tab create").map((call) => call.argv[call.argv.indexOf("--label") + 1]),
+    ).toEqual(["first", "last"]);
+    await host.close();
   });
 
   test("two columns, the right one stacked: splits beside earlier agents, by share", async () => {
