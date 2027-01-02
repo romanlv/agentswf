@@ -78,7 +78,7 @@ A debounce or a silence is a timer per event, or a `wf.at`.
 ## Left out
 
 - The engine's own deadlines on a test's clock: [[workflow-test-virtual-time]].
-- State the engine saves: [[workflow-state]].
+- State the engine saves: [[052-workflow-state]].
 - A delayed emit to another run, `awf emit --in`.
 - Lints for workflow code, for mistakes types can't stop:
   - `Date.now()` or `new Date()` in a workflow, in place of `wf.now()`;

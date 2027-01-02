@@ -27,13 +27,16 @@ export default defineWorkflow({
     const team = await wf.participants.connect({ key: "team" });
     const askReporter = reporterOf(wf);
 
-    const rounds = inTurn();
+    /** The rounds of testing to do, the first one first: saved with the message that asked for it. */
+    const todo = wf.state("todo", { rounds: ["first"] });
+    const testing = inTurn();
     let progress = "No test is running.";
     const progressed = (now: string) => {
       progress = now;
     };
 
-    async function testAndReport(event: "plan.accepted" | "team.retest", round: string) {
+    async function testAndReport(round: string) {
+      const event = round === "first" ? "plan.accepted" : "team.retest";
       const { cases } = await wf.stage("plan", { result: PLAN }, () => {
         progressed("The test cases are being planned.");
         return plan(wf, pr, ticket);
@@ -45,6 +48,7 @@ export default defineWorkflow({
       await wf.stage(`report-${round}`, async () => {
         await team.post(await report(askReporter, results));
       });
+      todo.set(({ rounds }) => rounds.shift());
     }
 
     /** Until the pull request is closed. */
@@ -61,15 +65,15 @@ export default defineWorkflow({
           await team.post(await answer(askReporter, said, progress));
         if (meaning.includes("team.retest")) {
           await team.post("I'll test it again.");
-          // Lost if the process dies before the round is done, as the message is taken: they ask again.
-          rounds.add(() => testAndReport("team.retest", id));
+          todo.set(({ rounds }) => rounds.push(id));
+          testing.add(() => testAndReport(id));
         }
       }
     }
 
     // Side by side, so a question is answered while the testers work.
-    rounds.add(() => testAndReport("plan.accepted", "first"));
-    await Promise.race([talkWithTeam(), rounds.failure]);
+    for (const round of todo.value.rounds) testing.add(() => testAndReport(round));
+    await Promise.race([talkWithTeam(), testing.failure]);
     return { pr };
   },
 });

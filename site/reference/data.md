@@ -73,6 +73,7 @@ them out from the files, so they can't go stale.
 | what an agent was asked, and what it answered | `ops/{key}.{n}/op.json` and `result.json`; every answer it tried is in `answers.jsonl` |
 | why a TUI turn ended without an answer | `ops/{key}.{n}/screen.txt`, the agent's last screen |
 | what a turn used | `ops/{key}.{n}/spend.json`, or `awf runs` for the run's total |
+| what the run remembers | `awf runs {ref} --json`'s `saved`; the last `state` of each name on the `wait` and `state` lines of `run.jsonl` |
 | which events came in, and which wait took each | `in.jsonl`, then `run.jsonl`'s `took` and `race` lines |
 | what happened, in order | `awf logs`, which reads `log.jsonl` and the agents' sessions |
 
@@ -253,9 +254,10 @@ What became of the messages people wrote to a participant connected with
 | Kind | Fields |
 | --- | --- |
 | `timer` | a timer as first set: `name`, `due`, and `when` as the code gave it; when cancelled, the same line again with `cancelled` |
-| `wait` | a wait as it starts: its `label`, what it `takes` (a [`wf.every`](/reference/workflow-api#every) branch's with its `schedule`, `counted`, since when that timetable is counted, `due` and `since`), its `race`, and outside a race the event ids it `acks`, or `returns` when an attempt's first `select` doesn't take what an earlier attempt took, which stays unacknowledged. Older runs may carry a `stage`, a wait inside one |
-| `took` | what a wait returned, by id; held until a later wait acknowledges it. Older runs may carry a `stage`, a wait inside one |
+| `wait` | a wait as it starts: its `label`, what it `takes` (a [`wf.every`](/reference/workflow-api#every) branch's with its `schedule`, `counted`, since when that timetable is counted, `due` and `since`), its `race`, and outside a race the event ids it `acks` and the `state` changed while they were handled, or `returns` when an attempt's first `select` doesn't take what an earlier attempt took, which stays unacknowledged. Older runs may carry a `stage`, a wait inside one |
+| `took` | what a wait returned, by id; held until a later wait or `state` line acknowledges it. Older runs may carry a `stage`, a wait inside one |
 | `race` | a race's winning `branch`, and what it `took` |
+| `state` | [`wf.state`](/reference/workflow-api#state) saved apart from a wait: `state`, the `name` and whole `value` of each that changed, and for a `commitState()` the event ids it `acks` |
 
 A timer that comes due is never written as an event: the wait or race that takes it names it by
 an id awf derives from the timer's name, with `timer` beside it, an answer's retry as `{key}:retry`, and a time `wf.at()` read, or a

@@ -17,6 +17,7 @@ import type { Messaging } from "./messaging";
 import type { ParticipantDirectory } from "./participants";
 import type { SandboxDirectory } from "./sandboxes";
 import type { Schedule, Scheduled } from "./schedules";
+import type { State } from "./state";
 import type {
   Branches,
   Checked,
@@ -71,7 +72,7 @@ export interface StageOptions<T extends JsonValue> {
  * `signal` checks its name when it runs. Every run can wait, race, select and sleep; a run of
  * a workflow with `events` is also named by whoever starts it or sends to it, and waiting with no
  * turn running and nothing unacknowledged it parks: its process exits, and the next event continues
- * it from the top, so what must outlive that lives in files or a stage. A run without events never
+ * it from the top, so what must outlive that lives in `state`, a stage or files. A run without events never
  * parks: it waits in its process.
  */
 // biome-ignore lint/suspicious/noExplicitAny: bare, it is any workflow's context; a context is typed by its own events, which make none another's.
@@ -177,8 +178,9 @@ export interface WorkflowContext<Events extends EventSchemas = any> {
 
   /**
    * A loop over the events `branches` take, one at a time, each under its branch's name, until the
-   * loop returns or breaks. An event is acknowledged when the loop asks for the next; after a crash,
-   * the one taken and not acknowledged comes back once. What no branch names stays for a later wait.
+   * loop returns or breaks. An event is acknowledged when the loop asks for the next, or at
+   * `commitState()`; after a crash, the one taken and not acknowledged comes back once. What no
+   * branch names stays for a later wait.
    */
   select<B extends Branches>(branches: Checked<B>, options?: WaitOptions): AsyncIterable<Next<B>>;
 
@@ -193,8 +195,8 @@ export interface WorkflowContext<Events extends EventSchemas = any> {
    * A select's branch due at the time `read` returns from the run's state, or never for `null`;
    * read at each wait, so it follows the state as it moves. Not a timer: nothing is recorded, and
    * events ready at the wait come first. A time returned once isn't returned again by a branch of
-   * this name. `read` is cheap and synchronous, and its state outlives the process: in files, or
-   * rebuilt from them, as a parked run reads it again in a new one.
+   * this name. `read` is cheap and synchronous, and reads what outlives the process, as `wf.state`
+   * does: a parked run reads it again in a new one.
    */
   at(read: () => Date | null): TimeRead;
 
@@ -206,6 +208,21 @@ export interface WorkflowContext<Events extends EventSchemas = any> {
    * name. Only in a workflow with `events`, whose run parks in between.
    */
   every(schedule: Schedule | undefined): Repeating;
+
+  /**
+   * What the run remembers between events, under `name`: `initial` the first time, which is saved,
+   * then as last saved, in every attempt. Fields `initial` has and the saved value lacks are added.
+   * Once per name in an attempt, outside any stage, in a workflow with `events`.
+   */
+  state<T extends object>(name: string, initial: T): State<T>;
+
+  /**
+   * Done with the event in hand, a `receive`'s whole batch: records it as handled, together with
+   * every change to state, and resolves once both are on disk. The event doesn't come again, so
+   * whatever is left to do for it must be in the state. Outside any stage, and only in the code that
+   * handles the event.
+   */
+  commitState(): Promise<void>;
 
   /** The schedule that started the run; absent for a run started any other way. */
   readonly scheduled?: Scheduled;

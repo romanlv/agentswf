@@ -87,6 +87,8 @@ Agents defined in `.md` files are read by [`agentswf/definitions`](/reference/de
 | [`agent.turn`, `turn.cancel(reason?)`](#agent-turn) | the started turn, until a wait takes its end |
 | [`wf.agents.open({ …, keepAlive: { window?, onTimeout? } })`](#keepalive) | the run stays live after the agent's turns |
 | [`events: { "{key}:reply": ParticipantReply }`](#participant-to-code) | a participant whose messages come to the code |
+| [`wf.state(name, initial)`](#state) | what the run remembers between events: `.value`, `.set(change)` |
+| [`wf.commitState()`](#commit-state) | once the event in hand and every change are saved |
 | [`wf.emit(target, run, name, data, { eventId? })`](#emit) | `"accepted"`, `"duplicate"` or `"refused"`; any workflow emits |
 
 **The run**
@@ -954,8 +956,8 @@ one at a time, as `{ key, [key]: … }`, until the loop returns or breaks.
 | --- | --- |
 | `branches` | Required, at least one, none named `key`. Each is a [source](#waiting-on-time) or a [`wf.at`](#at). |
 | `options.label` | A string, or a function asked at each wait: what `awf runs` shows. |
- An event is acknowledged
-when the loop asks for the next; after a crash, the one taken and not acknowledged comes back once.
+
+An event is acknowledged when the loop asks for the next, or at [`wf.commitState()`](#commit-state); after a crash, the one taken and not acknowledged comes back once.
 What no branch names stays for a later wait. A branch is a source, not a duration: a timer in a loop is `wf.timer()`'s. It throws in a stage or a tool's
 handler.
 
@@ -973,7 +975,7 @@ The timer has `name`, `due` (an ISO time), `cancel()` and `is(e)`; its branch ha
 
 - **The first call names the time:** a later one, in this attempt or any other, gets the recorded
   timer, and one asking another time is logged and ignored. So a timer per round is named per
-  round, and a fixed time is a duration or a `Date` from the run's files: one built from `now()`
+  round, and a fixed time is a duration or a `Date` from the run's state: one built from `now()`
   differs on every rerun.
 - **`timer.cancel()`** stops it, and a `timer:due` of it not yet taken is withdrawn; the name stays
   cancelled.
@@ -999,8 +1001,8 @@ the time. It answers `{ at }`, the time it came for.
 - **A time returned once isn't returned again** by a branch of that name, so a handler that leaves
   the state alone doesn't fire on every pass. After a crash, a time returned and not acknowledged
   comes back once, if the state still says it.
-- **`read` is cheap and synchronous**, and reads state that outlives the process (files, or what
-  is rebuilt from them): a parked run wakes in a new one and reads it again. `wf.now()` and
+- **`read` is cheap and synchronous**, and reads what outlives the process, [`wf.state`](#state) or
+  a file: a parked run wakes in a new one and reads it again. It can't `set`. `wf.now()` and
   `wf.after()` throw inside it, as does returning anything but a valid `Date` or `null`.
 - A race refuses it.
 
@@ -1019,6 +1021,52 @@ it came for, and `since`, the `at` of the one before in this run, or when the ru
 - **The branch's name identifies it,** and has one timetable: two under one name throw.
 - **It needs `events`,** so the run can park between times; it throws in a workflow without them.
 - A race refuses it.
+
+### wf.state {#state}
+
+`wf.state(name, initial)` is what a run of a workflow with `events` remembers between events, saved by
+awf. The guide says when to use it: [State](/guide/events#state).
+
+<<< @/../examples/site/reference/workflow-api.ts#state
+
+| Argument | |
+| --- | --- |
+| `name` | Required. Lowercase letters, digits, `.`, `_`, `@` and `-`; once in an attempt. |
+| `initial` | Required. An object of JSON values, a time as its ISO string. Saved the first time; later the saved value is used, and top-level fields it lacks are added from `initial`. |
+
+- **`value`** is the state as last set, read-only. One read before a `set` stays as it was.
+- **`set(change)`** gives `change` a copy to alter, and keeps it once `change` returns. It keeps
+  nothing when `change` throws, is async, leaves something that isn't JSON, or removes a top-level
+  field `initial` has.
+- **When a `set` is saved** depends on whether an event is in hand: returned by `receive` or `select`,
+  and not yet followed by the next one or by `commitState()`.
+
+  | | It is saved | If the run dies |
+  | --- | --- | --- |
+  | Nothing in hand | at once | the state has it |
+  | An event in hand | when the loop asks for the next | the state goes back, and the event comes again |
+  | After `commitState()` | at once | the state has it, and the event doesn't come again |
+
+  A run that fails, is stopped, or parks at a `race` or `sleep` with an event in hand does as one that
+  dies, and one that returns saves neither.
+- **Set beside a handler**, as an agent's [`onTimeout`](#keepalive) may while the handler sleeps, a
+  change goes with the event in hand, and goes back with it. `onTimeout` isn't called again for a turn
+  that isn't run again, so don't count on what it sets there.
+- **It throws** in a stage, in a tool's handler and in `wf.at`'s `read`; and in a workflow without
+  `events`.
+- `--from-stage` leaves state as it is.
+- [`awf runs {ref} --json`](/reference/awf) shows it as `saved`, and a test as
+  [`run.saved`](/reference/testing-api).
+
+### wf.commitState {#commit-state}
+
+`wf.commitState()` finishes the event in hand, after a `receive` the whole batch: it records it as
+handled together with every change to state, and resolves once both are on disk. The event doesn't
+come again, so what is left to do for it has to be in the state. With nothing in hand it waits for
+what is being saved.
+
+It finishes the run's event whoever calls it, so call it only in the code that handles the event, not
+beside the loop. It throws where `set` does.
 
 ### wf.scheduled {#scheduled}
 
@@ -1128,6 +1176,7 @@ What `agentswf/workflow` exports for a workflow's own signatures, beside the cal
 | `Schedule`, `Schedules` | A [timetable](#schedules), and what `schedules` is: one by name. |
 | `Tick` | What a schedule or `wf.every` hands the code, `at` and `since`: the type, and a value, the schema to declare that event's input with. |
 | `Scheduled` | What [`wf.scheduled`](#scheduled) is: `name`, `at` and `since`. |
+| `State<T>`, `DeepReadonly<T>` | What [`wf.state`](#state) returns; and its `value`, `T` read-only all the way down. |
 | `Repeating` | What [`wf.every`](#every) returns: a select's source. |
 | `Duration`, `Timeout`, `When` | A [duration](#waiting-on-time); a call's [bound](#deadlines), `Duration \| Date \| false`; and when a timer is due, `Duration \| Date`. |
 | `WorkflowMeta`, `WorkflowInvocation` | What `meta` is; and what `prepare` is given, `argv` and `cwd`. |

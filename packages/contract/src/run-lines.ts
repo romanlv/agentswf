@@ -41,7 +41,15 @@ export type RunView = {
   fenced: number;
 };
 
-type Field = "string" | "string|null" | "string?" | "strings" | "strings?" | "array?" | "object?";
+type Field =
+  | "string"
+  | "string|null"
+  | "string?"
+  | "strings"
+  | "strings?"
+  | "array"
+  | "array?"
+  | "object?";
 
 /** Every kind, with the fields this reading relies on or returns, and their types. */
 const KINDS: Record<RunLineKind, Record<string, Field>> = {
@@ -63,6 +71,7 @@ const KINDS: Record<RunLineKind, Record<string, Field>> = {
     acks: "strings?",
     takes: "array?",
   },
+  state: { state: "array", acks: "strings?" },
   "turn-started": {},
   "turn-ended": {},
   answering: { participant: "string" },
@@ -92,6 +101,7 @@ function fits(value: unknown, field: Field): boolean {
   if (field === "string") return typeof value === "string";
   if (field === "string|null") return typeof value === "string" || value === null;
   if (field === "strings") return value !== undefined && fits(value, "strings?");
+  if (field === "array") return Array.isArray(value);
   if (value === undefined) return true;
   if (field === "string?") return typeof value === "string";
   if (field === "strings?") {
@@ -189,7 +199,6 @@ export function readRun(lines: readonly unknown[]): RunView {
         }
         if (line.outcome === "succeeded") view.stages[line.name]!.settled = line;
         if (line.redo) view.redo = { attempt: line.attempt, stage: line.name };
-        for (const { name, value } of line.state ?? []) view.state[name] = value;
         break;
       }
       case "race":
@@ -205,6 +214,9 @@ export function readRun(lines: readonly unknown[]): RunView {
       case "wait":
         view.wait = line;
         for (const { name, value } of line.state ?? []) view.state[name] = value;
+        break;
+      case "state":
+        for (const { name, value } of line.state) view.state[name] = value;
         break;
       case "session":
         view.sessions.latest[line.agent] = line;

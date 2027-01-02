@@ -391,6 +391,9 @@ the sandbox evals check what a real provider enforces.
   given. A stage it reused gives the earlier attempt's, and a stage the plan stopped as it was
   entered, which ran nothing, is absent.
 - **`run.timers`** is each timer, its `due` time, and `state`: `fired`, `cancelled` or `pending`.
+- **`run.saved`** is each [`wf.state`](/reference/workflow-api#state)'s value by name, as the run's
+  record has it: what the next attempt starts with. To start a test from a state, give `earlier.run` a
+  line that saves it: `{ kind: "state", attempt: 1, at, state: [{ name: "tests", value: { round: 2 } }] }`.
 - **`run.run`** is the run's `run.jsonl` as it left it ([Data](/reference/data#run-jsonl)): its
   stages, timers, sessions, and what its waits took.
 - **`run.emits`** and **`run.events`** are for

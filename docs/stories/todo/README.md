@@ -97,13 +97,11 @@ process liveness without `ps`.
 - [[lab-event-trials]] — a case runs an event workflow as the engine does, not as a copy of it.
 - [[runtime-agent-keys]] — a turn's end reaches the workflow for an agent key known only at run
   time.
-- [[events-so-far]] — a workflow reads the events that have arrived, without waiting.
-- [[repeating-stages]] — a stage repeats in a run that loops for weeks; may be [[workflow-state]]'s.
 - [[lab-report-ops]] — the report shows what each agent in a trial answered.
 - [[finished-runs-build-up]] — awf deletes no run, and schedules make many.
 - [[run-through-sleep]] — keep the machine awake for a run; record time slept through.
 - [[context-size]], [[agent-identity]], [[attended-agent]].
-- [[run-in-background]], [[mid-turn-messages]], [[workflow-state]].
+- [[run-in-background]], [[mid-turn-messages]].
 - [[top-to-bottom-workflows]] — an event workflow is written in the order its work happens.
 - [[run-chat]] — a person talks to a run while it works, through a side agent a workflow takes whole.
 - [[test-clock-start]] — a fake outside a workflow test's run can't read its clock.

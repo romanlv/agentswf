@@ -11,6 +11,12 @@ Changed, Fixed, Removed. A Breaking entry says what to change. `bun run release 
 
 ### Added
 
+- `wf.state(name, initial)` keeps what a workflow with `events` remembers between events, across parks
+  and crashes, with no file of its own. A change made while handling an event is saved with the record
+  that the event is handled, so a crash loses none and applies none twice. `wf.commitState()` finishes
+  the event early, before hours of work for it ([State](https://agents.wf/guide/events#state)). `awf runs
+  {ref} --json` shows it as `saved`, and `agentswf/testing` as `run.saved`. An older awf can't read a run
+  that uses it.
 - `agent.fresh` is true while an agent's session is new and has had no turn. A workflow that opens an
   earlier attempt's agent again can now tell when it got one that remembers nothing, as after a crash, for a
   mistyped key, or in any continue of a run without events, and skip the question or tell it more

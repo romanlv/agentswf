@@ -522,14 +522,13 @@ export type RunLine = {
        * not reused. A stage entered after it whose line an earlier attempt wrote runs again.
        */
       redo?: true;
-      state?: Saved;
     }
   /** A race's winner, and what it took. */
   | { kind: "race"; name: string; branch: string; took: Taken[] }
   /** A timer as first called; cancelled, the same line again with `cancelled`. */
   | { kind: "timer"; name: string; due: string; when: string; cancelled?: true }
   /**
-   * What a wait returned, held until a later wait acknowledges it. `stage`, a wait in a stage, is
+   * What a wait returned, held until a later wait or `state` line acknowledges it. `stage`, a wait in a stage, is
    * written only before 0.1.0-beta.6.
    */
   | { kind: "took"; took: Taken[]; stage?: string }
@@ -547,6 +546,11 @@ export type RunLine = {
       state?: Saved;
       returns?: true;
     }
+  /**
+   * State saved apart from a wait: `wf.state`'s first value, a change made with no event in hand, or
+   * `wf.commitState()`, whose `acks` are the events it finished.
+   */
+  | { kind: "state"; state: Saved; acks?: EventId[] }
   /** A turn `start()` began, whose end a wait takes. */
   | {
       kind: "turn-started";
@@ -1211,6 +1215,8 @@ export type RunJson = {
     /** Its `stage` line's value, a reused stage's the line it reused; absent when it has none. */
     value?: JsonValue;
   }[];
+  /** Each `wf.state`'s saved value, by name; absent with none. */
+  saved?: Record<string, JsonValue>;
   agents: {
     key: AgentKey;
     harness?: HarnessKind;

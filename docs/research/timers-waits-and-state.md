@@ -1,7 +1,7 @@
 # Timers, waits and state: how other runtimes do it
 
 What thirteen frameworks do with state, events and a timer that moves, from their own docs, checked
-2026-10-30. It backs [[037-workflow-timers]] and [[workflow-state]].
+2026-10-30. It backs [[037-workflow-timers]] and [[052-workflow-state]].
 
 The case compared: after a handover, nudge the author in 2 days; a reply puts the nudge off to 2 days
 after it; an approval drops it.

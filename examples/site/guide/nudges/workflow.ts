@@ -5,7 +5,6 @@ import {
   ParticipantReply,
 } from "agentswf/workflow";
 import Type from "typebox";
-import { Ledger } from "./ledger";
 
 /**
  * A question for the engineer, how long to wait before each nudge, how long a "later" puts the
@@ -24,10 +23,9 @@ export const Nudge = typed(Type.Object({ text: Type.String() }));
 
 /**
  * A question waits for the engineer's answer, nudging while it
- * waits. The next nudge's time lives in the run's ledger, and the select's `nudge` branch reads it
- * at each wait: a nudge sets the next one, a reply of "later" moves it, and an answer clears it. No
- * timer per nudge, no name per move, no stale nudge to ignore. The ledger is a file,
- * `.nudges/{run id}.json` under the run's cwd, so a parked run reads it again when it wakes.
+ * waits. The next nudge's time lives in the run's state, and the select's `nudge` branch reads it
+ * at each wait: a nudge sets the next one, and a reply of "later" moves it. No timer per nudge, no
+ * name per move, no stale nudge to ignore. awf saves the state, so a parked run has it when it wakes.
  */
 export default defineWorkflow({
   meta: {
@@ -42,9 +40,6 @@ export default defineWorkflow({
     if (asked?.name !== "question.asked")
       return wf.stop("started by hand: send question.asked");
     const { question, nudgeAfter, putOff, maxNudges } = asked.data;
-    const ledger = await Ledger.open(`${wf.cwd}/.nudges/${wf.runId}.json`, () =>
-      wf.after(nudgeAfter as Duration),
-    );
     const engineer = await wf.participants.connect({ key: "engineer" });
     await wf.stage("ask", () => engineer.post(question));
     const writer = await wf.agents.open({
@@ -57,24 +52,29 @@ export default defineWorkflow({
       },
     });
     // #region select
+    const nudging = wf.state("nudging", {
+      sent: 0,
+      next: wf.after(nudgeAfter as Duration).toISOString(),
+    });
     for await (const next of wf.select(
       {
         reply: wf.signal("engineer:reply"),
-        nudge: wf.at(() => ledger.nextNudge()),
+        nudge: wf.at(() => new Date(nudging.value.next)),
       },
-      { label: () => `awaiting an answer, ${ledger.nudges} nudged` },
+      { label: () => `awaiting an answer, ${nudging.value.sent} nudged` },
     )) {
       if (next.reply) {
         // A stand-in for reading a reply: one that starts "later" asks for time.
         if (/^later\b/i.test(next.reply.data.text.trim())) {
-          await ledger.putOff(wf.after(putOff as Duration));
+          nudging.set((s) => {
+            s.next = wf.after(putOff as Duration).toISOString();
+          });
           continue;
         }
-        await ledger.answered();
-        return { answer: next.reply.data.text, nudges: ledger.nudges };
+        return { answer: next.reply.data.text, nudges: nudging.value.sent };
       }
       if (next.nudge) {
-        const n = ledger.nudges + 1;
+        const n = nudging.value.sent + 1;
         await wf.stage(`nudge-${n}`, async () => {
           const drafted = await writer.run({
             prompt: `Write one short, friendly sentence nudging an engineer to answer this question: "${question}". This is nudge ${n} of ${maxNudges}.`,
@@ -85,14 +85,14 @@ export default defineWorkflow({
             : `Nudge: ${question}`;
           await engineer.post(text);
         });
-        if (n >= maxNudges) {
-          await ledger.nudged(null);
-          return { answer: null, nudges: n };
-        }
-        await ledger.nudged(wf.after(nudgeAfter as Duration));
+        if (n >= maxNudges) return { answer: null, nudges: n };
+        nudging.set((s) => {
+          s.sent = n;
+          s.next = wf.after(nudgeAfter as Duration).toISOString();
+        });
       }
     }
     // #endregion select
-    return { answer: null, nudges: ledger.nudges };
+    return { answer: null, nudges: nudging.value.sent };
   },
 });

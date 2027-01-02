@@ -121,7 +121,7 @@ const AGENT_CLI = "packages/engine/src/agent-cli";
 const CLIENT = "packages/engine/src/client";
 
 /** The example modules that write a workflow's own state. */
-const OWN_STATE = ["site/guide/nudges/ledger.ts", "case-chat/case-file.ts"];
+const OWN_STATE = ["case-chat/case-file.ts"];
 
 /** Workflows written as an author outside the repository writes one. */
 const AUTHORED = ["examples", "tests/workflows"];
@@ -297,9 +297,8 @@ const RULES: Rule[] = [
       pure: true,
     }),
   ),
-  // State that outlives the process is kept in files: the time a wait reads (034's Q9), in the
-  // nudges sample's ledger, and what people asked for (051), in case-chat's case file. These two
-  // are the only example modules that write one.
+  // State that outlives the process is `wf.state`'s, or in files, as case-chat keeps what people asked
+  // for in its case file (051). That is the only example module that writes one.
   ...OWN_STATE.map(
     (files): Rule => ({
       dir: "examples",

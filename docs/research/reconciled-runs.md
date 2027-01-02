@@ -15,7 +15,7 @@ that can't see the events behind them.
 Chosen instead, keeping the loop:
 
 - **A time that moves** is `wf.at(() => Date | null)`, a `select` branch read from state (built, story 037).
-- **State the engine saves** is [[workflow-state]], for later.
+- **State the engine saves** is [[052-workflow-state]].
 - **Work running while events arrive**, kept and cancelled by key (`wf.work`), waits for a workflow that
   needs it.
 

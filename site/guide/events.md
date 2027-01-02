@@ -133,6 +133,40 @@ written with it:
 Both samples are checked and tested, in
 [`examples/site/guide/events.ts`](https://github.com/romanlv/agentswf/blob/main/examples/site/guide/events.ts).
 
+## State
+
+A run remembers things between events with `wf.state`: a name and a first value. awf saves it, so
+the run has it after a park, a crash or a restart.
+
+<<< @/../examples/site/reference/workflow-api.ts#state
+
+A change made while handling an event is saved together with the note that the event is handled,
+when the loop asks for the next. If the run dies before that, the state goes back to what it was, the
+event comes again, and the stages the handler finished are reused. So an event is never counted
+twice, and never lost.
+
+**When one event means hours of work**, call `wf.commitState()` once the request is written down. It
+saves the state and finishes the event there, and each `set` after it is saved at once:
+
+<<< @/../examples/site/guide/state.ts#commit
+
+After `commitState()` the event doesn't come again, so what is left to do has to be in the state:
+`work()` reads it there, before the loop as well as in it.
+
+**State says what to do next; stages do what touches the outside.** A stage's result is kept as soon
+as it ends, whatever becomes of the state. Name a stage by the state, as `checks-{round}` does: a
+round that went back gives the same name again, so what was done isn't repeated.
+
+- **`set` throws in a stage and in a tool's handler.** Return the value from it, and set it after.
+- **Code before the loop runs on every wake**, so a count kept there counts wakes.
+- **A file doesn't go back when the state does.** Decide from the state, or call `commitState()`
+  before writing the file.
+- **Returning ends the run without saving the last handler's changes**, unless it called
+  `commitState()`.
+
+The sample and its test are in
+[`examples/site/guide/state.ts`](https://github.com/romanlv/agentswf/blob/main/examples/site/guide/state.ts).
+
 ## Timers
 
 A timer is an event the run sends itself. `wf.timer("review-due", "2d")` records a time, and once
@@ -145,8 +179,8 @@ waits until a time and goes on. A parked run's timer fires at the next `awf tick
 ## Catches
 
 - **Variables don't survive parking.** Each wake runs `run` from the top in a new process. What
-  must outlive a wait lives in a stage or in files: a count kept in a variable starts at zero after
-  every park.
+  must outlive a wait lives in [`wf.state`](#state), a stage or files: a count kept in a variable
+  starts at zero after every park.
 - **Name stages by the event they handle.** In a run with events, a stage that succeeded is reused
   wherever its name comes up again, in any attempt. `fix-{event id}` runs once per failure; a fixed
   name such as `fix` would run once per run.
